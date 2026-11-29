@@ -11,6 +11,7 @@ import type { PricingClient } from '@qovery/shared/billing/data-access'
 import { Button, Callout, Icon, InputText, InputTextArea, Modal, RadioGroup } from '@qovery/shared/ui'
 import { errorText, notifySuccess } from './parts'
 import { date } from './utils/format'
+import { scheduledByQovery } from './utils/timing-rules'
 
 export const CANCEL_FEEDBACK_MAX = 1000
 
@@ -269,7 +270,9 @@ export function PlannedBanners({
               Your plan changes to {scheduled.name} on {date(scheduled.effective_on)}
             </Callout.TextHeading>
             You keep your current plan and its limits until then.
-            {client.keepPlan && (
+            {scheduledByQovery(scheduled) &&
+              ' This change was agreed with Qovery: your account manager can change it with you.'}
+            {client.keepPlan && !scheduledByQovery(scheduled) && (
               <div className="mt-2">
                 <Button
                   size="sm"

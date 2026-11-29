@@ -5,7 +5,8 @@ import { useQueryClient } from '@tanstack/react-query'
  * asks for one first (Chargebee's page) and comes back. When this organization cannot change its
  * plan from the console (read-only billing, an account not handed over yet, a contract, AWS
  * Marketplace, a cancellation scheduled), the flow still compares and quotes, and says what to
- * do instead of confirming. Upgrades apply now; downgrades wait for the end of the term.
+ * do instead of confirming. When the change applies follows the organization's rules: at the
+ * renewal (the default), now (prorated), or the customer's pick, the renewal preselected.
  * With `proposal` (a plan Qovery staff suggested), it opens on the review of that plan and period
  * and quotes and confirms through the proposal, so its concession applies; picking another plan
  * makes it a plain plan change.
@@ -20,7 +21,7 @@ import type {
   PublicPlans,
 } from 'qovery-pricing-typescript-axios'
 import { useEffect, useMemo, useState } from 'react'
-import { BillingError, type PricingClient } from '@qovery/shared/billing/data-access'
+import { BillingError, type EffectiveAt, type PricingClient } from '@qovery/shared/billing/data-access'
 import { Badge, Button, Callout, Icon, Modal, RadioGroup, SegmentedControl } from '@qovery/shared/ui'
 import { hideProposal } from './hooks/use-proposal/use-proposal'
 import { openPaymentMethodPage } from './invoices-page'
@@ -29,6 +30,7 @@ import { ProposalNote } from './proposals'
 import { date, money, monthly, valueText } from './utils/format'
 import { isProposalChange } from './utils/proposal-rules'
 import { changeBlockedText, changeKind, newIdempotencyKey } from './utils/subscription-rules'
+import { billAt, canApplyAt, optionTiming, timingsOf } from './utils/timing-rules'
 
 /** A labelled figure in a review (what changes, today, the next invoice). */
 export function Fact({ label, children, hint }: { label: string; children: React.ReactNode; hint?: React.ReactNode }) {
@@ -71,6 +73,8 @@ export function PlanChangeFlow({
   const [step, setStep] = useState<'choose' | 'card' | 'review' | 'done'>('choose')
   const [result, setResult] = useState<PlanChangeResult>()
   const [key, setKey] = useState('')
+  /** When the change applies, among the quote's timings (the default first). */
+  const [at, setAt] = useState<EffectiveAt>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const load = () =>
@@ -94,7 +98,6 @@ export function PlanChangeFlow({
   }, [proposal, options]) // eslint-disable-line react-hooks/exhaustive-deps
   const cur = options?.currency ?? usage.billing.currency
   const currentPeriod = options?.period ?? usage.billing.period
-  const current = options?.results.find((o) => o.current)
   const blocked = changeBlockedText(options?.change, 'plan')
   const saving = Math.max(
     0,
@@ -122,7 +125,9 @@ export function PlanChangeFlow({
   const contactOnly = (o: PlanOption) => !priceOf(o) || plans?.plans.find((x) => x.code === o.plan.code)?.contact_sales
   const chosen = options?.results.find((o) => o.plan.code === pick)
   const q = result?.quote
-  const bill = result?.bill
+  const timings = q ? timingsOf(q) : []
+  const when = step === 'review' ? at ?? q?.effective_at : q?.effective_at
+  const bill = result ? (step === 'review' ? billAt(result, at) : result.bill) : undefined
   const recommended = useMemo(
     () =>
       options?.results.find((o) => !o.current && o.quote?.direction === 'upgrade' && o.quote.conflicts.length === 0)
@@ -134,6 +139,9 @@ export function PlanChangeFlow({
   const viaProposal = isProposalChange(proposal, pick, period)
   const unsupportedProposal = viaProposal && (!client.quoteProposal || !client.acceptProposal)
   const canConfirm = client.mode === 'live' && !blocked && (viaProposal ? !!client.acceptProposal : !!client.changePlan)
+  // With a choice, the customer picks when it applies; a proposal keeps its own time.
+  const picksTiming = timings.length > 1 && !viaProposal
+  const canApply = !!q && (picksTiming && at ? canApplyAt(q, at) : q.can_apply)
   async function review() {
     if (!pick || busy || (!viaProposal && !client.quotePlanChange)) return
     if (unsupportedProposal) {
@@ -148,6 +156,7 @@ export function PlanChangeFlow({
           ? await client.quoteProposal!(organizationId, proposal.id)
           : await client.quotePlanChange!(organizationId, pick, period)
       setResult(r)
+      setAt(timingsOf(r.quote)[0])
       setKey(newIdempotencyKey())
       setStep(
         r.quote.total > 0 && options?.payment_method_on_file === false && r.quote.direction !== 'same'
@@ -182,7 +191,7 @@ export function PlanChangeFlow({
     setBusy(false)
   }
   async function confirm() {
-    if (busy || !pick || !q?.can_apply || unsupportedProposal) return
+    if (busy || !pick || !canApply || unsupportedProposal) return
     if (client.mode === 'preview') {
       setStep('done')
       return
@@ -194,7 +203,7 @@ export function PlanChangeFlow({
       setResult(
         viaProposal && proposal
           ? await client.acceptProposal!(organizationId, proposal.id, key)
-          : await client.changePlan!(organizationId, pick, period, key)
+          : await client.changePlan!(organizationId, pick, period, key, picksTiming ? at : undefined)
       )
       if (viaProposal && proposal) await hideProposal(queryClient, organizationId, client, proposal.id)
       setStep('done')
@@ -326,9 +335,14 @@ export function PlanChangeFlow({
                                 Recommended
                               </Badge>
                             )}
-                            {!o.current && current && o.plan.rank < current.plan.rank && (
+                            {optionTiming(o.quote) === 'renewal' && (
                               <Badge className="font-medium" color="neutral" variant="surface" size="sm">
-                                From the end of your term
+                                From your renewal
+                              </Badge>
+                            )}
+                            {optionTiming(o.quote) === 'choice' && (
+                              <Badge className="font-medium" color="neutral" variant="surface" size="sm">
+                                Now or at your renewal
                               </Badge>
                             )}
                           </div>
@@ -398,6 +412,47 @@ export function PlanChangeFlow({
                 <p className="text-sm text-neutral">{q.message}</p>
               ) : (
                 <>
+                  {picksTiming && (
+                    <div className="flex flex-col gap-2">
+                      <span className="text-sm font-medium text-neutral">When it applies</span>
+                      <RadioGroup.Root
+                        className="flex flex-col gap-2"
+                        value={at ?? ''}
+                        disabled={busy}
+                        onValueChange={(v) => setAt(v as EffectiveAt)}
+                      >
+                        {timings.map((t) => {
+                          const b = billAt(result ?? {}, t)
+                          const ok = canApplyAt(q, t)
+                          return (
+                            <label
+                              key={t}
+                              htmlFor={`when-${t}`}
+                              className={`flex items-start gap-3 rounded border p-4 transition-colors ${ok ? 'cursor-pointer hover:bg-surface-neutral-subtle' : 'cursor-default'} ${at === t ? 'border-brand-strong bg-surface-neutral' : 'border-neutral'}`}
+                            >
+                              <RadioGroup.Item id={`when-${t}`} value={t} disabled={!ok} className="mt-0.5" />
+                              <div className="min-w-0 flex-1 text-sm">
+                                <div className="font-medium text-neutral">
+                                  {t === 'now'
+                                    ? 'Apply now'
+                                    : `At renewal on ${date(b?.effective_on ?? options?.term_end ?? usage.billing.term_end)}`}
+                                </div>
+                                <div className="text-neutral-subtle">
+                                  {t === 'term_end'
+                                    ? 'Nothing is charged today. You keep your current plan until then.'
+                                    : !ok
+                                      ? 'Sort out the limits below first.'
+                                      : b && b.due_today > 0
+                                        ? `${money(b.due_today, q.currency)} charged today, prorated for the rest of your term. New limits apply at once.`
+                                        : 'Nothing to pay today. New limits apply at once.'}
+                                </div>
+                              </div>
+                            </label>
+                          )
+                        })}
+                      </RadioGroup.Root>
+                    </div>
+                  )}
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <Fact label="What changes" hint={`Billed ${q.period === 'year' ? 'yearly' : 'monthly'}`}>
                       {usage.plan.name} → {chosen?.plan.name}
@@ -405,10 +460,14 @@ export function PlanChangeFlow({
                     <Fact
                       label="Takes effect"
                       hint={
-                        q.effective_at === 'now' ? 'New limits apply at once' : 'You keep your current plan until then'
+                        when === 'now'
+                          ? 'New limits apply at once'
+                          : timings.length === 1
+                            ? 'Plan changes apply at your renewal. You keep your current plan until then'
+                            : 'You keep your current plan until then'
                       }
                     >
-                      {q.effective_at === 'now'
+                      {when === 'now'
                         ? 'Today'
                         : date(bill?.effective_on ?? options?.term_end ?? usage.billing.term_end)}
                     </Fact>
@@ -557,14 +616,14 @@ export function PlanChangeFlow({
                 <Button
                   size="lg"
                   loading={busy}
-                  disabled={busy || !q?.can_apply || !(canConfirm || client.mode === 'preview')}
+                  disabled={busy || !canApply || !(canConfirm || client.mode === 'preview')}
                   onClick={confirm}
                 >
                   {q?.direction === 'same'
                     ? 'Keep my current plan'
-                    : q?.effective_at === 'now'
+                    : when === 'now'
                       ? bill && bill.due_today > 0
-                        ? `Confirm and pay ${money(bill.due_today, q.currency)}`
+                        ? `Confirm and pay ${money(bill.due_today, bill.currency)}`
                         : 'Confirm'
                       : 'Schedule the change'}
                 </Button>
