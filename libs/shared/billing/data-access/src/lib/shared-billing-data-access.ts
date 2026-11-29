@@ -17,6 +17,7 @@ import {
   type CancelRequest,
   type Cancellation,
   type CancellationResult,
+  type ChangePlanRequest,
   type CloseUpgradeRequestRequest,
   Configuration,
   type CreditPurchaseResult,
@@ -90,6 +91,9 @@ const wireTransferSchema = z.object({
     .nullable(),
 })
 
+/** When a plan change applies: now (prorated) or at the end of the term; `quote.timings` lists the allowed values. */
+export type EffectiveAt = 'now' | 'term_end'
+
 /*
  * Billing currency (pricing-api INTEGRATION.md 3.4m). These types are declared here, and the
  * calls go through the same Axios instance, until the Console reads them from the SDK. Older
@@ -161,9 +165,10 @@ export type PlanOptionsWithCurrency = PlanOptions & {
   results: (PlanOptions['results'][number] & { currencies?: string[] })[]
 }
 
-/** A plan change in another currency than the account's (pricing-api switches it first). */
+/** How a plan change is made: in another currency than the account's (pricing-api switches it first), and when it applies. */
 export interface PlanChangeOptions {
   currency?: string
+  effectiveAt?: EffectiveAt
 }
 
 export class BillingError extends Error {
@@ -435,11 +440,20 @@ async function validatedBillingData<T>(
   return data
 }
 
-/** The plan change body; currency only when the customer picked another one. */
-function planChangeBody(plan: string, period: Period | undefined, dryRun: boolean, options?: PlanChangeOptions) {
-  const body: { plan: string; period?: Period; dry_run: boolean; currency?: string } = { plan, period, dry_run: dryRun }
-  if (options?.currency) body.currency = options.currency
-  return body
+/** The plan change body; currency and effective_at only when picked. */
+function planChangeBody(
+  plan: string,
+  period: Period | undefined,
+  dryRun: boolean,
+  options?: PlanChangeOptions
+): ChangePlanRequest {
+  return {
+    plan,
+    period,
+    dry_run: dryRun,
+    ...(options?.effectiveAt && { effective_at: options.effectiveAt }),
+    ...(options?.currency && { currency: options.currency }),
+  }
 }
 
 export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOptions): PricingClient {
