@@ -14,5 +14,10 @@ launch-templates:
       - name: Enable Corepack
         script: corepack enable
 
+      - name: Fetch dependencies
+        script: yarn install --immutable --mode=skip-build
+
       - name: Install dependencies
+        env:
+          BILLING_NPM_READ_TOKEN: ''
         uses: 'nrwl/nx-cloud-workflows/v6/workflow-steps/install-node-modules/main.yaml'
