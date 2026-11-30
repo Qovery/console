@@ -124,6 +124,20 @@ describe('SettingsWebhook', () => {
     })
   })
 
+  it('should not send an edit request when the webhook misses a required request field', async () => {
+    useWebhooksMockSpy.mockReturnValue({
+      data: [{ ...mockWebhooks[0], target_url: undefined }],
+      isLoading: false,
+    })
+
+    const { userEvent } = renderWithProviders(<SettingsWebhook />)
+
+    const rows = screen.getAllByTestId('webhook-row')
+    await userEvent.click(within(rows[0]).getByTestId('input-toggle-button'))
+
+    expect(editWebhookMock).not.toHaveBeenCalled()
+  })
+
   it('should not close an edit modal opened while a toggle is pending', async () => {
     let resolveEdit: () => void = () => undefined
     editWebhookMock.mockReturnValue(new Promise<void>((resolve) => (resolveEdit = resolve)))
