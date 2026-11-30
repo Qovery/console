@@ -117,9 +117,10 @@ beforeEach(() => {
     if (key[0] === 'projects')
       return {
         data: [
-          { id: 'project-1', name: 'Project one' },
-          { id: 'project-2', name: 'Project two' },
+          // Not in name order, like the API.
           { id: 'long-project', name: 'testprojectauditlogslongprojectname' },
+          { id: 'project-2', name: 'Project two' },
+          { id: 'project-1', name: 'Project one' },
         ],
       } as unknown as ReturnType<typeof useQuery>
     if (key[0] === 'environments')
@@ -244,6 +245,12 @@ it('filters from the column headers and clears the environment when changing pro
   const projectFilter = screen.getByRole('button', { name: 'Project' })
   expect(projectFilter.closest('th')).toBeInTheDocument()
   await userEvent.click(projectFilter)
+  // Listed by name, not by id.
+  expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+    'Project one',
+    'Project two',
+    'testprojectauditlogslongprojectname',
+  ])
   await userEvent.click(screen.getByRole('menuitem', { name: 'Project one' }))
   await userEvent.click(environmentFilter)
   await userEvent.click(screen.getByRole('menuitem', { name: 'Production' }))

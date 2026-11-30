@@ -13,7 +13,8 @@ declare module '@tanstack/table-core' {
   interface ColumnMeta<TData extends RowData, TValue> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     customFacetEntry?: ({ value, count, row }: { value: any; count: number; row?: Row<TData> }) => ReactNode
-    // Supply complete facets for server-filtered tables whose current page may be empty.
+    // Supply complete facets for server-filtered tables whose current page may be empty. They are listed in the
+    // order of the map, since their keys (such as ids) may not be what is displayed.
     facetedValues?: Map<string, number>
     customFilterValue?: ({ filterValue }: { filterValue: string[] }) => ReactNode
   }
@@ -29,10 +30,14 @@ export function TableFilter<TData extends RowData>({
   disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
-  const uniqueValues = column.columnDef.meta?.facetedValues ?? column.getFacetedUniqueValues()
+  const facetedValues = column.columnDef.meta?.facetedValues
+  const uniqueValues = facetedValues ?? column.getFacetedUniqueValues()
   const sortedUniqueValues = useMemo(
-    () => Array.from(uniqueValues.entries()).sort(([a], [b]) => a?.localeCompare?.(b) ?? 0),
-    [uniqueValues]
+    () =>
+      facetedValues
+        ? Array.from(facetedValues.entries())
+        : Array.from(uniqueValues.entries()).sort(([a], [b]) => a?.localeCompare?.(b) ?? 0),
+    [facetedValues, uniqueValues]
   )
 
   const hideCount = sortedUniqueValues.every(([, count]) => count === 1)

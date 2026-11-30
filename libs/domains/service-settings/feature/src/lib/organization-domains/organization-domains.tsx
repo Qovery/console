@@ -237,7 +237,10 @@ export function OrganizationDomainsContent() {
       accessorFn: (domain: OrganizationCustomDomainResponse) =>
         id === 'projectId' ? domain.project.id : domain.environment_id,
       meta: {
-        facetedValues: new Map(options.map(({ id }) => [id, 1])),
+        // Listed by name: the facets are keyed by id.
+        facetedValues: new Map(
+          [...options].sort((a, b) => a.name.localeCompare(b.name)).map(({ id }) => [id, 1] as const)
+        ),
         customFacetEntry: ({ value }: { value: string }) => (
           <span className="min-w-0 truncate text-sm font-medium">
             {options.find((option) => option.id === value)?.name}

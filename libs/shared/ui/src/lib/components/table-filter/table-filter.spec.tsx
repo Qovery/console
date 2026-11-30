@@ -71,3 +71,9 @@ it('updates server-provided facets after they load', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Project' }))
   expect(screen.getByRole('menuitem', { name: 'Loaded project' })).toBeInTheDocument()
 })
+
+it('lists server-provided facets in the order they are given', async () => {
+  const { userEvent } = renderWithProviders(<FilterExample values={['Zulu', 'Alpha', 'Mike']} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Project' }))
+  expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Zulu', 'Alpha', 'Mike'])
+})
