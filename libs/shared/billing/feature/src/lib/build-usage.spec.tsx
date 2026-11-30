@@ -138,17 +138,33 @@ describe('BuildUsage', () => {
     expect(screen.queryByText('service-10')).not.toBeInTheDocument()
   })
 
-  it('should sort on the server when a column is picked', async () => {
+  it('should sort on the server when a column is picked and show the rows in its order', async () => {
+    // Names run against cost here, so a cost-ordered answer cannot pass for a name-ordered one.
+    const names = ['alpha', 'bravo', 'charlie', 'delta']
+    const rows = names.map((name, i) => ({ ...service(i), service_id: `s-${name}`, name, cost: 100 + i }))
+    const sorted = jest.fn<Promise<BuildUsagePage>, [string, BuildUsageRange]>(async (_org, range) => {
+      const s = range.services
+      const byName = s?.sort === 'name'
+      const out = [...rows].sort((a, b) =>
+        byName ? a.name.localeCompare(b.name) * (s?.order === 'desc' ? -1 : 1) : b.cost - a.cost
+      )
+      return { ...base(out), services_total: out.length, services_page: 1, services_per_page: s?.per_page ?? 10 }
+    })
+    const rowNames = () =>
+      screen
+        .getAllByRole('row')
+        .map((r) => names.find((n) => within(r).queryByText(n)))
+        .filter(Boolean)
     const { userEvent } = renderWithProviders(
-      <BuildUsage organizationId="org-1" client={client(pagedServer)} today={today} />
+      <BuildUsage organizationId="org-1" client={client(sorted)} today={today} />
     )
-    await screen.findByText('service-00')
+    await screen.findByText('alpha')
+    expect(rowNames()).toEqual(['delta', 'charlie', 'bravo', 'alpha'])
 
     await userEvent.click(screen.getByRole('button', { name: 'Service' }))
 
-    await waitFor(() =>
-      expect(lastRange(pagedServer).services).toEqual({ page: 1, per_page: 10, sort: 'name', order: 'asc' })
-    )
+    await waitFor(() => expect(rowNames()).toEqual(['alpha', 'bravo', 'charlie', 'delta']))
+    expect(lastRange(sorted).services).toEqual({ page: 1, per_page: 10, sort: 'name', order: 'asc' })
   })
 
   it('should page the full list itself against an older pricing-api', async () => {
