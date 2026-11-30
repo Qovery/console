@@ -24,7 +24,7 @@ nvm use
 
 Get the private Billing SDK read token from Keeper and set `QOVERY_NPM_READ_TOKEN` in your local `.env`. The SDK fetch script reads that file or an exported variable. GitHub Actions uses a repository secret with the same name.
 
-For Qovery previews, add `BILLING_NPM_READ_TOKEN` to the source Console application as a secret. The Dockerfile mounts it as a BuildKit secret for the SDK download. Custom browser configuration uses the `NX_PUBLIC_*` prefix.
+For Qovery previews, add `BILLING_NPM_READ_TOKEN` to the source Console application as a secret. The Dockerfile mounts it for the SDK download and passes it to the fetch script as `QOVERY_NPM_READ_TOKEN`. Custom browser configuration uses the `NX_PUBLIC_*` prefix.
 
 First use
 

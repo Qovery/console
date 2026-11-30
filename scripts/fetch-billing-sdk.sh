@@ -28,6 +28,7 @@ if [ -z "${QOVERY_NPM_READ_TOKEN:-}" ] && [ -f .env ]; then
 fi
 if [ -z "${QOVERY_NPM_READ_TOKEN:-}" ]; then
   echo 'Set QOVERY_NPM_READ_TOKEN in .env or in your environment to download the private Billing SDK.' >&2
+  echo 'For Qovery preview builds, set the BILLING_NPM_READ_TOKEN application secret.' >&2
   exit 1
 fi
 

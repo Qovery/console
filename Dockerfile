@@ -49,7 +49,9 @@ RUN --mount=type=cache,target=/root/.yarn \
     if [ -f /run/secrets/BILLING_NPM_READ_TOKEN ]; then \
       billing_sdk_token="$(cat /run/secrets/BILLING_NPM_READ_TOKEN)"; \
     fi && \
-    QOVERY_NPM_READ_TOKEN="$billing_sdk_token" sh scripts/fetch-billing-sdk.sh && \
+    QOVERY_NPM_READ_TOKEN="$billing_sdk_token" sh scripts/fetch-billing-sdk.sh
+
+RUN --mount=type=cache,target=/root/.yarn \
     yarn install --immutable
 
 # Copy source files (use .dockerignore to exclude unnecessary files)
