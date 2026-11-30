@@ -13,9 +13,11 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useState,
 } from 'react'
 import { twMerge } from '@qovery/shared/util-js'
+import { Button } from '../button/button'
 import { Icon } from '../icon/icon'
 
 const sidebarItemVariants = cva(
@@ -86,29 +88,43 @@ const useSidebarContext = () => {
   return context
 }
 
-interface SidebarRootProps extends ComponentPropsWithoutRef<'div'>, PropsWithChildren {}
+interface SidebarRootProps extends ComponentPropsWithoutRef<'div'>, PropsWithChildren {
+  mobileLabel?: string
+}
+
+function SidebarMobileToggle({ label, controls }: { label: string; controls: string }) {
+  const [expanded, setExpanded] = useState(false)
+
+  return (
+    <Button
+      type="button"
+      variant="plain"
+      color="neutral"
+      className="peer h-11 w-full justify-between rounded-none px-4 focus-visible:-outline-offset-2 md:hidden [@media(pointer:coarse)]:after:inset-y-0"
+      aria-controls={controls}
+      aria-expanded={expanded}
+      onClick={() => setExpanded((open) => !open)}
+    >
+      {label}
+      <Icon iconName={expanded ? 'chevron-up' : 'chevron-down'} />
+    </Button>
+  )
+}
 
 const SidebarRoot = forwardRef<ElementRef<'div'>, SidebarRootProps>(function SidebarRoot(
-  { children, className, ...props },
+  { children, className, mobileLabel, ...props },
   ref
 ) {
-  const routerState = useRouterState()
-  const pathname = routerState.location.pathname
+  const { location } = useRouterState()
+  const { pathname } = location
+  const contentId = useId()
 
   const handleKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
 
-    const container = event.currentTarget
-    const getFocusableElements = (): HTMLElement[] => {
-      const selectors = ['a[href]', 'button:not([disabled])']
-      const elements: HTMLElement[] = []
-      selectors.forEach((selector) => {
-        elements.push(...Array.from(container.querySelectorAll<HTMLElement>(selector)))
-      })
-      return elements.filter((el) => el.tabIndex !== -1 || el.getAttribute('tabindex') !== '-1')
-    }
-
-    const focusableElements = getFocusableElements()
+    const focusableElements = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')
+    ).filter((element) => element.tabIndex >= 0)
     if (focusableElements.length === 0) return
 
     const currentIndex = focusableElements.findIndex((el) => el === document.activeElement)
@@ -137,8 +153,29 @@ const SidebarRoot = forwardRef<ElementRef<'div'>, SidebarRootProps>(function Sid
 
   return (
     <SidebarContext.Provider value={{ pathname }}>
-      <div ref={ref} className={twMerge('flex flex-col', className)} onKeyDown={handleKeyDown} {...props}>
-        {children}
+      <div
+        ref={ref}
+        className={twMerge('flex flex-col', className)}
+        role={mobileLabel ? 'navigation' : undefined}
+        aria-label={mobileLabel}
+        onKeyDown={mobileLabel ? undefined : handleKeyDown}
+        {...props}
+      >
+        {mobileLabel ? (
+          <>
+            {/* Reset the mobile disclosure on navigation while preserving the sidebar groups. */}
+            <SidebarMobileToggle key={pathname} label={mobileLabel} controls={contentId} />
+            <div
+              id={contentId}
+              className="hidden flex-col max-md:max-h-[50dvh] max-md:overflow-y-auto max-md:peer-aria-expanded:flex md:contents max-md:[&_:focus-visible]:-outline-offset-2 max-md:[&_a]:min-h-11 max-md:[&_button]:min-h-11"
+              onKeyDown={handleKeyDown}
+            >
+              {children}
+            </div>
+          </>
+        ) : (
+          children
+        )}
       </div>
     </SidebarContext.Provider>
   )
@@ -229,7 +266,7 @@ const SidebarGroup = forwardRef<ElementRef<'div'>, SidebarGroupProps>(function S
   const childLinks = Array.isArray(children) ? children : [children]
   const hasActiveChild = childLinks.some((child) => {
     if (child && typeof child === 'object' && 'props' in child) {
-      return child.props?.to === pathname
+      return child.props?.active ?? child.props?.to === pathname
     }
     return false
   })
@@ -245,6 +282,7 @@ const SidebarGroup = forwardRef<ElementRef<'div'>, SidebarGroupProps>(function S
       <button
         type="button"
         data-testid="sidebar-group-trigger"
+        aria-expanded={open}
         onClick={() => setOpen(!open)}
         className={twMerge(sidebarItemVariants())}
       >

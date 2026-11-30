@@ -35,6 +35,32 @@ describe('Sidebar', () => {
     expect(baseElement).toBeTruthy()
   })
 
+  it('resets the mobile disclosure when the route changes', async () => {
+    const sidebar = (
+      <Sidebar.Root mobileLabel="Settings sections">
+        <Sidebar.Item to="/general">General</Sidebar.Item>
+        <Sidebar.Item to="/deployment">Deployment</Sidebar.Item>
+      </Sidebar.Root>
+    )
+    const { rerender, userEvent } = renderWithProviders(sidebar)
+    const toggle = () => screen.getByRole('button', { name: 'Settings sections' })
+
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false')
+
+    await userEvent.click(toggle())
+
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true')
+    expect(document.getElementById(toggle().getAttribute('aria-controls') ?? '')).toContainElement(
+      screen.getByRole('link', { name: 'Deployment' })
+    )
+
+    mockPathname = '/deployment'
+    rerender(sidebar)
+
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('link', { name: 'Deployment' })).toHaveAttribute('aria-current', 'page')
+  })
+
   it('should render item with icon', () => {
     renderWithProviders(
       <Sidebar.Root>
