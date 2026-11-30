@@ -84,6 +84,36 @@ describe('usePricingClient', () => {
     expect(url.searchParams.get('service')).toBe('')
   })
 
+  it('should send one page of build usage services as query parameters', async () => {
+    const { result } = renderHook(() => usePricingClient())
+
+    await result.current.buildUsage?.('org-1', {
+      from: '2026-11-01',
+      to: '2026-11-30',
+      services: { page: 2, per_page: 10, sort: 'cost', order: 'desc', q: 'api' },
+    })
+
+    const [config] = adapter.mock.calls[0]
+    const url = new URL(axios.getUri(config))
+    expect(url.searchParams.get('from')).toBe('2026-11-01')
+    expect(url.searchParams.get('services_page')).toBe('2')
+    expect(url.searchParams.get('services_per_page')).toBe('10')
+    expect(url.searchParams.get('services_sort')).toBe('cost')
+    expect(url.searchParams.get('services_order')).toBe('desc')
+    expect(url.searchParams.get('services_q')).toBe('api')
+    expect(url.searchParams.has('services_type')).toBe(false)
+  })
+
+  it('should not send services parameters without a page (the full list, as before)', async () => {
+    const { result } = renderHook(() => usePricingClient())
+
+    await result.current.buildUsage?.('org-1', { from: '2026-11-01', to: '2026-11-30' })
+
+    const [config] = adapter.mock.calls[0]
+    const url = new URL(axios.getUri(config))
+    expect([...url.searchParams.keys()].some((key) => key.startsWith('services_'))).toBe(false)
+  })
+
   it('uses a different client after the authenticated subject changes', () => {
     mockSubject = 'auth0|first'
     const { result, rerender } = renderHook(() => usePricingClient())

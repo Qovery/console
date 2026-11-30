@@ -168,11 +168,9 @@ export interface PricingClient {
     range: Omit<BillingApiUsageHistoryRequest, 'organizationId'>
   ): Promise<UsageHistoryData>
   // Optional: build usage over a period, per builder size and service (any member; costs for
-  // billing roles). service: one service's builds ("" = the time not attributed to a service).
-  buildUsage?(
-    organizationId: string,
-    range: Omit<BillingApiBuildUsageRequest, 'organizationId'>
-  ): Promise<BuildUsageData>
+  // billing roles). service: one service's builds ("" = the time not attributed to a service);
+  // services: one page of the services table.
+  buildUsage?(organizationId: string, range: BuildUsageRange): Promise<BuildUsagePage>
   // Optional: offers and upgrade requests (OfferHost, "Ask an admin") and email preferences.
   offers?(organizationId: string): Promise<Offers>
   offerEvent?(
@@ -322,7 +320,13 @@ export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOp
         api.reactivate({ organizationId: org, reactivateRequest: { plan, period, dry_run: false }, idempotencyKey })
       ),
     usageHistory: (org, range) => billingData(api.usageHistory({ organizationId: org, ...range })),
-    buildUsage: (org, range) => billingData(api.buildUsage({ organizationId: org, ...range })),
+    buildUsage: (org, { services, ...range }) =>
+      billingData(
+        api.buildUsage(
+          { organizationId: org, ...range },
+          services ? { params: buildServicesParams(services) } : undefined
+        )
+      ),
     offers: (org) => billingData(api.offers({ organizationId: org })),
     offerEvent: (org, id, event, surface) =>
       billingData(api.offerEvent({ organizationId: org, offerId: id, offerEventRequest: { event, surface } })),
@@ -415,6 +419,48 @@ export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOp
   }
 }
 
+// One page of the build usage services table. pricing-api pages the list when any services_*
+// parameter is set; these parameters and fields are in its OpenAPI and in SDK 0.1.4, not published
+// yet. Until the Console pins it, the page goes as plain query parameters and the fields are typed here.
+export interface BuildServicesQuery {
+  page: number
+  per_page: number
+  sort?:
+    | 'name'
+    | 'builds'
+    | 'counted_build_minutes'
+    | 'deploy_minutes'
+    | 'avg_build_seconds'
+    | 'p95_build_seconds'
+    | 'cost'
+    | 'share'
+  order?: 'asc' | 'desc'
+  q?: string
+  type?: string
+  size?: string
+  built?: 'all' | 'built' | 'not_built'
+}
+
+export type BuildUsageRange = Omit<BillingApiBuildUsageRequest, 'organizationId'> & { services?: BuildServicesQuery }
+
+export type BuildUsagePage = BuildUsageData & {
+  // The services that match (services is one page of them), the page, the types in the period.
+  services_total?: number
+  services_page?: number
+  services_per_page?: number
+  service_types?: string[]
+  // The service asked for with service, wherever it sits in the list.
+  service_usage?: BuildUsageData['services'][number]
+}
+
+export function buildServicesParams(services: BuildServicesQuery): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(services)
+      .filter(([, value]) => value !== undefined && value !== '')
+      .map(([key, value]) => [`services_${key}`, String(value)])
+  )
+}
+
 type BillingRead = { client: PricingClient; organizationId: string }
 
 const billingClientIds = new WeakMap<PricingClient, number>()
@@ -454,6 +500,11 @@ export const billing = createQueryKeys('billing', {
       if (proposalId !== undefined) await client.viewProposal?.(organizationId, proposalId)
       return true
     },
+  }),
+  buildUsage: ({ client, organizationId, range }: BillingRead & { range: BuildUsageRange }) => ({
+    queryKey: [billingClientId(client), organizationId, range],
+    queryFn: () =>
+      client.buildUsage?.(organizationId, range) ?? Promise.reject(new Error('Build usage is unavailable')),
   }),
   invoice: ({ client, organizationId, invoiceId }: BillingRead & { invoiceId: string }) => ({
     queryKey: [billingClientId(client), organizationId, invoiceId],

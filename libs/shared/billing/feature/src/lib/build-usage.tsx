@@ -2,16 +2,23 @@
  * Build usage over a period: build minutes by builder size (a bigger builder counts more per
  * minute), build against deploy time, the trend per day or month, what to optimize, then each
  * service (builds, minutes, average and p95 build time, builders used, cost, share, trend) with a
- * drill into its builds. Reads GET /organization/{id}/buildUsage; members see minutes, billing
+ * drill into its builds. The services come one page at a time, sorted by cost and searched on the
+ * server. Reads GET /organization/{id}/buildUsage; members see minutes, billing
  * roles also the costs. The back office passes its own `load` (staff endpoints, every field).
  *
  *   <BuildUsage organizationId={id} client={client} />
  */
+import { useQuery } from '@tanstack/react-query'
 import type { BuildServiceUsage, BuildUsageData, Granularity } from 'qovery-pricing-typescript-axios'
 import { useEffect, useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
-import type { PricingClient } from '@qovery/shared/billing/data-access'
-import { Badge, Chart, Icon, InputText, Modal } from '@qovery/shared/ui'
+import {
+  type BuildUsagePage,
+  type BuildUsageRange,
+  type PricingClient,
+  billing,
+} from '@qovery/shared/billing/data-access'
+import { Badge, Chart, Icon, InputSearch, InputText, Modal, Pagination } from '@qovery/shared/ui'
 import { ChartTooltip } from './chart-tooltip'
 import { CompactSelect } from './compact-select'
 import { errorText } from './parts'
@@ -19,24 +26,55 @@ import { money, num } from './utils/format'
 import { quantity } from './utils/format'
 import {
   BUILD_PRESETS,
+  BUILD_SERVICES_PAGE_SIZES,
   type BuildPreset,
   type BuildServiceFilter,
   type BuildSortKey,
   buildDuration,
   buildRange,
-  buildServiceRows,
+  buildServicesPage,
+  buildServicesQuery,
   buildSizeColor,
   customRangeError,
+  defaultBuildSort,
   granularityFor,
   periodLabel,
 } from './utils/usage-rules'
 
-export type BuildUsageLoader = (range: {
-  from: string
-  to: string
-  granularity?: Granularity
-  service?: string
-}) => Promise<BuildUsageData>
+export type BuildUsageLoader = (range: BuildUsageRange) => Promise<BuildUsagePage>
+
+// The service a drill opens: from a row, or from a hint (its row may be on another page).
+type Drill = { service_id: string; name: string; row?: BuildServiceUsage }
+
+const loaderIds = new WeakMap<BuildUsageLoader, number>()
+let nextLoaderId = 0
+function loaderId(load: BuildUsageLoader) {
+  if (!loaderIds.has(load)) loaderIds.set(load, nextLoaderId++)
+  return loaderIds.get(load)
+}
+
+// Build usage through React Query: the client's query keys, or a `load` from the host.
+function buildUsageQuery(
+  organizationId: string,
+  client: PricingClient | undefined,
+  load: BuildUsageLoader | undefined,
+  range: BuildUsageRange
+): { queryKey: readonly unknown[]; queryFn: () => Promise<BuildUsagePage> } {
+  if (load) {
+    return {
+      queryKey: ['billing', 'buildUsage', 'load', loaderId(load), organizationId, range],
+      queryFn: () => load(range),
+    }
+  }
+  const read = client?.buildUsage
+  if (!client || !read) {
+    return { queryKey: ['billing', 'buildUsage', 'none'], queryFn: () => Promise.reject(new Error('Unavailable')) }
+  }
+  return {
+    queryKey: billing.buildUsage({ client, organizationId, range }).queryKey,
+    queryFn: () => read(organizationId, range),
+  }
+}
 
 export interface BuildUsageProps {
   organizationId: string
@@ -125,22 +163,23 @@ function BuildTableHeader({
 }
 
 export function BuildUsage({ organizationId, client, load, staff, today = new Date() }: BuildUsageProps) {
-  const loader = useMemo<BuildUsageLoader | undefined>(
-    () => load ?? (client?.buildUsage ? (r) => client.buildUsage!(organizationId, r) : undefined),
-    [load, client, organizationId]
-  )
+  const available = !!load || !!client?.buildUsage
   const [preset, setPreset] = useState<BuildPreset>('last_30')
   const [custom, setCustom] = useState(() => {
     const r = buildRange('last_3', today)
     return { from: r.from, to: r.to }
   })
-  const [d, setD] = useState<BuildUsageData>()
-  const [error, setError] = useState('')
-  const [loading, setLoading] = useState(false)
   const [chart, setChart] = useState<'size' | 'split' | 'cost'>('size')
   const [filter, setFilter] = useState<BuildServiceFilter>({ q: '', type: '', size: '', built: 'all' })
-  const [sort, setSort] = useState<BuildSort>({ key: 'counted_build_minutes', desc: true })
-  const [drill, setDrill] = useState<BuildServiceUsage>()
+  const [sort, setSort] = useState<BuildSort>()
+  const [perPage, setPerPage] = useState(BUILD_SERVICES_PAGE_SIZES[0])
+  const [drill, setDrill] = useState<Drill>()
+  const [query, setQuery] = useState('')
+  // The search goes to pricing-api once the person stops typing.
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(filter.q), 300)
+    return () => clearTimeout(timer)
+  }, [filter.q])
   const rangeError = preset === 'custom' ? customRangeError(custom.from, custom.to, today) : ''
   const range = useMemo(
     () =>
@@ -150,36 +189,37 @@ export function BuildUsage({ organizationId, client, load, staff, today = new Da
     [preset, custom.from, custom.to]
   ) // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (!loader || rangeError) return
-    let live = true
-    setLoading(true)
-    loader(range)
-      .then((x) => {
-        if (live) {
-          setD(x)
-          setError('')
-        }
-      })
-      .catch((e) => live && setError(errorText(e)))
-      .finally(() => live && setLoading(false))
-    return () => {
-      live = false
-    }
-  }, [organizationId, range.from, range.to, range.granularity, rangeError, load, client]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Another period, search, filter, sort or page size starts again from the first page.
+  const listKey = JSON.stringify([range.from, range.to, query, filter.type, filter.size, filter.built, sort, perPage])
+  const [paged, setPaged] = useState({ key: listKey, page: 1 })
+  const page = paged.key === listKey ? paged.page : 1
+  const setPage = (next: number) => setPaged({ key: listKey, page: next })
+  const services = buildServicesQuery({ ...filter, q: query }, sort, page, perPage)
+  const usage = useQuery({
+    ...buildUsageQuery(organizationId, client, load, { ...range, services }),
+    enabled: available && !rangeError,
+    keepPreviousData: true,
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
+  const d = usage.data
+  const error = usage.error ? errorText(usage.error) : ''
+  const loading = usage.isFetching
 
-  if (!loader) return null
+  if (!available) return null
   const amounts = !!d?.prices
   const cur = d?.currency ?? 'USD'
   const catalog = (d?.builder_sizes ?? []).map((s) => s.code)
   const sizeName = (code: string) =>
     d?.by_size.find((s) => s.size === code)?.name ?? d?.builder_sizes.find((s) => s.code === code)?.name ?? code
   const t = d?.totals
-  const types = [...new Set((d?.services ?? []).map((s) => s.type).filter(Boolean))].sort()
-  const rows = d ? buildServiceRows([...d.services], filter, sort) : []
+  const types = d?.service_types ?? [...new Set((d?.services ?? []).map((s) => s.type).filter(Boolean))].sort()
+  const shownSort = sort ?? defaultBuildSort(amounts)
+  const { rows, total } = d ? buildServicesPage(d, filter, shownSort, page, perPage) : { rows: [], total: 0 }
+  const pages = Math.max(1, Math.ceil(total / perPage))
   const multiOrg = staff && d?.organizations && Object.keys(d.organizations).length > 1
   const sortBy = (key: BuildSortKey) =>
-    setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: key !== 'name' }))
+    setSort(shownSort.key === key ? { key, desc: !shownSort.desc } : { key, desc: key !== 'name' })
   const data = (d?.periods ?? []).map((p) => ({
     label: periodLabel(p.period),
     fullTime: p.period,
@@ -456,7 +496,13 @@ export function BuildUsage({ organizationId, client, load, staff, today = new Da
                               <button
                                 type="button"
                                 className="text-left text-sm font-medium text-neutral hover:underline"
-                                onClick={() => setDrill(d.services.find((s) => s.service_id === h.service_id))}
+                                onClick={() =>
+                                  setDrill({
+                                    service_id: h.service_id,
+                                    name: h.service_name,
+                                    row: d.services.find((s) => s.service_id === h.service_id),
+                                  })
+                                }
                               >
                                 {h.title}
                               </button>
@@ -484,12 +530,13 @@ export function BuildUsage({ organizationId, client, load, staff, today = new Da
                     </span>
                   </h4>
                   <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      aria-label="Search services"
+                    <InputSearch
+                      size="sm"
+                      className="w-48"
+                      ariaLabel="Search services"
                       placeholder="Search a service"
                       value={filter.q}
-                      onChange={(e) => setFilter((f) => ({ ...f, q: e.target.value }))}
-                      className="h-8 w-48 rounded border border-neutral bg-surface-neutral px-3 text-sm text-neutral placeholder:text-neutral-subtle focus:border-brand-strong focus:outline-none"
+                      onChange={(q) => setFilter((f) => ({ ...f, q }))}
                     />
                     <CompactSelect
                       ariaLabel="Type"
@@ -525,32 +572,32 @@ export function BuildUsage({ organizationId, client, load, staff, today = new Da
                   <table className="w-full text-sm">
                     <thead className="bg-surface-neutral">
                       <tr className="text-left text-sm text-neutral-subtle">
-                        <BuildTableHeader sort={sort} sortBy={sortBy} k="name">
+                        <BuildTableHeader sort={shownSort} sortBy={sortBy} k="name">
                           Service
                         </BuildTableHeader>
                         {multiOrg && <BuildTableHeader>Organization</BuildTableHeader>}
-                        <BuildTableHeader sort={sort} sortBy={sortBy} k="builds" right>
+                        <BuildTableHeader sort={shownSort} sortBy={sortBy} k="builds" right>
                           Builds
                         </BuildTableHeader>
-                        <BuildTableHeader sort={sort} sortBy={sortBy} k="counted_build_minutes" right>
+                        <BuildTableHeader sort={shownSort} sortBy={sortBy} k="counted_build_minutes" right>
                           Build min
                         </BuildTableHeader>
-                        <BuildTableHeader sort={sort} sortBy={sortBy} k="deploy_minutes" right>
+                        <BuildTableHeader sort={shownSort} sortBy={sortBy} k="deploy_minutes" right>
                           Deploy min
                         </BuildTableHeader>
-                        <BuildTableHeader sort={sort} sortBy={sortBy} k="avg_build_seconds" right>
+                        <BuildTableHeader sort={shownSort} sortBy={sortBy} k="avg_build_seconds" right>
                           Avg build
                         </BuildTableHeader>
-                        <BuildTableHeader sort={sort} sortBy={sortBy} k="p95_build_seconds" right>
+                        <BuildTableHeader sort={shownSort} sortBy={sortBy} k="p95_build_seconds" right>
                           p95 build
                         </BuildTableHeader>
                         <BuildTableHeader>Builder</BuildTableHeader>
                         {amounts && (
-                          <BuildTableHeader sort={sort} sortBy={sortBy} k="cost" right>
+                          <BuildTableHeader sort={shownSort} sortBy={sortBy} k="cost" right>
                             Cost
                           </BuildTableHeader>
                         )}
-                        <BuildTableHeader sort={sort} sortBy={sortBy} k="share" right>
+                        <BuildTableHeader sort={shownSort} sortBy={sortBy} k="share" right>
                           Share
                         </BuildTableHeader>
                         <BuildTableHeader>Trend</BuildTableHeader>
@@ -568,7 +615,7 @@ export function BuildUsage({ organizationId, client, load, staff, today = new Da
                         <tr
                           key={s.organization_id + s.service_id}
                           className="cursor-pointer hover:bg-surface-neutral-subtle"
-                          onClick={() => setDrill(s)}
+                          onClick={() => setDrill({ service_id: s.service_id, name: s.name, row: s })}
                         >
                           <td className="max-w-[240px] px-3 py-1.5">
                             <div
@@ -632,6 +679,22 @@ export function BuildUsage({ organizationId, client, load, staff, today = new Da
                       ))}
                     </tbody>
                   </table>
+                  {total > BUILD_SERVICES_PAGE_SIZES[0] && (
+                    <div className="flex items-center justify-between gap-3 border-t border-neutral p-3">
+                      <span className="text-sm text-neutral-subtle">
+                        {num((page - 1) * perPage + 1)}–{num(Math.min(page * perPage, total))} of {num(total)} services
+                      </span>
+                      <Pagination
+                        className="gap-3"
+                        previousDisabled={page <= 1 || loading}
+                        nextDisabled={page >= pages || loading}
+                        onPrevious={() => setPage(Math.max(1, page - 1))}
+                        onNext={() => setPage(Math.min(pages, page + 1))}
+                        pageSize={String(perPage)}
+                        onPageSizeChange={(size) => setPerPage(Number(size) || BUILD_SERVICES_PAGE_SIZES[0])}
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
             </>
@@ -641,8 +704,10 @@ export function BuildUsage({ organizationId, client, load, staff, today = new Da
       )}
       {drill && d && !rangeError && (
         <BuildDrill
-          service={d.services.find((service) => service.service_id === drill.service_id) ?? drill}
-          load={loader}
+          drill={drill}
+          organizationId={organizationId}
+          client={client}
+          load={load}
           range={range}
           data={d}
           amounts={amounts}
@@ -654,33 +719,37 @@ export function BuildUsage({ organizationId, client, load, staff, today = new Da
 }
 
 function BuildDrill({
-  service,
+  drill,
+  organizationId,
+  client,
   load,
   range,
   data,
   amounts,
   onClose,
 }: {
-  service: BuildServiceUsage
-  load: BuildUsageLoader
+  drill: Drill
+  organizationId: string
+  client?: PricingClient
+  load?: BuildUsageLoader
   range: { from: string; to: string; granularity: Granularity }
   data: BuildUsageData
   amounts: boolean
   onClose: () => void
 }) {
-  const [rows, setRows] = useState<BuildUsageData['builds']>()
-  const [error, setError] = useState('')
-  useEffect(() => {
-    let live = true
-    setRows(undefined)
-    setError('')
-    load({ ...range, service: service.service_id })
-      .then((x) => live && setRows(x.builds ?? []))
-      .catch((e) => live && setError(errorText(e)))
-    return () => {
-      live = false
-    }
-  }, [load, range, service.service_id])
+  // No services listed: only this service's builds and its own row.
+  const builds = useQuery({
+    ...buildUsageQuery(organizationId, client, load, {
+      ...range,
+      service: drill.service_id,
+      services: { page: 1, per_page: 0 },
+    }),
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
+  const rows = builds.data ? builds.data.builds ?? [] : undefined
+  const error = builds.error ? errorText(builds.error) : ''
+  const service = builds.data?.service_usage ?? drill.row
   const cur = data.currency
   const catalog = data.builder_sizes.map((s) => s.code)
   return (
@@ -692,12 +761,17 @@ function BuildDrill({
       width="min(980px, calc(100vw - 24px))"
     >
       <div className="p-6">
-        <h2 className="h4 text-neutral">{service.name}</h2>
+        <h2 className="h4 text-neutral">{service?.name ?? drill.name}</h2>
         <p className="mb-4 text-sm text-neutral-subtle">
-          {periodLabel(range.from, true)} to {periodLabel(range.to, true)} · {num(service.builds)} builds,{' '}
-          {minutes(service.counted_build_minutes)} counted
-          {amounts && service.cost != null ? `, ${money(service.cost, cur)}` : ''}
-          {service.builds ? ` · p95 ${buildDuration(service.p95_build_seconds)}` : ''}
+          {periodLabel(range.from, true)} to {periodLabel(range.to, true)}
+          {service && (
+            <>
+              {' '}
+              · {num(service.builds)} builds, {minutes(service.counted_build_minutes)} counted
+              {amounts && service.cost != null ? `, ${money(service.cost, cur)}` : ''}
+              {service.builds ? ` · p95 ${buildDuration(service.p95_build_seconds)}` : ''}
+            </>
+          )}
         </p>
         {error && (
           <p role="alert" className="text-sm text-negative">

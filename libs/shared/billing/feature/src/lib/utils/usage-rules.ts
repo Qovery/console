@@ -1,4 +1,5 @@
 import type { BuildServiceUsage, Granularity, UsageHistoryData } from 'qovery-pricing-typescript-axios'
+import type { BuildServicesQuery, BuildUsagePage } from '@qovery/shared/billing/data-access'
 
 export type HistoryPreset = 'this_month' | 'last_month' | 'last_3' | 'last_6' | 'last_12' | 'custom'
 
@@ -227,4 +228,47 @@ export function buildServiceRows(
     if (x === y) return a.name.localeCompare(b.name)
     return (x < y ? -1 : 1) * (sort.desc ? -1 : 1)
   })
+}
+
+/** Services per page in the build usage table (10 to start: long lists stay short). */
+export const BUILD_SERVICES_PAGE_SIZES = [10, 30, 50, 100]
+
+/** The sort shown before the person picks one: pricing-api's, cost (minutes for members, who see no cost). */
+export function defaultBuildSort(amounts: boolean): { key: BuildSortKey; desc: boolean } {
+  return { key: amounts ? 'cost' : 'counted_build_minutes', desc: true }
+}
+
+/** The page of services to ask pricing-api for: the filters, the sort the person picked (else the server's), the page. */
+export function buildServicesQuery(
+  f: BuildServiceFilter,
+  sort: { key: BuildSortKey; desc: boolean } | undefined,
+  page: number,
+  perPage: number
+): BuildServicesQuery {
+  const q = f.q.trim()
+  return {
+    page,
+    per_page: perPage,
+    ...(sort ? { sort: sort.key, order: sort.desc ? 'desc' : 'asc' } : {}),
+    ...(q ? { q } : {}),
+    ...(f.type ? { type: f.type } : {}),
+    ...(f.size ? { size: f.size } : {}),
+    ...(f.built !== 'all' ? { built: f.built } : {}),
+  }
+}
+
+/**
+ * The services table's rows and how many match: pricing-api's page when it answered one
+ * (services_total), else the whole list filtered, sorted and cut here (an older pricing-api).
+ */
+export function buildServicesPage(
+  d: BuildUsagePage,
+  f: BuildServiceFilter,
+  sort: { key: BuildSortKey; desc: boolean },
+  page: number,
+  perPage: number
+) {
+  if (d.services_total !== undefined) return { rows: d.services, total: d.services_total }
+  const all = buildServiceRows([...d.services], f, sort)
+  return { rows: all.slice((page - 1) * perPage, page * perPage), total: all.length }
 }
