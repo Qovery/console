@@ -160,6 +160,18 @@ it('sends no service when every route is removed', async () => {
   )
 })
 
+it('cannot save a domain without a service that can be edited', async () => {
+  const { userEvent } = renderWithProviders(
+    <OrganizationDomainEditModal
+      domain={{ ...domain, routes: [{ ...domain.routes[0], service: { id: 'job', name: 'cron', type: 'JOB' } }] }}
+      onClose={onClose}
+    />
+  )
+  await userEvent.click(screen.getByRole('switch', { name: 'Domain behind a CDN or DNS proxy' }))
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Save and redeploy' })).toBeDisabled()
+})
+
 it('shows conflicts next to their route and keeps the modal open', async () => {
   // The HTTP interceptor rejects with the response, not an AxiosError.
   mockEdit.mockRejectedValue({

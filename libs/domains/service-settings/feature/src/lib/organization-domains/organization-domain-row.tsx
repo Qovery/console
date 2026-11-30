@@ -159,6 +159,8 @@ export function OrganizationDomainRow({
               variant="outline"
               color="neutral"
               size="xs"
+              // Without a service to keep, saving would delete the domain.
+              disabled={!targets.length}
               onClick={() =>
                 openModal({
                   content: <OrganizationDomainEditModal domain={domain} onClose={closeModal} />,

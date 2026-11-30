@@ -50,6 +50,8 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
     .find(Boolean)
   const isLoadingValidationDomain = serviceDomains.some(({ isLoading }) => isLoading)
   const isDirty = formState.isDirty || removedServiceIds.length > 0
+  // An edit sends the services to keep, and none means deleting the domain: only allow it when routes were removed.
+  const canSave = formState.isValid && !isSaving && conflicts.length === 0 && services.length > 0
 
   useEffect(() => {
     enableAlertClickOutside(isDirty)
@@ -205,7 +207,7 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
           variant="outline"
           color="neutral"
           size="md"
-          disabled={!isDirty || !formState.isValid || isSaving || conflicts.length > 0}
+          disabled={!isDirty || !canSave}
           loading={isSaving && variables?.redeploy === false}
           onClick={() => save(false)}
         >
@@ -214,7 +216,7 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
         <Button
           type="button"
           size="md"
-          disabled={!formState.isValid || isSaving || conflicts.length > 0}
+          disabled={!canSave}
           loading={isSaving && variables?.redeploy === true}
           onClick={() => save(true)}
         >

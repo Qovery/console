@@ -83,6 +83,13 @@ it('requires confirmation and deletes the domain from its environment', async ()
   expect(mockDelete).toHaveBeenCalledWith({ environmentId: 'env', domainName: 'app.example.com' })
 })
 
+it('disables the actions of a domain without a service that can be edited', () => {
+  renderRow({ ...domain, routes: [{ ...domain.routes[0], service: { id: 'job-1', name: 'cron', type: 'JOB' } }] })
+  expect(screen.getByRole('button', { name: 'Edit app.example.com' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Check DNS for app.example.com' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Delete app.example.com' })).toBeDisabled()
+})
+
 it('renders the DNS status cell and rechecks on demand', async () => {
   const onCheckDns = jest.fn()
   const { userEvent } = renderWithProviders(
