@@ -15,11 +15,11 @@ jobs:
           node-version-file: '.nvmrc'
       - name: Enable Corepack
         run: corepack enable
-      - name: Fetch private Billing SDK
+      - name: Fetch dependencies
         env:
-          QOVERY_NPM_READ_TOKEN: ${{ secrets.QOVERY_NPM_READ_TOKEN }}
-        run: sh scripts/fetch-billing-sdk.sh
-      - name: yarn install
+          BILLING_NPM_READ_TOKEN: ${{ secrets.BILLING_NPM_READ_TOKEN }}
+        run: yarn install --immutable --mode=skip-build
+      - name: Install dependencies
         run: yarn install --immutable
 
   semantic-release:
@@ -36,10 +36,10 @@ jobs:
           node-version-file: '.nvmrc'
       - name: Enable Corepack
         run: corepack enable
-      - name: Fetch private Billing SDK
+      - name: Fetch dependencies
         env:
-          QOVERY_NPM_READ_TOKEN: ${{ secrets.QOVERY_NPM_READ_TOKEN }}
-        run: sh scripts/fetch-billing-sdk.sh
+          BILLING_NPM_READ_TOKEN: ${{ secrets.BILLING_NPM_READ_TOKEN }}
+        run: yarn install --immutable --mode=skip-build
       - name: Install dependencies
         run: yarn install --immutable
       - name: Launch Semantic release

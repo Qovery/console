@@ -22,12 +22,17 @@ nvm install
 nvm use
 ```
 
-Before installing dependencies, set `QOVERY_NPM_READ_TOKEN` to a read token for the private Billing SDK in the Qovery npm registry. Docker builds accept the same token as a BuildKit secret.
+Get the private Billing SDK read token from Keeper and add `BILLING_NPM_READ_TOKEN` to your local `.env`. Export it before running Yarn. GitHub Actions uses a repository secret with the same name.
+
+For Qovery builds, configure `BILLING_NPM_READ_TOKEN` as an application secret. The Console and Storybook images mount it while Yarn fetches dependencies. Custom browser configuration uses the `NX_PUBLIC_*` prefix.
 
 First use
 
 ```sh
-sh scripts/fetch-billing-sdk.sh && yarn && yarn setup
+set -a
+. ./.env
+set +a
+yarn install && yarn setup
 ```
 
 Start the project on [localhost:4200](http://localhost:4200)
