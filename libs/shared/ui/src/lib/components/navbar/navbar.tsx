@@ -10,6 +10,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -131,9 +132,10 @@ const NavbarRoot = forwardRef<ElementRef<'div'>, NavbarRootProps>(function Navba
     }
   }, [])
 
-  useEffect(() => {
+  const activeItem = activeId ? items.get(activeId) : undefined
+
+  useLayoutEffect(() => {
     const scroller = scrollRef.current
-    const activeItem = activeId ? items.get(activeId) : undefined
     if (!scroller || !activeItem || scroller.scrollWidth <= scroller.clientWidth) return
 
     const viewport = scroller.getBoundingClientRect()
@@ -143,7 +145,7 @@ const NavbarRoot = forwardRef<ElementRef<'div'>, NavbarRootProps>(function Navba
     } else if (item.right > viewport.right) {
       scroller.scrollLeft += item.right - viewport.right
     }
-  }, [activeId, items, recalculate])
+  }, [activeItem])
 
   const getIndicatorStyle = useCallback(
     (itemId: string | undefined) => {
@@ -213,6 +215,7 @@ const NavbarRoot = forwardRef<ElementRef<'div'>, NavbarRootProps>(function Navba
   return (
     <NavbarContext.Provider value={{ activeId, registerItem, unregisterItem, listRef }}>
       <div
+        role="navigation"
         {...props}
         ref={ref}
         className={twMerge('flex min-w-0 flex-row items-center justify-between', className)}
@@ -259,8 +262,8 @@ const NavbarItem = forwardRef<ElementRef<'a'>, NavbarItemProps>(function NavbarI
   const contentRef = useRef<HTMLSpanElement | null>(null)
   const isActive = active ?? activeId === id
 
-  // Register/unregister using useEffect to avoid infinite loops
-  useEffect(() => {
+  // Register before paint so the navbar can reveal the active item on first render.
+  useLayoutEffect(() => {
     if (itemRef.current && contentRef.current) {
       registerItem(id, itemRef.current, contentRef.current)
     }

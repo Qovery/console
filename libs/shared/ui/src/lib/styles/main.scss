@@ -86,7 +86,7 @@ body {
     }
   }
 
-  @media (any-pointer: coarse) {
+  @media (pointer: coarse) {
     // iOS Safari zooms into fields below 16px, including in landscape.
     input:not([type='checkbox'], [type='radio'], [type='range']),
     textarea,

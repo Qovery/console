@@ -14,6 +14,8 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
+  useRef,
   useState,
 } from 'react'
 import { twMerge } from '@qovery/shared/util-js'
@@ -92,11 +94,23 @@ interface SidebarRootProps extends ComponentPropsWithoutRef<'div'>, PropsWithChi
   mobileLabel?: string
 }
 
-function SidebarMobileToggle({ label, controls }: { label: string; controls: string }) {
+function SidebarMobileToggle({ label, controls, pathname }: { label: string; controls: string; pathname: string }) {
   const [expanded, setExpanded] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+
+  useLayoutEffect(() => {
+    const trigger = triggerRef.current
+    const document = trigger?.ownerDocument
+    // Restore focus before collapsing the previously visible navigation.
+    if (document?.getElementById(controls)?.contains(document.activeElement)) {
+      trigger?.focus({ preventScroll: true })
+    }
+    setExpanded(false)
+  }, [controls, pathname])
 
   return (
     <Button
+      ref={triggerRef}
       type="button"
       variant="plain"
       color="neutral"
@@ -163,8 +177,7 @@ const SidebarRoot = forwardRef<ElementRef<'div'>, SidebarRootProps>(function Sid
       >
         {mobileLabel ? (
           <>
-            {/* Reset the mobile disclosure on navigation while preserving the sidebar groups. */}
-            <SidebarMobileToggle key={pathname} label={mobileLabel} controls={contentId} />
+            <SidebarMobileToggle label={mobileLabel} controls={contentId} pathname={pathname} />
             <div
               id={contentId}
               className="hidden flex-col max-md:max-h-[50dvh] max-md:overflow-y-auto max-md:peer-aria-expanded:flex md:contents max-md:[&_:focus-visible]:-outline-offset-2 max-md:[&_a]:min-h-11 max-md:[&_button]:min-h-11"
@@ -262,6 +275,7 @@ const SidebarGroup = forwardRef<ElementRef<'div'>, SidebarGroupProps>(function S
 ) {
   const { pathname } = useSidebarContext()
   const [open, setOpen] = useState(defaultOpen ?? false)
+  const contentId = useId()
 
   const childLinks = Array.isArray(children) ? children : [children]
   const hasActiveChild = childLinks.some((child) => {
@@ -282,6 +296,7 @@ const SidebarGroup = forwardRef<ElementRef<'div'>, SidebarGroupProps>(function S
       <button
         type="button"
         data-testid="sidebar-group-trigger"
+        aria-controls={contentId}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
         className={twMerge(sidebarItemVariants())}
@@ -293,11 +308,9 @@ const SidebarGroup = forwardRef<ElementRef<'div'>, SidebarGroupProps>(function S
           className={`ml-auto transition-transform duration-200 ease-out ${open ? 'rotate-180' : ''}`}
         />
       </button>
-      {open && (
-        <div data-testid="sidebar-group-content" className="w-full">
-          {children}
-        </div>
-      )}
+      <div data-testid="sidebar-group-content" id={contentId} className="w-full" hidden={!open}>
+        {open && children}
+      </div>
     </div>
   )
 })

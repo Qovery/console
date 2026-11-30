@@ -52,4 +52,5 @@ export const Primary: Story = {
 export const Responsive: Story = {
   ...Primary,
   args: { mobileLabel: 'Settings sections' },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
 }
