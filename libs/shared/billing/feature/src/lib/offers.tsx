@@ -138,9 +138,17 @@ export function OfferModal({
         </Button>
       </div>
       <div className="flex flex-col gap-1">
-        <Heading level={2} className="break-words">
-          {c.title}
-        </Heading>
+        {inline ? (
+          <Heading level={2} className="break-words">
+            {c.title}
+          </Heading>
+        ) : (
+          <Dialog.Title asChild>
+            <Heading level={2} className="break-words">
+              {c.title}
+            </Heading>
+          </Dialog.Title>
+        )}
         {c.body
           .split('\n\n')
           .filter(Boolean)
@@ -173,10 +181,7 @@ export function OfferModal({
       width="min(520px, calc(100vw - 24px))"
       buttonClose={false}
     >
-      <div>
-        <Dialog.Title className="sr-only">{c.title}</Dialog.Title>
-        {body}
-      </div>
+      <div>{body}</div>
     </Modal>
   )
 }

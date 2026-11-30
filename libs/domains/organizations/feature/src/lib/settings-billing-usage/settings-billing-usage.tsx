@@ -208,7 +208,7 @@ export function BillingUsageView() {
   return (
     <BillingPageLayout
       title={!data ? 'Usage' : undefined}
-      description={!data ? 'Your plan, included resources, and usage.' : undefined}
+      description={!data ? 'Your plan and monthly consumption.' : undefined}
       headingSlot={setHeadingElement}
     >
       {match({ data, error, isLoading })

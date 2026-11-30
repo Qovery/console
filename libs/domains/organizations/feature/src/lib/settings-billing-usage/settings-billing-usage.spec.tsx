@@ -356,7 +356,7 @@ describe('BillingUsageView', () => {
     expect(config?.headers.get('Authorization')).toBe('Bearer user-token')
   })
 
-  it('should draw Plan details with SettingsHeading, its buttons on the right and the alerts under it', async () => {
+  it('should draw Usage with SettingsHeading, its buttons on the right and the alerts under it', async () => {
     mockUsage(baseUsage, {
       ...journeyRoutes(),
       '/invoices': () =>
@@ -384,7 +384,8 @@ describe('BillingUsageView', () => {
     renderWithProviders(<BillingUsageView />)
 
     // The same h1 as Invoices and Billing, in a SettingsHeading that holds the description and both buttons
-    const title = await screen.findByRole('heading', { level: 1, name: 'Plan details' })
+    await screen.findByRole('button', { name: 'Change plan' })
+    const title = screen.getByRole('heading', { level: 1, name: 'Usage' })
     const header = title.closest('.border-b') as HTMLElement
     expect(within(header).getByText(/Your plan and monthly consumption/)).toHaveClass('max-w-2xl')
     expect(await within(header).findByRole('button', { name: 'Change plan' })).toBeInTheDocument()

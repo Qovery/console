@@ -1,4 +1,5 @@
-import { act, fireEvent, getByTestId, render } from '__tests__/utils/setup-jest'
+import { getByTestId } from '@testing-library/react'
+import { renderWithProviders as render } from '@qovery/shared/util-tests'
 import Pagination, { type PaginationProps } from './pagination'
 
 const props: PaginationProps = {
@@ -16,35 +17,33 @@ describe('Pagination', () => {
     expect(baseElement).toBeTruthy()
   })
 
-  it('should call onNext on click on next', () => {
-    const { baseElement } = render(<Pagination {...props} />)
+  it('should call onNext on click on next', async () => {
+    const { baseElement, userEvent } = render(<Pagination {...props} />)
     const button = getByTestId(baseElement, 'button-next-page')
-    button.click()
+    await userEvent.click(button)
     expect(props.onNext).toHaveBeenCalled()
   })
 
-  it('should call onPrevious on click on previous', () => {
-    const { baseElement } = render(<Pagination {...props} />)
+  it('should call onPrevious on click on previous', async () => {
+    const { baseElement, userEvent } = render(<Pagination {...props} />)
     const button = getByTestId(baseElement, 'button-previous-page')
-    button.click()
+    await userEvent.click(button)
     expect(props.onPrevious).toHaveBeenCalled()
   })
 
   it('should have disabled buttons', () => {
     const { baseElement } = render(<Pagination {...props} previousDisabled nextDisabled />)
-    const buttonNext = getByTestId(baseElement, 'button-previous-page')
+    const buttonNext = getByTestId(baseElement, 'button-next-page')
     const buttonPrevious = getByTestId(baseElement, 'button-previous-page')
     expect(buttonNext).toBeDisabled()
     expect(buttonPrevious).toBeDisabled()
   })
 
   it('should call onPageSizeChange on change on select', async () => {
-    const { baseElement } = render(<Pagination {...props} />)
+    const { baseElement, userEvent } = render(<Pagination {...props} />)
     const select = getByTestId(baseElement, 'select-page-size')
 
-    await act(() => {
-      fireEvent.change(select, { target: { value: '10' } })
-    })
+    await userEvent.selectOptions(select, '10')
 
     expect(props.onPageSizeChange).toHaveBeenCalledWith('10')
   })
@@ -54,4 +53,16 @@ describe('Pagination', () => {
     expect(getByRole('button', { name: 'Previous page' })).toBeInTheDocument()
     expect(getByRole('button', { name: 'Next page' })).toBeInTheDocument()
   })
+})
+
+it('keeps navigation when the page size control is hidden and shows the control by default', async () => {
+  const onNext = jest.fn()
+  const { queryByTestId, getByRole, rerender, userEvent } = render(
+    <Pagination {...props} onNext={onNext} hidePageSize />
+  )
+  expect(queryByTestId('select-page-size')).not.toBeInTheDocument()
+  await userEvent.click(getByRole('button', { name: 'Next page' }))
+  expect(onNext).toHaveBeenCalledTimes(1)
+  rerender(<Pagination {...props} />)
+  expect(queryByTestId('select-page-size')).toBeInTheDocument()
 })

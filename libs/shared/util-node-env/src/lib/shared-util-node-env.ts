@@ -1,3 +1,5 @@
+import { DEFAULT_PRICING_API_URL } from './defaults'
+
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace NodeJS {
@@ -38,4 +40,4 @@ export const NODE_ENV = process.env.NODE_ENV,
   DEVOPS_COPILOT_API_BASE_URL = process.env.NX_PUBLIC_DEVOPS_COPILOT_API_BASE_URL,
   CHARGEBEE_PUBLISHABLE_KEY = process.env.NX_PUBLIC_CHARGEBEE_PUBLISHABLE_KEY,
   SLACK_BOT_API_URL = process.env.NX_PUBLIC_SLACK_BOT_API_URL,
-  PRICING_API_URL = process.env.NX_PUBLIC_PRICING_API_URL || 'https://billing-api.qovery.com'
+  PRICING_API_URL = process.env.NX_PUBLIC_PRICING_API_URL || DEFAULT_PRICING_API_URL

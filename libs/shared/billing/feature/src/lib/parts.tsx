@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useState } from 'react'
 import { match } from 'ts-pattern'
 import { BillingError, type PricingClient, billing } from '@qovery/shared/billing/data-access'
-import { BlockContent, Button, Callout, Skeleton, toast } from '@qovery/shared/ui'
+import { BlockContent, Button, Callout, Skeleton, Tooltip, toast } from '@qovery/shared/ui'
 
 export type Access = 'member' | 'billing' | 'demo'
 
@@ -150,4 +150,16 @@ export function startDownload(url: string) {
   document.body.appendChild(a)
   a.click()
   a.remove()
+}
+
+/** Disabled native buttons cannot receive pointer or keyboard events. */
+export function DisabledActionTooltip({ reason, children }: { reason?: string; children: ReactNode }) {
+  if (!reason) return children
+  return (
+    <Tooltip content={reason}>
+      <span tabIndex={0} aria-label={reason} className="inline-flex cursor-not-allowed [&>button]:pointer-events-none">
+        {children}
+      </span>
+    </Tooltip>
+  )
 }

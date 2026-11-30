@@ -103,6 +103,7 @@ export function UsageHistory({
   const orgs = h?.organizations ?? []
   const split = orgs.length > 1
   const table = h ? historyTable(h, scope) : undefined
+  const total = h && series ? table?.totals[h.series.indexOf(series)] : undefined
   const shownOrgs = scope === 'all' ? orgs : orgs.filter((o) => o.id === scope)
   const data = series
     ? series.points.map((p) => {
@@ -135,7 +136,7 @@ export function UsageHistory({
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           {h && series && (
             <p className="text-sm font-medium">
-              {metricName(series)}: {quantity(table?.totals[h.series.indexOf(series)] ?? 0, series.unit)}
+              {metricName(series)}: {total == null ? 'No data' : quantity(total, series.unit)}
             </p>
           )}
           <div className="flex flex-wrap items-center gap-2">

@@ -34,15 +34,15 @@ export function CancelDialog({
   const [error, setError] = useState('')
   const request = view.mode === 'request'
   const tooLong = [...feedback].length > CANCEL_FEEDBACK_MAX
-  const ready = !tooLong
+  const ready = Boolean(reason) && !tooLong
   async function submit() {
-    if (!ready || busy) return
+    if (!ready || !reason || busy) return
     setBusy(true)
     setError('')
     try {
       const r = await client.cancel!(organizationId, {
         confirm: view.organization_name,
-        reason: reason || 'other',
+        reason,
         feedback: feedback.trim() || undefined,
       })
       notifySuccess(
@@ -132,7 +132,7 @@ export function CancelDialog({
             </p>
           </div>
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-2 font-medium">Why are you leaving? (optional)</legend>
+            <legend className="mb-2 font-medium">Why are you leaving?</legend>
             <RadioGroup.Root
               className="grid grid-cols-1 gap-2 sm:grid-cols-2"
               value={reason}

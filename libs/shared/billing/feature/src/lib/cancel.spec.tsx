@@ -3,7 +3,7 @@ import type { PricingClient } from '@qovery/shared/billing/data-access'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { CancelDialog } from './cancel'
 
-it('allows cancellation with one explicit confirmation and no required feedback', async () => {
+it('requires a selected reason before cancellation, without requiring written feedback', async () => {
   const cancel = jest.fn().mockResolvedValue({ status: 'cancelled' })
   const client = { mode: 'live', cancel } as unknown as PricingClient
   const view: Cancellation = {
@@ -28,6 +28,8 @@ it('allows cancellation with one explicit confirmation and no required feedback'
   )
   expect(cancel).not.toHaveBeenCalled()
   expect(screen.queryByLabelText(/Type .* to confirm/)).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Cancel subscription', exact: true })).toBeDisabled()
+  await userEvent.click(screen.getByRole('radio', { name: 'Something else' }))
   await userEvent.click(screen.getByRole('button', { name: 'Cancel subscription', exact: true }))
   expect(cancel).toHaveBeenCalledWith('org-a', { confirm: 'Northwind', reason: 'other', feedback: undefined })
   expect(onDone).toHaveBeenCalled()

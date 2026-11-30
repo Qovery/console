@@ -84,6 +84,8 @@ function Tile({ label, value, hint }: { label: string; value: React.ReactNode; h
   )
 }
 
+const PAGE_SIZE = 10
+
 const minutes = (n: number) => quantity(n >= 100 ? Math.round(n) : Math.round(n * 10) / 10, 'minutes')
 const pct = (x: number) => `${Math.round(x * 100)}%`
 const when = (iso: string) =>
@@ -159,14 +161,10 @@ export function BuildUsage({
     d?.by_size.find((s) => s.size === code)?.name ?? d?.builder_sizes.find((s) => s.code === code)?.name ?? code
   const t = d?.totals
   const rows = d
-    ? buildServiceRows(
-        [...d.services],
-        { q: '', type: '', size: '', built: ranking === 'counted_build_minutes' ? 'built' : 'all' },
-        { key: ranking, desc: true }
-      )
+    ? buildServiceRows([...d.services], { q: '', type: '', size: '', built: 'all' }, { key: ranking, desc: true })
     : []
-  const pageIndex = Math.min(page, Math.max(0, Math.ceil(rows.length / 10) - 1))
-  const visibleRows = rows.slice(pageIndex * 10, (pageIndex + 1) * 10)
+  const pageIndex = Math.min(page, Math.max(0, Math.ceil(rows.length / PAGE_SIZE) - 1))
+  const visibleRows = rows.slice(pageIndex * PAGE_SIZE, (pageIndex + 1) * PAGE_SIZE)
   const flush = view === 'services' || (embedded && view === 'summary')
   const multiOrg = staff && d?.organizations && Object.keys(d.organizations).length > 1
 
@@ -530,12 +528,13 @@ export function BuildUsage({
                   {rows.length > 0 && (
                     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral p-4">
                       <p className="text-sm text-neutral-subtle">
-                        {pageIndex * 10 + 1}–{Math.min((pageIndex + 1) * 10, rows.length)} of {rows.length} services
+                        {pageIndex * PAGE_SIZE + 1}–{Math.min((pageIndex + 1) * PAGE_SIZE, rows.length)} of{' '}
+                        {rows.length} services
                       </p>
                       <Pagination
                         hidePageSize
                         previousDisabled={pageIndex === 0}
-                        nextDisabled={(pageIndex + 1) * 10 >= rows.length}
+                        nextDisabled={(pageIndex + 1) * PAGE_SIZE >= rows.length}
                         onPrevious={() => setPage(pageIndex - 1)}
                         onNext={() => setPage(pageIndex + 1)}
                       />

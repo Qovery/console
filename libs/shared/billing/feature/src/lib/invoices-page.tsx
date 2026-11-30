@@ -30,6 +30,7 @@ import {
   BillingAccessError,
   BillingRolesOnly,
   CardSkeleton,
+  DisabledActionTooltip,
   errorText,
   isBillingAccess,
   notifySuccess,
@@ -303,18 +304,26 @@ function Invoices({ organizationId, client, onManagePaymentMethod }: Omit<Invoic
             Pay now with the card on file, or update your payment method first.
             <div className="mt-3 flex flex-wrap gap-2">
               {oldestDue && (
-                <Button
-                  size="md"
-                  color="brand"
-                  disabled={!actions || !!paying || payBlocked(pay[oldestDue.id])}
-                  onClick={() => setConfirm(oldestDue)}
+                <DisabledActionTooltip
+                  reason={!actions ? 'Invoice payments are not available for this billing account.' : undefined}
                 >
-                  Retry payment
-                </Button>
+                  <Button
+                    size="md"
+                    color="brand"
+                    disabled={!actions || !!paying || payBlocked(pay[oldestDue.id])}
+                    onClick={() => setConfirm(oldestDue)}
+                  >
+                    Retry payment
+                  </Button>
+                </DisabledActionTooltip>
               )}
-              <Button size="md" variant="outline" color="neutral" disabled={!actions} onClick={updateCard}>
-                Update payment method
-              </Button>
+              <DisabledActionTooltip
+                reason={!actions ? 'Payment method changes are not available for this billing account.' : undefined}
+              >
+                <Button size="md" variant="outline" color="neutral" disabled={!actions} onClick={updateCard}>
+                  Update payment method
+                </Button>
+              </DisabledActionTooltip>
             </div>
           </Callout.Text>
         </Callout.Root>
@@ -353,17 +362,21 @@ function Invoices({ organizationId, client, onManagePaymentMethod }: Omit<Invoic
             </Button>
           </div>
         ) : (
-          <Button
-            size="md"
-            variant="outline"
-            color="neutral"
-            disabled={!actions || shown.length === 0}
-            onClick={downloadAll}
+          <DisabledActionTooltip
+            reason={!actions ? 'Invoice downloads are not available for this billing account.' : undefined}
           >
-            <Icon iconName="download" iconStyle="regular" />
-            {page.next_offset ? 'Download loaded invoices' : 'Download all'}
-            {shown.length ? ` (${shown.length})` : ''}
-          </Button>
+            <Button
+              size="md"
+              variant="outline"
+              color="neutral"
+              disabled={!actions || shown.length === 0}
+              onClick={downloadAll}
+            >
+              <Icon iconName="download" iconStyle="regular" />
+              {page.next_offset ? 'Download loaded invoices' : 'Download all'}
+              {shown.length ? ` (${shown.length})` : ''}
+            </Button>
+          </DisabledActionTooltip>
         )}
       </div>
       {Boolean(error) && (
@@ -460,31 +473,50 @@ function Invoices({ organizationId, client, onManagePaymentMethod }: Omit<Invoic
                             </Button>
                           </Tooltip>
                         )}
-                        <Tooltip content="Download invoice">
-                          <Button
-                            iconOnly
-                            size="sm"
-                            variant="outline"
-                            color="neutral"
-                            disabled={!actions || downloading === inv.id || !!bulk}
-                            loading={downloading === inv.id}
-                            onClick={() => downloadOne(inv)}
-                            aria-label={`Download invoice ${inv.id}`}
+                        <Tooltip
+                          content={
+                            !actions
+                              ? 'Invoice downloads are not available for this billing account.'
+                              : 'Download invoice'
+                          }
+                        >
+                          <span
+                            tabIndex={!actions ? 0 : undefined}
+                            className={
+                              !actions ? 'inline-flex cursor-not-allowed [&>button]:pointer-events-none' : 'inline-flex'
+                            }
                           >
-                            <Icon iconName="download" iconStyle="regular" />
-                          </Button>
+                            <Button
+                              iconOnly
+                              size="sm"
+                              variant="outline"
+                              color="neutral"
+                              disabled={!actions || downloading === inv.id || !!bulk}
+                              loading={downloading === inv.id}
+                              onClick={() => downloadOne(inv)}
+                              aria-label={`Download invoice ${inv.id}`}
+                            >
+                              <Icon iconName="download" iconStyle="regular" />
+                            </Button>
+                          </span>
                         </Tooltip>
                         {inv.collectable && !aws && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            color="neutral"
-                            disabled={!actions || blocked || !!paying}
-                            loading={paying === inv.id}
-                            onClick={() => setConfirm(inv)}
+                          <DisabledActionTooltip
+                            reason={
+                              !actions ? 'Invoice payments are not available for this billing account.' : undefined
+                            }
                           >
-                            {ps?.payment ? 'Retry payment' : 'Pay now'}
-                          </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              color="neutral"
+                              disabled={!actions || blocked || !!paying}
+                              loading={paying === inv.id}
+                              onClick={() => setConfirm(inv)}
+                            >
+                              {ps?.payment ? 'Retry payment' : 'Pay now'}
+                            </Button>
+                          </DisabledActionTooltip>
                         )}
                       </div>
                       {ps?.error && (

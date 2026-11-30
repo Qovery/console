@@ -110,3 +110,19 @@ it('uses one period selector for history and the build breakdown', async () => {
   expect(usageHistory).toHaveBeenLastCalledWith('org-a', { from: '2026-10-01', to: '2026-10-31', granularity: 'month' })
   expect(buildUsage).toHaveBeenLastCalledWith('org-a', { from: '2026-10-01', to: '2026-10-31', granularity: 'month' })
 })
+
+it.each([true, false])('distinguishes missing history from zero usage (missing: %s)', async (missing) => {
+  const data: UsageHistoryData = {
+    ...history,
+    series: [
+      {
+        ...history.series[0],
+        total: 0,
+        points: [{ period: '2026-11', quantity: 0, by_organization: { 'org-a': 0 }, no_data: missing }],
+      },
+    ],
+  }
+  const client = { usageHistory: jest.fn().mockResolvedValue(data) } as unknown as PricingClient
+  renderWithProviders(<UsageHistory organizationId="org-a" client={client} />)
+  expect(await screen.findByText(`Build + deploy minutes: ${missing ? 'No data' : '0 minutes'}`)).toBeInTheDocument()
+})

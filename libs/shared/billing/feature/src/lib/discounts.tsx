@@ -255,7 +255,7 @@ export function DiscountsCard({
             className="border-t border-neutral"
           >
             <Accordion.Item value="available">
-              <h3>
+              <Heading level={3}>
                 <Accordion.Trigger
                   className="w-full cursor-pointer justify-between gap-3 px-4 text-left focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-strong"
                   iconClassName="order-2 ml-auto"
@@ -263,7 +263,7 @@ export function DiscountsCard({
                   <span className="flex-1 font-medium">Available discounts</span>
                   {upTo > 0 && <span className="text-sm font-normal text-neutral-subtle">Up to {pct(upTo)} off</span>}
                 </Accordion.Trigger>
-              </h3>
+              </Heading>
               <Accordion.Content>
                 <div className="divide-y divide-neutral border-t border-neutral">
                   {view.discounts.map((d) => {

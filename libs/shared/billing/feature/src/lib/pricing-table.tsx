@@ -38,7 +38,7 @@ export interface PricingTableProps {
   tooltips?: boolean
 }
 
-// Inline icons: the table needs no icon font, so it also renders where none is loaded (the embed).
+// Inline icons used by the plan comparison table.
 const Check = ({ className = '' }: { className?: string }) => (
   <svg viewBox="0 0 16 16" className={`inline-block h-3.5 w-3.5 fill-current ${className}`} aria-hidden="true">
     <path d="M13.5 3.5 6 11 2.5 7.5l-1 1L6 13l8.5-8.5z" />
@@ -410,7 +410,7 @@ export function PricingTable({
                       {row.description &&
                         (tooltips ? (
                           <Tooltip content={<span className="max-w-64 text-sm">{row.description}</span>}>
-                            <span tabIndex={0} className="cursor-help text-neutral-subtle">
+                            <span tabIndex={0} aria-label={row.description} className="cursor-help text-neutral-subtle">
                               <InfoIcon />
                             </span>
                           </Tooltip>

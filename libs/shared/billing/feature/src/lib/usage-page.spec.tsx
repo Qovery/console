@@ -143,3 +143,29 @@ describe('UsagePage', () => {
     expect(screen.queryByText('Email notifications')).not.toBeInTheDocument()
   })
 })
+
+it('keeps usage insights available when the optional usage endpoints are absent', async () => {
+  const client = readOnlyClient({
+    usage_insights: {
+      from: '2026-10-01',
+      to: '2026-10-31',
+      series: [],
+      projection: [],
+      deployment_months: [
+        {
+          month: '2026-10',
+          deployments: 3,
+          build_minutes: 5,
+          deploy_minutes: 10,
+          minutes: 15,
+          included: 8000,
+          over_minutes: 0,
+          cost: 0,
+        },
+      ],
+    },
+  })
+  renderWithProviders(<UsagePage organizationId="org-northwind" client={client} offers="none" />)
+  expect(await screen.findByText('Deployment minutes per month')).toBeInTheDocument()
+  expect(screen.getByText('Organization', { exact: true })).toBeInTheDocument()
+})

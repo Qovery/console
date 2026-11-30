@@ -397,26 +397,26 @@ function MonthsPanel({ months, currency, amounts }: { months: DeploymentMonth[];
         <TablePrimitives.Table.Root containerClassName="rounded-none border-0" className="w-full text-sm">
           <TablePrimitives.Table.Header className="text-xs">
             <TablePrimitives.Table.Row className="text-left text-neutral-subtle">
-              <TablePrimitives.Table.ColumnHeaderCell className="font-normal">
+              <TablePrimitives.Table.ColumnHeaderCell className="px-0 font-normal">
                 Month
               </TablePrimitives.Table.ColumnHeaderCell>
-              <TablePrimitives.Table.ColumnHeaderCell className="text-right font-normal">
+              <TablePrimitives.Table.ColumnHeaderCell className="px-0 text-right font-normal">
                 Deployments
               </TablePrimitives.Table.ColumnHeaderCell>
-              <TablePrimitives.Table.ColumnHeaderCell className="text-right font-normal">
+              <TablePrimitives.Table.ColumnHeaderCell className="px-0 text-right font-normal">
                 Build
               </TablePrimitives.Table.ColumnHeaderCell>
-              <TablePrimitives.Table.ColumnHeaderCell className="text-right font-normal">
+              <TablePrimitives.Table.ColumnHeaderCell className="px-0 text-right font-normal">
                 Deploy
               </TablePrimitives.Table.ColumnHeaderCell>
-              <TablePrimitives.Table.ColumnHeaderCell className="text-right font-normal">
+              <TablePrimitives.Table.ColumnHeaderCell className="px-0 text-right font-normal">
                 Above the plan
               </TablePrimitives.Table.ColumnHeaderCell>
-              <TablePrimitives.Table.ColumnHeaderCell className="text-right font-normal">
+              <TablePrimitives.Table.ColumnHeaderCell className="px-0 text-right font-normal">
                 Included
               </TablePrimitives.Table.ColumnHeaderCell>
               {amounts && (
-                <TablePrimitives.Table.ColumnHeaderCell className="text-right font-normal">
+                <TablePrimitives.Table.ColumnHeaderCell className="px-0 text-right font-normal">
                   Estimated cost
                 </TablePrimitives.Table.ColumnHeaderCell>
               )}
@@ -425,14 +425,14 @@ function MonthsPanel({ months, currency, amounts }: { months: DeploymentMonth[];
           <TablePrimitives.Table.Body className="divide-y divide-neutral">
             {months.map((m, i) => (
               <TablePrimitives.Table.Row key={m.month}>
-                <TablePrimitives.Table.Cell className="text-neutral">
+                <TablePrimitives.Table.Cell className="h-auto px-0 py-1.5 text-neutral">
                   {monthLabel(m.month)}
                   {i === months.length - 1 ? <span className="text-sm text-neutral-subtle"> (so far)</span> : ''}
                 </TablePrimitives.Table.Cell>
-                <TablePrimitives.Table.Cell className="text-right text-neutral">
+                <TablePrimitives.Table.Cell className="h-auto px-0 py-1.5 text-right text-neutral">
                   {num(m.deployments)}
                 </TablePrimitives.Table.Cell>
-                <TablePrimitives.Table.Cell className="text-right text-neutral">
+                <TablePrimitives.Table.Cell className="h-auto px-0 py-1.5 text-right text-neutral">
                   <span className="whitespace-nowrap">{num(m.build_minutes)} min</span>
                   {m.build_billed_minutes != null && m.build_billed_minutes > m.build_minutes + 0.5 && (
                     <div className="text-sm text-neutral-subtle">
@@ -440,7 +440,7 @@ function MonthsPanel({ months, currency, amounts }: { months: DeploymentMonth[];
                     </div>
                   )}
                 </TablePrimitives.Table.Cell>
-                <TablePrimitives.Table.Cell className="text-right text-neutral">
+                <TablePrimitives.Table.Cell className="h-auto px-0 py-1.5 text-right text-neutral">
                   <span className="whitespace-nowrap">{num(m.deploy_minutes)} min</span>
                 </TablePrimitives.Table.Cell>
                 <TablePrimitives.Table.Cell
@@ -448,11 +448,11 @@ function MonthsPanel({ months, currency, amounts }: { months: DeploymentMonth[];
                 >
                   {m.over_minutes > 0 ? `${num(m.over_minutes)} min` : 'none'}
                 </TablePrimitives.Table.Cell>
-                <TablePrimitives.Table.Cell className="text-right text-neutral">
+                <TablePrimitives.Table.Cell className="h-auto px-0 py-1.5 text-right text-neutral">
                   {m.included != null ? `${num(m.included)} min` : 'Unlimited'}
                 </TablePrimitives.Table.Cell>
                 {amounts && (
-                  <TablePrimitives.Table.Cell className="text-right text-neutral">
+                  <TablePrimitives.Table.Cell className="h-auto px-0 py-1.5 text-right text-neutral">
                     {money(m.cost, currency)}
                   </TablePrimitives.Table.Cell>
                 )}
@@ -514,22 +514,22 @@ function BuilderPanel({ sizes, currency, amounts }: { sizes: BuilderSize[]; curr
         <TablePrimitives.Table.Root containerClassName="rounded-none border-0" className="w-full text-sm">
           <TablePrimitives.Table.Header className="text-xs">
             <TablePrimitives.Table.Row className="text-left text-neutral-subtle">
-              <TablePrimitives.Table.ColumnHeaderCell className="font-normal">
+              <TablePrimitives.Table.ColumnHeaderCell className="px-0 font-normal">
                 Builder
               </TablePrimitives.Table.ColumnHeaderCell>
-              <TablePrimitives.Table.ColumnHeaderCell className="hidden font-normal sm:table-cell">
+              <TablePrimitives.Table.ColumnHeaderCell className="hidden px-0 font-normal sm:table-cell">
                 Up to
               </TablePrimitives.Table.ColumnHeaderCell>
-              <TablePrimitives.Table.ColumnHeaderCell className="text-right font-normal">
+              <TablePrimitives.Table.ColumnHeaderCell className="px-0 text-right font-normal">
                 One build minute counts
               </TablePrimitives.Table.ColumnHeaderCell>
               {priced && (
-                <TablePrimitives.Table.ColumnHeaderCell className="text-right font-normal">
+                <TablePrimitives.Table.ColumnHeaderCell className="px-0 text-right font-normal">
                   Beyond the plan
                 </TablePrimitives.Table.ColumnHeaderCell>
               )}
               {priced && sizes.some((s) => s.prepaid_per_minute) && (
-                <TablePrimitives.Table.ColumnHeaderCell className="hidden text-right font-normal sm:table-cell">
+                <TablePrimitives.Table.ColumnHeaderCell className="hidden px-0 text-right font-normal sm:table-cell">
                   Prepaid yearly
                 </TablePrimitives.Table.ColumnHeaderCell>
               )}
@@ -538,7 +538,7 @@ function BuilderPanel({ sizes, currency, amounts }: { sizes: BuilderSize[]; curr
           <TablePrimitives.Table.Body>
             {sizes.map((s, i) => (
               <TablePrimitives.Table.Row key={s.code} className="border-t border-neutral">
-                <TablePrimitives.Table.Cell className="text-neutral">
+                <TablePrimitives.Table.Cell className="h-auto px-0 py-1.5 text-neutral">
                   {s.name}
                   {i === 0 && <span className="text-sm text-neutral-subtle"> (default)</span>}
                   {s.listed === false && <span className="text-sm text-neutral-subtle"> (on request)</span>}
@@ -546,19 +546,19 @@ function BuilderPanel({ sizes, currency, amounts }: { sizes: BuilderSize[]; curr
                     up to {num(s.max_cpu_milli / 1000)} vCPU, {num(s.max_ram_gib)} GiB
                   </div>
                 </TablePrimitives.Table.Cell>
-                <TablePrimitives.Table.Cell className="hidden whitespace-nowrap text-neutral-subtle sm:table-cell">
+                <TablePrimitives.Table.Cell className="hidden h-auto whitespace-nowrap px-0 py-1.5 text-neutral-subtle sm:table-cell">
                   {num(s.max_cpu_milli / 1000)} vCPU, {num(s.max_ram_gib)} GiB
                 </TablePrimitives.Table.Cell>
-                <TablePrimitives.Table.Cell className="whitespace-nowrap text-right text-neutral">
+                <TablePrimitives.Table.Cell className="h-auto whitespace-nowrap px-0 py-1.5 text-right text-neutral">
                   {s.multiplier === 1 ? '1 min' : `${num(s.multiplier)} min`}
                 </TablePrimitives.Table.Cell>
                 {priced && (
-                  <TablePrimitives.Table.Cell className="whitespace-nowrap text-right text-neutral">
+                  <TablePrimitives.Table.Cell className="h-auto whitespace-nowrap px-0 py-1.5 text-right text-neutral">
                     {s.price_per_minute ? `${money(Math.round(s.price_per_minute), currency)}/min` : '—'}
                   </TablePrimitives.Table.Cell>
                 )}
                 {priced && sizes.some((x) => x.prepaid_per_minute) && (
-                  <TablePrimitives.Table.Cell className="hidden whitespace-nowrap text-right text-positive sm:table-cell">
+                  <TablePrimitives.Table.Cell className="hidden h-auto whitespace-nowrap px-0 py-1.5 text-right text-positive sm:table-cell">
                     {s.prepaid_per_minute ? `${money(Math.round(s.prepaid_per_minute), currency)}/min` : '—'}
                   </TablePrimitives.Table.Cell>
                 )}

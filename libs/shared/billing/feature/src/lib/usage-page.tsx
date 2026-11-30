@@ -40,6 +40,7 @@ import { PricingTable } from './pricing-table'
 import { ProposalHost } from './proposals'
 import { ReactivateFlow, SubscriptionEndedBanner } from './reactivate'
 import { UsageHistory } from './usage-history'
+import { UsageInsights } from './usage-insights'
 import { date, money, num, valueText } from './utils/format'
 import { estimateLineLabel } from './utils/format'
 import { INTERNAL_NOTHING_BILLED, changeBlockedText, signupTrialText } from './utils/subscription-rules'
@@ -346,7 +347,7 @@ export function UsagePage({
   return (
     <div>
       {heading({
-        title: 'Plan details',
+        title: 'Usage',
         description: 'Your plan and monthly consumption.',
         actions,
       })}
@@ -587,14 +588,14 @@ export function UsagePage({
           onChanged={load}
         />
 
-        {(client.usageHistory || client.buildUsage) && (
+        {(client.usageHistory || client.buildUsage || u.usage_insights) && (
           <div>
             <Heading level={2} className="mb-3">
               Usage
             </Heading>
             <div className="rounded-t-lg border-x border-t border-neutral bg-surface-neutral-subtle px-4 pb-2">
               <Navbar.Root activeId={usageView} ariaLabel="Usage views">
-                {(client.usageHistory || client.buildUsage) && (
+                {(client.usageHistory || client.buildUsage || u.usage_insights) && (
                   <Navbar.Item
                     id="organization"
                     active={usageView === 'organization'}
@@ -646,7 +647,11 @@ export function UsagePage({
                     />
                   ) : client.buildUsage ? (
                     <BuildUsage organizationId={organizationId} client={client} view="summary" embedded />
-                  ) : null}
+                  ) : (
+                    <div className="p-4">
+                      <UsageInsights usage={u} />
+                    </div>
+                  )}
                 </div>
               ) : (
                 <BuildUsage organizationId={organizationId} client={client} view="services" embedded />
