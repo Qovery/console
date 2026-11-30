@@ -44,10 +44,12 @@ COPY package.json yarn.lock .yarnrc.yml ./
 COPY .yarn .yarn
 COPY scripts/fetch-billing-sdk.sh scripts/
 RUN --mount=type=cache,target=/root/.yarn \
-    --mount=type=secret,id=QOVERY_NPM_READ_TOKEN \
-    if [ -f /run/secrets/QOVERY_NPM_READ_TOKEN ]; then \
-      QOVERY_NPM_READ_TOKEN="$(cat /run/secrets/QOVERY_NPM_READ_TOKEN)" sh scripts/fetch-billing-sdk.sh; \
+    --mount=type=secret,id=BILLING_NPM_READ_TOKEN \
+    billing_sdk_token= && \
+    if [ -f /run/secrets/BILLING_NPM_READ_TOKEN ]; then \
+      billing_sdk_token="$(cat /run/secrets/BILLING_NPM_READ_TOKEN)"; \
     fi && \
+    QOVERY_NPM_READ_TOKEN="$billing_sdk_token" sh scripts/fetch-billing-sdk.sh && \
     yarn install --immutable
 
 # Copy source files (use .dockerignore to exclude unnecessary files)

@@ -1,10 +1,6 @@
 #!/bin/sh
 set -eu
 
-if [ -z "${QOVERY_NPM_READ_TOKEN:-}" ]; then
-  exit 0
-fi
-
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 yarn="$root/.yarn/releases/yarn-berry.cjs"
@@ -22,6 +18,17 @@ version=$(node -p 'require("./package.json").dependencies["qovery-pricing-typesc
 set -- "$cache"/qovery-pricing-typescript-axios-npm-"$version"-*.zip
 if [ -s "$1" ]; then
   exit 0
+fi
+if [ -z "${QOVERY_NPM_READ_TOKEN:-}" ] && [ -f .env ]; then
+  QOVERY_NPM_READ_TOKEN="$(node -e '
+    const { readFileSync } = require("node:fs")
+    const { parseEnv } = require("node:util")
+    process.stdout.write(parseEnv(readFileSync(".env", "utf8")).QOVERY_NPM_READ_TOKEN ?? "")
+  ')"
+fi
+if [ -z "${QOVERY_NPM_READ_TOKEN:-}" ]; then
+  echo 'Set QOVERY_NPM_READ_TOKEN in .env or in your environment to download the private Billing SDK.' >&2
+  exit 1
 fi
 
 scratch=$(mktemp -d)

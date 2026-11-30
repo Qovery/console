@@ -6,8 +6,7 @@ import { viteStaticCopy } from 'vite-plugin-static-copy'
 
 export default defineConfig(({ mode }) => {
   const envDir = resolve(process.env.QOVERY_CONSOLE_ENV_DIR ?? process.cwd())
-  const clientEnv = loadEnv(mode, envDir, '')
-  delete clientEnv.QOVERY_CONSOLE_ENV_DIR
+  const clientEnv = { ...loadEnv(mode, envDir, 'NX_PUBLIC_'), NODE_ENV: process.env.NODE_ENV }
 
   return {
     root: __dirname,
