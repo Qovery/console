@@ -204,6 +204,8 @@ export function OrganizationDomainsContent() {
   const visibleDomains = filters.status
     ? pageDomains.filter((domain) => getStatus(domain) === filters.status)
     : pageDomains
+  // A status filter can only tell which rows match once the checks are back, which is not an empty result.
+  const isWaitingForStatusFilter = Boolean(filters.status) && pageDomains.length > 0 && !statusCounts
   const statusFacets = new Map(
     DOMAIN_DNS_STATUSES.filter((status) => statusCounts?.has(status)).map((status) => [
       status as string,
@@ -376,7 +378,7 @@ export function OrganizationDomainsContent() {
                       </Button>
                     </Table.Cell>
                   </Table.Row>
-                ) : isLoadingResults ? (
+                ) : isLoadingResults || isWaitingForStatusFilter ? (
                   <OrganizationDomainsSkeletonRows />
                 ) : !visibleDomains.length ? (
                   <Table.Row>

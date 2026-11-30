@@ -357,6 +357,30 @@ it('counts DNS statuses on the page and filters the page by status', async () =>
   expect(screen.getByText('www.example.com')).toBeInTheDocument()
 })
 
+it('shows skeleton rows instead of an empty status filter result while the DNS checks load', async () => {
+  mockDnsStatuses = new Map([['env:app.example.com', { status: 'failing', details: [] }]])
+  const { container, userEvent } = renderWithProviders(<OrganizationDomainsContent />)
+  const skeletonRows = () => container.querySelectorAll('tbody tr[aria-hidden="true"]')
+  const search = screen.getByRole('textbox', { name: 'Search domains' })
+  await userEvent.click(screen.getByRole('button', { name: '1 failing' }))
+  expect(screen.getByText('app.example.com')).toBeInTheDocument()
+
+  // A new search keeps the status filter, but the checks of its rows are not back yet.
+  mockDnsStatuses = new Map()
+  await userEvent.type(search, 'app')
+  await waitFor(() =>
+    expect(mockList.mock.lastCall[0]).toEqual(expect.arrayContaining([expect.objectContaining({ search: 'app' })]))
+  )
+  expect(skeletonRows()).toHaveLength(10)
+  expect(screen.queryByText('No failing domains on this page.')).not.toBeInTheDocument()
+
+  // The checks are back and no row matches. A trailing space renders again without changing the search.
+  mockDnsStatuses = new Map([['env:app.example.com', { status: 'valid', details: [] }]])
+  await userEvent.type(search, ' ')
+  expect(skeletonRows()).toHaveLength(0)
+  expect(screen.getByText('No failing domains on this page.')).toBeInTheDocument()
+})
+
 it('reads the page size from the URL and writes it back on the first page', async () => {
   mockSearch = { page: 1, pageSize: 10 }
   const { userEvent } = renderWithProviders(<OrganizationDomainsContent />)
