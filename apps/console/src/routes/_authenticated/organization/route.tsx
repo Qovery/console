@@ -790,7 +790,7 @@ function OrganizationRoute() {
 
               <Suspense fallback={<MainLoader />}>
                 <>
-                  <div className="sticky top-0 z-header border-b border-neutral bg-background-secondary px-4">
+                  <div className="sticky top-0 z-header border-b border-neutral bg-background-secondary pl-4 md:px-4">
                     <Navbar.Root activeId={activeTabId} className="container relative mx-0 -mb-px">
                       {navigationContext && <NavigationBar context={navigationContext} />}
                     </Navbar.Root>

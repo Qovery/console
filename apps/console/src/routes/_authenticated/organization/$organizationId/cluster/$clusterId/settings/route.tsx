@@ -144,7 +144,7 @@ function RouteComponent() {
         <aside
           className={twMerge(
             clsx(
-              'relative shrink-0 self-stretch border-b border-neutral pb-4 md:min-h-[calc(100dvh-2.75rem-4rem)] md:w-52 md:border-b-0 md:border-r md:pb-0',
+              'relative shrink-0 self-stretch border-b border-neutral md:min-h-[calc(100dvh-2.75rem-4rem)] md:w-52 md:border-b-0 md:border-r',
               {
                 'md:w-60': eksAnywhereCluster,
               }
@@ -152,7 +152,10 @@ function RouteComponent() {
           )}
         >
           <div className="md:sticky md:top-16">
-            <Sidebar.Root className="mt-6 group-has-[[data-wide-credentials-banner]]/cluster-settings:mt-0">
+            <Sidebar.Root
+              mobileLabel="Settings sections"
+              className="group-has-[[data-wide-credentials-banner]]/cluster-settings:mt-0 md:mt-6"
+            >
               {LINKS_SETTINGS.map((link) => (
                 <Sidebar.Item key={link.to} to={link.to} icon={link.icon}>
                   {link.title}

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { Sidebar } from './sidebar'
 
@@ -33,6 +34,48 @@ describe('Sidebar', () => {
       </Sidebar.Root>
     )
     expect(baseElement).toBeTruthy()
+  })
+
+  it('closes the mobile disclosure and restores focus when the route changes', async () => {
+    function TestSidebar() {
+      const [currentPath, setCurrentPath] = useState('/general')
+      mockPathname = currentPath
+
+      return (
+        <Sidebar.Root mobileLabel="Settings sections">
+          <Sidebar.Item to="/general">General</Sidebar.Item>
+          <Sidebar.Item
+            to="/deployment"
+            onClick={(event) => {
+              event.preventDefault()
+              setCurrentPath('/deployment')
+            }}
+          >
+            Deployment
+          </Sidebar.Item>
+        </Sidebar.Root>
+      )
+    }
+
+    const { userEvent } = renderWithProviders(<TestSidebar />)
+    const toggle = () => screen.getByRole('button', { name: 'Settings sections' })
+
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false')
+
+    await userEvent.click(toggle())
+
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true')
+    const deployment = screen.getByRole('link', { name: 'Deployment' })
+    expect(document.getElementById(toggle().getAttribute('aria-controls') ?? '')).toContainElement(deployment)
+    await userEvent.tab()
+    await userEvent.tab()
+    expect(deployment).toHaveFocus()
+
+    await userEvent.keyboard('{Enter}')
+
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false')
+    expect(toggle()).toHaveFocus()
+    expect(deployment).toHaveAttribute('aria-current', 'page')
   })
 
   it('should render item with icon', () => {
@@ -75,7 +118,7 @@ describe('Sidebar', () => {
 
     await userEvent.click(trigger)
 
-    expect(screen.getByTestId('sidebar-group-content')).toBeInTheDocument()
+    expect(screen.getByTestId('sidebar-group-content')).toBeVisible()
     expect(screen.getByText('General')).toBeInTheDocument()
     expect(screen.getByText('Dependencies')).toBeInTheDocument()
   })
@@ -92,7 +135,7 @@ describe('Sidebar', () => {
       </Sidebar.Root>
     )
 
-    expect(screen.getByTestId('sidebar-group-content')).toBeInTheDocument()
+    expect(screen.getByTestId('sidebar-group-content')).toBeVisible()
   })
 
   it('should render item with badge', () => {
@@ -137,10 +180,13 @@ describe('Sidebar', () => {
     const trigger = screen.getByTestId('sidebar-group-trigger')
     const content = screen.getByTestId('sidebar-group-content')
 
-    expect(content).toBeInTheDocument()
+    expect(content).toBeVisible()
+    expect(trigger).toHaveAttribute('aria-controls', content.id)
 
     await userEvent.click(trigger)
 
-    expect(screen.queryByTestId('sidebar-group-content')).not.toBeInTheDocument()
+    expect(content).not.toBeVisible()
+    expect(trigger).toHaveAttribute('aria-controls', content.id)
+    expect(screen.queryByRole('link', { name: 'General' })).not.toBeInTheDocument()
   })
 })

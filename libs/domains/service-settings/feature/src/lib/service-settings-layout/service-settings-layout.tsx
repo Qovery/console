@@ -209,9 +209,9 @@ export function ServiceSettingsLayout({ children }: ServiceSettingsLayoutProps) 
 
   return (
     <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-      <aside className="relative shrink-0 self-stretch border-b border-neutral pb-4 md:min-h-[calc(100dvh-2.75rem-4rem)] md:w-52 md:border-b-0 md:border-r md:pb-0">
+      <aside className="relative shrink-0 self-stretch border-b border-neutral md:min-h-[calc(100dvh-2.75rem-4rem)] md:w-52 md:border-b-0 md:border-r">
         <div className="md:sticky md:top-16">
-          <Sidebar.Root className="mt-6">
+          <Sidebar.Root mobileLabel="Settings sections" className="md:mt-6">
             {linksSettings.map((link) =>
               'subLinks' in link ? (
                 <Sidebar.Group key={link.title} title={link.title} icon={link.icon} defaultOpen>
