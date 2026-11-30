@@ -40,7 +40,7 @@ on:
         required: false
       nx-cloud-access-token:
         required: true
-      BILLING_NPM_READ_TOKEN:
+      npm-registry-read-token:
         required: true
       codecov-token:
         required: true
@@ -104,7 +104,7 @@ jobs:
 
       - name: Fetch dependencies
         env:
-          BILLING_NPM_READ_TOKEN: ${{ secrets.BILLING_NPM_READ_TOKEN }}
+          BILLING_NPM_READ_TOKEN: ${{ secrets.npm-registry-read-token }}
         run: yarn install --immutable --mode=skip-build
 
       - name: Install dependencies
@@ -135,7 +135,7 @@ jobs:
       - name: Start Nx Agents
         id: start-agents
         env:
-          BILLING_NPM_READ_TOKEN: ${{ secrets.BILLING_NPM_READ_TOKEN }}
+          BILLING_NPM_READ_TOKEN: ${{ secrets.npm-registry-read-token }}
         run: |
           yarn nx start-ci-run \
             --distribute-on="3 console-ci" \
@@ -253,7 +253,7 @@ jobs:
         run: corepack enable
       - name: Fetch dependencies
         env:
-          BILLING_NPM_READ_TOKEN: ${{ secrets.BILLING_NPM_READ_TOKEN }}
+          BILLING_NPM_READ_TOKEN: ${{ secrets.npm-registry-read-token }}
         run: yarn install --immutable --mode=skip-build
       - name: Install dependencies
         run: yarn install --immutable
