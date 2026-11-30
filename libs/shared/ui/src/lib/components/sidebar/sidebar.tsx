@@ -114,7 +114,7 @@ function SidebarMobileToggle({ label, controls, pathname }: { label: string; con
       type="button"
       variant="plain"
       color="neutral"
-      className="peer h-11 w-full justify-between rounded-none px-4 focus-visible:-outline-offset-2 md:hidden [@media(pointer:coarse)]:after:inset-y-0"
+      className="peer h-11 w-full justify-between rounded-none px-4 transition-colors focus-visible:-outline-offset-2 active:scale-100 md:hidden [@media(pointer:coarse)]:after:inset-y-0"
       aria-controls={controls}
       aria-expanded={expanded}
       onClick={() => setExpanded((open) => !open)}
