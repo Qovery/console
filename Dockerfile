@@ -42,14 +42,9 @@ ENV NODE_ENV=$NODE_ENV \
 # Install dependencies with cache mount for faster rebuilds
 COPY package.json yarn.lock .yarnrc.yml ./
 COPY .yarn .yarn
-COPY scripts/fetch-billing-sdk.sh scripts/
 RUN --mount=type=cache,target=/root/.yarn \
-    --mount=type=secret,id=BILLING_NPM_READ_TOKEN \
-    billing_sdk_token= && \
-    if [ -f /run/secrets/BILLING_NPM_READ_TOKEN ]; then \
-      billing_sdk_token="$(cat /run/secrets/BILLING_NPM_READ_TOKEN)"; \
-    fi && \
-    QOVERY_NPM_READ_TOKEN="$billing_sdk_token" sh scripts/fetch-billing-sdk.sh
+    --mount=type=secret,id=BILLING_NPM_READ_TOKEN,required=true \
+    BILLING_NPM_READ_TOKEN="$(cat /run/secrets/BILLING_NPM_READ_TOKEN)" yarn install --immutable --mode=skip-build
 
 RUN --mount=type=cache,target=/root/.yarn \
     yarn install --immutable
