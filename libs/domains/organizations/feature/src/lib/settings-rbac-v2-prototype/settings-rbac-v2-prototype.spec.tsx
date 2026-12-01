@@ -242,9 +242,10 @@ describe('SettingsRbacV2Page', () => {
     localStorage.setItem(RBAC_PROTOTYPE_MODE_KEY, JSON.stringify('r1'))
     const { userEvent } = renderPage('roles')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Edit Developer' }))
+    // A role with few permissions keeps the editor light: every permission renders its filters and capabilities
+    await userEvent.click(screen.getByRole('button', { name: 'Edit QA + Mirror + Demo' }))
 
-    // Each environment permission has an "In project" row and a "With label" row
+    // Each environment or service permission has an "In project" row and a "With label" row
     expect(screen.getAllByText('In project').length).toBeGreaterThan(0)
     expect(screen.getAllByText('With label').length).toBeGreaterThan(0)
     expect(screen.getAllByText('in project').length).toBeGreaterThan(0)
