@@ -96,7 +96,7 @@ beforeEach(() => {
 })
 
 const addRoute = async (service: string, { first = true } = {}) => {
-  await screen.findByRole('heading', { name: 'Add route' })
+  await screen.findByRole('heading', { level: 2, name: 'Add route' })
   if (first) {
     await selectEvent.select(screen.getByLabelText('Project'), 'zipline', { container: document.body })
     await selectEvent.select(screen.getByLabelText('Environment'), 'production', { container: document.body })
@@ -106,7 +106,10 @@ const addRoute = async (service: string, { first = true } = {}) => {
 
 it('requires a domain and at least one route before creating', async () => {
   const { userEvent } = renderWithProviders(<OrganizationDomainCreateModal onClose={onClose} />)
-  expect(screen.getByRole('heading', { name: 'Add custom domain' })).toBeInTheDocument()
+  // The title, then its sections, as in the edit modal.
+  expect(screen.getByRole('heading', { level: 2, name: 'Add custom domain' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 3, name: 'Domain configuration' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 3, name: 'Routes' })).toBeInTheDocument()
   expect(screen.getByText('No route added')).toBeInTheDocument()
   expect(screen.getAllByText('Add a route to get the target')).toHaveLength(2)
   await userEvent.type(screen.getByLabelText('Domain'), 'learn.acme.com')

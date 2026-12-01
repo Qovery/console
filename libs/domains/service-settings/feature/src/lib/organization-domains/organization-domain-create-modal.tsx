@@ -7,7 +7,17 @@ import { match } from 'ts-pattern'
 import { mutations } from '@qovery/domains/custom-domains/data-access'
 import { useCreateEnvironmentCustomDomain } from '@qovery/domains/custom-domains/feature'
 import { useLinks } from '@qovery/domains/services/feature'
-import { Button, Icon, InputSelect, InputText, InputToggle, Tooltip, useModal } from '@qovery/shared/ui'
+import {
+  Button,
+  Heading,
+  Icon,
+  InputSelect,
+  InputText,
+  InputToggle,
+  Section,
+  Tooltip,
+  useModal,
+} from '@qovery/shared/ui'
 import { queries } from '@qovery/state/util-queries'
 import { getCustomDomainProblem } from '../utils/get-custom-domain-problem'
 import { validateCustomDomain } from '../utils/validate-custom-domain'
@@ -123,7 +133,9 @@ function OrganizationDomainRouteForm({
 
   return (
     <div className="flex flex-col gap-6 p-6">
-      <h2 className="h4 text-neutral">{title}</h2>
+      <Heading level={2} weight="bold" className="text-2xl">
+        {title}
+      </Heading>
       <div className="flex flex-col gap-3">
         <InputSelect
           label="Project"
@@ -328,9 +340,13 @@ export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCre
 
   return (
     <div className="flex flex-col gap-6 p-6">
-      <h2 className="h4 text-neutral">Add custom domain</h2>
-      <section className="flex flex-col gap-3">
-        <h3 className="text-sm font-medium text-neutral-subtle">Domain configuration</h3>
+      <Heading level={2} weight="bold" className="text-2xl">
+        Add custom domain
+      </Heading>
+      <Section className="gap-3">
+        <Heading level={3} className="text-neutral-subtle">
+          Domain configuration
+        </Heading>
         <Controller
           name="domain"
           control={control}
@@ -386,10 +402,12 @@ export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCre
             />
           )}
         />
-      </section>
-      <section className="flex flex-col gap-3">
+      </Section>
+      <Section className="gap-3">
         <div className="flex min-h-7 items-center justify-between">
-          <h3 className="text-sm font-medium text-neutral-subtle">Routes</h3>
+          <Heading level={3} className="text-neutral-subtle">
+            Routes
+          </Heading>
           {routes.length ? addRouteButton('outline') : null}
         </div>
         {routes.length ? (
@@ -456,7 +474,7 @@ export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCre
             {message}
           </p>
         ))}
-      </section>
+      </Section>
       <div className="flex justify-end gap-3">
         <Button type="button" variant="outline" color="neutral" size="md" disabled={isCreating} onClick={onClose}>
           Cancel
