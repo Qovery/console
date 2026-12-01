@@ -231,7 +231,7 @@ export const GATED_FEATURES: Record<string, GatedFeature> = {
       { icon: 'grid-2', label: 'Ready-made templates, or build your own' },
     ],
     preview: 'generic',
-    learnMoreUrl: 'https://www.qovery.com/docs/getting-started/agent-tasks',
+    learnMoreUrl: 'https://www.qovery.com/docs/configuration/agent-tasks/overview',
   },
 }
 

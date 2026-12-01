@@ -1,4 +1,5 @@
 import { BillingApi, type Gate } from 'qovery-pricing-typescript-axios'
+import { useState } from 'react'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { AgenticWorkflowPaywall } from './agentic-workflow-paywall'
 
@@ -144,6 +145,41 @@ describe('AgenticWorkflowPaywall', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Not now' }))
     expect(onExit).toHaveBeenCalled()
+  })
+
+  it("starts from the new organization's own gate when the route switches organization", async () => {
+    mockOrg.id = 'org-switch-a'
+    mockGates.current = [included]
+    // The route stays mounted while its organization changes: a parent re-render, not a remount.
+    function Harness() {
+      const [, setTick] = useState(0)
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              mockOrg.id = 'org-switch-b'
+              setTick((n) => n + 1)
+            }}
+          >
+            Switch organization
+          </button>
+          <AgenticWorkflowPaywall onExit={jest.fn()}>
+            <p>Agent task flow</p>
+          </AgenticWorkflowPaywall>
+        </>
+      )
+    }
+    const { userEvent } = renderWithProviders(<Harness />)
+    await userEvent.click(await screen.findByRole('button', { name: /Continue/ }))
+    expect(screen.getByText('Agent task flow')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Switch organization' }))
+
+    // Organization A's Continue does not carry over: B gets its own intro first.
+    expect(await screen.findByText('Included in your Growth plan')).toBeInTheDocument()
+    expect(screen.queryByText('Agent task flow')).not.toBeInTheDocument()
+    expect(mockGatesCall).toHaveBeenLastCalledWith(expect.objectContaining({ organizationId: 'org-switch-b' }))
   })
 
   it('never gates without the billing-paywall flag (no gates read)', () => {

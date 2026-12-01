@@ -1,6 +1,6 @@
 import type { PaywallInfo, PaywallOption } from 'qovery-pricing-typescript-axios'
 import type { PricingClient } from '@qovery/shared/billing/data-access'
-import { renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { renderWithProviders, screen, within } from '@qovery/shared/util-tests'
 import { GatedPage } from './gated-page'
 import { Paywall } from './paywall'
 
@@ -204,13 +204,15 @@ describe('GatedPage previews', () => {
       />
     )
     expect(screen.getByRole('heading', { level: 1, name: 'Agent tasks' })).toBeInTheDocument()
-    expect(screen.getAllByText('Runs on a schedule, a webhook or by hand').length).toBeGreaterThan(0)
+    expect(
+      within(screen.getByTestId('gated-preview')).getByText('Runs on a schedule, a webhook or by hand')
+    ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add agent tasks for $100/month' })).toBeInTheDocument()
     expect(screen.queryByTestId('gated-preview-switch')).not.toBeInTheDocument()
     expect(screen.queryByTestId('gated-preview-image')).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Learn more/ })).toHaveAttribute(
       'href',
-      'https://www.qovery.com/docs/getting-started/agent-tasks'
+      'https://www.qovery.com/docs/configuration/agent-tasks/overview'
     )
   })
 
