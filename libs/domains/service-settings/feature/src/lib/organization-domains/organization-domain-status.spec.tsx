@@ -27,11 +27,20 @@ it('explains an unknown status when the check could not run', async () => {
   expect(await screen.findByRole('tooltip')).toHaveTextContent('The cluster is unreachable.')
 })
 
+it('explains a status from the keyboard too', async () => {
+  const { userEvent } = renderWithProviders(
+    <OrganizationDomainStatusCell result={{ status: 'failing', details: ['Wrong CNAME target.'] }} />
+  )
+  await userEvent.tab()
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('Wrong CNAME target.')
+})
+
 it('keeps the summary as a skeleton until the checks load', async () => {
   const onStatusChange = jest.fn()
-  const { rerender, userEvent } = renderWithProviders(
+  const { container, rerender, userEvent } = renderWithProviders(
     <OrganizationDomainStatusSummary status="" onStatusChange={onStatusChange} />
   )
+  expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument()
   expect(screen.queryByRole('group', { name: 'DNS status on this page' })).not.toBeInTheDocument()
 
   rerender(

@@ -82,7 +82,7 @@ it('shows the domain configuration, CNAME records and routes', () => {
 it('keeps the CNAME layout while the target loads', () => {
   mockCnameTarget = { isLoading: true, isError: false, data: undefined }
   renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
-  expect(screen.getByText('CNAME configuration')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 4, name: 'CNAME configuration' })).toBeInTheDocument()
   expect(screen.getByText('app.example.com CNAME')).toBeInTheDocument()
   expect(screen.getByText('*.app.example.com CNAME')).toBeInTheDocument()
   expect(screen.queryByText('z1-gtw.qovery.dev')).not.toBeInTheDocument()

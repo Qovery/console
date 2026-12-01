@@ -21,7 +21,13 @@ export function OrganizationDomainStatusCell({
   const badge = <OrganizationDomainStatusBadge status={result.status} />
   return result.details.length ? (
     <Tooltip content={result.details.join('\n')} classNameContent="max-w-80 whitespace-pre-line break-words">
-      <span className="inline-flex">{badge}</span>
+      {/* Focusable, so the explanation is not only available on hover. */}
+      <span
+        tabIndex={0}
+        className="inline-flex rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-strong"
+      >
+        {badge}
+      </span>
     </Tooltip>
   ) : (
     badge
