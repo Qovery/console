@@ -41,8 +41,15 @@ jest.mock('@qovery/domains/custom-domains/feature', () => ({
     ),
   }),
 }))
+let mockLinksFailed = false
+const mockRefetchLinks = jest.fn()
 jest.mock('@qovery/domains/services/feature', () => ({
-  useLinks: ({ serviceId }: { serviceId: string }) => ({ data: serviceId ? mockLinks : [], isLoading: !serviceId }),
+  useLinks: ({ serviceId }: { serviceId: string }) => ({
+    data: serviceId && !mockLinksFailed ? mockLinks : undefined,
+    isLoading: !serviceId,
+    isError: Boolean(serviceId) && mockLinksFailed,
+    refetch: mockRefetchLinks,
+  }),
 }))
 
 const onClose = jest.fn()
@@ -50,6 +57,7 @@ const onClose = jest.fn()
 beforeEach(() => {
   jest.clearAllMocks()
   mockIsCreating = false
+  mockLinksFailed = false
   mockCanShare = true
   mockLinks = [{ internal_port: 3000, is_default: true }]
   mockValidate.mockResolvedValue([])
@@ -213,6 +221,18 @@ it('refuses services without a public port', async () => {
   await addRoute('anycable')
   expect(screen.getByText('Configure a public port on this service before adding a domain.')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Add route' })).toBeDisabled()
+})
+
+it('offers to retry the ports of a service that could not be loaded', async () => {
+  mockLinksFailed = true
+  const { userEvent } = renderWithProviders(<OrganizationDomainCreateModal onClose={onClose} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
+  await addRoute('anycable')
+  expect(screen.getByRole('alert')).toHaveTextContent('The ports of this service could not be loaded.')
+  expect(screen.queryByText('Configure a public port on this service before adding a domain.')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Add route' })).toBeDisabled()
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(mockRefetchLinks).toHaveBeenCalled()
 })
 
 it('removes routes and only allows one service when the environment cannot share domains', async () => {

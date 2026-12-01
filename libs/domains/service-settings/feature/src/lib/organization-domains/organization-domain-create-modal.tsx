@@ -71,12 +71,19 @@ function OrganizationDomainRouteForm({
       ROUTE_SERVICE_TYPES.includes(serviceType) && !otherRoutes.some((route) => route.service.id === id)
   )
   const service = availableServices.find(({ id }) => id === serviceId)
-  const { data: links = [], isLoading: linksLoading } = useLinks({
+  const {
+    data: links = [],
+    isLoading: linksLoading,
+    isFetching: linksFetching,
+    isError: linksFailed,
+    refetch: refetchLinks,
+  } = useLinks({
     serviceId,
     serviceType: service?.serviceType,
   })
   const port = (links.find(({ is_default }) => is_default) ?? links[0])?.internal_port ?? null
-  const noPublicPort = Boolean(service) && !linksLoading && !links.length
+  // A failed request says nothing about the ports of the service.
+  const noPublicPort = Boolean(service) && !linksLoading && !linksFailed && !links.length
   const project = projects.find(({ id }) => id === projectId)
   const environment = environments.find(({ id }) => id === environmentId)
 
@@ -157,7 +164,24 @@ function OrganizationDomainRouteForm({
             setConflict(undefined)
           }}
         />
-        {service && port !== null ? (
+        {service && linksFailed ? (
+          <div className="flex items-center justify-between gap-3">
+            <p role="alert" className="text-xs text-negative">
+              The ports of this service could not be loaded.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              color="neutral"
+              size="xs"
+              disabled={linksFetching}
+              loading={linksFetching}
+              onClick={() => refetchLinks()}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : service && port !== null ? (
           <p className="text-xs text-neutral-subtle">
             Requests to / go to port {port} of {service.name}.
           </p>
@@ -172,7 +196,7 @@ function OrganizationDomainRouteForm({
           type="button"
           size="md"
           // `loading` only blocks the pointer: keyboard activation must be disabled too.
-          disabled={!service || linksLoading || noPublicPort || Boolean(conflict) || validating}
+          disabled={!service || linksLoading || linksFailed || noPublicPort || Boolean(conflict) || validating}
           loading={validating}
           onClick={submit}
         >
