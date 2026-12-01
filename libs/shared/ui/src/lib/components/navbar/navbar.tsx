@@ -10,6 +10,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -84,6 +85,7 @@ const NavbarRoot = forwardRef<ElementRef<'div'>, NavbarRootProps>(function Navba
   const [itemIds, setItemIds] = useState<string[]>([])
   const [recalculate, setRecalculate] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
 
   const registerItem = useCallback((id: string, element: HTMLElement, contentElement: HTMLElement) => {
     setItems((prev) => {
@@ -129,6 +131,21 @@ const NavbarRoot = forwardRef<ElementRef<'div'>, NavbarRootProps>(function Navba
       window.removeEventListener('resize', handleResize)
     }
   }, [])
+
+  const activeItem = activeId ? items.get(activeId) : undefined
+
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current
+    if (!scroller || !activeItem || scroller.scrollWidth <= scroller.clientWidth) return
+
+    const viewport = scroller.getBoundingClientRect()
+    const item = activeItem.getBoundingClientRect()
+    if (item.left < viewport.left) {
+      scroller.scrollLeft += item.left - viewport.left
+    } else if (item.right > viewport.right) {
+      scroller.scrollLeft += item.right - viewport.right
+    }
+  }, [activeItem])
 
   const getIndicatorStyle = useCallback(
     (itemId: string | undefined) => {
@@ -198,15 +215,19 @@ const NavbarRoot = forwardRef<ElementRef<'div'>, NavbarRootProps>(function Navba
   return (
     <NavbarContext.Provider value={{ activeId, registerItem, unregisterItem, listRef }}>
       <div
+        role="navigation"
         {...props}
         ref={ref}
-        className={twMerge('flex flex-row items-center justify-between', className)}
+        className={twMerge('flex min-w-0 flex-row items-center justify-between', className)}
         aria-label={ariaLabel}
       >
-        <div className="relative -my-1 -ml-3 -mr-1 flex touch-pan-x flex-row items-center justify-start overflow-x-auto px-1 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div
+          ref={scrollRef}
+          className="md:no-scrollbar relative -my-1 -ml-3 flex min-w-0 flex-row items-center justify-start overflow-x-auto px-1 py-1 md:-mr-1"
+        >
           <div
             ref={listRef}
-            className="relative flex h-11 items-center [&>*]:shrink-0"
+            className="relative flex h-11 shrink-0 items-center whitespace-nowrap [&>*]:shrink-0"
             onKeyDown={handleKeyDown}
             role="group"
           >
@@ -214,7 +235,7 @@ const NavbarRoot = forwardRef<ElementRef<'div'>, NavbarRootProps>(function Navba
 
             {/* Active bottom bar indicator */}
             <div
-              className="absolute bottom-0 left-0 h-0.5 w-[100px] origin-left rounded-t bg-surface-brand-solid transition-transform duration-150 ease-out"
+              className="absolute bottom-0 left-0 h-0.5 w-[100px] origin-left rounded-t bg-surface-brand-solid transition-transform duration-150 ease-out motion-reduce:transition-none"
               style={{
                 ...(activeStyle || { display: 'none' }),
               }}
@@ -241,8 +262,8 @@ const NavbarItem = forwardRef<ElementRef<'a'>, NavbarItemProps>(function NavbarI
   const contentRef = useRef<HTMLSpanElement | null>(null)
   const isActive = active ?? activeId === id
 
-  // Register/unregister using useEffect to avoid infinite loops
-  useEffect(() => {
+  // Register before paint so the navbar can reveal the active item on first render.
+  useLayoutEffect(() => {
     if (itemRef.current && contentRef.current) {
       registerItem(id, itemRef.current, contentRef.current)
     }

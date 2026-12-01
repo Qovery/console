@@ -57,6 +57,7 @@ jest.mock('@qovery/domains/environments/feature', () => ({
 }))
 
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   useParams: () => ({ organizationId: 'org-1', projectId: 'proj-1', environmentId: 'env-1' }),
   Link: ({ children, ...props }: { children: ReactNode }) => <a {...props}>{children}</a>,
 }))

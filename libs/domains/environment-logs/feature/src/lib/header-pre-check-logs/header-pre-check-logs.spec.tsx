@@ -23,6 +23,7 @@ const mockProps: HeaderPreCheckLogsProps = {
 }
 
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   useParams: () => ({
     deploymentId: 'deployment-id',
   }),

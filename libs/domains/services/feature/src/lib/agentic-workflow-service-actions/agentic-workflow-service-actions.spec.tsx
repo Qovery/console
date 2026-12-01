@@ -12,6 +12,7 @@ const mockAuditLogsLink = jest.fn()
 let mockIsDeploying = false
 
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   useNavigate: () => mockNavigate,
   Link: ({
     children,

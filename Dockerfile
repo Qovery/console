@@ -42,12 +42,11 @@ ENV NODE_ENV=$NODE_ENV \
 # Install dependencies with cache mount for faster rebuilds
 COPY package.json yarn.lock .yarnrc.yml ./
 COPY .yarn .yarn
-COPY scripts/fetch-billing-sdk.sh scripts/
 RUN --mount=type=cache,target=/root/.yarn \
-    --mount=type=secret,id=QOVERY_NPM_READ_TOKEN \
-    if [ -f /run/secrets/QOVERY_NPM_READ_TOKEN ]; then \
-      QOVERY_NPM_READ_TOKEN="$(cat /run/secrets/QOVERY_NPM_READ_TOKEN)" sh scripts/fetch-billing-sdk.sh; \
-    fi && \
+    --mount=type=secret,id=BILLING_NPM_READ_TOKEN,required=true \
+    BILLING_NPM_READ_TOKEN="$(cat /run/secrets/BILLING_NPM_READ_TOKEN)" yarn install --immutable --mode=skip-build
+
+RUN --mount=type=cache,target=/root/.yarn \
     yarn install --immutable
 
 # Copy source files (use .dockerignore to exclude unnecessary files)
