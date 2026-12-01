@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { type CustomDomainDeletionResponse, type EnvironmentCustomDomainRequest } from 'qovery-typescript-axios'
 import { mutations } from '@qovery/domains/custom-domains/data-access'
+import { isHttpStatus } from '@qovery/shared/utils'
 import {
   describeServiceCount,
   invalidateCustomDomainServices,
@@ -22,10 +23,22 @@ export function useEditOrganizationCustomDomain() {
 
   return useMutation(
     async ({ environmentId, domainName, payload }: EditOrganizationCustomDomainVariables) => {
-      const { impacted_services }: CustomDomainDeletionResponse = payload.services.length
-        ? await mutations.editEnvironmentCustomDomain({ environmentId, domainName, payload })
-        : await mutations.deleteEnvironmentCustomDomain({ environmentId, domainName })
-      return impacted_services
+      if (payload.services.length) {
+        const { impacted_services } = await mutations.editEnvironmentCustomDomain({
+          environmentId,
+          domainName,
+          payload,
+        })
+        return impacted_services
+      }
+      try {
+        const { impacted_services } = await mutations.deleteEnvironmentCustomDomain({ environmentId, domainName })
+        return impacted_services
+      } catch (error) {
+        // Already deleted, for example from another tab: the list is refreshed on success.
+        if (isHttpStatus(error, 404)) return []
+        throw error
+      }
     },
     {
       onSuccess(impactedServices, { redeploy }) {
@@ -37,6 +50,8 @@ export function useEditOrganizationCustomDomain() {
           const impactedServices = data as CustomDomainDeletionResponse['impacted_services']
           const { payload, redeploy } = variables as EditOrganizationCustomDomainVariables
           const title = payload.services.length ? 'Your domain has been updated' : 'Your domain has been deleted'
+          // Nothing to redeploy, for example when the domain was already deleted.
+          if (!impactedServices.length) return { title }
           const services = describeServiceCount(impactedServices)
           if (redeploy) return { title, description: `Redeploying ${services}.` }
           return {
