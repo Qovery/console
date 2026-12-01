@@ -40,6 +40,8 @@ on:
         required: false
       nx-cloud-access-token:
         required: true
+      npm-registry-read-token:
+        required: true
       codecov-token:
         required: true
       e2e-auth-token:
@@ -85,20 +87,25 @@ jobs:
       NX_PUBLIC_PYLON_APP_ID: ${{ vars.NX_PUBLIC_PYLON_APP_ID }}
       NX_PUBLIC_DEVOPS_COPILOT_API_BASE_URL: ${{ vars.NX_PUBLIC_DEVOPS_COPILOT_API_BASE_URL }}
       NX_PUBLIC_SLACK_BOT_API_URL: ${{ vars.NX_PUBLIC_SLACK_BOT_API_URL }}
+      NX_PUBLIC_PRICING_API_URL: ${{ vars.NX_PUBLIC_PRICING_API_URL }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7.1.0
         with:
           node-version-file: '.nvmrc'
-          cache: yarn
 
       - name: Enable Corepack
         run: corepack enable
+
+      - name: Fetch dependencies
+        env:
+          BILLING_NPM_READ_TOKEN: ${{ secrets.npm-registry-read-token }}
+        run: yarn install --immutable --mode=skip-build
 
       - name: Install dependencies
         run: yarn install --immutable
@@ -127,12 +134,14 @@ jobs:
 
       - name: Start Nx Agents
         id: start-agents
+        env:
+          BILLING_NPM_READ_TOKEN: ${{ secrets.npm-registry-read-token }}
         run: |
           yarn nx start-ci-run \
             --distribute-on="3 console-ci" \
             --require-explicit-completion \
             --stop-agents-on-failure=true \
-            --with-env-vars="NX_PUBLIC_GIT_SHA,NX_PUBLIC_GTM,NX_PUBLIC_OAUTH_AUDIENCE,NX_PUBLIC_OAUTH_DOMAIN,NX_PUBLIC_OAUTH_KEY,NX_PUBLIC_POSTHOG,NX_PUBLIC_POSTHOG_APIHOST,NX_PUBLIC_QOVERY_API,NX_PUBLIC_QOVERY_WS,NX_PUBLIC_CHARGEBEE_PUBLISHABLE_KEY,NX_PUBLIC_INSTATUS_APP_ID,NX_PUBLIC_MINTLIFY_API_KEY,NX_PUBLIC_CARGO_API_TOKEN,NX_PUBLIC_PYLON_APP_ID,NX_PUBLIC_DEVOPS_COPILOT_API_BASE_URL,NX_PUBLIC_SLACK_BOT_API_URL"
+            --with-env-vars="NX_PUBLIC_GIT_SHA,NX_PUBLIC_GTM,NX_PUBLIC_OAUTH_AUDIENCE,NX_PUBLIC_OAUTH_DOMAIN,NX_PUBLIC_OAUTH_KEY,NX_PUBLIC_POSTHOG,NX_PUBLIC_POSTHOG_APIHOST,NX_PUBLIC_QOVERY_API,NX_PUBLIC_QOVERY_WS,NX_PUBLIC_CHARGEBEE_PUBLISHABLE_KEY,NX_PUBLIC_INSTATUS_APP_ID,NX_PUBLIC_MINTLIFY_API_KEY,NX_PUBLIC_CARGO_API_TOKEN,NX_PUBLIC_PYLON_APP_ID,NX_PUBLIC_DEVOPS_COPILOT_API_BASE_URL,NX_PUBLIC_SLACK_BOT_API_URL,NX_PUBLIC_PRICING_API_URL,BILLING_NPM_READ_TOKEN"
 
       - name: Check formatting
         run: yarn nx-cloud record -- yarn nx format:check
@@ -148,13 +157,14 @@ jobs:
 
           yarn nx affected --target=lint --parallel=3
 
-          yarn nx affected \
+          # Run every project (unchanged ones are Nx Cloud cache hits) so each Codecov upload
+          # covers the whole repo and PR vs. base comparisons are meaningful.
+          yarn nx run-many \
             --target=test \
             --parallel=3 \
             --configuration=${{ inputs.configuration }} \
             --ci \
             --coverage \
-            --coverageReporters=lcov \
             --maxWorkers=2 \
             --forceExit
 
@@ -164,7 +174,7 @@ jobs:
 
       - name: Upload build and coverage artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: dist-and-coverage-artifacts
           path: |
@@ -185,15 +195,15 @@ jobs:
     name: Code Coverage
     needs: [nx-main]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: dist-and-coverage-artifacts
           path: coverage
           merge-multiple: true
       - name: Display structure of downloaded files
         run: ls -R
-      - uses: codecov/codecov-action@v4
+      - uses: codecov/codecov-action@v7.1.1
         with:
           directory: ./coverage/coverage
           flags: unittests # optional
@@ -211,8 +221,8 @@ jobs:
       CLOUDFRONT_DISTRIBUTION_ID: ${{ secrets.cloudfront-distribution-id }}
     steps:
       - name: Git clone the repository
-        uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+        uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: dist-and-coverage-artifacts
           path: dist/
@@ -234,14 +244,17 @@ jobs:
     if: ${{ inputs.flow == 'deploy-staging' }}
     steps:
       - name: Git clone the repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7.1.0
         with:
           node-version-file: '.nvmrc'
-          cache: yarn
       - name: Enable Corepack
         run: corepack enable
+      - name: Fetch dependencies
+        env:
+          BILLING_NPM_READ_TOKEN: ${{ secrets.npm-registry-read-token }}
+        run: yarn install --immutable --mode=skip-build
       - name: Install dependencies
         run: yarn install --immutable
       - name: Install Playwright browser
@@ -257,7 +270,7 @@ jobs:
         run: yarn e2e:staging
       - name: Upload Playwright report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: console-staging-smoke-report
           path: |

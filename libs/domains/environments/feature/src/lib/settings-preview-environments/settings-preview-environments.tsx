@@ -1,4 +1,5 @@
 import { useParams } from '@tanstack/react-router'
+import clsx from 'clsx'
 import { type EnvironmentDeploymentRule } from 'qovery-typescript-axios'
 import { useEffect, useState } from 'react'
 import { Controller, FormProvider, useForm, useFormContext } from 'react-hook-form'
@@ -12,10 +13,24 @@ import {
 import { useEditService, useServices } from '@qovery/domains/services/feature'
 import { SettingsHeading } from '@qovery/shared/console-shared'
 import { IconEnum } from '@qovery/shared/enums'
-import { BlockContent, Button, Callout, Icon, InputToggle, Section } from '@qovery/shared/ui'
+import {
+  BlockContent,
+  Button,
+  Callout,
+  Icon,
+  InputToggle,
+  STICKY_FORM_ACTIONS_CLASS_NAME,
+  Section,
+} from '@qovery/shared/ui'
 import { buildEditServicePayload } from '@qovery/shared/util-services'
 import { useDeploymentRule } from '../hooks/use-deployment-rule/use-deployment-rule'
 import { useEditDeploymentRule } from '../hooks/use-edit-deployment-rule/use-edit-deployment-rule'
+
+function isPreviewEditableService(
+  service: AnyService
+): service is Exclude<EditableService, { serviceType: 'DATABASE' }> {
+  return isEditableService(service) && service.serviceType !== 'DATABASE'
+}
 
 interface PageSettingsPreviewEnvironmentsProps {
   onSubmit: () => void
@@ -31,6 +46,8 @@ export function PageSettingsPreviewEnvironments(props: PageSettingsPreviewEnviro
   const hasArgoCdServices = services?.some(isArgoCd)
   const hasQoveryServices = services?.some(isEditableService)
   const shouldDisplayArgoCdPreviewWarning = hasArgoCdServices && hasQoveryServices
+  const hasNonDatabaseServices = services?.some((service) => service.serviceType !== 'DATABASE')
+  const hasPreviewEditableServices = services?.some(isPreviewEditableService)
 
   const getIconName = (service: AnyService) =>
     match(service)
@@ -41,7 +58,7 @@ export function PageSettingsPreviewEnvironments(props: PageSettingsPreviewEnviro
 
   return (
     <div className="flex w-full flex-col justify-between">
-      <Section className="px-8 pb-8 pt-6">
+      <Section className="px-4 pb-8 pt-6 md:px-8">
         <SettingsHeading title="Preview environments" />
         <form onSubmit={onSubmit} className="max-w-content-with-navigation-left">
           {shouldDisplayArgoCdPreviewWarning && (
@@ -89,10 +106,21 @@ export function PageSettingsPreviewEnvironments(props: PageSettingsPreviewEnviro
               )}
             />
             <div data-testid="toggles" className={services && services.length > 0 ? 'mt-5' : ''}>
-              {services && services.length > 0 && (
+              {hasNonDatabaseServices && (
                 <h2 data-testid="services-title" className="mb-5 text-ssm font-medium text-neutral">
                   Create Preview for PR opened on those services
                 </h2>
+              )}
+              {hasPreviewEditableServices && (
+                <Callout.Root className="mb-5" color="neutral">
+                  <Callout.Icon>
+                    <Icon iconName="circle-info" iconStyle="regular" />
+                  </Callout.Icon>
+                  <Callout.Text>
+                    A preview environment follows new commits on its pull request only for services with auto-deploy
+                    enabled.
+                  </Callout.Text>
+                </Callout.Root>
               )}
               {services?.map(
                 (service: AnyService) =>
@@ -124,8 +152,14 @@ export function PageSettingsPreviewEnvironments(props: PageSettingsPreviewEnviro
               )}
             </div>
           </BlockContent>
-          <div className="flex justify-end">
-            <Button className="mb-6" disabled={!formState.isValid} size="lg" loading={loading} type="submit">
+          <div className={clsx('flex justify-end', STICKY_FORM_ACTIONS_CLASS_NAME)}>
+            <Button
+              className="mb-6 max-md:mb-0"
+              disabled={!formState.isValid}
+              size="lg"
+              loading={loading}
+              type="submit"
+            >
               Save
             </Button>
           </div>
@@ -164,33 +198,28 @@ export function SettingsPreviewEnvironmentsFeature({ services }: { services: Any
         payload: cloneEnvironmentDeploymentRules,
       })
 
-      const updatePromises = services
-        .filter(
-          (service): service is Exclude<EditableService, { serviceType: 'DATABASE' }> =>
-            isEditableService(service) && service.serviceType !== 'DATABASE'
-        )
-        .map(async (service) => {
-          const request = {
-            auto_preview: data[service.id],
-          }
+      const updatePromises = services.filter(isPreviewEditableService).map(async (service) => {
+        const request = {
+          auto_preview: data[service.id],
+        }
 
-          const payload = match(service)
-            .with({ serviceType: 'APPLICATION' }, (s) => buildEditServicePayload({ service: s, request }))
-            .with({ serviceType: 'CONTAINER' }, (s) => buildEditServicePayload({ service: s, request }))
-            .with({ serviceType: 'JOB' }, (s) => buildEditServicePayload({ service: s, request }))
-            .with({ serviceType: 'HELM' }, (s) => buildEditServicePayload({ service: s, request }))
-            .with({ serviceType: 'TERRAFORM' }, (s) => buildEditServicePayload({ service: s }))
-            .exhaustive()
+        const payload = match(service)
+          .with({ serviceType: 'APPLICATION' }, (s) => buildEditServicePayload({ service: s, request }))
+          .with({ serviceType: 'CONTAINER' }, (s) => buildEditServicePayload({ service: s, request }))
+          .with({ serviceType: 'JOB' }, (s) => buildEditServicePayload({ service: s, request }))
+          .with({ serviceType: 'HELM' }, (s) => buildEditServicePayload({ service: s, request }))
+          .with({ serviceType: 'TERRAFORM' }, (s) => buildEditServicePayload({ service: s }))
+          .exhaustive()
 
-          try {
-            await editService({
-              serviceId: service.id,
-              payload,
-            })
-          } catch (error) {
-            console.error(error)
-          }
-        })
+        try {
+          await editService({
+            serviceId: service.id,
+            payload,
+          })
+        } catch (error) {
+          console.error(error)
+        }
+      })
 
       await Promise.all(updatePromises)
     } finally {

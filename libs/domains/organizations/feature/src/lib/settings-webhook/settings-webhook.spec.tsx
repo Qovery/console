@@ -1,6 +1,6 @@
 import { webhookFactoryMock } from '@qovery/shared/factories'
 import * as sharedUi from '@qovery/shared/ui'
-import { renderWithProviders, screen, within } from '@qovery/shared/util-tests'
+import { act, renderWithProviders, screen, within } from '@qovery/shared/util-tests'
 import * as useDeleteWebhookHook from '../hooks/use-delete-webhook/use-delete-webhook'
 import * as useEditWebhookHook from '../hooks/use-edit-webhook/use-edit-webhook'
 import * as useWebhooksHook from '../hooks/use-webhooks/use-webhooks'
@@ -98,23 +98,83 @@ describe('SettingsWebhook', () => {
     expect(modalProps.content.props.webhook).toEqual(mockWebhooks[0])
   })
 
-  it('should toggle a webhook', async () => {
+  const expectedWebhookRequest = (webhook: (typeof mockWebhooks)[number]) => ({
+    kind: webhook.kind,
+    target_url: webhook.target_url,
+    description: webhook.description,
+    events: webhook.events,
+    project_names_filter: webhook.project_names_filter,
+    environment_types_filter: webhook.environment_types_filter,
+  })
+
+  it('should toggle a webhook without secret without sending target_secret', async () => {
     const { userEvent } = renderWithProviders(<SettingsWebhook />)
 
     const rows = screen.getAllByTestId('webhook-row')
-    const toggle = within(rows[0]).getByTestId('input-toggle-button')
-
-    await userEvent.click(toggle)
+    await userEvent.click(within(rows[0]).getByTestId('input-toggle-button'))
 
     expect(editWebhookMock).toHaveBeenCalledWith({
       organizationId: '1',
       webhookId: mockWebhooks[0].id,
       webhookRequest: {
-        ...mockWebhooks[0],
+        ...expectedWebhookRequest(mockWebhooks[0]),
+        target_secret: undefined,
         enabled: true,
       },
     })
-    expect(closeModalMock).toHaveBeenCalled()
+  })
+
+  it('should not send an edit request when the webhook misses a required request field', async () => {
+    useWebhooksMockSpy.mockReturnValue({
+      data: [{ ...mockWebhooks[0], target_url: undefined }],
+      isLoading: false,
+    })
+
+    const { userEvent } = renderWithProviders(<SettingsWebhook />)
+
+    const rows = screen.getAllByTestId('webhook-row')
+    await userEvent.click(within(rows[0]).getByTestId('input-toggle-button'))
+
+    expect(editWebhookMock).not.toHaveBeenCalled()
+  })
+
+  it('should not close an edit modal opened while a toggle is pending', async () => {
+    let resolveEdit: () => void = () => undefined
+    editWebhookMock.mockReturnValue(new Promise<void>((resolve) => (resolveEdit = resolve)))
+
+    const { userEvent } = renderWithProviders(<SettingsWebhook />)
+
+    const rows = screen.getAllByTestId('webhook-row')
+    await userEvent.click(within(rows[0]).getByTestId('input-toggle-button'))
+    await userEvent.click(within(rows[0]).getByTestId('edit-webhook'))
+    expect(openModalMock).toHaveBeenCalled()
+
+    await act(async () => resolveEdit())
+
+    expect(closeModalMock).not.toHaveBeenCalled()
+  })
+
+  it('should keep the existing secret when toggling a webhook with a secret', async () => {
+    const webhookWithSecret = { ...mockWebhooks[0], enabled: true, target_secret_set: true }
+    useWebhooksMockSpy.mockReturnValue({
+      data: [webhookWithSecret],
+      isLoading: false,
+    })
+
+    const { userEvent } = renderWithProviders(<SettingsWebhook />)
+
+    const rows = screen.getAllByTestId('webhook-row')
+    await userEvent.click(within(rows[0]).getByTestId('input-toggle-button'))
+
+    expect(editWebhookMock).toHaveBeenCalledWith({
+      organizationId: '1',
+      webhookId: webhookWithSecret.id,
+      webhookRequest: {
+        ...expectedWebhookRequest(webhookWithSecret),
+        target_secret: 'SECRET_VALUE_UNCHANGED',
+        enabled: false,
+      },
+    })
   })
 
   it('should display empty placeholder', () => {
