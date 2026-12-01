@@ -59,7 +59,7 @@ ENTRYPOINT [ "/bin/sh" ]`,
                   serviceId={serviceId}
                   scope="JOB"
                   width="100%"
-                  height="calc(100vh  - 254px)"
+                  height="calc(100dvh  - 254px)"
                   value={field.value}
                   onChange={field.onChange}
                   language="dockerfile"
@@ -77,7 +77,7 @@ ENTRYPOINT [ "/bin/sh" ]`,
           >
             <CodeEditor
               width="100%"
-              height="calc(100vh  - 254px)"
+              height="calc(100dvh  - 254px)"
               defaultValue={defaultContent}
               readOnly
               language="dockerfile"

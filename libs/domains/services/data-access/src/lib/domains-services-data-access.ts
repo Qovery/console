@@ -4,6 +4,7 @@ import {
   AgenticWorkflowsApi,
   ApplicationActionsApi,
   type ApplicationAdvancedSettings,
+  ApplicationBuildAnalysisApi,
   ApplicationConfigurationApi,
   ApplicationCustomDomainApi,
   type DeployRequest as ApplicationDeployRequest,
@@ -30,6 +31,7 @@ import {
   ContainerDeploymentHistoryApi,
   ContainerMainCallsApi,
   type ContainerRequest,
+  type ContainerSourceResponseOneOf1,
   ContainersApi,
   type CustomDomainRequest,
   DatabaseActionsApi,
@@ -57,6 +59,7 @@ import {
   HelmsApi,
   JobActionsApi,
   type JobAdvancedSettings,
+  JobBuildAnalysisApi,
   JobConfigurationApi,
   type JobDeployRequest,
   JobDeploymentHistoryApi,
@@ -67,6 +70,7 @@ import {
   type JobRequest,
   JobsApi,
   type RebootServicesRequest,
+  type ServiceDeploymentRestrictionRequest,
   ServiceMainCallsApi,
   type Status,
   TerraformActionsApi,
@@ -96,7 +100,7 @@ import {
   type TerraformStatusDto,
 } from 'qovery-ws-typescript-axios'
 import { match } from 'ts-pattern'
-import { type ServiceTypeEnum, isHelmGitSource } from '@qovery/shared/enums'
+import { type ServiceTypeEnum, isContainerGitSource, isHelmGitSource } from '@qovery/shared/enums'
 
 const environmentApi = new EnvironmentMainCallsApi()
 const environmentActionApi = new EnvironmentActionsApi()
@@ -153,6 +157,9 @@ const argoCdApi = new ArgoCDApi()
 
 const serviceMainCallsApi = new ServiceMainCallsApi()
 
+const applicationBuildAnalysisApi = new ApplicationBuildAnalysisApi()
+const jobBuildAnalysisApi = new JobBuildAnalysisApi()
+
 // Prefer this type in param instead of ServiceTypeEnum
 // to suppport string AND enum as param.
 // ServiceTypeEnum still exist mainly for compatibility reason (to use redux and react-query fetched services in data-access).
@@ -167,6 +174,9 @@ export type HelmType = Extract<ServiceType, 'HELM'>
 export type TerraformType = Extract<ServiceType, 'TERRAFORM'>
 export type ArgoCdType = Extract<ServiceType, 'ARGOCD_APP'>
 export type AgenticWorkflowType = Extract<ServiceType, 'AGENTIC_WORKFLOW'>
+
+// Services whose latest build can be analysed to make it faster
+export type BuildAnalysisServiceType = Extract<ServiceType, 'APPLICATION' | 'JOB'>
 
 export const BUILD_SETTINGS_SERVICE_TYPES: readonly ServiceType[] = ['APPLICATION', 'JOB', 'TERRAFORM'] as const
 
@@ -230,6 +240,10 @@ export function isApplication(service: AnyService): service is Application {
 
 export function isContainer(service: AnyService): service is Container {
   return service.service_type === 'CONTAINER'
+}
+
+export function isGitContainer(service: AnyService): service is Container & { source: ContainerSourceResponseOneOf1 } {
+  return isContainer(service) && isContainerGitSource(service.source)
 }
 
 export function isDatabase(service: AnyService): service is Database {
@@ -495,6 +509,7 @@ export const services = createQueryKeys('services', {
             applicationDeploymentRestrictionApi
           )
         )
+        .with('CONTAINER', () => serviceMainCallsApi.listServiceDeploymentRestrictions.bind(serviceMainCallsApi))
         .with('JOB', 'CRON_JOB', 'LIFECYCLE_JOB', () =>
           jobDeploymentRestrictionApi.getJobDeploymentRestrictions.bind(jobDeploymentRestrictionApi)
         )
@@ -504,7 +519,7 @@ export const services = createQueryKeys('services', {
         .with('TERRAFORM', () =>
           terraformDeploymentRestrictionApi.getTerraformDeploymentRestrictions.bind(terraformDeploymentRestrictionApi)
         )
-        .with('CONTAINER', 'DATABASE', () => null)
+        .with('DATABASE', () => null)
         .with(
           'AGENTIC_WORKFLOW',
           () => () =>
@@ -698,6 +713,26 @@ export const services = createQueryKeys('services', {
         .exhaustive()
     },
   }),
+  buildAnalysis: ({
+    serviceId,
+    serviceType,
+    executionId,
+  }: {
+    serviceId: string
+    serviceType: BuildAnalysisServiceType
+    // The deployment the state is read for: the API answers for the service, but its latest build changes with
+    // each deployment, so a newer deployment page doesn't reuse the state cached for an older one
+    executionId: string
+  }) => ({
+    queryKey: [serviceId, serviceType, executionId],
+    async queryFn() {
+      const response = await match(serviceType)
+        .with('APPLICATION', () => applicationBuildAnalysisApi.getApplicationBuildAnalysis(serviceId))
+        .with('JOB', () => jobBuildAnalysisApi.getJobBuildAnalysis(serviceId))
+        .exhaustive()
+      return response.data
+    },
+  }),
   defaultAdvancedSettings: ({ serviceType }: { serviceType: AdvancedSettingsServiceType }) => ({
     queryKey: [serviceType],
     async queryFn() {
@@ -828,6 +863,12 @@ type DeploymentRestrictionRequest =
       serviceType: ApplicationType
       deploymentRestrictionId: string
       payload: ApplicationDeploymentRestrictionRequest
+    }
+  | {
+      serviceId: string
+      serviceType: ContainerType
+      deploymentRestrictionId: string
+      payload: ServiceDeploymentRestrictionRequest
     }
   | {
       serviceId: string
@@ -973,6 +1014,22 @@ type EditAdvancedSettingsRequest = {
 }
 
 export const mutations = {
+  async startBuildAnalysis({
+    serviceId,
+    serviceType,
+    executionId,
+  }: {
+    serviceId: string
+    serviceType: BuildAnalysisServiceType
+    executionId: string
+  }) {
+    const request = { execution_id: executionId }
+    const response = await match(serviceType)
+      .with('APPLICATION', () => applicationBuildAnalysisApi.startApplicationBuildAnalysis(serviceId, request))
+      .with('JOB', () => jobBuildAnalysisApi.startJobBuildAnalysis(serviceId, request))
+      .exhaustive()
+    return response.data
+  },
   async deployAgenticWorkflow({ agenticWorkflowId }: { agenticWorkflowId: string }) {
     const response = await agenticWorkflowsApi.deployAgenticWorkflow(agenticWorkflowId)
     return response.data
@@ -1018,6 +1075,10 @@ export const mutations = {
         ),
         serviceType,
       }))
+      .with('CONTAINER', (serviceType) => ({
+        mutation: serviceMainCallsApi.editServiceDeploymentRestriction.bind(serviceMainCallsApi),
+        serviceType,
+      }))
       .with('JOB', (serviceType) => ({
         mutation: jobDeploymentRestrictionApi.editJobDeploymentRestriction.bind(jobDeploymentRestrictionApi),
         serviceType,
@@ -1048,6 +1109,10 @@ export const mutations = {
         ),
         serviceType,
       }))
+      .with('CONTAINER', (serviceType) => ({
+        mutation: serviceMainCallsApi.createServiceDeploymentRestriction.bind(serviceMainCallsApi),
+        serviceType,
+      }))
       .with('JOB', (serviceType) => ({
         mutation: jobDeploymentRestrictionApi.createJobDeploymentRestriction.bind(jobDeploymentRestrictionApi),
         serviceType,
@@ -1076,6 +1141,10 @@ export const mutations = {
         mutation: applicationDeploymentRestrictionApi.deleteApplicationDeploymentRestriction.bind(
           applicationDeploymentRestrictionApi
         ),
+        serviceType,
+      }))
+      .with('CONTAINER', (serviceType) => ({
+        mutation: serviceMainCallsApi.deleteServiceDeploymentRestriction.bind(serviceMainCallsApi),
         serviceType,
       }))
       .with('JOB', (serviceType) => ({

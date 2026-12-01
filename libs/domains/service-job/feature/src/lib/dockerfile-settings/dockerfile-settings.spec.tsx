@@ -4,6 +4,7 @@ import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { DockerfileSettings, type DockerfileSettingsProps } from './dockerfile-settings'
 
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   useParams: () => ({ environmentId: '', serviceId: 'job-id' }),
 }))
 

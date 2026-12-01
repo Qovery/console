@@ -1,5 +1,6 @@
 import posthog from 'posthog-js'
-import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
+import { BillingApi, type Gate } from 'qovery-pricing-typescript-axios'
+import { renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
 import { type SelfManagedClusterCreationFlowProps } from '../self-managed-cluster-creation/self-managed-cluster-creation-flow'
 import { ClusterAdd } from './cluster-add'
 
@@ -20,12 +21,67 @@ jest.mock('posthog-js', () => ({
   __esModule: true,
   default: { capture: jest.fn() },
 }))
-jest.mock('posthog-js/react', () => ({ useFeatureFlagEnabled: () => false }))
+const mockBillingFlag = jest.fn(() => false)
+let mockEnabledFeatureFlags: string[] = []
+jest.mock('posthog-js/react', () => ({
+  useFeatureFlagEnabled: (flag: string) =>
+    flag === 'billing-paywall' ? mockBillingFlag() : mockEnabledFeatureFlags.includes(flag),
+}))
 const mockShowPylonForm = jest.fn()
+const mockShowChat = jest.fn()
 jest.mock('@qovery/shared/util-hooks', () => ({
   ...jest.requireActual('@qovery/shared/util-hooks'),
-  useSupportChat: () => ({ showPylonForm: mockShowPylonForm }),
+  useSupportChat: () => ({ showPylonForm: mockShowPylonForm, showChat: mockShowChat }),
 }))
+// The gates pricing-api answers (the billing-paywall flag on): none by default, nothing locked.
+const mockGates: { current: Gate[] | undefined } = { current: undefined }
+const mockGatesCall = jest.fn()
+const mockGateIntro = jest.fn()
+
+const lockedManaged: Gate = {
+  action: 'cluster.create',
+  sku: 'clusters.managed',
+  name: 'Managed clusters',
+  allowed: false,
+  reason: 'not_in_plan',
+  limit: 0,
+  used: 0,
+  requested: 1,
+  paywall: {
+    sku: 'clusters.managed',
+    title: 'Qovery-managed clusters',
+    message: 'Your Free plan includes 0 clusters.',
+    headline: 'Let Qovery run your Kubernetes cluster',
+    benefits: ['Qovery creates the cluster in your cloud account and keeps it upgraded and patched.'],
+    audience: 'billing',
+    options: [
+      { type: 'start_trial', label: 'Try it free for 14 days', days: 14, includes: '1 more Qovery-managed cluster' },
+      { type: 'contact_sales', label: 'Talk to us' },
+    ],
+  },
+}
+const lockedSelfManaged: Gate = {
+  action: 'cluster.create_self_managed',
+  sku: 'clusters.self_managed',
+  name: 'Self-managed clusters',
+  allowed: false,
+  reason: 'limit_reached',
+  limit: 1,
+  used: 1,
+  requested: 1,
+  paywall: {
+    sku: 'clusters.self_managed',
+    title: 'Self-managed clusters',
+    message: 'Your Free plan includes 1 self-managed cluster and you are using 1.',
+    headline: 'Connect a Kubernetes cluster you already run',
+    benefits: [],
+    audience: 'billing',
+    options: [
+      { type: 'upgrade', label: 'Upgrade to Starter', plan: 'STARTER_2026', plan_name: 'Starter' },
+      { type: 'contact_sales', label: 'Talk to us' },
+    ],
+  },
+}
 jest.mock('../hooks/use-cluster-creation-restriction/use-cluster-creation-restriction', () => ({
   useClusterCreationRestriction: () => ({ isClusterCreationRestricted: false }),
 }))
@@ -45,9 +101,34 @@ jest.mock('../self-managed-cluster-creation/self-managed-cluster-creation-flow',
   ),
 }))
 
+const getExistingClusterCardTitles = () => {
+  const heading = screen.getByRole('heading', { name: 'Connect existing cluster (BYOK)' })
+  const section = heading.closest('section') as HTMLElement
+  return within(section)
+    .getAllByRole('button')
+    .map((card) => card.textContent)
+}
+
 describe('ClusterAdd', () => {
-  beforeEach(() => mockNavigate.mockClear())
-  afterEach(() => jest.restoreAllMocks())
+  beforeEach(() => {
+    mockNavigate.mockClear()
+    mockEnabledFeatureFlags = []
+    mockGates.current = undefined
+    mockBillingFlag.mockReturnValue(false)
+    mockGateIntro.mockClear()
+    mockGatesCall.mockClear()
+    jest.spyOn(BillingApi.prototype, 'gates').mockImplementation(async (request) => {
+      mockGatesCall(request)
+      return { data: { gates: mockGates.current ?? [] }, status: 200 } as Awaited<ReturnType<BillingApi['gates']>>
+    })
+    jest.spyOn(BillingApi.prototype, 'gateIntro').mockImplementation(async ({ organizationId, gateIntroRequest }) => {
+      mockGateIntro(organizationId, gateIntroRequest)
+      return { status: 204 } as Awaited<ReturnType<BillingApi['gateIntro']>>
+    })
+  })
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
 
   async function openCreationFlow(userEvent: ReturnType<typeof renderWithProviders>['userEvent']) {
     await userEvent.click(screen.getByRole('button', { name: 'AWS' }))
@@ -79,21 +160,130 @@ describe('ClusterAdd', () => {
     expect(container.querySelectorAll('svg:not([aria-hidden="true"])')).toHaveLength(0)
   })
 
-  it.each([
-    ['AWS', 'AWS'],
-    ['GCP', 'GCP'],
-    ['Scaleway', 'SCW'],
-  ])('opens the creation flow on %s for a cluster to connect', async (title, provider) => {
-    const { userEvent } = renderWithProviders(<ClusterAdd />)
+  describe.each([
+    ['off', []],
+    ['on', ['byok-v2-on-premise']],
+  ])('with the byok-v2-on-premise flag %s', (_, enabledFeatureFlags) => {
+    beforeEach(() => {
+      mockEnabledFeatureFlags = enabledFeatureFlags
+    })
 
-    await userEvent.click(screen.getByRole('button', { name: title }))
+    it.each([
+      ['AWS', 'AWS'],
+      ['GCP', 'GCP'],
+      ['Scaleway', 'SCW'],
+    ])('opens the creation flow on %s for a cluster to connect', async (title, provider) => {
+      const { userEvent } = renderWithProviders(<ClusterAdd />)
 
-    expect(await screen.findByText(`Provider ${provider}`)).toBeInTheDocument()
-    // The BYOC modal wrapper must not enable Radix's document-level scroll lock.
-    expect(document.body).not.toHaveAttribute('data-scroll-locked')
-    expect(posthog.capture).toHaveBeenCalledWith('select-cluster', {
-      selectedCloudProvider: provider,
-      selectedInstallationType: 'self-managed',
+      await userEvent.click(screen.getByRole('button', { name: title }))
+
+      expect(await screen.findByText(`Provider ${provider}`)).toBeInTheDocument()
+      // The BYOC modal wrapper must not enable Radix's document-level scroll lock.
+      expect(document.body).not.toHaveAttribute('data-scroll-locked')
+      expect(posthog.capture).toHaveBeenCalledWith('select-cluster', {
+        selectedCloudProvider: provider,
+        selectedInstallationType: 'self-managed',
+      })
+    })
+
+    it.each([
+      ['Microsoft Azure', 'AZURE'],
+      ['Digital Ocean', 'DIGITAL_OCEAN'],
+    ])('keeps the installation guide on %s', async (title, provider) => {
+      const { userEvent } = renderWithProviders(<ClusterAdd />)
+
+      await userEvent.click(screen.getByRole('button', { name: title }))
+
+      expect(await screen.findByRole('heading', { name: 'Install Qovery on your cluster' })).toBeInTheDocument()
+      expect(screen.queryByText('Creation flow')).not.toBeInTheDocument()
+      expect(posthog.capture).toHaveBeenCalledWith('select-cluster', {
+        selectedCloudProvider: provider,
+        selectedInstallationType: 'self-managed',
+      })
+    })
+  })
+
+  describe('with the byok-v2-on-premise flag off', () => {
+    it('lists the same clusters to connect as before', () => {
+      renderWithProviders(<ClusterAdd />)
+
+      expect(getExistingClusterCardTitles()).toEqual([
+        'Local machine (Demo)',
+        'AWS',
+        'GCP',
+        'Scaleway',
+        'Microsoft Azure',
+        'OVH Cloud',
+        'Digital Ocean',
+        'CIVO',
+        'Oracle Cloud Infrastructure',
+        'Hetzner',
+        'IBM Cloud',
+      ])
+    })
+
+    it.each([
+      ['OVH Cloud', 'OVH_CLOUD'],
+      ['CIVO', 'CIVO'],
+      ['Oracle Cloud Infrastructure', 'ORACLE_CLOUD'],
+      ['Hetzner', 'HETZNER'],
+      ['IBM Cloud', 'IBM_CLOUD'],
+    ])('opens the installation guide on %s', async (title, provider) => {
+      const { userEvent } = renderWithProviders(<ClusterAdd />)
+
+      await userEvent.click(screen.getByRole('button', { name: title }))
+
+      expect(await screen.findByRole('heading', { name: 'Install Qovery on your cluster' })).toBeInTheDocument()
+      expect(screen.queryByText('Creation flow')).not.toBeInTheDocument()
+      expect(posthog.capture).toHaveBeenCalledWith('select-cluster', {
+        selectedCloudProvider: provider,
+        selectedInstallationType: 'self-managed',
+      })
+    })
+  })
+
+  describe('with the byok-v2-on-premise flag on', () => {
+    beforeEach(() => {
+      mockEnabledFeatureFlags = ['byok-v2-on-premise']
+    })
+
+    it('adds a card for any other Kubernetes cluster', () => {
+      renderWithProviders(<ClusterAdd />)
+
+      expect(getExistingClusterCardTitles()).toEqual([
+        'Local machine (Demo)',
+        'AWS',
+        'GCP',
+        'Scaleway',
+        'Microsoft Azure',
+        'OVH Cloud',
+        'Digital Ocean',
+        'CIVO',
+        'Oracle Cloud Infrastructure',
+        'Hetzner',
+        'IBM Cloud',
+        'Other Kubernetes',
+      ])
+    })
+
+    it.each([
+      ['OVH Cloud', 'OVH', 'OVH_CLOUD'],
+      ['CIVO', 'CIVO', 'CIVO'],
+      ['Oracle Cloud Infrastructure', 'ORACLE', 'ORACLE_CLOUD'],
+      ['Hetzner', 'HETZNER', 'HETZNER'],
+      ['IBM Cloud', 'IBM', 'IBM_CLOUD'],
+      ['Other Kubernetes', 'ON_PREMISE', 'OTHER'],
+    ])('opens the creation flow on %s with the provider %s', async (title, provider, analyticsProvider) => {
+      const { userEvent } = renderWithProviders(<ClusterAdd />)
+
+      await userEvent.click(screen.getByRole('button', { name: title }))
+
+      expect(await screen.findByText(`Provider ${provider}`)).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: 'Install Qovery on your cluster' })).not.toBeInTheDocument()
+      expect(posthog.capture).toHaveBeenCalledWith('select-cluster', {
+        selectedCloudProvider: analyticsProvider,
+        selectedInstallationType: 'self-managed',
+      })
     })
   })
 
@@ -149,5 +339,148 @@ describe('ClusterAdd', () => {
 
     await waitFor(() => expect(screen.queryByText('Creation flow')).not.toBeInTheDocument())
     expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
+  it('keeps the managed card unlocked and skips gates with billing disabled', () => {
+    mockGates.current = [lockedManaged]
+    renderWithProviders(<ClusterAdd />)
+    expect(screen.getByText('Amazon Web Services').closest('a')).toBeInTheDocument()
+    expect(mockGatesCall).not.toHaveBeenCalled()
+  })
+
+  describe('when the plan does not include Qovery-managed clusters', () => {
+    beforeEach(() => {
+      mockBillingFlag.mockReturnValue(true)
+      mockGates.current = [lockedManaged]
+    })
+
+    it('shows the managed cards locked with the trial, and opens the full-page paywall instead of the creation flow', async () => {
+      const { userEvent } = renderWithProviders(<ClusterAdd />)
+
+      const aws = await screen.findByRole('button', { name: /^Amazon Web Services\s*Try it free for 14 days$/ })
+      expect(screen.getAllByText('Try it free for 14 days')).toHaveLength(4)
+      expect(screen.getByText('Google Cloud Platform').closest('a')).not.toBeInTheDocument()
+
+      await userEvent.click(aws)
+
+      expect(await screen.findByText('Let Qovery run your Kubernetes cluster')).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Qovery-managed clusters' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Start a 14-day trial' })).toBeInTheDocument()
+      expect(posthog.capture).toHaveBeenCalledWith('select-cluster', {
+        selectedCloudProvider: 'AWS',
+        selectedInstallationType: 'managed',
+      })
+    })
+
+    it('keeps self-managed clusters available', async () => {
+      const { userEvent } = renderWithProviders(<ClusterAdd />)
+      await screen.findAllByText('Try it free for 14 days')
+
+      await userEvent.click(screen.getByRole('button', { name: 'GCP' }))
+
+      expect(await screen.findByText('Provider GCP')).toBeInTheDocument()
+    })
+
+    it('opens the sales chat from the paywall', async () => {
+      const { userEvent } = renderWithProviders(<ClusterAdd />)
+      await userEvent.click(await screen.findByRole('button', { name: /^Microsoft Azure\s*Try it free/ }))
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Talk to us' }))
+
+      expect(mockShowChat).toHaveBeenCalled()
+    })
+  })
+
+  describe('when the plan has no self-managed cluster left', () => {
+    beforeEach(() => {
+      mockBillingFlag.mockReturnValue(true)
+      mockGates.current = [lockedSelfManaged]
+    })
+
+    it('locks the self-managed cards and opens the full-page paywall instead of the creation flow', async () => {
+      const { userEvent } = renderWithProviders(<ClusterAdd />)
+
+      const gcp = await screen.findByRole('button', { name: /^GCP\s*Starter plan$/ })
+      await userEvent.click(gcp)
+
+      expect(await screen.findByRole('heading', { level: 1, name: 'Self-managed clusters' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Upgrade to Starter' })).toBeInTheDocument()
+      expect(screen.queryByText('Creation flow')).not.toBeInTheDocument()
+    })
+
+    it('locks the demo cluster too, and keeps the managed cards as links', async () => {
+      const { userEvent } = renderWithProviders(<ClusterAdd />)
+
+      await userEvent.click(await screen.findByRole('button', { name: /^Local machine \(Demo\)\s*Starter plan$/ }))
+
+      expect(await screen.findByRole('heading', { level: 1, name: 'Self-managed clusters' })).toBeInTheDocument()
+      expect(screen.getByText('Amazon Web Services').closest('a')).toBeInTheDocument()
+    })
+  })
+
+  describe('when the plan includes them and their intro is due for this person', () => {
+    const intro = (sku: string, title: string) => ({
+      sku,
+      title,
+      headline: 'Included in your plan',
+      benefits: [],
+      plan: { code: 'GROWTH_2026', name: 'Growth' },
+      cta: 'Continue',
+    })
+    beforeEach(() => {
+      mockBillingFlag.mockReturnValue(true)
+      mockGates.current = [
+        {
+          ...lockedManaged,
+          allowed: true,
+          reason: '',
+          paywall: undefined,
+          intro: intro('clusters.managed', 'Qovery-managed clusters'),
+        },
+        {
+          ...lockedSelfManaged,
+          allowed: true,
+          reason: '',
+          paywall: undefined,
+          intro: intro('clusters.self_managed', 'Self-managed clusters'),
+        },
+      ]
+    })
+
+    it('shows the intro before the managed creation, and Continue goes on to it', async () => {
+      const { userEvent } = renderWithProviders(<ClusterAdd />)
+      await screen.findByRole('button', { name: 'Amazon Web Services' })
+      expect(screen.queryByText('Try it free for 14 days')).not.toBeInTheDocument()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Amazon Web Services' }))
+
+      expect(await screen.findByText('Included in your Growth plan')).toBeInTheDocument()
+      expect(mockNavigate).not.toHaveBeenCalled()
+      await userEvent.click(screen.getByRole('button', { name: /Continue/ }))
+      expect(mockNavigate).toHaveBeenCalledWith({
+        to: '/organization/$organizationId/cluster/create/$slug',
+        params: { organizationId: 'org-123', slug: 'aws' },
+      })
+      expect(mockGateIntro).toHaveBeenCalledWith('org-123', { sku: 'clusters.managed', action: 'shown' })
+      expect(mockGateIntro).toHaveBeenCalledWith('org-123', { sku: 'clusters.managed', action: 'continued' })
+    })
+
+    it('shows the intro before the self-managed flow, then opens it', async () => {
+      const { userEvent } = renderWithProviders(<ClusterAdd />)
+      await userEvent.click(await screen.findByRole('button', { name: 'GCP' }))
+
+      expect(await screen.findByRole('heading', { level: 1, name: 'Self-managed clusters' })).toBeInTheDocument()
+      expect(screen.queryByText('Provider GCP')).not.toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: /Continue/ }))
+      expect(await screen.findByText('Provider GCP')).toBeInTheDocument()
+      expect(mockGateIntro).toHaveBeenCalledWith('org-123', { sku: 'clusters.self_managed', action: 'shown' })
+      expect(mockGateIntro).toHaveBeenCalledWith('org-123', { sku: 'clusters.self_managed', action: 'continued' })
+    })
+  })
+
+  it('keeps the managed cards as links when nothing is locked', () => {
+    renderWithProviders(<ClusterAdd />)
+    expect(screen.getByText('Amazon Web Services').closest('a')).toBeInTheDocument()
+    expect(screen.queryByText('Try it free for 14 days')).not.toBeInTheDocument()
   })
 })

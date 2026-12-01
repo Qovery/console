@@ -5,6 +5,7 @@ import { type TerraformGeneralData } from '../terraform-general-data/terraform-g
 import { TerraformConfigurationSettings } from './terraform-configuration-settings'
 
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   useParams: () => ({
     organizationId: 'org',
     projectId: 'project',

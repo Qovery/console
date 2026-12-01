@@ -11,8 +11,8 @@ export default meta
 type Story = StoryObj<typeof Sidebar.Root>
 
 export const Primary: Story = {
-  render: () => (
-    <Sidebar.Root>
+  render: (args) => (
+    <Sidebar.Root {...args}>
       <Sidebar.Item to="/service-configuration" icon="gear">
         Service configuration
       </Sidebar.Item>
@@ -47,4 +47,10 @@ export const Primary: Story = {
       </Sidebar.Item>
     </Sidebar.Root>
   ),
+}
+
+export const Responsive: Story = {
+  ...Primary,
+  args: { mobileLabel: 'Settings sections' },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
 }

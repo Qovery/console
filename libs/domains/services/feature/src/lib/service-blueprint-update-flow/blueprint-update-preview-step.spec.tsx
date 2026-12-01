@@ -13,6 +13,7 @@ jest.mock('../hooks/use-blueprint-update-preview-socket/use-blueprint-update-pre
 }))
 
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   useParams: jest.fn(),
 }))
 

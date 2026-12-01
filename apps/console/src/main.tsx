@@ -14,7 +14,9 @@ import posthog from 'posthog-js'
 import { StrictMode, useEffect, useRef } from 'react'
 import * as ReactDOM from 'react-dom/client'
 import { FlatProviders, makeProvider } from 'react-flat-providers'
+import { offerPaywallFromError } from '@qovery/shared/billing/feature'
 import { devopsCopilotAxios } from '@qovery/shared/devops-copilot/data-access'
+import { slackBotAxios } from '@qovery/shared/slack-bot/data-access'
 import { LoaderSpinner, type ToastStatus, toast, toastError } from '@qovery/shared/ui'
 import { useCaptureUtmParams } from '@qovery/shared/util-hooks'
 import {
@@ -25,6 +27,7 @@ import {
   POSTHOG,
   POSTHOG_APIHOST,
   QOVERY_API,
+  SLACK_BOT_API_URL,
 } from '@qovery/shared/util-node-env'
 import { useAuthInterceptor } from '@qovery/shared/utils'
 // TODO: Improve this import to use the shared/ui package
@@ -128,13 +131,14 @@ const queryClient = new QueryClient({
       }
     },
     onError(error, _variables, _context, mutation) {
-      if (mutation.meta?.notifyOnError) {
-        if (mutation.meta.notifyOnError === true) {
+      const notifyError = () => {
+        if (mutation.meta?.notifyOnError === true) {
           toastError(error as Error)
-        } else {
+        } else if (mutation.meta?.notifyOnError) {
           toastError(error as Error, mutation.meta.notifyOnError.title, mutation.meta.notifyOnError.description)
         }
       }
+      if (!offerPaywallFromError(error, notifyError)) notifyError()
     },
   }),
   queryCache: new QueryCache({
@@ -208,6 +212,7 @@ function App() {
 
   useAuthInterceptor(axios, QOVERY_API)
   useAuthInterceptor(devopsCopilotAxios, DEVOPS_COPILOT_API_BASE_URL)
+  useAuthInterceptor(slackBotAxios, SLACK_BOT_API_URL)
 
   if (auth.isLoading) {
     return (

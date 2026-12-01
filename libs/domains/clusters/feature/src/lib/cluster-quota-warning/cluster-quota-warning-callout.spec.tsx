@@ -18,6 +18,7 @@ const activeQuotaWarning = {
 } satisfies ClusterQuotaWarningDto
 
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   useParams: () => ({ organizationId: 'org-id', clusterId: 'cluster-id' }),
 }))
 jest.mock('../hooks/use-cluster-running-status/use-cluster-running-status')

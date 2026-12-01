@@ -209,7 +209,7 @@ export const mutations = {
     return result.data
   },
   async exportTerraform({ environmentId }: { environmentId: string }) {
-    const result = await environmentExportApi.exportEnvironmentConfigurationIntoTerraform(environmentId, false, {
+    const result = await environmentExportApi.exportEnvironmentConfigurationIntoTerraform(environmentId, {
       responseType: 'blob',
     })
     return result.data
@@ -289,21 +289,6 @@ export const mutations = {
   }) {
     const result = await environmentApi.checkDockerfile(environmentId, dockerfileCheckRequest)
     return result.data
-  },
-  async generateBuildUsageReport({
-    environmentId,
-    executionId,
-    reportExpirationInSeconds,
-  }: {
-    environmentId: string
-    executionId: string
-    reportExpirationInSeconds: number
-  }) {
-    const response = await environmentDeploymentsApi.generateDeploymentBuildUsageReport(environmentId, {
-      execution_id: executionId,
-      report_expiration_in_seconds: reportExpirationInSeconds,
-    })
-    return response.data
   },
 }
 

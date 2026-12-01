@@ -1,11 +1,18 @@
 import { type ReactNode } from 'react'
-import { helmFactoryMock, terraformFactoryMock } from '@qovery/shared/factories'
+import { type AnyService } from '@qovery/domains/services/data-access'
+import {
+  containerFactoryMock,
+  gitContainerFactoryMock,
+  helmFactoryMock,
+  terraformFactoryMock,
+} from '@qovery/shared/factories'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { ServiceSettingsLayout } from './service-settings-layout'
 
-let mockService = terraformFactoryMock(1)[0]
+let mockService: AnyService = terraformFactoryMock(1)[0]
 
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   useParams: () => ({
     organizationId: 'organization-id',
     projectId: 'project-id',
@@ -95,5 +102,30 @@ describe('ServiceSettingsLayout', () => {
     expect(screen.getByText('Values')).toBeInTheDocument()
     expect(screen.getByText('Networking')).toBeInTheDocument()
     expect(screen.getByText('Domain')).toBeInTheDocument()
+  })
+
+  it('shows deployment restrictions for git containers', () => {
+    mockService = gitContainerFactoryMock(1)[0]
+
+    renderWithProviders(
+      <ServiceSettingsLayout>
+        <div>Settings content</div>
+      </ServiceSettingsLayout>
+    )
+
+    expect(screen.getByText('Deployment restrictions')).toBeInTheDocument()
+  })
+
+  it('hides deployment restrictions for image containers', () => {
+    mockService = containerFactoryMock(1)[0]
+
+    renderWithProviders(
+      <ServiceSettingsLayout>
+        <div>Settings content</div>
+      </ServiceSettingsLayout>
+    )
+
+    expect(screen.getByText('Health checks')).toBeInTheDocument()
+    expect(screen.queryByText('Deployment restrictions')).not.toBeInTheDocument()
   })
 })

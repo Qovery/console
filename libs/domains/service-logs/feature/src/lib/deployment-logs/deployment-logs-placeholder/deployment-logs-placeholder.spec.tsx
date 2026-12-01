@@ -1,7 +1,11 @@
 import { type ReactNode } from 'react'
 import { applicationFactoryMock, environmentFactoryMock } from '@qovery/shared/factories'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
-import { DeploymentLogsPlaceholder, type DeploymentLogsPlaceholderProps } from './deployment-logs-placeholder'
+import {
+  DeploymentLogsLoader,
+  DeploymentLogsPlaceholder,
+  type DeploymentLogsPlaceholderProps,
+} from './deployment-logs-placeholder'
 
 const mockEnvironment = environmentFactoryMock(1)[0]
 const mockApplication = applicationFactoryMock(1)[0]
@@ -27,6 +31,29 @@ jest.mock('@tanstack/react-router', () => ({
 }))
 
 describe('DeploymentLogsPlaceholder', () => {
+  it('shows the page skeleton', () => {
+    renderWithProviders(<DeploymentLogsLoader />)
+
+    expect(screen.getByRole('status', { name: 'Loading deployment logs' })).toBeInTheDocument()
+  })
+
+  it('shows the skeleton while the log lines are loading', () => {
+    renderWithProviders(
+      <DeploymentLogsPlaceholder
+        environment={mockEnvironment}
+        itemsLength={0}
+        serviceStatus={{
+          id: 'serv-123',
+          state: 'DEPLOYED',
+          service_deployment_status: 'UP_TO_DATE',
+          is_part_last_deployment: true,
+        }}
+      />
+    )
+
+    expect(screen.getByRole('status', { name: 'Loading deployment logs' })).toBeInTheDocument()
+  })
+
   const props: DeploymentLogsPlaceholderProps = {
     serviceStatus: undefined,
     itemsLength: 0,
@@ -34,7 +61,7 @@ describe('DeploymentLogsPlaceholder', () => {
     environment: mockEnvironment,
   }
 
-  it('should render loader while deployment logs are still loading', () => {
+  it('should render skeleton while deployment logs are still loading', () => {
     renderWithProviders(
       <DeploymentLogsPlaceholder
         itemsLength={1}
@@ -83,7 +110,7 @@ describe('DeploymentLogsPlaceholder', () => {
       />
     )
 
-    expect(screen.getByText('Deployment logs are loading…')).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'Loading deployment logs' })).toBeInTheDocument()
   })
 
   it('should render "No history deployment available"', () => {
@@ -93,23 +120,6 @@ describe('DeploymentLogsPlaceholder', () => {
     expect(
       screen.getByText(`No history deployment available for this service ${mockApplication.name}.`)
     ).toBeInTheDocument()
-  })
-
-  it('should render spinner', () => {
-    renderWithProviders(
-      <DeploymentLogsPlaceholder
-        itemsLength={0}
-        environment={mockEnvironment}
-        serviceStatus={{
-          id: '0',
-          state: 'DEPLOYED',
-          service_deployment_status: 'UP_TO_DATE',
-          is_part_last_deployment: true,
-        }}
-      />
-    )
-
-    expect(screen.getByText('Deployment logs are loading…')).toBeInTheDocument()
   })
 
   it('should render no logs placeholder', () => {
