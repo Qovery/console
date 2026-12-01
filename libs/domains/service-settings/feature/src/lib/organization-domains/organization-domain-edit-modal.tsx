@@ -90,7 +90,6 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
 
   return (
     <div className="flex flex-col gap-6 p-6">
-      {/* Explicit levels: the modal renders outside the page's sections, and its title is an h2 like other modals. */}
       <Heading level={2} weight="bold" className="text-2xl">
         Edit custom domain
       </Heading>
