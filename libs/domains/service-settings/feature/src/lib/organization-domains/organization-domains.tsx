@@ -218,7 +218,10 @@ export function OrganizationDomainsContent() {
     isChecking: isCheckingDns,
     recheck,
   } = useOrganizationDomainDnsStatuses(listFilters, { enabled: !hasNoDomainsToCheck })
-  const getStatus = (domain: OrganizationCustomDomainResponse) => getDnsStatus(domain)?.status
+  // Not known while the checks run, including a re-check: the counts and status filters wait for the new results, as
+  // the status cells do, instead of showing the previous ones.
+  const getStatus = (domain: OrganizationCustomDomainResponse) =>
+    isCheckingDns ? undefined : getDnsStatus(domain)?.status
   // `undefined` while the checks load: domains without a status are left out of status facets and filters.
   const statusCounts = pageDomains.some((domain) => !getStatus(domain))
     ? undefined

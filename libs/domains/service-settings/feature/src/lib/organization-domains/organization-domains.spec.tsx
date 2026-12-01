@@ -445,6 +445,29 @@ it('counts DNS statuses on the page and filters the page by status', async () =>
   expect(screen.getByText('www.example.com')).toBeInTheDocument()
 })
 
+it('waits for a DNS re-check before showing the counts and filtering by status again', async () => {
+  mockDnsStatuses = new Map([['env:app.example.com', { status: 'failing', details: [] }]])
+  const { container, userEvent } = renderWithProviders(<OrganizationDomainsContent />)
+  const skeletonRows = () => container.querySelectorAll('tbody tr[aria-hidden="true"]')
+  const search = screen.getByRole('textbox', { name: 'Search domains' })
+  await userEvent.click(screen.getByRole('button', { name: '1 failing' }))
+  expect(screen.getByText('app.example.com')).toBeInTheDocument()
+
+  // A re-check starts while the previous statuses are still cached. A trailing space renders again.
+  mockIsCheckingDns = true
+  await userEvent.type(search, ' ')
+  expect(screen.queryByRole('group', { name: 'DNS status on this page' })).not.toBeInTheDocument()
+  expect(skeletonRows()).toHaveLength(10)
+  expect(screen.queryByText('app.example.com')).not.toBeInTheDocument()
+
+  // The results are back: the counts and the filtered rows come back with them.
+  mockIsCheckingDns = false
+  await userEvent.type(search, ' ')
+  expect(screen.getByRole('button', { name: '1 failing' })).toHaveAttribute('aria-pressed', 'true')
+  expect(skeletonRows()).toHaveLength(0)
+  expect(screen.getByText('app.example.com')).toBeInTheDocument()
+})
+
 it('shows skeleton rows instead of an empty status filter result while the DNS checks load', async () => {
   mockDnsStatuses = new Map([['env:app.example.com', { status: 'failing', details: [] }]])
   const { container, userEvent } = renderWithProviders(<OrganizationDomainsContent />)
