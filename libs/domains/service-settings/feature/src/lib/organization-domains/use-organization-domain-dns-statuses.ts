@@ -32,9 +32,11 @@ export function useOrganizationDomainDnsStatuses(
   // know yet (for example one renamed in between) is unknown until the next check.
   const getStatus = (domain: { environment_id: string; domain: string }): DomainDnsStatusResult | undefined => {
     if (isLoading) return undefined
-    if (isError) return failedRequest
+    // Without a previous result, every domain is unknown with the reason. A failed re-check keeps the last results:
+    // `refreshFailed` lets the page say they may be out of date.
+    if (isError && !data) return failedRequest
     return statuses.get(getDomainSelectionKey(domain)) ?? getDomainDnsStatus(undefined)
   }
 
-  return { getStatus, isChecking: isFetching, recheck: refetch }
+  return { getStatus, isChecking: isFetching, refreshFailed: isError && Boolean(data), recheck: refetch }
 }

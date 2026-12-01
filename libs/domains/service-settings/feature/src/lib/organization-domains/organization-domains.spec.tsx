@@ -42,6 +42,7 @@ jest.mock('@qovery/shared/util-hooks', () => {
 })
 const mockRecheck = jest.fn()
 let mockIsCheckingDns = false
+let mockDnsRefreshFailed = false
 let mockDnsStatuses = new Map<string, { status: string; details: string[] }>()
 const mockDnsStatusesOptions = jest.fn()
 jest.mock('./use-organization-domain-dns-statuses', () => ({
@@ -51,6 +52,7 @@ jest.mock('./use-organization-domain-dns-statuses', () => ({
       getStatus: ({ environment_id, domain }: OrganizationCustomDomainResponse) =>
         mockDnsStatuses.get(`${environment_id}:${domain}`),
       isChecking: mockIsCheckingDns,
+      refreshFailed: mockDnsRefreshFailed,
       recheck: mockRecheck,
     }
   },
@@ -108,6 +110,7 @@ beforeEach(() => {
   mockList.mockClear()
   mockDnsStatuses = new Map()
   mockIsCheckingDns = false
+  mockDnsRefreshFailed = false
   mockSearch = {}
   mockNavigate
     .mockReset()
@@ -443,6 +446,16 @@ it('counts DNS statuses on the page and filters the page by status', async () =>
   await userEvent.click(screen.getByRole('menuitem', { name: 'Valid' }))
   expect(screen.queryByText('api.example.com')).not.toBeInTheDocument()
   expect(screen.getByText('www.example.com')).toBeInTheDocument()
+})
+
+it('keeps the DNS statuses of a failed re-check and offers to retry it', async () => {
+  mockDnsStatuses = new Map([['env:app.example.com', { status: 'failing', details: [] }]])
+  mockDnsRefreshFailed = true
+  const { userEvent } = renderWithProviders(<OrganizationDomainsContent />)
+  expect(screen.getByRole('alert')).toHaveTextContent('The DNS statuses could not be refreshed and may be out of date.')
+  expect(screen.getByRole('button', { name: '1 failing' })).toBeInTheDocument()
+  await userEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' }))
+  expect(mockRecheck).toHaveBeenCalledTimes(1)
 })
 
 it('waits for a DNS re-check before showing the counts and filtering by status again', async () => {

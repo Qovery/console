@@ -216,6 +216,7 @@ export function OrganizationDomainsContent() {
   const {
     getStatus: getDnsStatus,
     isChecking: isCheckingDns,
+    refreshFailed: dnsRefreshFailed,
     recheck,
   } = useOrganizationDomainDnsStatuses(listFilters, { enabled: !hasNoDomainsToCheck })
   // Not known while the checks run, including a re-check: the counts and status filters wait for the new results, as
@@ -350,6 +351,27 @@ export function OrganizationDomainsContent() {
                 disabled={isFetching}
                 loading={isFetching}
                 onClick={() => refetch()}
+              >
+                Retry
+              </Button>
+            </Callout.Root>
+          ) : null}
+          {/* A failed re-check keeps the statuses it had, like a failed refresh of the domains. */}
+          {dnsRefreshFailed && pageDomains.length ? (
+            <Callout.Root color="red" className="items-center" role="alert">
+              <Callout.Icon>
+                <Icon iconName="circle-exclamation" />
+              </Callout.Icon>
+              <Callout.Text>The DNS statuses could not be refreshed and may be out of date.</Callout.Text>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                color="neutral"
+                className="shrink-0"
+                disabled={isCheckingDns}
+                loading={isCheckingDns}
+                onClick={() => recheck()}
               >
                 Retry
               </Button>
