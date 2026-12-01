@@ -94,8 +94,9 @@ it('keeps the CNAME layout while the target loads', () => {
 
 it('loads the CNAME target of the environment once, whatever the number of services', () => {
   renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  // The modal renders once here: a query per service would show up as more calls.
+  expect(mockCnameTargetQuery).toHaveBeenCalledTimes(1)
   expect(mockCnameTargetQuery).toHaveBeenCalledWith(['customDomains', 'environmentCnameTarget', 'env'])
-  expect(new Set(mockCnameTargetQuery.mock.calls.map(([key]) => JSON.stringify(key))).size).toBe(1)
 })
 
 it('explains a CNAME target that is not available yet', () => {

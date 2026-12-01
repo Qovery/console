@@ -2,6 +2,7 @@ import { type OrganizationCustomDomainResponse } from 'qovery-typescript-axios'
 import { type PropsWithChildren, type Ref } from 'react'
 import { TablePrimitives } from '@qovery/shared/ui'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { queries } from '@qovery/state/util-queries'
 import { OrganizationDomainRow } from './organization-domain-row'
 
 const mockDelete = jest.fn().mockResolvedValue(undefined)
@@ -10,9 +11,18 @@ jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
   useParams: () => ({ organizationId: 'org-1' }),
 }))
+// The project's environments: the row must pick its own one out of them.
+const mockEnvironments = [
+  { id: 'other-env', mode: 'DEVELOPMENT' },
+  { id: 'env', mode: 'PRODUCTION' },
+]
+const mockEnvironmentsQuery = jest.fn()
 jest.mock('@tanstack/react-query', () => ({
   ...jest.requireActual('@tanstack/react-query'),
-  useQuery: () => ({ data: 'PRODUCTION' }),
+  useQuery: ({ queryKey, select }: { queryKey: unknown[]; select?: (data: typeof mockEnvironments) => unknown }) => {
+    mockEnvironmentsQuery(queryKey)
+    return { data: select ? select(mockEnvironments) : mockEnvironments }
+  },
 }))
 jest.mock('@qovery/domains/custom-domains/feature', () => ({
   useDeleteOrganizationCustomDomain: () => ({ mutateAsync: mockDelete, isLoading: false }),
@@ -155,6 +165,7 @@ it('uses a single circular external-link action and renders the actual environme
   expect(external).toHaveAttribute('href', 'https://app.example.com')
   expect(external.querySelectorAll('i')).toHaveLength(1)
   expect(external).toHaveClass('rounded-full')
+  expect(mockEnvironmentsQuery).toHaveBeenCalledWith(queries.environments.list({ projectId: 'project' }).queryKey)
   expect(screen.getByLabelText('production environment')).toHaveTextContent('P')
 })
 it('renders compact neutral route chips and preserves full long names', () => {
