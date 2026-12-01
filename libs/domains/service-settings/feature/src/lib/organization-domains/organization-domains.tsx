@@ -105,7 +105,6 @@ function OrganizationDomainsSkeletonRows() {
         <div className="flex justify-end gap-1.5">
           <Skeleton width={24} height={24} />
           <Skeleton width={24} height={24} />
-          <Skeleton width={24} height={24} />
         </div>
       </Table.Cell>
     </Table.Row>
@@ -211,12 +210,7 @@ export function OrganizationDomainsContent() {
   // waits for typing to pause. A background refresh of the same results keeps them.
   const isLoadingResults = isLoading || isPreviousData || filters.search.trim() !== debouncedSearch
   // Non-blocking: rows render right away and their status cells show a skeleton until the checks arrive.
-  const {
-    getStatus: getDnsStatus,
-    isCheckingDomain,
-    recheck,
-    recheckDomain,
-  } = useOrganizationDomainDnsStatuses(listFilters)
+  const { getStatus: getDnsStatus, isChecking: isCheckingDns, recheck } = useOrganizationDomainDnsStatuses(listFilters)
   const getStatus = (domain: OrganizationCustomDomainResponse) => getDnsStatus(domain)?.status
   // `undefined` while the checks load: domains without a status are left out of status facets and filters.
   const statusCounts = pageDomains.some((domain) => !getStatus(domain))
@@ -225,12 +219,6 @@ export function OrganizationDomainsContent() {
         const status = getStatus(domain) as DomainDnsStatus
         return counts.set(status, (counts.get(status) ?? 0) + 1)
       }, new Map<DomainDnsStatus, number>())
-  const checkDns = async () => {
-    // Joins a check of the page that is already running rather than restarting it.
-    const { data: checks, isError: checkFailed, error } = await recheck({ cancelRefetch: false })
-    if (checkFailed || !checks) throw error ?? new Error('The DNS check could not run.')
-    return checks
-  }
   const visibleDomains = filters.status
     ? pageDomains.filter((domain) => getStatus(domain) === filters.status)
     : pageDomains
@@ -367,12 +355,28 @@ export function OrganizationDomainsContent() {
                   onStatusChange={(status) => setFilters({ ...filters, status })}
                 />
               </div>
-              <TableFilterSearch
-                aria-label="Search domains"
-                placeholder="Search..."
-                value={filters.search}
-                onChange={(event) => setFilters({ ...filters, search: event.target.value, page: 1 })}
-              />
+              <div className="flex shrink-0 items-center gap-2">
+                <TableFilterSearch
+                  aria-label="Search domains"
+                  placeholder="Search..."
+                  className="h-8"
+                  value={filters.search}
+                  onChange={(event) => setFilters({ ...filters, search: event.target.value, page: 1 })}
+                />
+                {/* The API checks the DNS of a page of domains at once, not of a single domain. */}
+                <Button
+                  type="button"
+                  size="md"
+                  variant="outline"
+                  color="neutral"
+                  disabled={isCheckingDns || !pageDomains.length}
+                  loading={isCheckingDns}
+                  onClick={() => recheck()}
+                >
+                  <Icon iconName="arrow-rotate-right" />
+                  Check DNS records
+                </Button>
+              </div>
             </div>
             <Table.Root className="w-full min-w-[1240px] table-fixed" containerClassName="rounded-none border-0">
               <colgroup>
@@ -381,7 +385,7 @@ export function OrganizationDomainsContent() {
                 <col className="w-[180px]" />
                 <col className="w-[200px]" />
                 <col />
-                <col className="w-[118px]" />
+                <col className="w-[88px]" />
               </colgroup>
               <Table.Header>
                 {table.getHeaderGroups().map((headerGroup) => (
@@ -445,20 +449,19 @@ export function OrganizationDomainsContent() {
                     </Table.Cell>
                   </Table.Row>
                 ) : (
-                  table.getRowModel().rows.map((row) => (
-                    <OrganizationDomainRow
-                      key={row.id}
-                      domain={row.original}
-                      selected={row.getIsSelected()}
-                      selectionDisabled={isFetching || !row.getCanSelect()}
-                      dnsStatus={getDnsStatus(row.original)}
-                      // One request checks the whole page, so a re-check refreshes every row.
-                      dnsChecking={isCheckingDomain(row.original)}
-                      // Checks this domain only: the other rows keep their status.
-                      onCheckDns={() => recheckDomain(row.original)}
-                      onSelectionChange={(selected) => row.toggleSelected(selected)}
-                    />
-                  ))
+                  table
+                    .getRowModel()
+                    .rows.map((row) => (
+                      <OrganizationDomainRow
+                        key={row.id}
+                        domain={row.original}
+                        selected={row.getIsSelected()}
+                        selectionDisabled={isFetching || !row.getCanSelect()}
+                        dnsStatus={getDnsStatus(row.original)}
+                        dnsChecking={isCheckingDns}
+                        onSelectionChange={(selected) => row.toggleSelected(selected)}
+                      />
+                    ))
                 )}
               </Table.Body>
             </Table.Root>
@@ -478,7 +481,6 @@ export function OrganizationDomainsContent() {
       <OrganizationDomainActionBar
         domains={table.getSelectedRowModel().rows.map(({ original }) => original)}
         disabled={isFetching}
-        checkDns={checkDns}
         onUnselect={() => table.resetRowSelection()}
         onDeleted={(keys) =>
           setRowSelection((current) =>

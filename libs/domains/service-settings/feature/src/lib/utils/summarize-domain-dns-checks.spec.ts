@@ -1,5 +1,5 @@
 import { type OrganizationCustomDomainCheckResponse } from 'qovery-typescript-axios'
-import { getDomainDnsStatus, summarizeDomainDnsStatuses } from './summarize-domain-dns-checks'
+import { getDomainDnsStatus } from './summarize-domain-dns-checks'
 
 type ServiceCheck = OrganizationCustomDomainCheckResponse['checks'][number]
 
@@ -51,15 +51,4 @@ describe('getDomainDnsStatus', () => {
     expect(getDomainDnsStatus(result([]))).toEqual({ status: 'unknown', details: [] })
     expect(getDomainDnsStatus(undefined)).toEqual({ status: 'unknown', details: [] })
   })
-})
-
-it('summarizes statuses, counting missing ones as unknown', () => {
-  expect(
-    summarizeDomainDnsStatuses([
-      { status: 'valid', details: [] },
-      { status: 'failing', details: [] },
-      { status: 'unknown', details: [] },
-      undefined,
-    ])
-  ).toEqual({ valid: 1, failing: 1, unknown: 2 })
 })

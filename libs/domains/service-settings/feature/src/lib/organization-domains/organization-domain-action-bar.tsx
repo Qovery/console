@@ -1,20 +1,13 @@
 import { useParams } from '@tanstack/react-router'
-import {
-  type OrganizationCustomDomainCheckResponse,
-  type OrganizationCustomDomainResponse,
-} from 'qovery-typescript-axios'
-import { useState } from 'react'
+import { type OrganizationCustomDomainResponse } from 'qovery-typescript-axios'
 import { useBulkDeleteOrganizationCustomDomains } from '@qovery/domains/custom-domains/feature'
-import { Button, Icon, toast, useModalConfirmation } from '@qovery/shared/ui'
+import { Button, Icon, useModalConfirmation } from '@qovery/shared/ui'
 import { pluralize } from '@qovery/shared/util-js'
 import { getDomainSelectionKey, getSelectedDomainTargets } from '../utils/organization-domain-targets'
-import { getDomainDnsStatus, summarizeDomainDnsStatuses } from '../utils/summarize-domain-dns-checks'
 
 interface OrganizationDomainActionBarProps {
   domains: OrganizationCustomDomainResponse[]
   disabled: boolean
-  // Re-runs the DNS checks of the page. Rejects when they could not run.
-  checkDns: () => Promise<OrganizationCustomDomainCheckResponse[]>
   onUnselect: () => void
   onDeleted: (keys: string[]) => void
 }
@@ -22,35 +15,13 @@ interface OrganizationDomainActionBarProps {
 export function OrganizationDomainActionBar({
   domains,
   disabled,
-  checkDns,
   onUnselect,
   onDeleted,
 }: OrganizationDomainActionBarProps) {
   const { organizationId = '' } = useParams({ strict: false })
   const { openModalConfirmation } = useModalConfirmation()
   const { mutateAsync: deleteDomains, isLoading: isDeleting } = useBulkDeleteOrganizationCustomDomains()
-  const [checkingDns, setCheckingDns] = useState(false)
-  const busy = checkingDns || isDeleting
   const targets = getSelectedDomainTargets(domains)
-
-  const checkDomainsDns = async () => {
-    setCheckingDns(true)
-    try {
-      const results = new Map((await checkDns()).map((result) => [getDomainSelectionKey(result), result]))
-      const { valid, failing, unknown } = summarizeDomainDnsStatuses(
-        domains.map((domain) => getDomainDnsStatus(results.get(getDomainSelectionKey(domain))))
-      )
-      toast(
-        failing ? 'error' : unknown ? 'warning' : 'success',
-        'DNS records checked',
-        `${valid} valid, ${failing} failing, ${unknown} unknown.`
-      )
-    } catch (error) {
-      toast('error', 'DNS records could not be checked', (error as { message?: string }).message)
-    } finally {
-      setCheckingDns(false)
-    }
-  }
 
   const confirmDelete = () => {
     openModalConfirmation({
@@ -84,27 +55,16 @@ export function OrganizationDomainActionBar({
             <button
               type="button"
               className="px-1 text-ssm font-medium text-neutral-subtle underline"
-              disabled={busy}
+              disabled={isDeleting}
               onClick={onUnselect}
             >
               Unselect
             </button>
             <Button
               size="md"
-              color="neutral"
-              variant="outline"
-              disabled={disabled || busy || !targets.length}
-              loading={checkingDns}
-              onClick={checkDomainsDns}
-            >
-              <Icon iconName="arrow-rotate-right" />
-              Check DNS records
-            </Button>
-            <Button
-              size="md"
               color="red"
               variant="outline"
-              disabled={disabled || busy || !targets.length}
+              disabled={disabled || isDeleting || !targets.length}
               onClick={confirmDelete}
             >
               <Icon iconName="trash-can" iconStyle="regular" />

@@ -108,20 +108,3 @@ it('checks the DNS of a page of organization domains with the list filters', asy
   expect(check).toHaveBeenCalledWith('org', 'project', 'env', 'app', 2, 10, { signal })
   check.mockRestore()
 })
-
-it('checks one domain with the organization check narrowed to its environment and name', async () => {
-  const exact = { environment_id: 'env', domain: 'guimove.io', checks: [] }
-  const check = jest.spyOn(OrganizationCustomDomainApi.prototype, 'checkOrganizationCustomDomains').mockResolvedValue({
-    // The search also matches names that contain the domain.
-    data: { results: [{ environment_id: 'env', domain: 'toread.guimove.io', checks: [] }, exact] },
-    status: 200,
-    statusText: 'OK',
-    headers: {},
-    config: { headers: new AxiosHeaders() },
-  })
-  await expect(
-    mutations.checkOrganizationCustomDomain({ organizationId: 'org', environmentId: 'env', domain: 'guimove.io' })
-  ).resolves.toEqual(exact)
-  expect(check).toHaveBeenCalledWith('org', undefined, 'env', 'guimove.io', 1, 100)
-  check.mockRestore()
-})

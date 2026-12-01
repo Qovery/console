@@ -118,9 +118,6 @@ export const customDomains = createQueryKeys('customDomains', {
   }),
 })
 
-// Room for the other domains of the environment whose name contains the checked one.
-const SINGLE_DOMAIN_CHECK_PAGE_SIZE = 100
-
 export const mutations = {
   async createEnvironmentCustomDomain({
     environmentId,
@@ -148,28 +145,6 @@ export const mutations = {
   async deleteEnvironmentCustomDomain({ environmentId, domainName }: { environmentId: string; domainName: string }) {
     const response = await environmentCustomDomainApi.deleteEnvironmentCustomDomain(environmentId, domainName)
     return response.data
-  },
-  // Checks the DNS of one domain: the organization check narrowed to its environment and name. The search matches the
-  // names that contain the text, so a wide page is requested and only the exact match is kept. `undefined` when the
-  // domain is not found, for example when it was renamed or deleted in the meantime.
-  async checkOrganizationCustomDomain({
-    organizationId,
-    environmentId,
-    domain,
-  }: {
-    organizationId: string
-    environmentId: string
-    domain: string
-  }) {
-    const response = await organizationCustomDomainApi.checkOrganizationCustomDomains(
-      organizationId,
-      undefined,
-      environmentId,
-      domain,
-      1,
-      SINGLE_DOMAIN_CHECK_PAGE_SIZE
-    )
-    return response.data.results.find((result) => result.environment_id === environmentId && result.domain === domain)
   },
   // Deletes domains of several environments: all of them, or none.
   async bulkDeleteOrganizationCustomDomain({

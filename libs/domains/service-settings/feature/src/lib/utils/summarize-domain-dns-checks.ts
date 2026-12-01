@@ -30,15 +30,3 @@ export function getDomainDnsStatus(result: OrganizationCustomDomainCheckResponse
   }
   return { status: 'valid', details: [] }
 }
-
-export function summarizeDomainDnsStatuses(statuses: (DomainDnsStatusResult | undefined)[]) {
-  let valid = 0
-  let failing = 0
-  let unknown = 0
-  for (const result of statuses) {
-    if (result?.status === 'failing') failing++
-    else if (result?.status === 'valid') valid++
-    else unknown++
-  }
-  return { valid, failing, unknown }
-}

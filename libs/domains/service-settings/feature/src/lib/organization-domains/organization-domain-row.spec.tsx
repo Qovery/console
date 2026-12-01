@@ -109,33 +109,29 @@ it('requires confirmation and deletes the domain from its environment', async ()
 it('disables the actions of a domain without a service that can be edited', () => {
   renderRow({ ...domain, routes: [{ ...domain.routes[0], service: { id: 'job-1', name: 'cron', type: 'JOB' } }] })
   expect(screen.getByRole('button', { name: 'Edit app.example.com' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Check DNS for app.example.com' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Delete app.example.com' })).toBeDisabled()
 })
 
-it('renders the DNS status cell and rechecks on demand', async () => {
-  const onCheckDns = jest.fn()
-  const { userEvent } = renderWithProviders(
+it('renders the DNS status cell', () => {
+  renderWithProviders(
     <Table.Root>
       <Table.Body>
-        <OrganizationDomainRow domain={domain} dnsStatus={{ status: 'failing', details: [] }} onCheckDns={onCheckDns} />
+        <OrganizationDomainRow domain={domain} dnsStatus={{ status: 'failing', details: [] }} />
       </Table.Body>
     </Table.Root>
   )
   expect(screen.getByText('Status: failing')).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Check DNS for app.example.com' }))
-  expect(onCheckDns).toHaveBeenCalled()
 })
 
-it('disables the DNS check while it runs', () => {
+it('waits for its DNS status while the checks run again', () => {
   renderWithProviders(
     <Table.Root>
       <Table.Body>
-        <OrganizationDomainRow domain={domain} dnsChecking onCheckDns={jest.fn()} />
+        <OrganizationDomainRow domain={domain} dnsStatus={{ status: 'failing', details: [] }} dnsChecking />
       </Table.Body>
     </Table.Root>
   )
-  expect(screen.getByRole('button', { name: 'Check DNS for app.example.com' })).toBeDisabled()
+  expect(screen.getByText('Status: checking')).toBeInTheDocument()
 })
 
 it('renders a controlled row checkbox and reports changes', async () => {
