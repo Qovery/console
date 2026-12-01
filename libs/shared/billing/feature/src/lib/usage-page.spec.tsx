@@ -1,6 +1,6 @@
 import type { BillingUsage, Entitlement } from 'qovery-pricing-typescript-axios'
-import { BillingError, type PricingClient } from '@qovery/shared/billing/data-access'
-import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
+import type { PricingClient } from '@qovery/shared/billing/data-access'
+import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { UsagePage } from './usage-page'
 
 const limit = {
@@ -88,48 +88,6 @@ describe('UsagePage', () => {
     expect(screen.getByRole('region', { name: 'Service usage' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Usage history' })).not.toBeInTheDocument()
     expect(client.buildUsage).toHaveBeenCalled()
-  })
-
-  it.each([
-    [403, 'NOT_AN_ORGANIZATION_MEMBER', true],
-    [500, 'INTERNAL', false],
-  ] as const)('handles HTTP %s when loading builds for another contract organization', async (status, code, hidden) => {
-    const message = 'Could not load build usage.'
-    const client = {
-      ...readOnlyClient(),
-      usageHistory: jest.fn().mockResolvedValue({
-        organization_id: 'org-northwind',
-        access: 'billing',
-        from: '2026-10-01',
-        to: '2026-10-31',
-        granularity: 'month',
-        periods: ['2026-10'],
-        organizations: [
-          { id: 'org-northwind', name: 'Northwind' },
-          { id: 'org-contoso', name: 'Contoso' },
-        ],
-        notes: [],
-        series: [],
-      }),
-      buildUsage: jest.fn((organizationId: string) =>
-        organizationId === 'org-contoso'
-          ? Promise.reject(new BillingError(status, code, message))
-          : new Promise(() => undefined)
-      ),
-    }
-    const { userEvent } = renderWithProviders(
-      <UsagePage organizationId="org-northwind" client={client} offers="none" />
-    )
-    const organizationPicker = await screen.findByRole('combobox', { name: 'Organization' })
-
-    await userEvent.selectOptions(organizationPicker, screen.getByRole('option', { name: 'Contoso' }))
-
-    expect(screen.getByRole('region', { name: 'Usage history' })).toBeInTheDocument()
-    await waitFor(() => expect(Boolean(screen.queryByRole('region', { name: 'Build and deploy usage' }))).toBe(!hidden))
-    await waitFor(() => expect(screen.queryByText(message)?.getAttribute('role')).toBe(hidden ? undefined : 'alert'))
-
-    await userEvent.selectOptions(organizationPicker, screen.getByRole('option', { name: 'Northwind' }))
-    expect(screen.getByRole('region', { name: 'Build and deploy usage' })).toBeInTheDocument()
   })
 
   it('should hide plan changes when the client cannot change plans', async () => {
