@@ -16,6 +16,7 @@ import { P, match } from 'ts-pattern'
 import { useUserRole } from '@qovery/shared/iam/feature'
 import {
   Button,
+  Callout,
   Checkbox,
   EmptyState,
   Heading,
@@ -330,6 +331,27 @@ export function OrganizationDomainsContent() {
           </Button>
         </div>
         <div className="space-y-4" aria-busy={isFetching}>
+          {/* A failed refresh keeps the rows it had: only a page, search or filter that never loaded is lost. */}
+          {isError && data ? (
+            <Callout.Root color="red" className="items-center" role="alert">
+              <Callout.Icon>
+                <Icon iconName="circle-exclamation" />
+              </Callout.Icon>
+              <Callout.Text>The domains could not be refreshed and may be out of date.</Callout.Text>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                color="neutral"
+                className="shrink-0"
+                disabled={isFetching}
+                loading={isFetching}
+                onClick={() => refetch()}
+              >
+                Retry
+              </Button>
+            </Callout.Root>
+          ) : null}
           <div className="overflow-hidden rounded-lg border border-neutral">
             <div className="flex items-center justify-between gap-3 bg-surface-neutral-subtle px-4 py-3">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -396,7 +418,7 @@ export function OrganizationDomainsContent() {
                 ))}
               </Table.Header>
               <Table.Body>
-                {isError ? (
+                {isError && !data ? (
                   <Table.Row>
                     <Table.Cell colSpan={6} className="py-8 text-center">
                       <p className="mb-3 text-sm text-neutral-subtle">Unable to load domains.</p>

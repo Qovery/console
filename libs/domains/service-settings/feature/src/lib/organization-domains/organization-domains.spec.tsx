@@ -233,9 +233,21 @@ it('explains a search without results', async () => {
 })
 
 it('offers retry when listing fails', async () => {
+  mockState = { ...mockState, data: undefined, isError: true } as unknown as typeof mockState
+  const { userEvent } = renderWithProviders(<OrganizationDomainsContent />)
+  expect(screen.getByText('Unable to load domains.')).toBeInTheDocument()
+  expect(screen.queryByText('app.example.com')).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(refetch).toHaveBeenCalled()
+})
+
+it('keeps the rows when a refresh fails and offers to retry it', async () => {
   mockState = { ...mockState, isError: true }
   const { userEvent } = renderWithProviders(<OrganizationDomainsContent />)
-  await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(screen.getByText('app.example.com')).toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent('The domains could not be refreshed and may be out of date.')
+  expect(screen.queryByText('Unable to load domains.')).not.toBeInTheDocument()
+  await userEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' }))
   expect(refetch).toHaveBeenCalled()
 })
 
