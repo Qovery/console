@@ -8,6 +8,7 @@ const mockUseService = jest.fn()
 let mockSetPodCountFetched: ((value: boolean) => void) | undefined
 
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   useParams: () => ({ organizationId: 'organization-id', environmentId: 'environment-id', serviceId: 'service-id' }),
 }))
 jest.mock('@qovery/domains/services/feature', () => ({

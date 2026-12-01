@@ -49,6 +49,7 @@ const fieldCardStylesSpy = jest.spyOn(chargebeeUtils, 'fieldCardStyles')
 const loadChargebeeSpy = jest.spyOn(chargebeeUtils, 'loadChargebee')
 
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   useParams: () => ({ organizationId: 'org-1' }),
 }))
 

@@ -8,6 +8,7 @@ jest.mock('posthog-js', () => ({
 }))
 
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   createFileRoute: () => (options: { component: unknown }) => ({
     options,
     useSearch: () => ({}),
