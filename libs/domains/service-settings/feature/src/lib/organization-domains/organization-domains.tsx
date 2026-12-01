@@ -346,16 +346,17 @@ export function OrganizationDomainsContent() {
             </Callout.Root>
           ) : null}
           <div className="overflow-hidden rounded-lg border border-neutral">
-            <div className="flex items-center justify-between gap-3 bg-surface-neutral-subtle px-4 py-3">
+            {/* On narrow screens the search and DNS check wrap below the counts instead of squeezing them. */}
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-surface-neutral-subtle px-4 py-3">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <span className="text-xs text-neutral-subtle">{data?.total_count ?? 0} domains</span>
+                <span className="whitespace-nowrap text-xs text-neutral-subtle">{data?.total_count ?? 0} domains</span>
                 <OrganizationDomainStatusSummary
                   counts={pageDomains.length ? statusCounts : new Map()}
                   status={filters.status}
                   onStatusChange={(status) => setFilters({ ...filters, status })}
                 />
               </div>
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <TableFilterSearch
                   aria-label="Search domains"
                   placeholder="Search..."

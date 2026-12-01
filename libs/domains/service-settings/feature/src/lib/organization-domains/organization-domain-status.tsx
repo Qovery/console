@@ -1,4 +1,5 @@
 import { Badge, Skeleton, Tooltip } from '@qovery/shared/ui'
+import { twMerge } from '@qovery/shared/util-js'
 import {
   DOMAIN_DNS_STATUSES,
   type DomainDnsStatus,
@@ -72,7 +73,7 @@ export function OrganizationDomainStatusSummary({ counts, status: activeStatus, 
               variant="surface"
               color={color}
               radius="full"
-              className={active ? 'text-ssm font-medium ring-1 ring-current' : 'text-ssm font-medium'}
+              className={twMerge('whitespace-nowrap text-ssm font-medium', active && 'ring-1 ring-current')}
             >
               {count} {label.toLowerCase()}
             </Badge>

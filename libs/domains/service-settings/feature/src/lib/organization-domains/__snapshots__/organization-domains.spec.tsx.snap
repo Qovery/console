@@ -35,13 +35,13 @@ exports[`renders the domains list 1`] = `
             class="overflow-hidden rounded-lg border border-neutral"
           >
             <div
-              class="flex items-center justify-between gap-3 bg-surface-neutral-subtle px-4 py-3"
+              class="flex flex-wrap items-center justify-between gap-3 bg-surface-neutral-subtle px-4 py-3"
             >
               <div
                 class="flex min-w-0 flex-wrap items-center gap-2"
               >
                 <span
-                  class="text-xs text-neutral-subtle"
+                  class="whitespace-nowrap text-xs text-neutral-subtle"
                 >
                   61
                    domains
@@ -63,7 +63,7 @@ exports[`renders the domains list 1`] = `
                 </div>
               </div>
               <div
-                class="flex shrink-0 items-center gap-2"
+                class="flex min-w-0 flex-wrap items-center gap-2"
               >
                 <span
                   class="group relative"
