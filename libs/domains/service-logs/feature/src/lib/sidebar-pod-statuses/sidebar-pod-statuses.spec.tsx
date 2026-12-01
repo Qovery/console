@@ -4,6 +4,7 @@ import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import SidebarPodStatuses, { type SidebarPodStatusesProps } from './sidebar-pod-statuses'
 
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   useNavigate: () => jest.fn(),
   useLocation: () => ({ pathname: '/', search: '' }),
   useSearch: () => ({
