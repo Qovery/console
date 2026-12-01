@@ -96,8 +96,15 @@ it('checks the DNS of a page of organization domains with the list filters', asy
     config: { headers: new AxiosHeaders() },
   })
   const signal = new AbortController().signal
-  const query = customDomains.organizationCheck({ organizationId: 'org', search: 'app', page: 2, pageSize: 10 })
+  const query = customDomains.organizationCheck({
+    organizationId: 'org',
+    projectId: 'project',
+    environmentId: 'env',
+    search: 'app',
+    page: 2,
+    pageSize: 10,
+  })
   expect(await query.queryFn({ signal } as Parameters<typeof query.queryFn>[0])).toEqual(results)
-  expect(check).toHaveBeenCalledWith('org', undefined, undefined, 'app', 2, 10, { signal })
+  expect(check).toHaveBeenCalledWith('org', 'project', 'env', 'app', 2, 10, { signal })
   check.mockRestore()
 })

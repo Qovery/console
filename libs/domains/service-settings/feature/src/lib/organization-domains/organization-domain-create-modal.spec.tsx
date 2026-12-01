@@ -105,6 +105,17 @@ it('requires a domain and at least one route before creating', async () => {
   expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
 })
 
+it('requires a domain even when a route is added', async () => {
+  const { userEvent } = renderWithProviders(<OrganizationDomainCreateModal onClose={onClose} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
+  await addRoute('anycable')
+  await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
+  await screen.findByText('Service: zipline/production/anycable')
+  expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
+  await userEvent.type(screen.getByLabelText('Domain'), 'learn.acme.com')
+  expect(screen.getByRole('button', { name: 'Create' })).toBeEnabled()
+})
+
 it('refuses a domain name the API would reject', async () => {
   const { userEvent } = renderWithProviders(<OrganizationDomainCreateModal onClose={onClose} />)
   await userEvent.type(screen.getByLabelText('Domain'), 'rmnbrd-test-01')

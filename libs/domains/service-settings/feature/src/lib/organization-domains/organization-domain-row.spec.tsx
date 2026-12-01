@@ -1,5 +1,5 @@
 import { type OrganizationCustomDomainResponse } from 'qovery-typescript-axios'
-import { type PropsWithChildren } from 'react'
+import { type PropsWithChildren, type Ref } from 'react'
 import { TablePrimitives } from '@qovery/shared/ui'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { OrganizationDomainRow } from './organization-domain-row'
@@ -24,15 +24,32 @@ jest.mock('./organization-domain-status', () => ({
 }))
 jest.mock('@qovery/shared/ui', () => ({
   ...jest.requireActual('@qovery/shared/ui'),
-  Link: ({
-    children,
-    className,
-    title,
-    ...props
-  }: PropsWithChildren<{ className?: string; title?: string; 'aria-label'?: string }>) => (
-    <a href="/organization" className={className} title={title} aria-label={props['aria-label']}>
-      {children}
-    </a>
+  // Forwards its ref and event handlers, which a tooltip trigger needs.
+  Link: jest.requireActual('react').forwardRef(
+    (
+      {
+        children,
+        className,
+        title,
+        to: _to,
+        params: _params,
+        color: _color,
+        size: _size,
+        ...props
+      }: PropsWithChildren<{
+        className?: string
+        title?: string
+        to?: string
+        params?: unknown
+        color?: string
+        size?: string
+      }>,
+      ref: Ref<HTMLAnchorElement>
+    ) => (
+      <a ref={ref} href="/organization" className={className} title={title} {...props}>
+        {children}
+      </a>
+    )
   ),
   useModalConfirmation: () => ({ openModalConfirmation: mockConfirm }),
 }))
@@ -66,11 +83,12 @@ function renderRow(value = domain) {
 }
 beforeEach(() => jest.clearAllMocks())
 
-it('renders a route without a public port', () => {
-  const { baseElement } = renderRow()
+it('renders a route without a public port', async () => {
+  const { baseElement, userEvent } = renderRow()
   expect(baseElement).toMatchSnapshot()
   expect(screen.getByText('web')).toBeInTheDocument()
-  expect(screen.getByText('/')).toBeInTheDocument()
+  await userEvent.hover(screen.getByRole('link', { name: 'web: /' }))
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('Port: No public port')
 })
 
 it('requires confirmation and deletes the domain from its environment', async () => {

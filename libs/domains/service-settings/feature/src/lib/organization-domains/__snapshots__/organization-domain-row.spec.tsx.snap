@@ -98,6 +98,7 @@ exports[`renders a route without a public port 1`] = `
                 <a
                   aria-label="web: /"
                   class="min-w-0 shrink-0 gap-0 overflow-hidden rounded border border-neutral text-xs leading-4 focus-visible:outline-2 focus-visible:outline-brand-strong"
+                  data-state="closed"
                   href="/organization"
                 >
                   <span

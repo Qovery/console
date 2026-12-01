@@ -46,6 +46,8 @@ it('reports failed redeploys without rejecting and retries only those', async ()
   )
   const retry = jest.mocked(toast).mock.calls[0][3] as () => Promise<void>
   await retry()
+  // Only the failed service is redeployed again.
+  expect(deploy).toHaveBeenCalledTimes(3)
   expect(deploy).toHaveBeenLastCalledWith({ serviceId: 'api', serviceType: 'CONTAINER' })
   expect(toast).toHaveBeenLastCalledWith('success', 'Redeploying 1 service')
 })
