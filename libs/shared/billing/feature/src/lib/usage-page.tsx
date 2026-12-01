@@ -641,6 +641,7 @@ export function UsagePage({
                                 view="summary"
                                 embedded
                                 periodRange={range}
+                                hideOnOrganizationAccessDenied={selectedOrganizationId !== organizationId}
                               />
                             )
                           : undefined
