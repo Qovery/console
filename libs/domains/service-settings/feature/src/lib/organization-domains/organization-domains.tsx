@@ -209,8 +209,15 @@ export function OrganizationDomainsContent() {
   // Rows of another search, page or filter are not shown as results while the new ones load, or while the search
   // waits for typing to pause. A background refresh of the same results keeps them.
   const isLoadingResults = isLoading || isPreviousData || filters.search.trim() !== debouncedSearch
-  // Non-blocking: rows render right away and their status cells show a skeleton until the checks arrive.
-  const { getStatus: getDnsStatus, isChecking: isCheckingDns, recheck } = useOrganizationDomainDnsStatuses(listFilters)
+  // Non-blocking: the checks start with the list, so rows render right away and their status cells show a skeleton
+  // until the checks arrive. Once the list of these filters is known to be empty or to have failed, there is nothing to
+  // check: refreshes and re-checks are skipped.
+  const hasNoDomainsToCheck = (isError && !data) || (Boolean(data) && !isPreviousData && !data?.results.length)
+  const {
+    getStatus: getDnsStatus,
+    isChecking: isCheckingDns,
+    recheck,
+  } = useOrganizationDomainDnsStatuses(listFilters, { enabled: !hasNoDomainsToCheck })
   const getStatus = (domain: OrganizationCustomDomainResponse) => getDnsStatus(domain)?.status
   // `undefined` while the checks load: domains without a status are left out of status facets and filters.
   const statusCounts = pageDomains.some((domain) => !getStatus(domain))

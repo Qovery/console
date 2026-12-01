@@ -6,10 +6,15 @@ import { type DomainDnsStatusResult, getDomainDnsStatus } from '../utils/summari
 
 const DNS_CHECK_STALE_TIME = 5 * 60_000
 
-// One request checks the DNS of every domain on the page: pass the same filters as the domain list.
-export function useOrganizationDomainDnsStatuses(filters: OrganizationCustomDomainFilters) {
+// One request checks the DNS of every domain on the page: pass the same filters as the domain list. `enabled: false`
+// skips the check, for a page known to have no domains to check.
+export function useOrganizationDomainDnsStatuses(
+  filters: OrganizationCustomDomainFilters,
+  { enabled = true }: { enabled?: boolean } = {}
+) {
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     ...queries.customDomains.organizationCheck(filters),
+    enabled,
     retry: false,
     staleTime: DNS_CHECK_STALE_TIME,
     refetchOnWindowFocus: false,

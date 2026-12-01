@@ -43,13 +43,17 @@ jest.mock('@qovery/shared/util-hooks', () => {
 const mockRecheck = jest.fn()
 let mockIsCheckingDns = false
 let mockDnsStatuses = new Map<string, { status: string; details: string[] }>()
+const mockDnsStatusesOptions = jest.fn()
 jest.mock('./use-organization-domain-dns-statuses', () => ({
-  useOrganizationDomainDnsStatuses: () => ({
-    getStatus: ({ environment_id, domain }: OrganizationCustomDomainResponse) =>
-      mockDnsStatuses.get(`${environment_id}:${domain}`),
-    isChecking: mockIsCheckingDns,
-    recheck: mockRecheck,
-  }),
+  useOrganizationDomainDnsStatuses: (_filters: unknown, options: unknown) => {
+    mockDnsStatusesOptions(options)
+    return {
+      getStatus: ({ environment_id, domain }: OrganizationCustomDomainResponse) =>
+        mockDnsStatuses.get(`${environment_id}:${domain}`),
+      isChecking: mockIsCheckingDns,
+      recheck: mockRecheck,
+    }
+  },
 }))
 jest.mock('@qovery/shared/iam/feature', () => ({
   useUserRole: () => ({ roles: mockRoles, isQoveryAdminUser: mockRoles.includes('admin'), loading: false }),
@@ -365,6 +369,18 @@ it('disables the DNS check while it runs, with every row waiting for its status'
   renderWithProviders(<OrganizationDomainsContent />)
   expect(screen.getByRole('button', { name: 'Check DNS records' })).toBeDisabled()
   expect(screen.getByText('Checking DNS for app.example.com')).toBeInTheDocument()
+})
+
+it.each([
+  ['domains', {}, true],
+  ['the previous results while new ones load', { data: { results: [], total_count: 0 }, isPreviousData: true }, true],
+  ['rows kept after a failed refresh', { isError: true }, true],
+  ['no domains', { data: { results: [], total_count: 0 } }, false],
+  ['a list that failed to load', { data: undefined, isError: true }, false],
+])('runs the DNS check of a page with %s only when it has domains to check', (_, state, enabled) => {
+  mockState = { ...mockState, ...state } as typeof mockState
+  renderWithProviders(<OrganizationDomainsContent />)
+  expect(mockDnsStatusesOptions).toHaveBeenLastCalledWith({ enabled })
 })
 
 it('disables the DNS check on a page without domains', () => {
