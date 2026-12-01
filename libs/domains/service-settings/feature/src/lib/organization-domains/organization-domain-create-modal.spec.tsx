@@ -42,6 +42,8 @@ jest.mock('@qovery/domains/custom-domains/feature', () => ({
   }),
 }))
 let mockLinksFailed = false
+let mockCnameTargetFailed = false
+const mockRefetchCnameTarget = jest.fn()
 const mockRefetchLinks = jest.fn()
 jest.mock('@qovery/domains/services/feature', () => ({
   useLinks: ({ serviceId }: { serviceId: string }) => ({
@@ -58,6 +60,7 @@ beforeEach(() => {
   jest.clearAllMocks()
   mockIsCreating = false
   mockLinksFailed = false
+  mockCnameTargetFailed = false
   mockCanShare = true
   mockLinks = [{ internal_port: 3000, is_default: true }]
   mockValidate.mockResolvedValue([])
@@ -79,10 +82,16 @@ beforeEach(() => {
           { id: 'web', name: 'web', serviceType: 'CONTAINER' },
           { id: 'db', name: 'db', serviceType: 'DATABASE' },
         ]
-      if (queryKey[0] === 'customDomains') return 'z8f3a91c2-gtw.qovery.dev'
+      if (queryKey[0] === 'customDomains') return mockCnameTargetFailed ? undefined : 'z8f3a91c2-gtw.qovery.dev'
       return undefined
     })()
-    return { data: select ? select(data) : data, isLoading: false } as ReturnType<typeof useQuery>
+    const failed = queryKey[0] === 'customDomains' && enabled !== false && mockCnameTargetFailed
+    return {
+      data: select ? select(data) : data,
+      isLoading: false,
+      isError: failed,
+      refetch: mockRefetchCnameTarget,
+    } as unknown as ReturnType<typeof useQuery>
   })
 })
 
@@ -179,6 +188,19 @@ it('adds a route, shows the environment CNAME target and creates the domain on i
     })
   )
   expect(onClose).toHaveBeenCalled()
+})
+
+it('explains a CNAME target that could not be loaded and retries it', async () => {
+  mockCnameTargetFailed = true
+  const { userEvent } = renderWithProviders(<OrganizationDomainCreateModal onClose={onClose} />)
+  await userEvent.type(screen.getByLabelText('Domain'), 'learn.acme.com')
+  await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
+  await addRoute('anycable')
+  await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
+  expect(await screen.findAllByText('The CNAME target could not be loaded.')).toHaveLength(2)
+  expect(screen.queryByText("Available after the environment's first deployment")).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(mockRefetchCnameTarget).toHaveBeenCalledTimes(1)
 })
 
 it('blocks a route that conflicts with an existing domain', async () => {

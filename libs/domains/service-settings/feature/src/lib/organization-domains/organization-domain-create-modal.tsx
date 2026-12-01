@@ -3,6 +3,7 @@ import { useParams } from '@tanstack/react-router'
 import { type CustomDomainErrorResponse } from 'qovery-typescript-axios'
 import { useEffect, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
+import { match } from 'ts-pattern'
 import { mutations } from '@qovery/domains/custom-domains/data-access'
 import { useCreateEnvironmentCustomDomain } from '@qovery/domains/custom-domains/feature'
 import { useLinks } from '@qovery/domains/services/feature'
@@ -225,10 +226,19 @@ export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCre
   })
   const lockedTo = routes[0] ? { project: routes[0].project, environment: routes[0].environment } : undefined
   const environmentId = lockedTo?.environment.id ?? ''
-  const { data: cnameTarget, isLoading: cnameTargetLoading } = useQuery({
+  const {
+    data: cnameTarget,
+    isLoading: cnameTargetLoading,
+    isError: cnameTargetFailed,
+    refetch: refetchCnameTarget,
+  } = useQuery({
     ...queries.customDomains.environmentCnameTarget({ environmentId }),
     enabled: Boolean(environmentId),
   })
+  const cnameUnavailableMessage = match({ environmentId, cnameTargetFailed })
+    .with({ environmentId: '' }, () => 'Add a route to get the target')
+    .with({ cnameTargetFailed: true }, () => 'The CNAME target could not be loaded.')
+    .otherwise(() => "Available after the environment's first deployment")
   const { data: canShare = true } = useQuery({
     ...queries.environments.list({ projectId: lockedTo?.project.id ?? '' }),
     enabled: Boolean(lockedTo),
@@ -344,9 +354,8 @@ export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCre
           domain={domain}
           target={cnameTarget}
           loading={Boolean(environmentId) && cnameTargetLoading}
-          unavailableMessage={
-            environmentId ? "Available after the environment's first deployment" : 'Add a route to get the target'
-          }
+          unavailableMessage={cnameUnavailableMessage}
+          onRetry={cnameTargetFailed ? () => refetchCnameTarget() : undefined}
         />
         <Controller
           name="use_cdn"
