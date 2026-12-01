@@ -12,16 +12,19 @@ export function KubeconfigPreview() {
     clusterId: clusterId!,
   })
 
-  if (!isLoading)
-    return (
-      <Navigate
-        to={PREVIEW_CODE}
-        replace
-        state={(previous) => ({ ...previous, code: kubeconfig })}
-        search={{ language: 'yaml' }}
-      />
-    )
-  return null
+  if (isLoading) return null
+
+  // Without a kubeconfig, skip the preview metadata so the preview page falls back to its empty state
+  if (!kubeconfig) return <Navigate to={PREVIEW_CODE} replace />
+
+  return (
+    <Navigate
+      to={PREVIEW_CODE}
+      replace
+      state={(previous) => ({ ...previous, code: kubeconfig })}
+      search={{ language: 'yaml' }}
+    />
+  )
 }
 
 export default KubeconfigPreview
