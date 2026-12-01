@@ -154,12 +154,14 @@ export function OrganizationDomainsContent() {
     status: DomainDnsStatus | ''
   }>({ projectId: '', environmentId: '', search: '', status: '' })
   const filters = { ...filterState, page, pageSize }
-  // Selection belongs to the page it was made on, including when the page changes through browser history.
+  // Selection belongs to the page it was made on: leaving that page clears it, including through browser history,
+  // so coming back does not bring back bulk-action targets.
   const [selection, setSelection] = useState<{ page: number; pageSize: number; rows: RowSelectionState }>({
     page,
     pageSize,
     rows: {},
   })
+  if (selection.page !== page || selection.pageSize !== pageSize) setSelection({ page, pageSize, rows: {} })
   const rowSelection = selection.page === page && selection.pageSize === pageSize ? selection.rows : {}
   const setRowSelection: OnChangeFn<RowSelectionState> = (updater) =>
     setSelection({ page, pageSize, rows: functionalUpdate(updater, rowSelection) })

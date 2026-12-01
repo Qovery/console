@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { type OrganizationCustomDomainResponse } from 'qovery-typescript-axios'
 import { Checkbox as MockCheckbox } from '@qovery/shared/ui'
-import { renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
+import { act, renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
 import { OrganizationDomains, OrganizationDomainsContent } from './organization-domains'
 
 const mockList = jest.fn()
@@ -313,6 +313,28 @@ it('selects visible rows, unselects them and clears selection on pagination or s
   await userEvent.click(screen.getByRole('checkbox', { name: 'Select app.example.com' }))
   await userEvent.type(screen.getByRole('textbox', { name: 'Search domains' }), 'example')
   expect(screen.queryByRole('region', { name: 'Selected domain actions' })).not.toBeInTheDocument()
+})
+
+it('does not bring back the selection of a page when returning to it', async () => {
+  const { userEvent } = renderWithProviders(<OrganizationDomainsContent />)
+  const actionBar = () => screen.queryByRole('region', { name: 'Selected domain actions' })
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Select app.example.com' }))
+  await userEvent.click(screen.getByTestId('button-next-page'))
+  await userEvent.click(screen.getByTestId('button-previous-page'))
+  expect(actionBar()).not.toBeInTheDocument()
+  expect(screen.getByRole('checkbox', { name: 'Select app.example.com' })).not.toBeChecked()
+
+  // Through browser history, which changes the URL without the pagination.
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Select app.example.com' }))
+  act(() => {
+    mockSearch = { page: 2 }
+    mockSearchListeners.forEach((listener) => listener())
+  })
+  act(() => {
+    mockSearch = {}
+    mockSearchListeners.forEach((listener) => listener())
+  })
+  expect(actionBar()).not.toBeInTheDocument()
 })
 
 it('joins a DNS check of the page that is already running when checking the selection', async () => {
