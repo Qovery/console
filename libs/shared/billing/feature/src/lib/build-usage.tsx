@@ -10,7 +10,7 @@ import * as Dialog from '@radix-ui/react-dialog'
  */
 import type { BuildServiceUsage, BuildUsageData, Granularity } from 'qovery-pricing-typescript-axios'
 import { useEffect, useMemo, useState } from 'react'
-import type { PricingClient } from '@qovery/shared/billing/data-access'
+import { BillingError, type PricingClient } from '@qovery/shared/billing/data-access'
 import {
   Accordion,
   Badge,
@@ -57,6 +57,7 @@ export interface BuildUsageProps {
   view?: 'all' | 'summary' | 'services'
   periodRange?: { from: string; to: string; granularity: Granularity }
   embedded?: boolean
+  hideOnOrganizationAccessDenied?: boolean
   today?: Date
 }
 
@@ -107,6 +108,7 @@ export function BuildUsage({
   staff,
   view = 'all',
   embedded = false,
+  hideOnOrganizationAccessDenied = false,
   periodRange,
   today = new Date(),
 }: BuildUsageProps) {
@@ -120,7 +122,7 @@ export function BuildUsage({
     return { from: r.from, to: r.to }
   })
   const [d, setD] = useState<BuildUsageData>()
-  const [error, setError] = useState('')
+  const [requestError, setRequestError] = useState<Error>()
   const [loading, setLoading] = useState(false)
   const [page, setPage] = useState(0)
   const [search, setSearch] = useState('')
@@ -145,17 +147,25 @@ export function BuildUsage({
       .then((x) => {
         if (live) {
           setD(x)
-          setError('')
+          setRequestError(undefined)
         }
       })
-      .catch((e) => live && setError(errorText(e)))
+      .catch((error: unknown) => {
+        if (live) setRequestError(error instanceof Error ? error : new Error(errorText(error)))
+      })
       .finally(() => live && setLoading(false))
     return () => {
       live = false
     }
   }, [organizationId, range.from, range.to, range.granularity, rangeError, load, client]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!loader) return null
+  const organizationAccessDenied =
+    requestError instanceof BillingError &&
+    requestError.status === 403 &&
+    requestError.code === 'NOT_AN_ORGANIZATION_MEMBER'
+  if (!loader || (hideOnOrganizationAccessDenied && organizationAccessDenied)) return null
+
+  const error = requestError ? errorText(requestError) : ''
   const amounts = !!d?.prices
   const cur = d?.currency ?? 'USD'
   const catalog = (d?.builder_sizes ?? []).map((s) => s.code)
