@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.4
-FROM node:16-alpine AS builder
+FROM node:24.14.0-alpine AS builder
 
 # Add a work directory
 WORKDIR /app
@@ -9,12 +9,9 @@ COPY package.json .
 COPY yarn.lock .
 COPY .yarn .yarn
 COPY .yarnrc.yml .yarnrc.yml
-COPY scripts/fetch-billing-sdk.sh scripts/
-RUN --mount=type=secret,id=QOVERY_NPM_READ_TOKEN \
-    if [ -f /run/secrets/QOVERY_NPM_READ_TOKEN ]; then \
-      QOVERY_NPM_READ_TOKEN="$(cat /run/secrets/QOVERY_NPM_READ_TOKEN)" sh scripts/fetch-billing-sdk.sh; \
-    fi && \
-    yarn install --immutable
+RUN --mount=type=secret,id=BILLING_NPM_READ_TOKEN,required=true \
+    BILLING_NPM_READ_TOKEN="$(cat /run/secrets/BILLING_NPM_READ_TOKEN)" yarn install --immutable --mode=skip-build
+RUN yarn install --immutable
 
 # Copy app files
 COPY . .

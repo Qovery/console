@@ -12,6 +12,7 @@ const environment = {
 } as Environment
 
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   useNavigate: () => mockNavigate,
   useParams: () => ({ organizationId: 'organization-1', projectId: 'project-1' }),
   Link: ({ children, params, to, ...props }: { children: ReactNode; params: Record<string, string>; to: string }) => (

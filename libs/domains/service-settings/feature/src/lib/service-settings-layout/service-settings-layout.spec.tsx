@@ -12,6 +12,7 @@ import { ServiceSettingsLayout } from './service-settings-layout'
 let mockService: AnyService = terraformFactoryMock(1)[0]
 
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   useParams: () => ({
     organizationId: 'organization-id',
     projectId: 'project-id',

@@ -13,6 +13,8 @@ import { useEditWebhook } from '../hooks/use-edit-webhook/use-edit-webhook'
 import { useWebhooks } from '../hooks/use-webhooks/use-webhooks'
 import WebhookCrudModal from './webhook-crud-modal/webhook-crud-modal'
 
+const WEBHOOK_SECRET_UNCHANGED = 'SECRET_VALUE_UNCHANGED'
+
 const WebhookSkeleton = () => (
   <BlockContent title="Webhook" classNameContent="p-0">
     {[0, 1, 2].map((index) => (
@@ -60,27 +62,29 @@ const WebhookList = ({ organizationId }: { organizationId: string }) => {
     })
   }
 
-  const toggleWebhook = (webhookId: string, enabled: boolean) => {
-    // this cast as Required is there to fix an incoherency in the api-doc. If request have all the field required
-    // then the Response must also have all the fields defined
-    const webhook = fetchWebhooks.data?.find(
-      (webhook) => webhook.id === webhookId
-    ) as Required<OrganizationWebhookResponse>
+  const toggleWebhook = async (webhookId: string, enabled: boolean) => {
+    const webhook = fetchWebhooks.data?.find((webhook) => webhook.id === webhookId)
+    // The api-doc marks these fields optional on the response but required on the request
+    if (!webhook?.kind || !webhook.target_url || !webhook.events) return
 
-    if (webhook !== undefined) {
-      try {
-        editWebhook({
-          organizationId,
-          webhookId,
-          webhookRequest: {
-            ...webhook,
-            enabled: enabled,
-          },
-        })
-        closeModal()
-      } catch (error) {
-        console.error(error)
-      }
+    try {
+      await editWebhook({
+        organizationId,
+        webhookId,
+        webhookRequest: {
+          kind: webhook.kind,
+          target_url: webhook.target_url,
+          // The API never returns the secret: ask core to keep the stored one (only accepted when target_url and kind are unchanged)
+          target_secret: webhook.target_secret_set ? WEBHOOK_SECRET_UNCHANGED : undefined,
+          description: webhook.description,
+          enabled,
+          events: webhook.events,
+          project_names_filter: webhook.project_names_filter,
+          environment_types_filter: webhook.environment_types_filter,
+        },
+      })
+    } catch (error) {
+      console.error(error)
     }
   }
 

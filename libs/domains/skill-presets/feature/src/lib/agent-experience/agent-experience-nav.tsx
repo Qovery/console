@@ -45,7 +45,7 @@ export function AgentExperienceNav() {
   const settingsPaths = [`${base}/policy-tokens`, `${base}/copilot`, `${base}/agent-task-tokens`, `${base}/mcp-servers`]
 
   return (
-    <Sidebar.Root className="mt-6" aria-label="Agents">
+    <Sidebar.Root mobileLabel="Agent sections" className="md:mt-6">
       <Sidebar.Item to={registryPath} icon="sliders" iconStyle="regular" active={isRegistryPage}>
         Skills registry
       </Sidebar.Item>

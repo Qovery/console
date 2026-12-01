@@ -7,6 +7,7 @@ const mockUseEditClusterAdvancedSettings = jest.fn()
 const mockEditClusterAdvancedSettings = jest.fn()
 
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   useParams: () => ({ organizationId: 'organization-id', clusterId: 'cluster-id' }),
 }))
 
