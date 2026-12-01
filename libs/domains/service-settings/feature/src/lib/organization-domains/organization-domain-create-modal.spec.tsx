@@ -281,6 +281,19 @@ it('shows the API message when the creation fails without conflicts', async () =
   expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
 })
 
+it('shows the error message when the creation fails without a response', async () => {
+  // The console's HTTP interceptor rejects with `{ message }` objects, for example on a network error.
+  mockCreate.mockRejectedValue({ message: 'Network Error' })
+  const { userEvent } = renderWithProviders(<OrganizationDomainCreateModal onClose={onClose} />)
+  await userEvent.type(screen.getByLabelText('Domain'), 'learn.acme.com')
+  await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
+  await addRoute('anycable')
+  await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Create' }))
+  expect(await screen.findByText('Network Error')).toBeInTheDocument()
+  expect(onClose).not.toHaveBeenCalled()
+})
+
 it('shows creation conflicts on the route they concern and keeps the modal open', async () => {
   // The console's HTTP interceptor rejects with `{ message, response }`, not an AxiosError.
   mockCreate.mockRejectedValue({

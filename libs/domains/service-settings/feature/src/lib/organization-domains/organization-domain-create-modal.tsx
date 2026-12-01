@@ -276,7 +276,10 @@ export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCre
     } catch (error) {
       const problem = getCustomDomainProblem(error)
       if (problem?.errors?.length) setConflicts(problem.errors)
-      else setCreateError(problem?.detail || 'Unable to create the domain. Try again.')
+      else
+        setCreateError(
+          problem?.detail || (error as { message?: string }).message || 'Unable to create the domain. Try again.'
+        )
     } finally {
       setModalDismissible(true)
     }
