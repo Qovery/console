@@ -96,8 +96,14 @@ it('uses one period selector for history and the build breakdown', async () => {
       organizationId="org-a"
       client={client}
       today={new Date('2026-11-27')}
-      renderDetails={(range) => (
-        <BuildUsage organizationId="org-a" client={client} view="summary" periodRange={range} />
+      renderDetails={(range, selectedOrganizationId) => (
+        <BuildUsage
+          key={selectedOrganizationId}
+          organizationId={selectedOrganizationId}
+          client={client}
+          view="summary"
+          periodRange={range}
+        />
       )}
     />
   )
@@ -109,6 +115,18 @@ it('uses one period selector for history and the build breakdown', async () => {
   )
   expect(usageHistory).toHaveBeenLastCalledWith('org-a', { from: '2026-10-01', to: '2026-10-31', granularity: 'month' })
   expect(buildUsage).toHaveBeenLastCalledWith('org-a', { from: '2026-10-01', to: '2026-10-31', granularity: 'month' })
+  await userEvent.selectOptions(
+    screen.getByRole('combobox', { name: 'Organization' }),
+    screen.getByRole('option', { name: 'Other' })
+  )
+  expect(buildUsage).toHaveBeenLastCalledWith('org-b', { from: '2026-10-01', to: '2026-10-31', granularity: 'month' })
+  expect(screen.getByText('Build + deploy minutes: 40 minutes')).toBeInTheDocument()
+  await userEvent.selectOptions(
+    screen.getByRole('combobox', { name: 'Organization' }),
+    screen.getByRole('option', { name: 'All organizations' })
+  )
+  expect(screen.queryByText('Build and deploy usage')).not.toBeInTheDocument()
+  expect(screen.getByText('Build + deploy minutes: 100 minutes')).toBeInTheDocument()
 })
 
 it.each([true, false])('distinguishes missing history from zero usage (missing: %s)', async (missing) => {

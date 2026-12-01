@@ -633,9 +633,10 @@ export function UsagePage({
                       embedded
                       renderDetails={
                         client.buildUsage
-                          ? (range) => (
+                          ? (range, selectedOrganizationId) => (
                               <BuildUsage
-                                organizationId={organizationId}
+                                key={selectedOrganizationId}
+                                organizationId={selectedOrganizationId}
                                 client={client}
                                 view="summary"
                                 embedded

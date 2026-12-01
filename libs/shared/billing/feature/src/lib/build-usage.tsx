@@ -17,6 +17,7 @@ import {
   Button,
   Heading,
   Icon,
+  InputSearch,
   InputText,
   Modal,
   Pagination,
@@ -122,6 +123,7 @@ export function BuildUsage({
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [page, setPage] = useState(0)
+  const [search, setSearch] = useState('')
   const [ranking, setRanking] = useState<'counted_build_minutes' | 'deploy_minutes'>('counted_build_minutes')
   const [drill, setDrill] = useState<BuildServiceUsage>()
   const rangeError = !periodRange && preset === 'custom' ? customRangeError(custom.from, custom.to, today) : ''
@@ -161,7 +163,7 @@ export function BuildUsage({
     d?.by_size.find((s) => s.size === code)?.name ?? d?.builder_sizes.find((s) => s.code === code)?.name ?? code
   const t = d?.totals
   const rows = d
-    ? buildServiceRows([...d.services], { q: '', type: '', size: '', built: 'all' }, { key: ranking, desc: true })
+    ? buildServiceRows([...d.services], { q: search, type: '', size: '', built: 'all' }, { key: ranking, desc: true })
     : []
   const pageIndex = Math.min(page, Math.max(0, Math.ceil(rows.length / PAGE_SIZE) - 1))
   const visibleRows = rows.slice(pageIndex * PAGE_SIZE, (pageIndex + 1) * PAGE_SIZE)
@@ -187,6 +189,19 @@ export function BuildUsage({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {view !== 'summary' && (
+            <InputSearch
+              ariaLabel="Search services"
+              placeholder="Search services..."
+              className="w-56"
+              customSize="h-8"
+              value={search}
+              onChange={(value) => {
+                setSearch(value)
+                setPage(0)
+              }}
+            />
+          )}
           {view !== 'summary' && (
             <CompactSelect
               ariaLabel="Rank services by"
@@ -455,7 +470,7 @@ export function BuildUsage({
                               colSpan={4 + Number(!!multiOrg) + Number(amounts) + 1}
                               className="py-6 text-center text-sm text-neutral-subtle"
                             >
-                              No service usage recorded in this period.
+                              {search ? 'No services match your search.' : 'No service usage recorded in this period.'}
                             </TablePrimitives.Table.Cell>
                           </TablePrimitives.Table.Row>
                         )}
@@ -622,7 +637,10 @@ function BuildDrill({
         )}
         {rows && (
           <div className="max-h-[60vh] overflow-auto rounded border border-neutral">
-            <TablePrimitives.Table.Root containerClassName="rounded-none border-0" className="w-full text-sm">
+            <TablePrimitives.Table.Root
+              containerClassName="rounded-none border-0 overflow-visible"
+              className="w-full text-sm"
+            >
               <TablePrimitives.Table.Header className="sticky top-0 bg-surface-neutral text-xs">
                 <TablePrimitives.Table.Row className="text-left text-neutral-subtle">
                   <TablePrimitives.Table.ColumnHeaderCell className="font-normal">

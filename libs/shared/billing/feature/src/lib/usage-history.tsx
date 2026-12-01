@@ -46,7 +46,7 @@ export function UsageHistory({
 }: {
   organizationId: string
   client: PricingClient
-  renderDetails?: (range: { from: string; to: string; granularity: 'month' }) => ReactNode
+  renderDetails?: (range: { from: string; to: string; granularity: 'month' }, organizationId: string) => ReactNode
   embedded?: boolean
   today?: Date
 }) {
@@ -272,7 +272,7 @@ export function UsageHistory({
           </div>
         )}
       </section>
-      {!rangeError && renderDetails?.(range)}
+      {!rangeError && scope !== 'all' && renderDetails?.(range, scope)}
     </>
   )
 }
