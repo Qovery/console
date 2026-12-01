@@ -49,6 +49,7 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
     )
     .find(Boolean)
   const isLoadingValidationDomain = serviceDomains.some(({ isLoading }) => isLoading)
+  const failedServiceDomains = validationDomain ? [] : serviceDomains.filter(({ isError }) => isError)
   const isDirty = formState.isDirty || removedServiceIds.length > 0
   // An edit sends the services to keep, and none means deleting the domain: only allow it when routes were removed.
   const canSave = formState.isValid && !isSaving && conflicts.length === 0 && services.length > 0
@@ -115,11 +116,13 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
             />
           )}
         />
-        {isLoadingValidationDomain || validationDomain ? (
+        {isLoadingValidationDomain || validationDomain || failedServiceDomains.length ? (
           <OrganizationDomainCnameRecords
             domain={watchDomain}
             target={validationDomain}
             loading={isLoadingValidationDomain}
+            unavailableMessage="The CNAME target could not be loaded."
+            onRetry={() => failedServiceDomains.forEach(({ refetch }) => refetch())}
           />
         ) : null}
         <Controller

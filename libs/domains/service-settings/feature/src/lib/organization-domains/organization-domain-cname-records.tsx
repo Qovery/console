@@ -1,4 +1,4 @@
-import { CopyButton, Skeleton } from '@qovery/shared/ui'
+import { Button, CopyButton, Skeleton } from '@qovery/shared/ui'
 
 export interface OrganizationDomainCnameRecordsProps {
   domain: string
@@ -6,6 +6,8 @@ export interface OrganizationDomainCnameRecordsProps {
   loading?: boolean
   // Shown instead of the target when it is not known and not loading.
   unavailableMessage?: string
+  // Offered with the unavailable message when the target could not be loaded.
+  onRetry?: () => void
 }
 
 // Record names only depend on the domain, so the block keeps its final layout while the target loads.
@@ -14,6 +16,7 @@ export function OrganizationDomainCnameRecords({
   target,
   loading = false,
   unavailableMessage,
+  onRetry,
 }: OrganizationDomainCnameRecordsProps) {
   const name = domain || '<your-domain>'
   const records = [name, ...(name.includes('*') ? [] : [`*.${name}`])].map((record) => `${record} CNAME`)
@@ -45,6 +48,10 @@ export function OrganizationDomainCnameRecords({
           <CopyButton iconOnly size="xs" content={records.map((record) => `${record} ${target}`).join('\n')} />
         ) : loading ? (
           <Skeleton width={24} height={24} className="shrink-0" />
+        ) : onRetry ? (
+          <Button type="button" variant="outline" color="neutral" size="xs" className="shrink-0" onClick={onRetry}>
+            Retry
+          </Button>
         ) : null}
       </div>
     </div>

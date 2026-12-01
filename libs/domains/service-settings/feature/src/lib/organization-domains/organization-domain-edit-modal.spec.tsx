@@ -7,8 +7,12 @@ const loadedServiceDomains = [
   { isLoading: false, data: [{ id: 'domain-web', validation_domain: 'z1-gtw.qovery.dev' }] },
   { isLoading: false, data: [{ id: 'domain-api', validation_domain: 'z1-gtw.qovery.dev' }] },
 ]
-let mockServiceDomains: { isLoading: boolean; data?: { id: string; validation_domain: string }[] }[] =
-  loadedServiceDomains
+let mockServiceDomains: {
+  isLoading: boolean
+  isError?: boolean
+  refetch?: () => void
+  data?: { id: string; validation_domain: string }[]
+}[] = loadedServiceDomains
 jest.mock('@tanstack/react-query', () => ({
   ...jest.requireActual('@tanstack/react-query'),
   useQueries: () => mockServiceDomains,
@@ -87,6 +91,19 @@ it('keeps the CNAME layout while the target loads', () => {
   expect(screen.getByText('*.app.example.com CNAME')).toBeInTheDocument()
   expect(screen.queryByText('z1-gtw.qovery.dev')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument()
+})
+
+it('explains a CNAME target that could not be loaded and retries it', async () => {
+  const refetch = jest.fn()
+  mockServiceDomains = [
+    { isLoading: false, isError: true, refetch },
+    { isLoading: false, data: [{ id: 'domain-api', validation_domain: '' }] },
+  ]
+  const { userEvent } = renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  expect(screen.getByText('CNAME configuration')).toBeInTheDocument()
+  expect(screen.getAllByText('The CNAME target could not be loaded.')).toHaveLength(2)
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(refetch).toHaveBeenCalledTimes(1)
 })
 
 it('refuses a domain name the API would reject', async () => {
