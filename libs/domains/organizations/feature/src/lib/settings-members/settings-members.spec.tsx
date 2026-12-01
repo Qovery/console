@@ -1,4 +1,5 @@
 import { useAuth0 } from '@auth0/auth0-react'
+import { BillingApi, type Gate } from 'qovery-pricing-typescript-axios'
 import { type ReactNode } from 'react'
 import { inviteMembersMock, membersMock, organizationFactoryMock } from '@qovery/shared/factories'
 import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
@@ -33,6 +34,33 @@ jest.mock('@qovery/shared/ui', () => {
 })
 
 const mockUser = { sub: 'owner-id' }
+
+// The gates pricing-api answers (the billing-paywall flag on): none by default, nothing locked.
+const mockGates: { current: Gate[] | undefined } = { current: undefined }
+jest.mock('posthog-js/react', () => ({
+  ...jest.requireActual('posthog-js/react'),
+  useFeatureFlagEnabled: (key: string) => key === 'billing-paywall' && Boolean(mockGates.current),
+}))
+
+const seatsFull: Gate = {
+  action: 'member.invite',
+  sku: 'members.seats',
+  name: 'Members',
+  allowed: false,
+  reason: 'limit_reached',
+  limit: 3,
+  used: 3,
+  requested: 1,
+  paywall: {
+    sku: 'members.seats',
+    title: 'Members',
+    message: 'Your Free plan includes 3 members and you are using 3.',
+    headline: 'Bring more of your team into the console',
+    benefits: [],
+    audience: 'billing',
+    options: [{ type: 'upgrade', label: 'Upgrade to Starter', plan: 'STARTER_2026', plan_name: 'Starter' }],
+  },
+}
 
 jest.mock('@auth0/auth0-react', () => ({
   ...jest.requireActual('@auth0/auth0-react'),
@@ -92,11 +120,34 @@ describe('SettingsMembers', () => {
   const transferOwnershipMemberRoleMock = jest.fn()
   const createInviteMemberMock = jest.fn()
 
+  const gates = jest.spyOn(BillingApi.prototype, 'gates')
+  const gateEvent = jest.spyOn(BillingApi.prototype, 'gateEvent')
+  const gateIntro = jest.spyOn(BillingApi.prototype, 'gateIntro')
+
+  afterAll(() => {
+    gates.mockRestore()
+    gateEvent.mockRestore()
+    gateIntro.mockRestore()
+  })
+
   beforeEach(() => {
     jest.clearAllMocks()
+    mockGates.current = undefined
 
     const useAuth0Mock = useAuth0 as jest.MockedFunction<typeof useAuth0>
-    useAuth0Mock.mockReturnValue({ user: mockUser } as ReturnType<typeof useAuth0>)
+    useAuth0Mock.mockReturnValue({
+      user: mockUser,
+      getAccessTokenSilently: jest.fn().mockResolvedValue('test-token'),
+    } as ReturnType<typeof useAuth0>)
+    gates.mockImplementation(
+      async ({ organizationId }) =>
+        ({
+          status: 200,
+          data: { organization_id: organizationId, access: 'billing', gates: mockGates.current ?? [] },
+        }) as Awaited<ReturnType<BillingApi['gates']>>
+    )
+    gateEvent.mockResolvedValue({ status: 204 } as Awaited<ReturnType<BillingApi['gateEvent']>>)
+    gateIntro.mockResolvedValue({ status: 204 } as Awaited<ReturnType<BillingApi['gateIntro']>>)
 
     useMembersMock.mockReturnValue({
       data: [ownerMember, adminMember],
@@ -128,6 +179,58 @@ describe('SettingsMembers', () => {
     const [{ content, options }] = mockOpenModal.mock.calls[0]
     expect(options).toEqual(expect.objectContaining({ fakeModal: true }))
     expect(content.type).toBe(CreateModal)
+  })
+
+  it('should open the full-page paywall instead of the invite when every seat is in use', async () => {
+    mockGates.current = [seatsFull]
+    const { userEvent } = renderWithProviders(<SettingsMembers />)
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /add member/i })).toContainHTML('fa-lock'))
+    await userEvent.click(screen.getByRole('button', { name: /add member/i }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Members' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Upgrade to Starter' })).toBeInTheDocument()
+    expect(mockOpenModal).not.toHaveBeenCalled()
+  })
+
+  it('should invite as usual when a seat is free', async () => {
+    mockGates.current = [{ ...seatsFull, allowed: true, reason: '', used: 2, paywall: undefined }]
+    const { userEvent } = renderWithProviders(<SettingsMembers />)
+
+    const invite = screen.getByRole('button', { name: /add member/i })
+    await waitFor(() => expect(invite).toBeEnabled())
+    await userEvent.click(invite)
+
+    expect(mockOpenModal).toHaveBeenCalled()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Members' })).not.toBeInTheDocument()
+  })
+
+  it('should show the intro first when a seat is free and the intro is due, then invite on Continue', async () => {
+    mockGates.current = [
+      {
+        ...seatsFull,
+        allowed: true,
+        reason: '',
+        used: 2,
+        paywall: undefined,
+        intro: {
+          sku: 'members.seats',
+          title: 'Members',
+          headline: 'Bring your team in',
+          benefits: [],
+          cta: 'Continue',
+        },
+      },
+    ]
+    const { userEvent } = renderWithProviders(<SettingsMembers />)
+    const invite = screen.getByRole('button', { name: /add member/i })
+    await waitFor(() => expect(invite).toBeEnabled())
+    await userEvent.click(invite)
+
+    expect(await screen.findByText('Bring your team in')).toBeInTheDocument()
+    expect(mockOpenModal).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: /Continue/ }))
+    expect(mockOpenModal).toHaveBeenCalled()
   })
 
   it('should not display add member button when organization has an enterprise connection', () => {
