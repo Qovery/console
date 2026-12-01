@@ -61,6 +61,34 @@ import {
 } from 'qovery-pricing-typescript-axios'
 import { z } from 'zod'
 
+/**
+ * A promo code's offer as the customer sees it: what it gives, from when to when, and what follows
+ * (`then.detail` is a sentence to show as is). SDK 0.1.5 generates `Promotion`, `PromoCodePreview`
+ * and `PromoCodeRedeemed`; the Console still pins 0.1.2, so they are declared here until it moves.
+ */
+export interface Promotion {
+  code: string
+  summary: string
+  plan: string
+  plan_name: string
+  percent_off: number
+  months: number
+  grants: { sku: string; name: string; value: boolean | number | string }[]
+  starts_at: string
+  ends_at: string
+  then: { kind: 'free' | 'previous' | 'continue'; plan: string; plan_name: string; detail: string }
+}
+export interface PromoCodePreview {
+  eligible: boolean
+  promotion: Promotion
+}
+export interface PromoCodeRedeemed {
+  redeemed: boolean
+  promotion: Promotion
+}
+/** billingUsage carries `promotion` while an offer runs (pricing-api 1 Dec 2026). */
+export type BillingUsageWithPromotion = BillingUsage & { promotion?: Promotion }
+
 export class BillingError extends Error {
   constructor(
     public status: number,
@@ -138,6 +166,10 @@ export interface PricingClient {
   keepPlan?(organizationId: string): Promise<KeepPlanResponse>
   /** A new organization's trial: keep its plan at the end (with the consent, a card on file), or stop keeping it. */
   keepSignupTrial?(organizationId: string, keep: boolean, acceptAutoCharge: boolean): Promise<KeepSignupTrialResponse>
+  // Optional: promo codes (billing roles). Preview says what a code gives, or why not (a
+  // BillingError with a PROMO_CODE_* code and a message to show); redeem applies it.
+  previewPromoCode?(organizationId: string, code: string): Promise<PromoCodePreview>
+  redeemPromoCode?(organizationId: string, code: string): Promise<PromoCodeRedeemed>
   // Optional: cancellation at the end of the term (billing roles only).
   cancellation?(organizationId: string): Promise<Cancellation>
   cancel?(organizationId: string, req: CancelRequest): Promise<CancellationResult>
@@ -280,7 +312,18 @@ async function billingData<T>(request: Promise<AxiosResponse<T>>): Promise<T> {
 export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOptions): PricingClient {
   const basePath = pricingApiUrl.replace(/\/$/, '')
   const configuration = new Configuration({ basePath, accessToken: getToken ? async () => getToken() : undefined })
-  const api = new BillingApi(configuration, basePath, axios.create({ baseURL: basePath, validateStatus: () => true }))
+  const http = axios.create({ baseURL: basePath, validateStatus: () => true })
+  const api = new BillingApi(configuration, basePath, http)
+  // Routes the pinned SDK does not generate yet: the same request, with the user's token.
+  const post = async <T>(path: string, body: unknown) =>
+    billingData(
+      http.post<T>(path, body, {
+        headers: {
+          'Content-Type': 'application/json',
+          ...(getToken ? { Authorization: `Bearer ${await getToken()}` } : {}),
+        },
+      })
+    )
   return {
     mode: 'live',
     publicPlans: () => billingData(api.publicPlans()),
@@ -304,6 +347,10 @@ export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOp
       billingData(
         api.keepSignupTrial({ organizationId: org, keepSignupTrialRequest: { keep, accept_auto_charge: accept } })
       ),
+    previewPromoCode: (org, code) =>
+      post<PromoCodePreview>(`/organization/${encodeURIComponent(org)}/promoCode/preview`, { code }),
+    redeemPromoCode: (org, code) =>
+      post<PromoCodeRedeemed>(`/organization/${encodeURIComponent(org)}/promoCode/redeem`, { code }),
     cancellation: (org) => billingData(api.cancellation({ organizationId: org })),
     cancel: (org, request) => billingData(api.cancel({ organizationId: org, cancelRequest: request })),
     keepSubscription: (org) => billingData(api.keepSubscription({ organizationId: org })),
