@@ -126,8 +126,10 @@ export function PlanChangeFlow({
   const chosen = options?.results.find((o) => o.plan.code === pick)
   const q = result?.quote
   const timings = q ? timingsOf(q) : []
-  const when = step === 'review' ? at ?? q?.effective_at : q?.effective_at
-  const bill = result ? (step === 'review' ? billAt(result, at) : result.bill) : undefined
+  // In review, and when a preview confirms (nothing sent, so the quote is not replaced), the picked timing.
+  const picked = step === 'review' || (step === 'done' && client.mode === 'preview')
+  const when = picked ? at ?? q?.effective_at : q?.effective_at
+  const bill = result ? (picked ? billAt(result, at) : result.bill) : undefined
   const recommended = useMemo(
     () =>
       options?.results.find((o) => !o.current && o.quote?.direction === 'upgrade' && o.quote.conflicts.length === 0)
@@ -565,15 +567,15 @@ export function PlanChangeFlow({
                     ? 'Preview: this is what the customer would get'
                     : q.direction === 'same'
                       ? `You keep ${usage.plan.name}`
-                      : q.effective_at === 'now'
+                      : when === 'now'
                         ? `You are now on ${chosen?.plan.name}`
                         : `${chosen?.plan.name} starts on ${date(bill?.effective_on ?? options?.term_end ?? usage.billing.term_end)}`}
                 </Callout.TextHeading>
                 {!result?.applied
-                  ? `${money(q.total, q.currency)} per ${q.period}, ${q.effective_at === 'now' ? 'from today' : 'at the end of the term'}. Nothing was changed.`
+                  ? `${money(q.total, q.currency)} per ${q.period}, ${when === 'now' ? 'from today' : 'at the end of the term'}. Nothing was changed.`
                   : q.direction === 'same'
                     ? 'The change planned for the renewal is cancelled.'
-                    : q.effective_at === 'now'
+                    : when === 'now'
                       ? 'Your new limits apply right away. The billing roles get an email.'
                       : 'Until then nothing changes. You can keep your current plan from the usage page.'}
               </Callout.Text>
