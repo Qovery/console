@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { AxiosError, AxiosHeaders } from 'axios'
 import selectEvent from 'react-select-event'
-import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
+import { act, renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { OrganizationDomainCreateModal } from './organization-domain-create-modal'
 
 const mockCreate = jest.fn()
@@ -22,8 +22,24 @@ jest.mock('@qovery/shared/ui', () => ({
   ...jest.requireActual('@qovery/shared/ui'),
   useModal: () => ({ enableAlertClickOutside: jest.fn(), setModalDismissible: mockSetModalDismissible }),
 }))
+// Read like mutation state, so changing it renders the modal again without remounting it.
+let mockIsCreating = false
+const mockIsCreatingListeners = new Set<() => void>()
+const setMockIsCreating = (value: boolean) => {
+  mockIsCreating = value
+  mockIsCreatingListeners.forEach((listener) => listener())
+}
 jest.mock('@qovery/domains/custom-domains/feature', () => ({
-  useCreateEnvironmentCustomDomain: () => ({ mutateAsync: mockCreate, isLoading: false }),
+  useCreateEnvironmentCustomDomain: () => ({
+    mutateAsync: mockCreate,
+    isLoading: jest.requireActual('react').useSyncExternalStore(
+      (listener: () => void) => {
+        mockIsCreatingListeners.add(listener)
+        return () => mockIsCreatingListeners.delete(listener)
+      },
+      () => mockIsCreating
+    ),
+  }),
 }))
 jest.mock('@qovery/domains/services/feature', () => ({
   useLinks: ({ serviceId }: { serviceId: string }) => ({ data: serviceId ? mockLinks : [], isLoading: !serviceId }),
@@ -33,6 +49,7 @@ const onClose = jest.fn()
 
 beforeEach(() => {
   jest.clearAllMocks()
+  mockIsCreating = false
   mockCanShare = true
   mockLinks = [{ internal_port: 3000, is_default: true }]
   mockValidate.mockResolvedValue([])
@@ -154,6 +171,39 @@ it('blocks a route that conflicts with an existing domain', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
   expect(await screen.findByText('/ already goes to anycable on this domain.')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Add route' })).toBeDisabled()
+})
+
+it('freezes the route form while the route is checked, then adds it once', async () => {
+  let resolveValidation: (errors: unknown[]) => void = () => undefined
+  mockValidate.mockReturnValue(new Promise((resolve) => (resolveValidation = resolve)))
+  const { userEvent } = renderWithProviders(<OrganizationDomainCreateModal onClose={onClose} />)
+  await userEvent.type(screen.getByLabelText('Domain'), 'learn.acme.com')
+  await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
+  await addRoute('anycable')
+  const submit = screen.getByRole('button', { name: 'Add route' })
+  await userEvent.click(submit)
+  expect(submit).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+  expect(screen.getByLabelText('Service')).toBeDisabled()
+  submit.focus()
+  await userEvent.keyboard('{Enter}')
+  expect(mockValidate).toHaveBeenCalledTimes(1)
+
+  await act(async () => resolveValidation([]))
+  expect(await screen.findByRole('heading', { name: 'Add custom domain' })).toBeInTheDocument()
+  expect(screen.getAllByText('Service: zipline/production/anycable')).toHaveLength(1)
+})
+
+it('cannot create the domain again while it is being created', async () => {
+  const { userEvent } = renderWithProviders(<OrganizationDomainCreateModal onClose={onClose} />)
+  await userEvent.type(screen.getByLabelText('Domain'), 'learn.acme.com')
+  await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
+  await addRoute('anycable')
+  await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
+  expect(await screen.findByRole('button', { name: 'Create' })).toBeEnabled()
+  act(() => setMockIsCreating(true))
+  expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
+  expect(screen.getByText('Service: zipline/production/anycable')).toBeInTheDocument()
 })
 
 it('refuses services without a public port', async () => {

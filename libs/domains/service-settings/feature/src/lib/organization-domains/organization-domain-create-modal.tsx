@@ -122,7 +122,7 @@ function OrganizationDomainRouteForm({
           // Render the menu outside the modal so it is not clipped by it.
           portal
           value={projectId}
-          disabled={Boolean(lockedTo)}
+          disabled={Boolean(lockedTo) || validating}
           options={projects.map(({ id, name }) => ({ label: name, value: id }))}
           onChange={(value) => {
             setProjectId(String(value))
@@ -135,7 +135,7 @@ function OrganizationDomainRouteForm({
           label="Environment"
           portal
           value={environmentId}
-          disabled={!projectId || Boolean(lockedTo)}
+          disabled={!projectId || Boolean(lockedTo) || validating}
           options={environments.map(({ id, name }) => ({ label: name, value: id }))}
           onChange={(value) => {
             setEnvironmentId(String(value))
@@ -147,7 +147,7 @@ function OrganizationDomainRouteForm({
           label="Service"
           portal
           value={serviceId}
-          disabled={!environmentId}
+          disabled={!environmentId || validating}
           options={availableServices.map(({ id, name }) => ({ label: name, value: id }))}
           error={
             conflict ?? (noPublicPort ? 'Configure a public port on this service before adding a domain.' : undefined)
@@ -163,14 +163,16 @@ function OrganizationDomainRouteForm({
           </p>
         ) : null}
       </div>
+      {/* Frozen while the route is checked: the check adds the route it started with when it ends. */}
       <div className="flex justify-end gap-3">
-        <Button type="button" variant="outline" color="neutral" size="md" onClick={onCancel}>
+        <Button type="button" variant="outline" color="neutral" size="md" disabled={validating} onClick={onCancel}>
           Cancel
         </Button>
         <Button
           type="button"
           size="md"
-          disabled={!service || linksLoading || noPublicPort || Boolean(conflict)}
+          // `loading` only blocks the pointer: keyboard activation must be disabled too.
+          disabled={!service || linksLoading || noPublicPort || Boolean(conflict) || validating}
           loading={validating}
           onClick={submit}
         >
@@ -426,7 +428,8 @@ export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCre
         <Button
           type="button"
           size="md"
-          disabled={!formState.isValid || !routes.length || conflicts.length > 0}
+          // `loading` only blocks the pointer: keyboard activation must be disabled too.
+          disabled={!formState.isValid || !routes.length || conflicts.length > 0 || isCreating}
           loading={isCreating}
           onClick={create}
         >
