@@ -66,7 +66,10 @@ beforeEach(() => {
 
 it('shows the domain configuration, CNAME records and routes', () => {
   renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
-  expect(screen.getByRole('heading', { name: 'Edit custom domain' })).toBeInTheDocument()
+  // Title, then its sections, then the CNAME panel inside the domain configuration.
+  expect(screen.getByRole('heading', { level: 2, name: 'Edit custom domain' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 3, name: 'Domain configuration' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 3, name: 'Routes' })).toBeInTheDocument()
   expect(screen.getByLabelText('Domain')).toHaveValue('app.example.com')
   expect(screen.getByText('app.example.com CNAME')).toBeInTheDocument()
   expect(screen.getByText('*.app.example.com CNAME')).toBeInTheDocument()

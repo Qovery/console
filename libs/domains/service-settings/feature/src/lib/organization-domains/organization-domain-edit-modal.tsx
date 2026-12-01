@@ -7,7 +7,7 @@ import {
 import { useEffect, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useEditOrganizationCustomDomain } from '@qovery/domains/custom-domains/feature'
-import { Button, Icon, InputText, InputToggle, Tooltip, useModal } from '@qovery/shared/ui'
+import { Button, Heading, Icon, InputText, InputToggle, Section, Tooltip, useModal } from '@qovery/shared/ui'
 import { queries } from '@qovery/state/util-queries'
 import { getCustomDomainProblem } from '../utils/get-custom-domain-problem'
 import { getDomainTargets } from '../utils/organization-domain-targets'
@@ -90,9 +90,14 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
 
   return (
     <div className="flex flex-col gap-6 p-6">
-      <h2 className="h4 text-neutral">Edit custom domain</h2>
-      <section className="flex flex-col gap-3">
-        <h3 className="text-sm font-medium text-neutral-subtle">Domain configuration</h3>
+      {/* Explicit levels: the modal renders outside the page's sections, and its title is an h2 like other modals. */}
+      <Heading level={2} weight="bold" className="text-2xl">
+        Edit custom domain
+      </Heading>
+      <Section className="gap-3">
+        <Heading level={3} className="text-neutral-subtle">
+          Domain configuration
+        </Heading>
         <Controller
           name="domain"
           control={control}
@@ -150,9 +155,11 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
             />
           )}
         />
-      </section>
-      <section className="flex flex-col gap-3">
-        <h3 className="text-sm font-medium text-neutral-subtle">Routes</h3>
+      </Section>
+      <Section className="gap-3">
+        <Heading level={3} className="text-neutral-subtle">
+          Routes
+        </Heading>
         <ul className="overflow-hidden rounded-lg border border-neutral bg-surface-neutral-subtle">
           {domain.routes.map((route) => {
             const removable = services.some(({ id }) => id === route.service.id)
@@ -203,7 +210,7 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
             {message}
           </p>
         ))}
-      </section>
+      </Section>
       <div className="flex justify-end gap-3">
         <Button
           type="button"
