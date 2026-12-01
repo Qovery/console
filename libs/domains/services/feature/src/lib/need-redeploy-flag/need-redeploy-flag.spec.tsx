@@ -6,6 +6,7 @@ import * as useServiceImport from '../hooks/use-service/use-service'
 import NeedRedeployFlag from './need-redeploy-flag'
 
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   useParams: () => ({
     organizationId: 'organization-id',
     projectId: 'project-id',

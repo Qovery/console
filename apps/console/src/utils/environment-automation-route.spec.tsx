@@ -4,6 +4,7 @@ import { render, screen } from '@qovery/shared/util-tests'
 import { Route } from '../routes/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/automation'
 
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   createFileRoute: () => (options: { component: unknown }) => ({
     options,
     useParams: () => ({ organizationId: 'org', projectId: 'project', environmentId: 'env' }),
