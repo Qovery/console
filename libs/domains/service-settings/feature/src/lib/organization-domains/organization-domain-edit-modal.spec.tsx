@@ -3,19 +3,15 @@ import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { OrganizationDomainEditModal } from './organization-domain-edit-modal'
 
 const mockEdit = jest.fn()
-const loadedServiceDomains = [
-  { isLoading: false, data: [{ id: 'domain-web', validation_domain: 'z1-gtw.qovery.dev' }] },
-  { isLoading: false, data: [{ id: 'domain-api', validation_domain: 'z1-gtw.qovery.dev' }] },
-]
-let mockServiceDomains: {
-  isLoading: boolean
-  isError?: boolean
-  refetch?: () => void
-  data?: { id: string; validation_domain: string }[]
-}[] = loadedServiceDomains
+const loadedCnameTarget = { isLoading: false, isError: false, data: 'z1-gtw.qovery.dev' as string | null | undefined }
+let mockCnameTarget = loadedCnameTarget
+const mockCnameTargetQuery = jest.fn()
 jest.mock('@tanstack/react-query', () => ({
   ...jest.requireActual('@tanstack/react-query'),
-  useQueries: () => mockServiceDomains,
+  useQuery: (options: { queryKey: unknown[] }) => {
+    mockCnameTargetQuery(options.queryKey)
+    return mockCnameTarget
+  },
 }))
 const mockSetModalDismissible = jest.fn()
 jest.mock('@qovery/shared/ui', () => ({
@@ -64,7 +60,7 @@ const domain: OrganizationCustomDomainResponse = {
 const onClose = jest.fn()
 beforeEach(() => {
   jest.clearAllMocks()
-  mockServiceDomains = loadedServiceDomains
+  mockCnameTarget = loadedCnameTarget
   mockEdit.mockResolvedValue(undefined)
 })
 
@@ -84,7 +80,7 @@ it('shows the domain configuration, CNAME records and routes', () => {
 })
 
 it('keeps the CNAME layout while the target loads', () => {
-  mockServiceDomains = [{ isLoading: true }, { isLoading: true }]
+  mockCnameTarget = { isLoading: true, isError: false, data: undefined }
   renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
   expect(screen.getByText('CNAME configuration')).toBeInTheDocument()
   expect(screen.getByText('app.example.com CNAME')).toBeInTheDocument()
@@ -93,12 +89,22 @@ it('keeps the CNAME layout while the target loads', () => {
   expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument()
 })
 
+it('loads the CNAME target of the environment once, whatever the number of services', () => {
+  renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  expect(mockCnameTargetQuery).toHaveBeenCalledWith(['customDomains', 'environmentCnameTarget', 'env'])
+  expect(new Set(mockCnameTargetQuery.mock.calls.map(([key]) => JSON.stringify(key))).size).toBe(1)
+})
+
+it('explains a CNAME target that is not available yet', () => {
+  mockCnameTarget = { isLoading: false, isError: false, data: null }
+  renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  expect(screen.getAllByText("Available after the environment's first deployment")).toHaveLength(2)
+  expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+})
+
 it('explains a CNAME target that could not be loaded and retries it', async () => {
   const refetch = jest.fn()
-  mockServiceDomains = [
-    { isLoading: false, isError: true, refetch },
-    { isLoading: false, data: [{ id: 'domain-api', validation_domain: '' }] },
-  ]
+  mockCnameTarget = { isLoading: false, isError: true, data: undefined, refetch } as typeof mockCnameTarget
   const { userEvent } = renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
   expect(screen.getByText('CNAME configuration')).toBeInTheDocument()
   expect(screen.getAllByText('The CNAME target could not be loaded.')).toHaveLength(2)

@@ -1,4 +1,4 @@
-import { useQueries } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import {
   type CustomDomainErrorResponse,
   type CustomDomainRequest,
@@ -37,19 +37,13 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
     mode: 'onChange',
   })
   const { mutateAsync: editDomain, isLoading: isSaving, variables } = useEditOrganizationCustomDomain()
-  const serviceDomains = useQueries({
-    queries: targets.map(({ service }) =>
-      queries.services.customDomains({ serviceId: service.id, serviceType: service.type })
-    ),
-  })
-  const validationDomain = targets
-    .map(
-      ({ custom_domain_id }, index) =>
-        serviceDomains[index]?.data?.find(({ id }) => id === custom_domain_id)?.validation_domain
-    )
-    .find(Boolean)
-  const isLoadingValidationDomain = serviceDomains.some(({ isLoading }) => isLoading)
-  const failedServiceDomains = validationDomain ? [] : serviceDomains.filter(({ isError }) => isError)
+  // Every service of the environment shares the CNAME target: one request, as in the New domain modal.
+  const {
+    data: cnameTarget,
+    isLoading: cnameTargetLoading,
+    isError: cnameTargetFailed,
+    refetch: refetchCnameTarget,
+  } = useQuery(queries.customDomains.environmentCnameTarget({ environmentId: domain.environment_id }))
   const isDirty = formState.isDirty || removedServiceIds.length > 0
   // An edit sends the services to keep, and none means deleting the domain: only allow it when routes were removed.
   const canSave = formState.isValid && !isSaving && conflicts.length === 0 && services.length > 0
@@ -116,15 +110,17 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
             />
           )}
         />
-        {isLoadingValidationDomain || validationDomain || failedServiceDomains.length ? (
-          <OrganizationDomainCnameRecords
-            domain={watchDomain}
-            target={validationDomain}
-            loading={isLoadingValidationDomain}
-            unavailableMessage="The CNAME target could not be loaded."
-            onRetry={() => failedServiceDomains.forEach(({ refetch }) => refetch())}
-          />
-        ) : null}
+        <OrganizationDomainCnameRecords
+          domain={watchDomain}
+          target={cnameTarget}
+          loading={cnameTargetLoading}
+          unavailableMessage={
+            cnameTargetFailed
+              ? 'The CNAME target could not be loaded.'
+              : "Available after the environment's first deployment"
+          }
+          onRetry={cnameTargetFailed ? () => refetchCnameTarget() : undefined}
+        />
         <Controller
           name="use_cdn"
           control={control}
