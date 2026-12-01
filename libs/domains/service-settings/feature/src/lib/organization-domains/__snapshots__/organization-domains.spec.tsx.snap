@@ -215,6 +215,14 @@ exports[`renders the domains list 1`] = `
                       />
                       app.example.com
                     </td>
+                    <td>
+                      <button
+                        type="button"
+                      >
+                        Check DNS for 
+                        app.example.com
+                      </button>
+                    </td>
                   </tr>
                 </tbody>
               </table>
