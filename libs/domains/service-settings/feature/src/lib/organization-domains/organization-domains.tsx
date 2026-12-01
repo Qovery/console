@@ -12,6 +12,7 @@ import {
 } from '@tanstack/react-table'
 import { type OrganizationCustomDomainResponse } from 'qovery-typescript-axios'
 import { useMemo, useState } from 'react'
+import { P, match } from 'ts-pattern'
 import { useUserRole } from '@qovery/shared/iam/feature'
 import {
   Button,
@@ -49,6 +50,26 @@ const SEARCH_DEBOUNCE_MS = 300
 
 const SKELETON_ROWS = 10
 const SKELETON_ROUTE_WIDTHS = [[120], [96, 112], [140], [104, 88, 120]]
+
+// `status` is set when the page has domains but none with that DNS status.
+function getEmptyMessage({
+  status,
+  filtered,
+  page,
+}: {
+  status: DomainDnsStatus | ''
+  filtered: boolean
+  page: number
+}) {
+  return match({ status, filtered, page })
+    .with(
+      { status: P.union(...DOMAIN_DNS_STATUSES) },
+      ({ status }) => `No ${DOMAIN_DNS_STATUS_DISPLAY[status].label.toLowerCase()} domains on this page.`
+    )
+    .with({ filtered: true }, () => 'No matching domains. Adjust your filters or search.')
+    .with({ page: P.number.gt(1) }, () => 'No domains on this page.')
+    .otherwise(() => 'No domains configured. Add a custom domain to a service.')
+}
 
 function OrganizationDomainsSkeletonRows() {
   return Array.from({ length: SKELETON_ROWS }, (_, index) => (
@@ -386,13 +407,11 @@ export function OrganizationDomainsContent() {
                 ) : !visibleDomains.length ? (
                   <Table.Row>
                     <Table.Cell colSpan={6} className="py-8 text-center text-sm text-neutral-subtle">
-                      {filters.status && pageDomains.length
-                        ? `No ${DOMAIN_DNS_STATUS_DISPLAY[filters.status].label.toLowerCase()} domains on this page.`
-                        : filters.search || filters.projectId
-                          ? 'No matching domains. Adjust your filters or search.'
-                          : filters.page > 1
-                            ? 'No domains on this page.'
-                            : 'No domains configured. Add a custom domain to a service.'}
+                      {getEmptyMessage({
+                        status: pageDomains.length ? filters.status : '',
+                        filtered: Boolean(filters.search || filters.projectId),
+                        page: filters.page,
+                      })}
                     </Table.Cell>
                   </Table.Row>
                 ) : (

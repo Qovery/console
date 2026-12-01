@@ -225,6 +225,13 @@ it('explains an empty page reached through the URL', () => {
   expect(screen.getByText('No domains on this page.')).toBeInTheDocument()
 })
 
+it('explains a search without results', async () => {
+  mockState = { ...mockState, data: { results: [], total_count: 0 } }
+  const { userEvent } = renderWithProviders(<OrganizationDomainsContent />)
+  await userEvent.type(screen.getByRole('textbox', { name: 'Search domains' }), 'nothing')
+  expect(await screen.findByText('No matching domains. Adjust your filters or search.')).toBeInTheDocument()
+})
+
 it('offers retry when listing fails', async () => {
   mockState = { ...mockState, isError: true }
   const { userEvent } = renderWithProviders(<OrganizationDomainsContent />)
