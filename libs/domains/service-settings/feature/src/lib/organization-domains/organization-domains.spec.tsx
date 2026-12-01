@@ -315,6 +315,14 @@ it('selects visible rows, unselects them and clears selection on pagination or s
   expect(screen.queryByRole('region', { name: 'Selected domain actions' })).not.toBeInTheDocument()
 })
 
+it('joins a DNS check of the page that is already running when checking the selection', async () => {
+  mockRecheck.mockResolvedValue({ data: [], isError: false })
+  const { userEvent } = renderWithProviders(<OrganizationDomainsContent />)
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Select app.example.com' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Check DNS records' }))
+  expect(mockRecheck).toHaveBeenCalledWith({ cancelRefetch: false })
+})
+
 it('shows an indeterminate page checkbox for partial selection and selects only visible rows', async () => {
   mockState = {
     ...mockState,

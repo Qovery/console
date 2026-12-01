@@ -218,7 +218,8 @@ export function OrganizationDomainsContent() {
         return counts.set(status, (counts.get(status) ?? 0) + 1)
       }, new Map<DomainDnsStatus, number>())
   const checkDns = async () => {
-    const { data: checks, isError: checkFailed, error } = await recheck()
+    // Joins a check of the page that is already running rather than restarting it.
+    const { data: checks, isError: checkFailed, error } = await recheck({ cancelRefetch: false })
     if (checkFailed || !checks) throw error ?? new Error('The DNS check could not run.')
     return checks
   }
