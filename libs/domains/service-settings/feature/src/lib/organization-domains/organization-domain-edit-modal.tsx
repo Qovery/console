@@ -21,7 +21,7 @@ export interface OrganizationDomainEditModalProps {
 }
 
 export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDomainEditModalProps) {
-  const { enableAlertClickOutside } = useModal()
+  const { enableAlertClickOutside, setModalDismissible } = useModal()
   const targets = getDomainTargets(domain)
   const services = [...new Map(targets.map(({ service }) => [service.id, service])).values()]
   // The API edits a domain per service, so removing a route removes every route of its service.
@@ -63,6 +63,8 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
     handleSubmit(async (payload) => {
       setConflicts([])
       setSaveError(undefined)
+      // The modal must stay open to show the result of the request.
+      setModalDismissible(false)
       try {
         await editDomain({
           environmentId: domain.environment_id,
@@ -84,6 +86,8 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
           setSaveError(
             problem?.detail || (error as { message?: string }).message || 'Unable to save the domain. Try again.'
           )
+      } finally {
+        setModalDismissible(true)
       }
     })()
 

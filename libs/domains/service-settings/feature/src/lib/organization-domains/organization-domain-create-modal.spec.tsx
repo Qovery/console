@@ -17,6 +17,11 @@ jest.mock('@qovery/domains/custom-domains/data-access', () => ({
   ...jest.requireActual('@qovery/domains/custom-domains/data-access'),
   mutations: { validateEnvironmentCustomDomain: (...args: unknown[]) => mockValidate(...args) },
 }))
+const mockSetModalDismissible = jest.fn()
+jest.mock('@qovery/shared/ui', () => ({
+  ...jest.requireActual('@qovery/shared/ui'),
+  useModal: () => ({ enableAlertClickOutside: jest.fn(), setModalDismissible: mockSetModalDismissible }),
+}))
 jest.mock('@qovery/domains/custom-domains/feature', () => ({
   useCreateEnvironmentCustomDomain: () => ({ mutateAsync: mockCreate, isLoading: false }),
 }))
@@ -189,6 +194,10 @@ it('shows the API message when the creation fails without conflicts', async () =
   await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
   await userEvent.click(await screen.findByRole('button', { name: 'Create' }))
   expect(await screen.findByText('The environment is being deleted.')).toBeInTheDocument()
+  // Locked during the request only.
+  expect(mockSetModalDismissible.mock.calls).toEqual([[false], [true]])
+  expect(mockSetModalDismissible.mock.invocationCallOrder[0]).toBeLessThan(mockCreate.mock.invocationCallOrder[0])
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
 })
 
 it('shows creation conflicts on the route they concern and keeps the modal open', async () => {

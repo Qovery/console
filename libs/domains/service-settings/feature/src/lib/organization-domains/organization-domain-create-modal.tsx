@@ -186,7 +186,7 @@ export interface OrganizationDomainCreateModalProps {
 }
 
 export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCreateModalProps) {
-  const { enableAlertClickOutside } = useModal()
+  const { enableAlertClickOutside, setModalDismissible } = useModal()
   const [routes, setRoutes] = useState<NewDomainRoute[]>([])
   // `undefined`: domain view. A number: the route being edited. `null`: a new route.
   const [editedRoute, setEditedRoute] = useState<number | null>()
@@ -239,6 +239,8 @@ export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCre
   const create = handleSubmit(async (values) => {
     setConflicts([])
     setCreateError(undefined)
+    // The modal must stay open to show the result of the request.
+    setModalDismissible(false)
     try {
       await createDomain({
         environmentId,
@@ -249,6 +251,8 @@ export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCre
       const problem = getCustomDomainProblem(error)
       if (problem?.errors?.length) setConflicts(problem.errors)
       else setCreateError(problem?.detail || 'Unable to create the domain. Try again.')
+    } finally {
+      setModalDismissible(true)
     }
   })
 
@@ -416,7 +420,7 @@ export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCre
         ))}
       </section>
       <div className="flex justify-end gap-3">
-        <Button type="button" variant="outline" color="neutral" size="md" onClick={onClose}>
+        <Button type="button" variant="outline" color="neutral" size="md" disabled={isCreating} onClick={onClose}>
           Cancel
         </Button>
         <Button

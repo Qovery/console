@@ -13,6 +13,11 @@ jest.mock('@tanstack/react-query', () => ({
   ...jest.requireActual('@tanstack/react-query'),
   useQueries: () => mockServiceDomains,
 }))
+const mockSetModalDismissible = jest.fn()
+jest.mock('@qovery/shared/ui', () => ({
+  ...jest.requireActual('@qovery/shared/ui'),
+  useModal: () => ({ enableAlertClickOutside: jest.fn(), setModalDismissible: mockSetModalDismissible }),
+}))
 jest.mock('@qovery/domains/custom-domains/feature', () => ({
   useEditOrganizationCustomDomain: () => ({ mutateAsync: mockEdit, isLoading: false }),
 }))
@@ -115,6 +120,9 @@ it('saves the settings on every service in one request without redeploying', asy
     })
   )
   expect(onClose).toHaveBeenCalled()
+  // Locked during the request only.
+  expect(mockSetModalDismissible.mock.calls).toEqual([[false], [true]])
+  expect(mockSetModalDismissible.mock.invocationCallOrder[0]).toBeLessThan(mockEdit.mock.invocationCallOrder[0])
 })
 
 it('renames the domain from its current name', async () => {
