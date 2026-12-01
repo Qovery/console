@@ -78,6 +78,11 @@ it('requires confirmation and deletes the domain from its environment', async ()
   const { userEvent } = renderRow({ ...domain, routes: [route, { ...route, id: 'route-2', path: '/api' }] })
   await userEvent.click(screen.getByRole('button', { name: 'Delete app.example.com' }))
   expect(mockDelete).not.toHaveBeenCalled()
+  // The confirmation says which domain is deleted and how to confirm.
+  const { container } = renderWithProviders(<>{mockConfirm.mock.calls[0][0].description}</>)
+  expect(container).toHaveTextContent(
+    'Delete app.example.com from 1 service configuration? Type "delete" to confirm. Redeploy affected services to apply the change.'
+  )
   await mockConfirm.mock.calls[0][0].action()
   expect(mockDelete).toHaveBeenCalledTimes(1)
   expect(mockDelete).toHaveBeenCalledWith({ environmentId: 'env', domainName: 'app.example.com' })

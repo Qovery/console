@@ -197,7 +197,14 @@ export function OrganizationDomainRow({
                   title: 'Delete custom domain',
                   confirmationMethod: 'action',
                   name: domain.domain,
-                  description: `Remove this domain from ${targets.length} service ${pluralize(targets.length, 'configuration')}. Redeploy the affected services to apply the change.`,
+                  // Replaces the default text, which names the domain and the confirmation word.
+                  description: (
+                    <>
+                      Delete <strong className="break-all">{domain.domain}</strong> from {targets.length} service{' '}
+                      {pluralize(targets.length, 'configuration')}? Type "delete" to confirm. Redeploy affected services
+                      to apply the change.
+                    </>
+                  ),
                   action: async () => {
                     await deleteDomain({ environmentId: domain.environment_id, domainName: domain.domain })
                   },
