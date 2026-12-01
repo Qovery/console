@@ -317,6 +317,10 @@ it('shows the error message when the creation fails without a response', async (
   await userEvent.click(await screen.findByRole('button', { name: 'Create' }))
   expect(await screen.findByText('Network Error')).toBeInTheDocument()
   expect(onClose).not.toHaveBeenCalled()
+
+  // Changing the domain starts a new attempt: the error of the previous one goes away.
+  await userEvent.type(screen.getByLabelText('Domain'), 'x')
+  expect(screen.queryByText('Network Error')).not.toBeInTheDocument()
 })
 
 it('shows creation conflicts on the route they concern and keeps the modal open', async () => {

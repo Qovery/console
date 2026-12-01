@@ -28,6 +28,11 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
   const [removedServiceIds, setRemovedServiceIds] = useState<string[]>([])
   const [conflicts, setConflicts] = useState<CustomDomainErrorResponse[]>([])
   const [saveError, setSaveError] = useState<string>()
+  // Any change to the domain or its routes starts a new attempt: the errors of the previous one no longer apply.
+  const clearErrors = () => {
+    setConflicts([])
+    setSaveError(undefined)
+  }
   const { control, formState, handleSubmit, setValue, watch } = useForm<CustomDomainRequest>({
     defaultValues: {
       domain: domain.domain,
@@ -56,8 +61,7 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
 
   const save = (redeploy: boolean) =>
     handleSubmit(async (payload) => {
-      setConflicts([])
-      setSaveError(undefined)
+      clearErrors()
       // The modal must stay open to show the result of the request.
       setModalDismissible(false)
       try {
@@ -106,7 +110,7 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
               name={field.name}
               value={field.value}
               onChange={(event) => {
-                setConflicts([])
+                clearErrors()
                 field.onChange(event)
               }}
               label="Domain"
@@ -186,7 +190,7 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
                         size="xs"
                         disabled={isSaving}
                         onClick={() => {
-                          setConflicts([])
+                          clearErrors()
                           setRemovedServiceIds((ids) =>
                             removed ? ids.filter((id) => id !== route.service.id) : [...ids, route.service.id]
                           )

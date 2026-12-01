@@ -231,6 +231,11 @@ export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCre
   const [editedRoute, setEditedRoute] = useState<number | null>()
   const [conflicts, setConflicts] = useState<CustomDomainErrorResponse[]>([])
   const [createError, setCreateError] = useState<string>()
+  // Any change to the domain or its routes starts a new attempt: the errors of the previous one no longer apply.
+  const clearErrors = () => {
+    setConflicts([])
+    setCreateError(undefined)
+  }
   const { control, formState, handleSubmit, setValue, watch, getValues } = useForm<DomainFormValues>({
     defaultValues: { domain: '', use_cdn: false, generate_certificate: true },
     // Do not flag a domain while it is first typed; recheck it on every change once it has been left.
@@ -285,8 +290,7 @@ export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCre
   )
 
   const create = handleSubmit(async (values) => {
-    setConflicts([])
-    setCreateError(undefined)
+    clearErrors()
     // The modal must stay open to show the result of the request.
     setModalDismissible(false)
     try {
@@ -327,7 +331,7 @@ export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCre
               ? [...current, route]
               : current.map((item, index) => (index === editedRoute ? route : item))
           )
-          setConflicts([])
+          clearErrors()
           setEditedRoute(undefined)
         }}
       />
@@ -356,7 +360,7 @@ export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCre
               name={field.name}
               value={field.value}
               onChange={(event) => {
-                setConflicts([])
+                clearErrors()
                 field.onChange(event)
               }}
               onBlur={field.onBlur}
@@ -449,7 +453,7 @@ export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCre
                         disabled={isCreating}
                         onClick={() => {
                           setRoutes((current) => current.filter((_, routeIndex) => routeIndex !== index))
-                          setConflicts([])
+                          clearErrors()
                         }}
                       >
                         <Icon iconName="trash-can" iconStyle="regular" />

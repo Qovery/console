@@ -239,4 +239,12 @@ it('shows other errors and keeps the modal open', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Save and redeploy' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('You are not allowed to manage this environment.')
   expect(onClose).not.toHaveBeenCalled()
+
+  // A change starts a new attempt: the error of the previous one goes away, whether the domain or a route changed.
+  await userEvent.type(screen.getByLabelText('Domain'), 'x')
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Save and redeploy' }))
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Remove route /api of api' }))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
