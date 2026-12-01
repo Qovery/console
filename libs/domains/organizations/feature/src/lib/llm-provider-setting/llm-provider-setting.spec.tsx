@@ -12,6 +12,7 @@ const openModal = jest.fn()
 const closeModal = jest.fn()
 
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   useParams: () => ({ organizationId: 'organization-1' }),
 }))
 

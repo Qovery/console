@@ -21,6 +21,7 @@ const defaultProps: FiltersStageStepProps = {
 }
 
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   useLocation: () => ({ pathname: '/', hash: '' }),
 }))
 

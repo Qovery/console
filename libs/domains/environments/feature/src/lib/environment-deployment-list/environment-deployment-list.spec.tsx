@@ -107,6 +107,7 @@ jest.mock('../hooks/use-deployment-queue/use-deployment-queue', () => ({
 
 jest.mock('@tanstack/react-router', () => {
   return {
+    ...jest.requireActual('@tanstack/react-router'),
     useParams: () => ({ organizationId: '1' }),
     useNavigate: () => mockNavigate,
     useLocation: () => ({ pathname: '/', search: '' }),
