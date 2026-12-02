@@ -35,6 +35,24 @@ export function getServiceSourceSwitch(
   return selectedSourceType === getStoredSourceType(service) ? undefined : selectedSourceType
 }
 
+export function getServiceSourceSwitchWarning(service: EditableService, sourceSwitch: ServiceSourceType) {
+  const autoDeployWarning = match({ ...service, sourceSwitch })
+    .with(
+      { serviceType: 'APPLICATION', auto_deploy: true, sourceSwitch: 'CONTAINER' },
+      () => 'Auto-deploy is turned off: an application running a registry image is not redeployed on a new tag.'
+    )
+    .with({ auto_deploy: true }, () => 'Auto-deploy is turned off: turn it back on once the source is saved.')
+    .otherwise(() => undefined)
+  const previewWarning = match(service)
+    .with(
+      { auto_preview: true },
+      () => 'Preview environments are turned off for this service: turn them back on in the environment settings.'
+    )
+    .otherwise(() => undefined)
+
+  return [autoDeployWarning, previewWarning].filter(Boolean).join(' ') || undefined
+}
+
 export function buildServiceGeneralPayload({
   service,
   data,

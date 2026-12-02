@@ -304,6 +304,31 @@ describe('ServiceGeneralSettings', () => {
     expect(sentPayload().auto_deploy).toBe(false)
   })
 
+  it('should turn the preview environments of a job off with its source, and say so', async () => {
+    const { userEvent } = await renderSettings({ ...imageJob, auto_preview: true })
+
+    await switchToGit(userEvent)
+    await save(userEvent)
+
+    expect(await screen.findByText(/Preview environments are turned off for this service/)).toBeInTheDocument()
+    expect(screen.queryByText(/Auto-deploy is turned off/)).not.toBeInTheDocument()
+
+    await confirm(userEvent)
+
+    await waitFor(() => expect(mockEditServiceAsync).toHaveBeenCalledTimes(1))
+    expect(sentPayload().auto_preview).toBe(false)
+  })
+
+  it('should not announce auto-deploy off for an application whose auto-deploy is already off', async () => {
+    const { userEvent } = await renderSettings({ ...gitApplication, auto_deploy: false })
+
+    await switchToImage(userEvent)
+    await save(userEvent)
+
+    expect(await screen.findByText('Confirm source change')).toBeInTheDocument()
+    expect(screen.queryByText(/Auto-deploy is turned off/)).not.toBeInTheDocument()
+  })
+
   it('should say that the preview environments of an application are turned off by the switch', async () => {
     const { userEvent } = await renderSettings({ ...gitApplication, auto_preview: true })
 

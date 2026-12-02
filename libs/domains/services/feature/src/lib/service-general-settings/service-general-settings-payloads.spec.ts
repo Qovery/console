@@ -9,7 +9,7 @@ import {
 } from '@qovery/shared/factories'
 import { type ApplicationGeneralData, type JobGeneralData } from '@qovery/shared/interfaces'
 import { getServiceGeneralDefaultValues } from './service-general-default-values'
-import { getServiceSourceSwitch } from './service-general-payload'
+import { getServiceSourceSwitch, getServiceSourceSwitchWarning } from './service-general-payload'
 import {
   handleContainerSubmit,
   handleGitApplicationSubmit,
@@ -330,6 +330,32 @@ describe('handleGitApplicationSubmit', () => {
       expect(getServiceSourceSwitch(service, { ...data, serviceType: other })).toBe(other)
     })
 
+    it('should warn about auto-deploy only when it is on, with the reason for an application going to an image', () => {
+      const application = applicationFactoryMock(1)[0]
+      const job = cronjobFactoryMock(1, true)[0]
+
+      expect(getServiceSourceSwitchWarning({ ...application, auto_deploy: true }, 'CONTAINER')).toMatch(
+        /^Auto-deploy is turned off: an application running a registry image/
+      )
+      expect(getServiceSourceSwitchWarning({ ...job, auto_deploy: true }, 'APPLICATION')).toMatch(
+        /^Auto-deploy is turned off: turn it back on/
+      )
+      expect(getServiceSourceSwitchWarning({ ...application, auto_deploy: false }, 'CONTAINER')).toBeUndefined()
+      expect(getServiceSourceSwitchWarning({ ...job, auto_deploy: false }, 'APPLICATION')).toBeUndefined()
+    })
+
+    it.each([
+      ['an application', applicationFactoryMock(1)[0], 'CONTAINER'],
+      ['a job', cronjobFactoryMock(1, true)[0], 'APPLICATION'],
+    ] as const)('should warn that the preview environments of %s are turned off', (_, service, sourceSwitch) => {
+      expect(getServiceSourceSwitchWarning({ ...service, auto_preview: true }, sourceSwitch)).toMatch(
+        /^Preview environments are turned off for this service/
+      )
+      expect(
+        getServiceSourceSwitchWarning({ ...service, auto_deploy: true, auto_preview: true }, sourceSwitch)
+      ).toMatch(/^Auto-deploy is turned off.* Preview environments are turned off for this service/)
+    })
+
     it('should never detect a switch on a container, whose source stays read-only', () => {
       const container = gitContainerFactoryMock(1)[0]
 
@@ -431,11 +457,17 @@ describe('handleJobSubmit', () => {
   it.each([
     ['a Git job', gitJob, { serviceType: 'CONTAINER' }],
     ['an image job', imageJob, gitChoice],
-  ] as const)('should keep the auto-deploy of %s with its source, and turn it off with a switch', (_, job, change) => {
-    const autoDeployJob = { ...job, auto_deploy: true }
+  ] as const)('should keep the triggers of %s with its source, and turn them off with a switch', (_, job, change) => {
+    const triggerJob = { ...job, auto_deploy: true, auto_preview: true }
 
-    expect(handleJobSubmit(formData(autoDeployJob), autoDeployJob, [], []).auto_deploy).toBe(true)
-    expect(handleJobSubmit(formData(autoDeployJob, change), autoDeployJob, [], []).auto_deploy).toBe(false)
+    expect(handleJobSubmit(formData(triggerJob), triggerJob, [], [])).toMatchObject({
+      auto_deploy: true,
+      auto_preview: true,
+    })
+    expect(handleJobSubmit(formData(triggerJob, change), triggerJob, [], [])).toMatchObject({
+      auto_deploy: false,
+      auto_preview: false,
+    })
   })
 })
 

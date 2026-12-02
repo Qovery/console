@@ -20,6 +20,7 @@ import {
   buildServiceGeneralPayload,
   getServiceGeneralDefaultValues,
   getServiceSourceSwitch,
+  getServiceSourceSwitchWarning,
   isImageSourceEdited,
   sortDatabaseVersionValues,
   useEditService,
@@ -151,23 +152,11 @@ function ServiceGeneralSettingsContent({ organization }: ServiceGeneralSettingsP
       return
     }
 
-    const isApplication = service.serviceType === 'APPLICATION'
-    const warnings = [
-      isApplication && sourceSwitch === 'CONTAINER'
-        ? 'Auto-deploy is turned off: an application running a registry image is not redeployed when a new tag is pushed.'
-        : 'auto_deploy' in service &&
-          service.auto_deploy &&
-          'Auto-deploy is turned off: turn it back on once the new source is saved.',
-      isApplication &&
-        service.auto_preview &&
-        'Preview environments are turned off for this application: turn them back on in the environment settings.',
-    ].filter(Boolean)
-
     openModalConfirmation({
       title: 'Confirm source change',
       description: 'The new source is used from the next deployment. Confirm by entering the service name',
       name: service.name,
-      warning: warnings.join(' ') || undefined,
+      warning: getServiceSourceSwitchWarning(service, sourceSwitch),
       action: async () => {
         await editServiceAsync({ serviceId, payload })
         // The saved source becomes the baseline, with auto-deploy off as the switch saves it

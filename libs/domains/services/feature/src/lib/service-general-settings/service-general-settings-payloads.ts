@@ -269,8 +269,11 @@ export const handleJobSubmit = (
     .with({ job_type: 'LIFECYCLE' }, (lifecycleJob) => lifecycleJob.schedule)
     .exhaustive()
 
-  // On a switch the API keeps the auto-deploy it is sent: off, as for an application, until set for the new source
-  const auto_deploy = getSelectedSourceType(job, data) === getStoredSourceType(job) ? data.auto_deploy : false
+  // On a switch the API applies the triggers it is sent: both off, as for an application, until set for the new source
+  const triggers =
+    getSelectedSourceType(job, data) === getStoredSourceType(job)
+      ? { auto_deploy: data.auto_deploy }
+      : { auto_deploy: false, auto_preview: false }
 
   if (getSelectedSourceType(job, data) === 'APPLICATION') {
     const storedDocker = isJobGitSource(job.source) ? job.source.docker : undefined
@@ -290,7 +293,7 @@ export const handleJobSubmit = (
       name: data.name,
       description: data.description,
       icon_uri: data.icon_uri,
-      auto_deploy,
+      ...triggers,
       annotations_groups: annotationsGroups.filter((group) => data.annotations_groups?.includes(group.id)),
       labels_groups: labelsGroups.filter((group) => data.labels_groups?.includes(group.id)),
       source: {
@@ -312,7 +315,7 @@ export const handleJobSubmit = (
     name: data.name,
     description: data.description,
     icon_uri: data.icon_uri,
-    auto_deploy,
+    ...triggers,
     annotations_groups: annotationsGroups.filter((group) => data.annotations_groups?.includes(group.id)),
     labels_groups: labelsGroups.filter((group) => data.labels_groups?.includes(group.id)),
     source: {
