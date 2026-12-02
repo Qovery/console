@@ -5,7 +5,15 @@ import { EditGitRepositorySettings, GitRepositorySettings } from '@qovery/domain
 import { GeneralContainerSettings, ServiceSourceSetting } from '@qovery/domains/services/feature'
 
 // A Git draft kept across a source change would be saved with the stored repository, or with the image
-const GIT_DRAFT_FIELDS = ['is_public_repository', 'provider', 'repository', 'branch', 'git_token_id', 'git_repository']
+const GIT_DRAFT_FIELDS = [
+  'is_public_repository',
+  'provider',
+  'repository',
+  'branch',
+  'git_token_id',
+  'git_token_name',
+  'git_repository',
+]
 
 export interface EditServiceSourceSettingsProps {
   organizationId: string
