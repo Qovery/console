@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
+import { useFeatureFlagEnabled } from 'posthog-js/react'
 import {
   CloudVendorEnum,
   type Cluster,
@@ -17,6 +18,7 @@ import {
   useCloudProviderInstanceTypes,
   useCloudProviderInstanceTypesKarpenter,
 } from '@qovery/domains/cloud-providers/feature'
+import { isClusterEksManaged } from '@qovery/domains/clusters/data-access'
 import { IconEnum } from '@qovery/shared/enums'
 import { type ClusterResourcesData, type Value } from '@qovery/shared/interfaces'
 import {
@@ -34,6 +36,7 @@ import {
   Tooltip,
   useModal,
 } from '@qovery/shared/ui'
+import { GpuCapacityReservationsSettings } from '../gpu-resources-settings/gpu-capacity-reservations-settings'
 import { GpuResourcesSettings } from '../gpu-resources-settings/gpu-resources-settings'
 import NodepoolsResourcesSettings from '../nodepools-resources-settings/nodepools-resources-settings'
 import KarpenterImage from './karpenter-image.svg'
@@ -66,6 +69,13 @@ export function ClusterResourcesSettings(props: ClusterResourcesSettingsProps) {
 
   const [isGpuEnabled, setIsGpuEnabled] = useState(!!watchKarpenter?.qovery_node_pools?.gpu_override)
   const [isCronjobEnabled, setIsCronjobEnabled] = useState(!!watchKarpenter?.qovery_node_pools?.cronjob_override)
+  const isGpuCapacityReservationsFlagEnabled = useFeatureFlagEnabled('gpu-capacity-reservations') === true
+  const showGpuCapacityReservations =
+    isGpuCapacityReservationsFlagEnabled &&
+    !!props.cluster &&
+    isClusterEksManaged(props.cluster) &&
+    props.cluster.production !== true &&
+    !!watchKarpenter?.qovery_node_pools?.gpu_override
 
   // Set default cluster type based on cloud provider
   useEffect(() => {
@@ -568,6 +578,7 @@ export function ClusterResourcesSettings(props: ClusterResourcesSettingsProps) {
                           )}
                         />
                       </div>
+                      {showGpuCapacityReservations && <GpuCapacityReservationsSettings />}
                     </div>
                   )}
                   {watchKarpenterEnabled && props.cluster && (
