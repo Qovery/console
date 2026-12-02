@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { type ContainerSource, type HelmSourceRepositoryResponse } from 'qovery-typescript-axios'
 import { type MouseEvent, useState } from 'react'
 import { P, match } from 'ts-pattern'
-import { type Container, type Helm, type Job } from '@qovery/domains/services/data-access'
+import { type Container, type Helm, type ImageApplication, type Job } from '@qovery/domains/services/data-access'
 import { isHelmRepositorySource, isJobContainerSource } from '@qovery/shared/enums'
 import { Badge, Button, CopyToClipboard, Icon, Tooltip, Truncate, useModal } from '@qovery/shared/ui'
 import { useDeployService } from '../hooks/use-deploy-service/use-deploy-service'
@@ -11,7 +11,7 @@ import SelectVersionModal from '../select-version-modal/select-version-modal'
 export interface LastVersionProps {
   organizationId: string
   projectId: string
-  service: Helm | Container | Job
+  service: Helm | Container | Job | ImageApplication
   version: string
 }
 
@@ -26,7 +26,7 @@ export function LastVersion({ organizationId, projectId, service, version }: Las
 
   const { openModal, closeModal } = useModal()
 
-  const deployTagVersion = (service: Container | Job, containerSource: ContainerSource) => {
+  const deployTagVersion = (service: ImageApplication | Container | Job, containerSource: ContainerSource) => {
     openModal({
       content: (
         <SelectVersionModal
@@ -96,11 +96,13 @@ export function LastVersion({ organizationId, projectId, service, version }: Las
 
     return match({ service })
       .with(
+        { service: { serviceType: 'APPLICATION' } },
         { service: { serviceType: 'CONTAINER' } },
         { service: P.intersection({ serviceType: 'JOB' }, { source: P.when(isJobContainerSource) }) },
         ({ service }) => {
           const containerSource = match(service)
             .returnType<ContainerSource>()
+            .with({ serviceType: 'APPLICATION' }, ({ source: { image } }) => image)
             .with({ serviceType: 'CONTAINER' }, (source) => source)
             .with({ serviceType: 'JOB' }, ({ source: { image } }) => image)
             .exhaustive()

@@ -8,10 +8,12 @@ import {
   ServiceMainCallsApi,
 } from 'qovery-typescript-axios'
 import {
+  type Application,
   type Container,
   type Database,
   type Terraform,
   isGitContainer,
+  isImageApplication,
   isServiceMYSQL,
   isServicePostgreSQL,
   isTerraform,
@@ -26,6 +28,9 @@ describe('service type guards', () => {
   const terraform = { service_type: 'TERRAFORM' } as Terraform
   const imageContainer = { service_type: 'CONTAINER', source: { image: {} } } as Container
   const gitContainer = { service_type: 'CONTAINER', source: { git_repository: {} } } as Container
+  const imageApplication = { service_type: 'APPLICATION', source: { image: {} } } as Application
+  const gitApplication = { service_type: 'APPLICATION', source: { git_repository: {} } } as Application
+  const applicationWithoutSource = { service_type: 'APPLICATION' } as Application
 
   it('identifies Terraform services', () => {
     expect(isTerraform(terraform)).toBe(true)
@@ -36,6 +41,13 @@ describe('service type guards', () => {
     expect(isGitContainer(gitContainer)).toBe(true)
     expect(isGitContainer(imageContainer)).toBe(false)
     expect(isGitContainer(terraform)).toBe(false)
+  })
+
+  it('identifies applications running a registry image only', () => {
+    expect(isImageApplication(imageApplication)).toBe(true)
+    expect(isImageApplication(gitApplication)).toBe(false)
+    expect(isImageApplication(applicationWithoutSource)).toBe(false)
+    expect(isImageApplication(imageContainer)).toBe(false)
   })
 
   it('identifies PostgreSQL databases only', () => {

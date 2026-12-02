@@ -6,6 +6,7 @@ import {
   isBlueprintService,
   isContainer,
   isHelm,
+  isImageApplication,
   isJob,
 } from '@qovery/domains/services/data-access'
 import {
@@ -31,7 +32,7 @@ export type GitVersionedService = VersionedServiceBase & {
 
 export type ContainerVersionedService = VersionedServiceBase & {
   sourceType: 'container'
-  serviceType: 'CONTAINER' | 'JOB'
+  serviceType: 'APPLICATION' | 'CONTAINER' | 'JOB'
   containerRegistryId: string
   imageName: string
 }
@@ -78,6 +79,20 @@ function baseService(service: AnyService): VersionedServiceBase {
 export function toVersionedService(service: AnyService): VersionedService | undefined {
   // Blueprint-backed services are deployed through their blueprint flow.
   if (isBlueprintService(service)) return undefined
+
+  if (isImageApplication(service)) {
+    const { image } = service.source
+    if (!image.registry.id) return undefined
+
+    return {
+      ...baseService(service),
+      sourceType: 'container',
+      serviceType: 'APPLICATION',
+      currentVersion: image.tag,
+      containerRegistryId: image.registry.id,
+      imageName: image.image_name,
+    }
+  }
 
   if (isApplication(service)) {
     if (!service.git_repository) return undefined
@@ -245,6 +260,10 @@ export function buildDeployByVersionPayload(
       .with({ serviceType: 'APPLICATION', sourceType: 'git' }, ({ id }) => ({
         ...payload,
         applications: [...(payload.applications ?? []), { application_id: id, git_commit_id: selection.version }],
+      }))
+      .with({ serviceType: 'APPLICATION', sourceType: 'container' }, ({ id }) => ({
+        ...payload,
+        applications: [...(payload.applications ?? []), { application_id: id, image_tag: selection.version }],
       }))
       .with({ serviceType: 'CONTAINER', sourceType: 'container' }, ({ id }) => ({
         ...payload,

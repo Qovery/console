@@ -26,6 +26,7 @@ import {
   type Helm,
   type Job,
   type Terraform,
+  isImageApplication,
 } from '@qovery/domains/services/data-access'
 import { type ApplicationGeneralData, type JobGeneralData } from '@qovery/shared/interfaces'
 import { parseCmd } from '@qovery/shared/util-js'
@@ -127,7 +128,21 @@ export const handleGitApplicationSubmit = (
   }
   cloneApplication.auto_deploy = data.auto_deploy
 
-  if ('build_mode' in cloneApplication) {
+  if (isImageApplication(application)) {
+    const { image } = application.source
+    const isImageChanged =
+      data.registry !== image.registry.id || data.image_name !== image.image_name || data.image_tag !== image.tag
+
+    if (isImageChanged) {
+      cloneApplication.source = {
+        image: {
+          registry_id: data.registry || '',
+          image_name: data.image_name || '',
+          tag: data.image_tag || '',
+        },
+      }
+    }
+  } else if ('build_mode' in cloneApplication) {
     cloneApplication.build_mode = data.build_mode
 
     if (data.build_mode === BuildModeEnum.DOCKER) {

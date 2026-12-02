@@ -144,7 +144,11 @@ function ServiceGeneralSettingsContent({ organization }: ServiceGeneralSettingsP
 
   const formContent = match(service)
     .with({ serviceType: 'APPLICATION' }, (application) => (
-      <ApplicationGeneralSettings service={application} organization={organization} />
+      <ApplicationGeneralSettings
+        service={application}
+        organization={organization}
+        openContainerRegistryCreateEditModal={openContainerRegistryCreateEditModal}
+      />
     ))
     .with({ serviceType: 'CONTAINER' }, (container) => (
       <ContainerGeneralSettings
