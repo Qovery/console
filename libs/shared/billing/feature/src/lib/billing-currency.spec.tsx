@@ -1,12 +1,15 @@
 import type { BillingUsage, PlanChangeResult, PublicPlans } from 'qovery-pricing-typescript-axios'
-import type {
-  BillingCurrencyView,
-  BillingInfoWithCurrency,
-  PlanOptionsWithCurrency,
-  PricingClient,
+import {
+  type BillingCurrencyView,
+  BillingError,
+  type BillingInfoWithCurrency,
+  type PlanOptionsWithCurrency,
+  type PricingClient,
+  createPricingClient,
 } from '@qovery/shared/billing/data-access'
-import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
+import { act, renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
 import { BillingSettingsPage } from './billing-settings-page'
+import { pickConsoleCalls } from './hooks/use-pricing-client/use-pricing-client'
 import { PlanChangeFlow } from './plan-change'
 
 const currencies = (eur: BillingCurrencyView['options'][number]): BillingCurrencyView => ({
@@ -47,6 +50,15 @@ const settingsClient = (over: Partial<PricingClient> = {}): PricingClient => ({
   ...over,
 })
 
+// The Billing currency select (react-select): open it, pick an option.
+async function pickCurrency(userEvent: { click: (e: Element) => Promise<void> }, currency: string) {
+  const field = screen.getByTestId('billing-currency')
+  await userEvent.click(within(field).getByRole('combobox'))
+  await userEvent.click(
+    await within(field).findByText(currency, { selector: '[class*="option"] *, [class*="option"]' })
+  )
+}
+
 describe('Billing currency in Billing information', () => {
   it('should suggest EUR for an EU organization not billed yet and send it only on save', async () => {
     const save = jest
@@ -77,11 +89,59 @@ describe('Billing currency in Billing information', () => {
           info({ billing_currency: currencies({ currency: 'EUR', mode: 'request', renews_on: '2027-03-30' }) })
         ),
     })
-    renderWithProviders(<BillingSettingsPage organizationId="org-1" client={client} access="billing" alerts={false} />)
+    const { userEvent } = renderWithProviders(
+      <BillingSettingsPage organizationId="org-1" client={client} access="billing" alerts={false} />
+    )
     expect(await screen.findByText('Billing currency')).toBeInTheDocument()
     // Not billed in EUR yet and no suggestion: the field shows USD, the form is not changed.
     expect(screen.getByText('Your invoices are in USD.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await pickCurrency(userEvent, 'EUR')
+    expect(
+      screen.getByText(
+        "Changes at your next renewal on Mar 30, 2027; past invoices keep their currency. We'll confirm the change."
+      )
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+  })
+
+  it('should keep the saved currency after a save, not suggest EUR again', async () => {
+    const save = jest.fn().mockResolvedValue(info({ company: 'Newco SAS' }))
+    const client = settingsClient({ saveBillingInfo: save })
+    const { userEvent } = renderWithProviders(
+      <BillingSettingsPage organizationId="org-1" client={client} access="billing" alerts={false} />
+    )
+    expect(await screen.findByText(/Suggested for your country/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    const company = screen.getByDisplayValue('Newco')
+    await userEvent.clear(company)
+    await userEvent.type(company, 'Newco SAS')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(save).toHaveBeenCalledWith('org-1', expect.not.objectContaining({ currency: 'EUR' })))
+    expect(await screen.findByText('Your invoices are in USD.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+
+  it('should clear a currency error when the country changes the selection', async () => {
+    const save = jest
+      .fn()
+      .mockRejectedValue(new BillingError(409, 'CURRENCY_NOT_AVAILABLE', 'not available in EUR yet'))
+    const client = settingsClient({ saveBillingInfo: save })
+    const { userEvent } = renderWithProviders(
+      <BillingSettingsPage organizationId="org-1" client={client} access="billing" alerts={false} />
+    )
+    expect(await screen.findByText(/Suggested for your country/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(
+      await screen.findByText('Your plan is not available in EUR yet. Contact us if you need it.')
+    ).toBeInTheDocument()
+    const country = screen.getByDisplayValue('FR')
+    await userEvent.clear(country)
+    await userEvent.type(country, 'US')
+    expect(
+      screen.queryByText('Your plan is not available in EUR yet. Contact us if you need it.')
+    ).not.toBeInTheDocument()
+    expect(screen.getByText('Your invoices are in USD.')).toBeInTheDocument()
   })
 
   it('should show no currency field with an older pricing-api', async () => {
@@ -264,6 +324,58 @@ describe('Currency in the plan picker', () => {
     expect(await screen.findByRole('button', { name: 'EUR requested' })).toBeDisabled()
   })
 
+  it('should keep the latest currency when an earlier answer arrives last', async () => {
+    const pending: Record<string, (o: PlanOptionsWithCurrency) => void> = {}
+    const planOptions = jest.fn(
+      (_org: string, currency?: string) =>
+        new Promise<PlanOptionsWithCurrency>((resolve) => {
+          pending[currency ?? 'USD'] = resolve
+        })
+    )
+    const client: PricingClient = {
+      mode: 'live',
+      publicPlans: jest.fn().mockResolvedValue(publicPlans),
+      billingUsage: jest.fn(),
+      spendLimits: jest.fn(),
+      planOptions,
+      quotePlanChange: jest.fn(),
+    }
+    const { userEvent } = renderWithProviders(
+      <PlanChangeFlow organizationId="org-1" client={client} usage={usage} onClose={jest.fn()} onDone={jest.fn()} />
+    )
+    await act(async () => pending['USD'](optionsIn('USD', 'now')))
+    await screen.findByText('$374')
+    await userEvent.selectOptions(screen.getByLabelText('Currency'), 'option:EUR')
+    await userEvent.selectOptions(screen.getByLabelText('Currency'), 'option:USD')
+    await waitFor(() => expect(planOptions).toHaveBeenCalledTimes(3))
+    // The USD answer (latest choice) first, then the stale EUR one.
+    await act(async () => pending['USD'](optionsIn('USD', 'now')))
+    await act(async () => pending['EUR'](optionsIn('EUR', 'now')))
+    expect(screen.getByText('$374')).toBeInTheDocument()
+    expect(screen.queryByText('€349')).not.toBeInTheDocument()
+  })
+
+  it('should not ask for a currency from a staff preview', async () => {
+    const planOptions = jest.fn((_org: string, currency?: string) =>
+      Promise.resolve(optionsIn(currency ?? 'USD', 'request'))
+    )
+    const client: PricingClient = {
+      mode: 'preview',
+      publicPlans: jest.fn().mockResolvedValue(publicPlans),
+      billingUsage: jest.fn(),
+      spendLimits: jest.fn(),
+      planOptions,
+      quotePlanChange: jest.fn(),
+      changeBillingCurrency: jest.fn(),
+    }
+    const { userEvent } = renderWithProviders(
+      <PlanChangeFlow organizationId="org-1" client={client} usage={usage} onClose={jest.fn()} onDone={jest.fn()} />
+    )
+    await screen.findByText('$374')
+    await userEvent.selectOptions(screen.getByLabelText('Currency'), 'option:EUR')
+    expect(await screen.findByRole('button', { name: 'Ask to be billed in EUR' })).toBeDisabled()
+  })
+
   it('should show no currency switch with an older pricing-api', async () => {
     const old = { ...optionsIn('USD', 'now'), currencies: undefined, account_currency: undefined }
     const client: PricingClient = {
@@ -279,5 +391,16 @@ describe('Currency in the plan picker', () => {
     )
     await screen.findByText('$374')
     expect(screen.queryByLabelText('Currency')).not.toBeInTheDocument()
+  })
+})
+
+describe('The Console client', () => {
+  it('should mount the billing currency calls', () => {
+    const calls = pickConsoleCalls(
+      createPricingClient({ pricingApiUrl: 'https://billing-api.qovery.com', getToken: () => 't' })
+    )
+    expect(calls.billingCurrency).toBeDefined()
+    expect(calls.changeBillingCurrency).toBeDefined()
+    expect(calls.withdrawBillingCurrencyRequest).toBeDefined()
   })
 })

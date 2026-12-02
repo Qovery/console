@@ -540,8 +540,10 @@ function BillingInfoCard({ organizationId, client }: { organizationId: string; c
     setForm(next)
     if (touched[k]) setErrors((e) => ({ ...e, [k]: validateBillingInfo(next)[k] }))
     // A suggestion follows the country until the customer picks a currency themselves.
-    if (k === 'country' && saved && !currencyPicked)
+    if (k === 'country' && saved && !currencyPicked) {
       setCurrency(suggestedCurrency(saved.billing_currency, v) ?? saved.currency ?? '')
+      setCurrencyError('')
+    }
   }
   async function save() {
     const all = validateBillingInfo(form)
@@ -557,6 +559,8 @@ function BillingInfoCard({ organizationId, client }: { organizationId: string; c
         ...(currencyChanged ? { currency } : {}),
       })
       take(v)
+      // What was saved, not a new suggestion: a later save must not switch the currency unasked.
+      setCurrency(v.currency ?? '')
       notifySuccess(
         client,
         'Billing information saved',
