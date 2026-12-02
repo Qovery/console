@@ -220,7 +220,7 @@ describe('yearly billing', () => {
     expect(screen.queryByText('Save with yearly billing')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Review the move to Scale' }))
     expect(await screen.findByText('Check what changes and what you pay before you confirm.')).toBeInTheDocument()
-    expect(client.quotePlanChange).toHaveBeenCalledWith('org-arcadia', 'SCALE_2026', 'year')
+    expect(client.quotePlanChange).toHaveBeenCalledWith('org-arcadia', 'SCALE_2026', 'year', undefined)
   })
 
   it('should open the review from the email link', async () => {
@@ -229,7 +229,7 @@ describe('yearly billing', () => {
       <UsagePage organizationId="org-arcadia" client={client} offers="none" open={{ modal: 'upgrade', yearly: true }} />
     )
     expect(await screen.findByText('Check what changes and what you pay before you confirm.')).toBeInTheDocument()
-    expect(client.quotePlanChange).toHaveBeenCalledWith('org-arcadia', 'SCALE_2026', 'year')
+    expect(client.quotePlanChange).toHaveBeenCalledWith('org-arcadia', 'SCALE_2026', 'year', undefined)
   })
 
   it('should not open the review from the email link when the plan cannot change (billed yearly)', async () => {
@@ -292,7 +292,7 @@ describe('yearly billing', () => {
     await waitFor(() => expect(client.cancellation).toHaveBeenCalled())
     resolveCancellation({ mode: 'available', current: null })
     expect(await screen.findByText('Check what changes and what you pay before you confirm.')).toBeInTheDocument()
-    expect(client.quotePlanChange).toHaveBeenCalledWith('org-arcadia', 'SCALE_2026', 'year')
+    expect(client.quotePlanChange).toHaveBeenCalledWith('org-arcadia', 'SCALE_2026', 'year', undefined)
   })
 
   it('should open the review from the email link when the cancellation read fails', async () => {

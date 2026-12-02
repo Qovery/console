@@ -135,7 +135,7 @@ describe('PlanChangeFlow bank transfer', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
 
-    expect(c.changePlan).toHaveBeenCalledWith('org-1', 'scale', 'year', expect.any(String))
+    expect(c.changePlan).toHaveBeenCalledWith('org-1', 'scale', 'year', expect.any(String), undefined)
   })
 
   it('should say so when the accepted transfer is not active on the billing account yet', async () => {

@@ -10,19 +10,21 @@ import { useQueryClient } from '@tanstack/react-query'
  * With `proposal` (a plan Qovery staff suggested), it opens on the review of that plan and period
  * and quotes and confirms through the proposal, so its concession applies; picking another plan
  * makes it a plain plan change.
+ * Currency: when pricing-api offers another one (USD or EUR), a switch next to the period prices
+ * the plans in it. An organization not billed yet confirms the plan in that currency (pricing-api
+ * switches it first); one already billed asks Qovery, who switch it at the renewal.
  */
 import type {
   BillingUsage,
   Period,
   PlanChangeResult,
   PlanOption,
-  PlanOptions,
   PlanProposal,
   PublicPlans,
 } from 'qovery-pricing-typescript-axios'
 import { useEffect, useMemo, useState } from 'react'
 import { match } from 'ts-pattern'
-import { BillingError, type PricingClient } from '@qovery/shared/billing/data-access'
+import { BillingError, type PlanOptionsWithCurrency, type PricingClient } from '@qovery/shared/billing/data-access'
 import { Badge, Button, Callout, Heading, Icon, Modal, RadioGroup } from '@qovery/shared/ui'
 import { CompactSelect } from './compact-select'
 import { hideProposal } from './hooks/use-proposal/use-proposal'
@@ -30,6 +32,7 @@ import { useWireTransfer } from './hooks/use-wire-transfer/use-wire-transfer'
 import { openPaymentMethodPage } from './invoices-page'
 import { errorText } from './parts'
 import { ProposalNote } from './proposals'
+import { pickerCurrencyNote } from './utils/currency-rules'
 import { date, money, monthly, valueText } from './utils/format'
 import { isProposalChange } from './utils/proposal-rules'
 import { changeBlockedText, changeKind, newIdempotencyKey } from './utils/subscription-rules'
@@ -73,7 +76,10 @@ export function PlanChangeFlow({
   proposal?: PlanProposal
 }) {
   const queryClient = useQueryClient()
-  const [options, setOptions] = useState<PlanOptions>()
+  const [options, setOptions] = useState<PlanOptionsWithCurrency>()
+  // The currency the plans are priced in (undefined: the organization's own).
+  const [currency, setCurrency] = useState<string>()
+  const [asked, setAsked] = useState(false)
   const [plans, setPlans] = useState<PublicPlans>()
   const [period, setPeriod] = useState<Period>(proposal?.period ?? prePeriod ?? usage.billing.period)
   const [pick, setPick] = useState<string | undefined>(proposal?.plan.code ?? preselect)
@@ -93,16 +99,18 @@ export function PlanChangeFlow({
   const [error, setError] = useState('')
   const load = () =>
     client
-      .planOptions?.(organizationId)
+      .planOptions?.(organizationId, currency)
       .then(setOptions)
       .catch((e) => setError(errorText(e)))
   useEffect(() => {
-    load()
     client
       .publicPlans()
       .then(setPlans)
       .catch(() => undefined)
-  }, [client, organizationId]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [client, organizationId])
+  useEffect(() => {
+    load()
+  }, [client, organizationId, currency]) // eslint-disable-line react-hooks/exhaustive-deps
   // A proposal, and the yearly offer (direct), open straight on their review, once the plans are read.
   const [opened, setOpened] = useState(false)
   useEffect(() => {
@@ -111,6 +119,14 @@ export function PlanChangeFlow({
     review()
   }, [proposal, direct, options]) // eslint-disable-line react-hooks/exhaustive-deps
   const cur = options?.currency ?? usage.billing.currency
+  const accountCurrency = options?.account_currency ?? cur
+  // The other currencies pricing-api offers this organization (none from older versions).
+  const currencies = (options?.currencies ?? []).filter((o) => o.mode !== 'unavailable')
+  const currencyOption = cur !== accountCurrency ? options?.currency_option : undefined
+  const switching = currencyOption?.mode === 'now'
+  const askOnly = currencyOption?.mode === 'request' || currencyOption?.mode === 'requested'
+  const changeOptions = switching ? { currency: cur } : undefined
+  const soldIn = (o: PlanOption & { currencies?: string[] }) => !o.currencies || o.currencies.includes(cur)
   const currentPeriod = options?.period ?? usage.billing.period
   const current = options?.results.find((o) => o.current)
   const blocked = changeBlockedText(options?.change, 'plan')
@@ -137,7 +153,8 @@ export function PlanChangeFlow({
   }
   // The current plan is selectable on the other billing period (monthly to yearly and back).
   const selectable = (o: PlanOption) => !o.current || period !== currentPeriod
-  const contactOnly = (o: PlanOption) => !priceOf(o) || plans?.plans.find((x) => x.code === o.plan.code)?.contact_sales
+  const contactOnly = (o: PlanOption) =>
+    soldIn(o) && (!priceOf(o) || plans?.plans.find((x) => x.code === o.plan.code)?.contact_sales)
   const chosen = options?.results.find((o) => o.plan.code === pick)
   const q = result?.quote
   const bill = result?.bill
@@ -164,7 +181,7 @@ export function PlanChangeFlow({
       const r =
         viaProposal && proposal
           ? await client.quoteProposal!(organizationId, proposal.id)
-          : await client.quotePlanChange!(organizationId, pick, period)
+          : await client.quotePlanChange!(organizationId, pick, period, changeOptions)
       setResult(r)
       setKey(newIdempotencyKey())
       setStep(
@@ -189,7 +206,7 @@ export function PlanChangeFlow({
     setBusy(true)
     setError('')
     try {
-      const o = await client.planOptions!(organizationId)
+      const o = await client.planOptions!(organizationId, currency)
       setOptions(o)
       // pricing-api counts an organization paying by bank transfer as having a payment method.
       if (o.payment_method_on_file === false)
@@ -199,6 +216,20 @@ export function PlanChangeFlow({
             : 'No payment method yet. Add one on the page that opened, then try again.'
         )
       else setStep('review')
+    } catch (e) {
+      setError(errorText(e))
+    }
+    setBusy(false)
+  }
+  // Already billed: the switch is asked of Qovery, apart from any plan change.
+  async function askCurrency() {
+    if (busy || !client.changeBillingCurrency || client.mode === 'preview') return
+    setBusy(true)
+    setError('')
+    try {
+      await client.changeBillingCurrency(organizationId, cur)
+      setAsked(true)
+      load()
     } catch (e) {
       setError(errorText(e))
     }
@@ -217,7 +248,7 @@ export function PlanChangeFlow({
       setResult(
         viaProposal && proposal
           ? await client.acceptProposal!(organizationId, proposal.id, key)
-          : await client.changePlan!(organizationId, pick, period, key)
+          : await client.changePlan!(organizationId, pick, period, key, changeOptions)
       )
       if (viaProposal && proposal) await hideProposal(queryClient, organizationId, client, proposal.id)
       setStep('done')
@@ -320,12 +351,36 @@ export function PlanChangeFlow({
                     { value: 'year', label: saving ? `Yearly (save ${Math.round(saving)}%)` : 'Yearly' },
                   ]}
                 />
+                {currencies.length > 0 && !proposal && (
+                  <CompactSelect
+                    ariaLabel="Currency"
+                    value={cur}
+                    disabled={busy}
+                    onChange={(v) => {
+                      if (busy) return
+                      setCurrency(v === accountCurrency ? undefined : v)
+                      setPick(undefined)
+                      setAsked(false)
+                    }}
+                    options={[
+                      accountCurrency,
+                      ...currencies.map((o) => o.currency).filter((c) => c !== accountCurrency),
+                    ].map((c) => ({ value: c, label: c }))}
+                  />
+                )}
                 {options?.scheduled_change && (
                   <span className="text-sm text-neutral-subtle">
                     {options.scheduled_change.name} is planned from {date(options.scheduled_change.effective_on)}
                   </span>
                 )}
               </div>
+              {currencyOption && (
+                <p className="text-sm text-neutral-subtle" data-testid="currency-note">
+                  {asked
+                    ? `Switch to ${cur} requested: we'll confirm it before your renewal.`
+                    : pickerCurrencyNote(currencyOption)}
+                </p>
+              )}
               {!options && !error && <div className="text-sm text-neutral-subtle">Loading plans…</div>}
               <RadioGroup.Root
                 className="flex flex-col gap-2"
@@ -336,7 +391,7 @@ export function PlanChangeFlow({
                 {options?.results.map((o) => {
                   const price = priceOf(o)
                   const sales = contactOnly(o)
-                  const disabled = !selectable(o) || !!sales
+                  const disabled = !selectable(o) || !!sales || !soldIn(o)
                   return (
                     <label
                       key={o.plan.code}
@@ -383,7 +438,9 @@ export function PlanChangeFlow({
                           )}
                         </div>
                         <div className="whitespace-nowrap text-sm text-neutral sm:text-right">
-                          {sales ? (
+                          {!soldIn(o) ? (
+                            <span className="text-neutral-subtle">Not available in {cur} yet</span>
+                          ) : sales ? (
                             onContactSales ? (
                               <button type="button" className="text-brand hover:underline" onClick={onContactSales}>
                                 Talk to sales
@@ -594,7 +651,7 @@ export function PlanChangeFlow({
                   : q.direction === 'same'
                     ? 'The change planned for the renewal is cancelled.'
                     : q.effective_at === 'now'
-                      ? 'Your new limits apply right away. The billing roles get an email.'
+                      ? `Your new limits apply right away. The billing roles get an email.${switching ? ` You are billed in ${cur} from now on.` : ''}`
                       : 'Until then nothing changes. You can keep your current plan from the usage page.'}
               </Callout.Text>
             </Callout.Root>
@@ -613,9 +670,20 @@ export function PlanChangeFlow({
                   Contact us
                 </Button>
               )}
-              <Button size="lg" disabled={!pick || busy} loading={busy} onClick={review}>
-                Review
-              </Button>
+              {askOnly ? (
+                <Button
+                  size="lg"
+                  disabled={busy || asked || currencyOption?.mode === 'requested' || !client.changeBillingCurrency}
+                  loading={busy}
+                  onClick={askCurrency}
+                >
+                  {asked || currencyOption?.mode === 'requested' ? `${cur} requested` : `Ask to be billed in ${cur}`}
+                </Button>
+              ) : (
+                <Button size="lg" disabled={!pick || busy} loading={busy} onClick={review}>
+                  Review
+                </Button>
+              )}
             </>
           )}
           {step === 'card' && (
