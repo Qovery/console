@@ -10,6 +10,7 @@ const GIT_DRAFT_FIELDS = [
   'provider',
   'repository',
   'branch',
+  'root_path',
   'git_token_id',
   'git_token_name',
   'git_repository',

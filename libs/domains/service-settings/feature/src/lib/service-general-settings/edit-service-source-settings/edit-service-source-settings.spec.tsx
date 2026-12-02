@@ -19,6 +19,7 @@ const gitDraft = {
   provider: 'GITHUB',
   repository: 'https://github.com/qovery/public.git',
   branch: 'main',
+  root_path: '/apps/api',
   git_token_id: 'token-id',
   git_token_name: 'Deploy token',
   git_repository: { url: 'https://github.com/qovery/api.git' },
