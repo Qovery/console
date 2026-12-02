@@ -6727,7 +6727,7 @@ __metadata:
     prettier-plugin-tailwindcss: 0.5.14
     pretty-quick: 4.0.0
     qovery-pricing-typescript-axios: 0.1.2
-    qovery-typescript-axios: 1.1.1053
+    qovery-typescript-axios: 1.1.1057
     qovery-ws-typescript-axios: 0.1.666
     react: 19.3.0
     react-country-flag: 3.0.2
@@ -24950,12 +24950,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"qovery-typescript-axios@npm:1.1.1053":
-  version: 1.1.1053
-  resolution: "qovery-typescript-axios@npm:1.1.1053"
+"qovery-typescript-axios@npm:1.1.1057":
+  version: 1.1.1057
+  resolution: "qovery-typescript-axios@npm:1.1.1057"
   dependencies:
     axios: 1.20.0
-  checksum: f84da5425f539b6283ab4d0ef30f76cebc15391cf67be69761d109603603bfa031cc6a4df34863b287ec9a5f613822d97ecc187b23d76514dd8e8e8ecf9856ec
+  checksum: 4704a2db5c7435cf03b3ec437458bd36baedbee274c96fe23102fbf965b299edf620e2efe2f5fa47abfbafeac4279f88d4101812dcf5bea5b9d57dbc52beb9f0
   languageName: node
   linkType: hard
 

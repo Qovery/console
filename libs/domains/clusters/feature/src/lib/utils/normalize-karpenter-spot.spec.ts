@@ -1,3 +1,4 @@
+import { toCapacityReservationIdsValue } from './capacity-reservation-ids'
 import { normalizeKarpenterSpot } from './normalize-karpenter-spot'
 
 describe('normalizeKarpenterSpot', () => {
@@ -163,5 +164,21 @@ describe('normalizeKarpenterSpot', () => {
       default_override: { spot_enabled: true },
       stable_override: { spot_enabled: true },
     })
+  })
+
+  it('keeps the GPU capacity reservation ids unchanged', () => {
+    const gpuOverride = {
+      disk_size_in_gib: 100,
+      spot_enabled: false,
+      capacity_reservation_ids: toCapacityReservationIdsValue(['cr-0a1b2c3d4e5f60718']),
+    }
+
+    const nodePools = normalizeKarpenterSpot({
+      spot_enabled: false,
+      qovery_node_pools: { requirements: [], gpu_override: gpuOverride },
+    })
+
+    expect(nodePools.gpu_override).toEqual(gpuOverride)
+    expect(JSON.stringify(nodePools.gpu_override?.capacity_reservation_ids)).toBe('["cr-0a1b2c3d4e5f60718"]')
   })
 })

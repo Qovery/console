@@ -4,9 +4,15 @@ import { act } from 'react'
 import { useFormContext } from 'react-hook-form'
 import { type ClusterResourcesData } from '@qovery/shared/interfaces'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { toCapacityReservationIdsValue } from '../utils/capacity-reservation-ids'
 import { ClusterResourcesSettings } from './cluster-resources-settings'
 
 const mockOpenModal = jest.fn()
+let mockIsGpuCapacityReservationsEnabled = false
+
+jest.mock('posthog-js/react', () => ({
+  useFeatureFlagEnabled: (flag: string) => flag === 'gpu-capacity-reservations' && mockIsGpuCapacityReservationsEnabled,
+}))
 const mockCloseModal = jest.fn()
 
 // Stable identities: the effects seeding Karpenter requirements depend on these, so returning a
@@ -77,6 +83,7 @@ function FormValuesProbe() {
 describe('ClusterResourcesSettings', () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    mockIsGpuCapacityReservationsEnabled = false
     window.scrollTo = jest.fn()
   })
 
@@ -550,5 +557,214 @@ describe('ClusterResourcesSettings', () => {
     )
 
     expect(screen.queryByText('Reduce your costs with Karpenter')).not.toBeInTheDocument()
+  })
+
+  describe('GPU capacity reservations', () => {
+    const savedIds = ['cr-0a1b2c3d4e5f60718']
+    const eksCluster = {
+      ...cluster,
+      cloud_provider: 'AWS',
+      kubernetes: 'MANAGED',
+      production: false,
+    } as Cluster
+
+    type GpuOverride = NonNullable<NonNullable<ClusterResourcesData['karpenter']>['qovery_node_pools']['gpu_override']>
+
+    const gpuFormValues = (gpuOverride: Partial<GpuOverride> = {}): ClusterResourcesData => ({
+      ...defaultValues,
+      karpenter: {
+        enabled: true,
+        spot_enabled: false,
+        disk_size_in_gib: 50,
+        default_service_architecture: 'AMD64',
+        qovery_node_pools: {
+          requirements: [],
+          gpu_override: {
+            disk_size_in_gib: 100,
+            spot_enabled: false,
+            capacity_reservation_ids: toCapacityReservationIdsValue(savedIds),
+            ...gpuOverride,
+          },
+        },
+      },
+    })
+
+    const renderSettings = (clusterProps: Cluster, values: ClusterResourcesData) =>
+      renderWithProviders(
+        wrapWithReactHookForm<ClusterResourcesData>(
+          <>
+            <ClusterResourcesSettings
+              cluster={clusterProps}
+              clusterRegion="us-east-1"
+              fromDetail
+              cloudProvider={CloudProviderEnum.AWS}
+            />
+            <FormValuesProbe />
+          </>,
+          { defaultValues: values }
+        )
+      )
+
+    const gpuOverrideValue = () =>
+      JSON.parse(screen.getByTestId('karpenter-values').textContent ?? '{}').qovery_node_pools.gpu_override
+
+    it.each([
+      ['the flag is off', false, eksCluster],
+      ['the cluster is production', true, { ...eksCluster, production: true } as Cluster],
+      ['the cluster is not EKS managed', true, { ...eksCluster, kubernetes: 'SELF_MANAGED' } as Cluster],
+    ])('should not render the input and keep the saved ids when %s', (_, isFlagEnabled, clusterProps) => {
+      mockIsGpuCapacityReservationsEnabled = isFlagEnabled
+      renderSettings(clusterProps, gpuFormValues())
+
+      expect(screen.queryByLabelText('Capacity reservations (optional)')).not.toBeInTheDocument()
+      expect(gpuOverrideValue().capacity_reservation_ids).toEqual(savedIds)
+    })
+
+    it('should not render the input when the cluster has no GPU nodepool', () => {
+      mockIsGpuCapacityReservationsEnabled = true
+      renderSettings(eksCluster, {
+        ...defaultValues,
+        karpenter: { enabled: true, default_service_architecture: 'AMD64', qovery_node_pools: { requirements: [] } },
+      })
+
+      expect(screen.queryByLabelText('Capacity reservations (optional)')).not.toBeInTheDocument()
+    })
+
+    it('should render the saved ids and update the form value as an array', async () => {
+      mockIsGpuCapacityReservationsEnabled = true
+      const { userEvent } = renderSettings(eksCluster, gpuFormValues())
+
+      const input = screen.getByLabelText('Capacity reservations (optional)')
+      expect(input).toHaveValue(savedIds.join('\n'))
+
+      await userEvent.type(input, ', cr-1234')
+
+      expect(gpuOverrideValue().capacity_reservation_ids).toEqual([...savedIds, 'cr-1234'])
+    })
+
+    it('should send an empty list when the user clears the ids', async () => {
+      mockIsGpuCapacityReservationsEnabled = true
+      const { userEvent } = renderSettings(eksCluster, gpuFormValues())
+
+      await userEvent.clear(screen.getByLabelText('Capacity reservations (optional)'))
+
+      expect(gpuOverrideValue().capacity_reservation_ids).toEqual([])
+    })
+
+    it.each([
+      ['a malformed id', 'cr-ABC', '"cr-ABC" is not a valid capacity reservation id'],
+      ['a duplicate id', 'cr-0a1b2c3d4e5f60718', '"cr-0a1b2c3d4e5f60718" is listed more than once.'],
+      ['an id longer than 64 characters', `cr-${'a'.repeat(62)}`, 'is longer than 64 characters.'],
+    ])('should show an error for %s', async (_, typedId, expectedError) => {
+      mockIsGpuCapacityReservationsEnabled = true
+      const { userEvent } = renderSettings(eksCluster, gpuFormValues())
+
+      await userEvent.type(screen.getByLabelText('Capacity reservations (optional)'), `,${typedId}`)
+
+      expect(await screen.findByText(expectedError, { exact: false })).toBeInTheDocument()
+    })
+
+    it('should show an error for more than 30 ids', async () => {
+      mockIsGpuCapacityReservationsEnabled = true
+      const { userEvent } = renderSettings(
+        eksCluster,
+        gpuFormValues({ capacity_reservation_ids: toCapacityReservationIdsValue([]) })
+      )
+
+      const input = screen.getByLabelText('Capacity reservations (optional)')
+      await userEvent.click(input)
+      await userEvent.paste(Array.from({ length: 31 }, (_, index) => `cr-${index}`).join(','))
+
+      expect(await screen.findByText('Enter at most 30 capacity reservation ids.')).toBeInTheDocument()
+    })
+
+    it('should show ids updated outside the input', async () => {
+      mockIsGpuCapacityReservationsEnabled = true
+
+      function ExternalUpdate() {
+        const { setValue } = useFormContext<ClusterResourcesData>()
+        return (
+          <button
+            type="button"
+            onClick={() =>
+              setValue(
+                'karpenter.qovery_node_pools.gpu_override.capacity_reservation_ids',
+                toCapacityReservationIdsValue(['cr-1234'])
+              )
+            }
+          >
+            Update ids
+          </button>
+        )
+      }
+
+      const { userEvent } = renderWithProviders(
+        wrapWithReactHookForm<ClusterResourcesData>(
+          <>
+            <ClusterResourcesSettings
+              cluster={eksCluster}
+              clusterRegion="us-east-1"
+              fromDetail
+              cloudProvider={CloudProviderEnum.AWS}
+            />
+            <ExternalUpdate />
+          </>,
+          { defaultValues: gpuFormValues() }
+        )
+      )
+
+      await userEvent.click(screen.getByRole('button', { name: 'Update ids' }))
+
+      expect(screen.getByLabelText('Capacity reservations (optional)')).toHaveValue('cr-1234')
+    })
+
+    it('should show the reset ids after the user typed, then keep accepting input', async () => {
+      mockIsGpuCapacityReservationsEnabled = true
+
+      function ResetForm() {
+        const { reset } = useFormContext<ClusterResourcesData>()
+        return (
+          <button type="button" onClick={() => reset(gpuFormValues())}>
+            Reset form
+          </button>
+        )
+      }
+
+      const { userEvent } = renderWithProviders(
+        wrapWithReactHookForm<ClusterResourcesData>(
+          <>
+            <ClusterResourcesSettings
+              cluster={eksCluster}
+              clusterRegion="us-east-1"
+              fromDetail
+              cloudProvider={CloudProviderEnum.AWS}
+            />
+            <ResetForm />
+            <FormValuesProbe />
+          </>,
+          { defaultValues: gpuFormValues() }
+        )
+      )
+
+      const input = screen.getByLabelText('Capacity reservations (optional)')
+      await userEvent.type(input, ', cr-1234')
+      await userEvent.click(screen.getByRole('button', { name: 'Reset form' }))
+
+      expect(input).toHaveValue(savedIds.join('\n'))
+
+      await userEvent.type(input, ', cr-5678')
+
+      expect(gpuOverrideValue().capacity_reservation_ids).toEqual([...savedIds, 'cr-5678'])
+    })
+
+    it('should disable the input while GPU spot instances are enabled', () => {
+      mockIsGpuCapacityReservationsEnabled = true
+      renderSettings(eksCluster, gpuFormValues({ spot_enabled: true, capacity_reservation_ids: null }))
+
+      expect(screen.getByLabelText('Capacity reservations (optional)')).toBeDisabled()
+      expect(
+        screen.getByText('Capacity reservations are on-demand capacity: disable GPU spot instances to set them.')
+      ).toBeInTheDocument()
+    })
   })
 })
