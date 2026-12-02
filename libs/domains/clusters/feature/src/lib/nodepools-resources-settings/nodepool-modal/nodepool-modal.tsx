@@ -132,6 +132,8 @@ const CPU_MIN = 6
 const MEMORY_MIN = 10
 const GPU_MIN = 0
 const ALL_WEEKDAYS = Object.values(WeekdayEnum)
+const CAPACITY_RESERVATIONS_SPOT_REASON =
+  'Spot instances cannot run in capacity reservations: remove the capacity reservation ids to enable them.'
 
 function validateDriftBlockingDuration(value: string): true | string {
   const duration = value.toUpperCase()
@@ -155,6 +157,11 @@ export function NodepoolModal({ type, cluster, onChange, defaultValues }: Nodepo
   const showDriftBlocking = useFeatureFlagEnabled('stable-nodepool-drift-blocking') === true
   const initialDriftBlocking =
     defaultValues && 'drift_blocking' in defaultValues ? defaultValues.drift_blocking : undefined
+  const hasCapacityReservations =
+    type === 'gpu' &&
+    !!defaultValues &&
+    'capacity_reservation_ids' in defaultValues &&
+    Array.from(defaultValues.capacity_reservation_ids ?? []).length > 0
 
   const methods = useForm<NodepoolOverrides>({
     mode: 'onChange',
@@ -703,14 +710,19 @@ export function NodepoolModal({ type, cluster, onChange, defaultValues }: Nodepo
             control={methods.control}
             render={({ field }) => (
               <>
-                <InputToggle
-                  value={field.value ?? false}
-                  onChange={field.onChange}
-                  title="Enable spot instances"
-                  description={spotDescription}
-                  align="top"
-                  small
-                />
+                <Tooltip content={CAPACITY_RESERVATIONS_SPOT_REASON} disabled={!hasCapacityReservations}>
+                  <div>
+                    <InputToggle
+                      value={field.value ?? false}
+                      onChange={field.onChange}
+                      title="Enable spot instances"
+                      description={hasCapacityReservations ? CAPACITY_RESERVATIONS_SPOT_REASON : spotDescription}
+                      align="top"
+                      disabled={hasCapacityReservations && !field.value}
+                      small
+                    />
+                  </div>
+                </Tooltip>
                 {field.value && spotWarning}
               </>
             )}
