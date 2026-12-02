@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import axios from 'axios'
 import { ServiceEditWarningCodeEnum } from 'qovery-typescript-axios'
 import { type PropsWithChildren } from 'react'
@@ -18,8 +18,8 @@ jest.mock('../use-deploy-service/use-deploy-service', () => ({
 // The generated client dispatches every call through `axios.request`
 const mockAxiosRequest = jest.spyOn(axios, 'request')
 
-const createWrapper = () => {
-  const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+const createWrapper = (mutationCache?: MutationCache) => {
+  const queryClient = new QueryClient({ mutationCache, defaultOptions: { mutations: { retry: false } } })
   return ({ children }: PropsWithChildren) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 }
 
@@ -82,5 +82,29 @@ describe('useEditService', () => {
     await editHelm()
 
     expect(toast).not.toHaveBeenCalledWith('warning', expect.anything(), expect.anything())
+  })
+
+  it('should hand a refused edit, with the message of the API, to the error notification', async () => {
+    const refusal = { name: 'Bad Request', message: 'auto_deploy cannot be true with an image source' }
+    const onError = jest.fn()
+    mockAxiosRequest.mockRejectedValue(refusal)
+    const { result } = renderHook(
+      () => useEditService({ organizationId: 'org-1', projectId: 'project-1', environmentId: 'env-1' }),
+      { wrapper: createWrapper(new MutationCache({ onError })) }
+    )
+
+    await act(async () => {
+      await result.current
+        .mutateAsync({
+          serviceId: 'application-1',
+          payload: { serviceType: 'APPLICATION' } as Parameters<typeof result.current.mutateAsync>[0]['payload'],
+        })
+        .catch(() => undefined)
+    })
+
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(1))
+    const [error, , , mutation] = onError.mock.calls[0]
+    expect(error).toEqual(refusal)
+    expect(mutation.meta.notifyOnError).toBe(true)
   })
 })

@@ -19,6 +19,7 @@ import {
   type ServiceGeneralData,
   buildServiceGeneralPayload,
   getServiceGeneralDefaultValues,
+  getServiceSourceSwitch,
   isImageSourceEdited,
   sortDatabaseVersionValues,
   useEditService,
@@ -26,7 +27,14 @@ import {
 } from '@qovery/domains/services/feature'
 import { SettingsHeading } from '@qovery/shared/console-shared'
 import { type ApplicationGeneralData } from '@qovery/shared/interfaces'
-import { Button, LoaderSpinner, STICKY_FORM_ACTIONS_CLASS_NAME, Section, useModal } from '@qovery/shared/ui'
+import {
+  Button,
+  LoaderSpinner,
+  STICKY_FORM_ACTIONS_CLASS_NAME,
+  Section,
+  useModal,
+  useModalConfirmation,
+} from '@qovery/shared/ui'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
 import { ApplicationGeneralSettings } from './application-general-settings/application-general-settings'
 import { ContainerGeneralSettings } from './container-general-settings/container-general-settings'
@@ -63,6 +71,7 @@ function ServiceGeneralSettingsContent({ organization }: ServiceGeneralSettingsP
     strict: false,
   })
   const { openModal, closeModal } = useModal()
+  const { openModalConfirmation } = useModalConfirmation()
 
   const { data: service } = useService({ environmentId, serviceId, suspense: true })
   const { data: labelsGroups = [] } = useLabelsGroups({ organizationId: organization.id, suspense: true })
@@ -72,7 +81,11 @@ function ServiceGeneralSettingsContent({ organization }: ServiceGeneralSettingsP
     suspense: true,
     enabled: service?.serviceType === 'DATABASE',
   })
-  const { mutate: editService, isLoading: isLoadingEditService } = useEditService({
+  const {
+    mutate: editService,
+    mutateAsync: editServiceAsync,
+    isLoading: isLoadingEditService,
+  } = useEditService({
     organizationId: organization.id,
     projectId,
     environmentId,
@@ -121,20 +134,46 @@ function ServiceGeneralSettingsContent({ organization }: ServiceGeneralSettingsP
       ),
     })
 
-    editService(
-      {
-        serviceId,
-        payload,
+    const sourceSwitch = getServiceSourceSwitch(service, data)
+
+    if (!sourceSwitch) {
+      editService(
+        { serviceId, payload },
+        {
+          // The saved image becomes the baseline, so later saves do not send it again over a newer one.
+          onSuccess: () => {
+            if (isApplicationWithImageSource(service)) {
+              methods.reset(data)
+            }
+          },
+        }
+      )
+      return
+    }
+
+    const isApplication = service.serviceType === 'APPLICATION'
+    const warnings = [
+      isApplication && sourceSwitch === 'CONTAINER'
+        ? 'Auto-deploy is turned off: an application running a registry image is not redeployed when a new tag is pushed.'
+        : 'auto_deploy' in service &&
+          service.auto_deploy &&
+          'Auto-deploy is turned off: turn it back on once the new source is saved.',
+      isApplication &&
+        service.auto_preview &&
+        'Preview environments are turned off for this application: turn them back on in the environment settings.',
+    ].filter(Boolean)
+
+    openModalConfirmation({
+      title: 'Confirm source change',
+      description: 'The new source is used from the next deployment. Confirm by entering the service name',
+      name: service.name,
+      warning: warnings.join(' ') || undefined,
+      action: async () => {
+        await editServiceAsync({ serviceId, payload })
+        // The saved source becomes the baseline, with auto-deploy off as the switch saves it
+        methods.reset({ ...data, auto_deploy: false })
       },
-      {
-        // The saved image becomes the baseline, so later saves do not send it again over a newer one.
-        onSuccess: () => {
-          if (isApplicationWithImageSource(service)) {
-            methods.reset(data)
-          }
-        },
-      }
-    )
+    })
   })
 
   const openContainerRegistryCreateEditModal = () => {
