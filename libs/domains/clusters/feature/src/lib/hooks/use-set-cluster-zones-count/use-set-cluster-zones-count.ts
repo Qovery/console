@@ -6,7 +6,7 @@ import { queries } from '@qovery/state/util-queries'
 /**
  * Sets the `cluster.zones_count` advanced setting on a cluster that was just created, before its first deployment.
  * The cluster request has no advanced settings, so this reads the stored settings and writes them back with the new
- * value. No toast: it runs inside the creation flow.
+ * value. No success toast: it runs inside the creation flow. Errors still toast.
  */
 export function useSetClusterZonesCount() {
   const queryClient = useQueryClient()

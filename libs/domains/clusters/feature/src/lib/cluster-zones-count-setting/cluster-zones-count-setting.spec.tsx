@@ -3,7 +3,12 @@ import { type CloudProviderEnum } from 'qovery-typescript-axios'
 import { FormProvider, useForm } from 'react-hook-form'
 import { type ClusterResourcesData } from '@qovery/shared/interfaces'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
-import { ClusterZonesCountSetting, supportsFewerZones } from './cluster-zones-count-setting'
+import {
+  CLUSTER_ZONES_COUNT_FEATURE_FLAG,
+  ClusterZonesCountSetting,
+  supportsFewerZones,
+  zonesCountToApply,
+} from './cluster-zones-count-setting'
 
 jest.mock('posthog-js/react', () => ({
   useFeatureFlagEnabled: jest.fn(),
@@ -37,6 +42,8 @@ describe('ClusterZonesCountSetting', () => {
 
   it('should render for a non-production Azure cluster when the flag is on', () => {
     renderWithProviders(<Form cloudProvider="AZURE" />)
+    expect(mockUseFeatureFlagEnabled).toHaveBeenCalledWith(CLUSTER_ZONES_COUNT_FEATURE_FLAG)
+    expect(CLUSTER_ZONES_COUNT_FEATURE_FLAG).toBe('cluster-zones-count')
     expect(screen.getByText('Availability zones')).toBeInTheDocument()
   })
 
@@ -67,5 +74,15 @@ describe('supportsFewerZones', () => {
     expect(supportsFewerZones('AZURE', false)).toBe(true)
     expect(supportsFewerZones('SCW', false)).toBe(true)
     expect(supportsFewerZones('GCP', true)).toBe(false)
+  })
+
+  it('should only apply a zones count the save path honours', () => {
+    expect(zonesCountToApply({ zonesCount: '2', cloudProvider: 'AZURE' })).toBe(2)
+    expect(zonesCountToApply({ zonesCount: '1', cloudProvider: 'AWS', isKarpenterEnabled: true })).toBe(1)
+    expect(zonesCountToApply({ zonesCount: '3', cloudProvider: 'SCW' })).toBeUndefined()
+    expect(zonesCountToApply({ zonesCount: undefined, cloudProvider: 'SCW' })).toBeUndefined()
+    expect(zonesCountToApply({ zonesCount: '2', cloudProvider: 'SCW', isProduction: true })).toBeUndefined()
+    expect(zonesCountToApply({ zonesCount: '2', cloudProvider: 'AWS', isKarpenterEnabled: false })).toBeUndefined()
+    expect(zonesCountToApply({ zonesCount: '2', cloudProvider: 'GCP' })).toBeUndefined()
   })
 })

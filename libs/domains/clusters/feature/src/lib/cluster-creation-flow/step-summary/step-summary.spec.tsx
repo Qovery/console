@@ -206,6 +206,27 @@ describe('StepSummary', () => {
     expect(mockSetClusterZonesCount).not.toHaveBeenCalled()
   })
 
+  it('should leave the flow without deploying when saving the zones count fails', async () => {
+    mockContextValue.generalData = {
+      name: 'test-cluster',
+      cloud_provider: CloudProviderEnum.AZURE,
+      region: 'westeurope',
+      installation_type: 'MANAGED',
+      production: false,
+    }
+    mockContextValue.resourcesData = { ...defaultResourcesData, zones_count: '1' }
+    mockCreateCluster.mockResolvedValue({ id: 'cluster-123' })
+    mockEditCloudProviderInfo.mockResolvedValue({})
+    mockSetClusterZonesCount.mockRejectedValueOnce(new Error('boom'))
+    jest.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    const { userEvent } = renderWithProviders(<StepSummary {...defaultProps} />, { wrapper: Wrapper })
+    await userEvent.click(screen.getByTestId('button-create-deploy'))
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith({ to: '/organization/org-123/clusters' }))
+    expect(mockDeployCluster).not.toHaveBeenCalled()
+  })
+
   it('should set current step on mount', async () => {
     renderWithProviders(<StepSummary {...defaultProps} />, { wrapper: Wrapper })
 

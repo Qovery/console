@@ -13,7 +13,7 @@ import { match } from 'ts-pattern'
 import { SCW_CONTROL_PLANE_FEATURE_ID, useCloudProviderInstanceTypes } from '@qovery/domains/cloud-providers/feature'
 import { FunnelFlowBody } from '@qovery/shared/ui'
 import { getWidePermissionsRequest } from '../../cluster-credentials-settings/save-cluster-credentials'
-import { supportsFewerZones } from '../../cluster-zones-count-setting/cluster-zones-count-setting'
+import { zonesCountToApply } from '../../cluster-zones-count-setting/cluster-zones-count-setting'
 import { useCreateCluster } from '../../hooks/use-create-cluster/use-create-cluster'
 import { useDeployCluster } from '../../hooks/use-deploy-cluster/use-deploy-cluster'
 import { useEditCloudProviderInfo } from '../../hooks/use-edit-cloud-provider-info/use-edit-cloud-provider-info'
@@ -55,7 +55,7 @@ export function StepSummary({ organizationId }: StepSummaryProps) {
   const { mutateAsync: editCloudProviderInfo } = useEditCloudProviderInfo({ silently: true })
   const { mutateAsync: editClusterKubeconfig } = useEditClusterKubeconfig()
   const { mutateAsync: deployCluster, isLoading: isDeployClusterLoading } = useDeployCluster()
-  const { mutateAsync: setClusterZonesCount } = useSetClusterZonesCount()
+  const { mutateAsync: setClusterZonesCount, isLoading: isSetZonesCountLoading } = useSetClusterZonesCount()
 
   const { data: cloudProviderInstanceTypes } = useCloudProviderInstanceTypes(
     match(generalData)
@@ -455,14 +455,22 @@ export function StepSummary({ organizationId }: StepSummaryProps) {
         clusterId: cluster.id,
         cloudProviderInfoRequest: cloudProviderCredentials,
       })
-      const zonesCount = resourcesData.zones_count
-      if (
-        zonesCount &&
-        zonesCount !== '3' &&
-        !generalData.production &&
-        supportsFewerZones(generalData.cloud_provider, resourcesData.karpenter?.enabled)
-      ) {
-        await setClusterZonesCount({ organizationId, clusterId: cluster.id, zonesCount: Number(zonesCount) })
+      const zonesCount = zonesCountToApply({
+        zonesCount: resourcesData.zones_count,
+        cloudProvider: generalData.cloud_provider,
+        isProduction: generalData.production,
+        isKarpenterEnabled: resourcesData.karpenter?.enabled,
+      })
+      if (zonesCount) {
+        try {
+          await setClusterZonesCount({ organizationId, clusterId: cluster.id, zonesCount })
+        } catch (error) {
+          // The cluster exists: leave the flow so a retry cannot create a duplicate, and do not deploy it with 3 zones
+          // (the value is locked after the first deployment). The error toast comes from the mutation.
+          console.error(error)
+          navigate({ to: `/organization/${organizationId}/clusters` })
+          return
+        }
       }
       if (withDeploy) {
         await deployCluster({ clusterId: cluster.id, organizationId })
@@ -482,8 +490,8 @@ export function StepSummary({ organizationId }: StepSummaryProps) {
     <FunnelFlowBody>
       {generalData && resourcesData && (
         <StepSummaryPresentation
-          isLoadingCreate={isCreateClusterLoading}
-          isLoadingCreateAndDeploy={isCreateClusterLoading || isDeployClusterLoading}
+          isLoadingCreate={isCreateClusterLoading || isSetZonesCountLoading}
+          isLoadingCreateAndDeploy={isCreateClusterLoading || isSetZonesCountLoading || isDeployClusterLoading}
           onSubmit={onSubmit}
           onPrevious={onBack}
           generalData={generalData}
