@@ -64,6 +64,21 @@ describe('currency rules', () => {
     expect(hasCurrencyChoice(view({ currency: 'EUR', mode: 'request' }))).toBe(true)
   })
 
+  it('should explain every refusal, with a fallback', () => {
+    const o = (code?: string, detail?: string) => ({ currency: 'EUR', mode: 'unavailable' as const, code, detail })
+    expect(unavailableText(o('AWS_MARKETPLACE'))).toBe('You pay through AWS Marketplace, in USD.')
+    expect(unavailableText(o('PAYMENT_ACTIONS_UNAVAILABLE'))).toBe('Billing changes are not available yet.')
+    expect(unavailableText(o('SUBSCRIPTION_ENDED'))).toBe('Choose the currency when you start a new subscription.')
+    expect(unavailableText(o('SOMETHING_NEW', 'A reason from pricing-api.'))).toBe('A reason from pricing-api.')
+    expect(unavailableText(o('SOMETHING_NEW'))).toBe('Not available in EUR.')
+    expect(currencyHint(view(o('CURRENCY_NOT_AVAILABLE')), 'EUR')).toBe(
+      'Your plan is not available in EUR yet. Contact us if you need it.'
+    )
+    expect(pickerCurrencyNote({ currency: 'EUR', mode: 'requested' })).toBe(
+      "Switch to EUR requested: we'll confirm it before your renewal. Prices in EUR for comparison."
+    )
+  })
+
   it('should confirm what a save did', () => {
     expect(currencySavedText({ currency: 'EUR', applied: true, requested: false })).toBe(
       'Your invoices are now in EUR.'

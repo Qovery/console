@@ -22,7 +22,7 @@ import type {
   PlanProposal,
   PublicPlans,
 } from 'qovery-pricing-typescript-axios'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { match } from 'ts-pattern'
 import { BillingError, type PlanOptionsWithCurrency, type PricingClient } from '@qovery/shared/billing/data-access'
 import { Badge, Button, Callout, Heading, Icon, Modal, RadioGroup } from '@qovery/shared/ui'
@@ -97,11 +97,19 @@ export function PlanChangeFlow({
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const load = () =>
-    client
+  // Only the latest read counts: an answer for a currency switched away from is dropped.
+  const loads = useRef(0)
+  const load = () => {
+    const n = ++loads.current
+    return client
       .planOptions?.(organizationId, currency)
-      .then(setOptions)
-      .catch((e) => setError(errorText(e)))
+      .then((o) => {
+        if (n === loads.current) setOptions(o)
+      })
+      .catch((e) => {
+        if (n === loads.current) setError(errorText(e))
+      })
+  }
   useEffect(() => {
     client
       .publicPlans()
@@ -354,7 +362,8 @@ export function PlanChangeFlow({
                 {currencies.length > 0 && !proposal && (
                   <CompactSelect
                     ariaLabel="Currency"
-                    value={cur}
+                    // The choice, even while its prices load (cur follows the answer).
+                    value={currency ?? accountCurrency}
                     disabled={busy}
                     onChange={(v) => {
                       if (busy) return
@@ -673,7 +682,13 @@ export function PlanChangeFlow({
               {askOnly ? (
                 <Button
                   size="lg"
-                  disabled={busy || asked || currencyOption?.mode === 'requested' || !client.changeBillingCurrency}
+                  disabled={
+                    busy ||
+                    asked ||
+                    currencyOption?.mode === 'requested' ||
+                    !client.changeBillingCurrency ||
+                    client.mode === 'preview'
+                  }
                   loading={busy}
                   onClick={askCurrency}
                 >
