@@ -2,7 +2,12 @@ import clsx from 'clsx'
 import { type ContainerSource, type HelmSourceRepositoryResponse } from 'qovery-typescript-axios'
 import { type MouseEvent, useState } from 'react'
 import { P, match } from 'ts-pattern'
-import { type Container, type Helm, type ImageApplication, type Job } from '@qovery/domains/services/data-access'
+import {
+  type ApplicationWithImageSource,
+  type Container,
+  type Helm,
+  type Job,
+} from '@qovery/domains/services/data-access'
 import { isHelmRepositorySource, isJobContainerSource } from '@qovery/shared/enums'
 import { Badge, Button, CopyToClipboard, Icon, Tooltip, Truncate, useModal } from '@qovery/shared/ui'
 import { useDeployService } from '../hooks/use-deploy-service/use-deploy-service'
@@ -11,7 +16,7 @@ import SelectVersionModal from '../select-version-modal/select-version-modal'
 export interface LastVersionProps {
   organizationId: string
   projectId: string
-  service: Helm | Container | Job | ImageApplication
+  service: Helm | Container | Job | ApplicationWithImageSource
   version: string
 }
 
@@ -26,7 +31,10 @@ export function LastVersion({ organizationId, projectId, service, version }: Las
 
   const { openModal, closeModal } = useModal()
 
-  const deployTagVersion = (service: ImageApplication | Container | Job, containerSource: ContainerSource) => {
+  const deployTagVersion = (
+    service: ApplicationWithImageSource | Container | Job,
+    containerSource: ContainerSource
+  ) => {
     openModal({
       content: (
         <SelectVersionModal

@@ -12,8 +12,8 @@ import {
   type Container,
   type Database,
   type Terraform,
+  isApplicationWithImageSource,
   isGitContainer,
-  isImageApplication,
   isServiceMYSQL,
   isServicePostgreSQL,
   isTerraform,
@@ -44,10 +44,10 @@ describe('service type guards', () => {
   })
 
   it('identifies applications running a registry image only', () => {
-    expect(isImageApplication(imageApplication)).toBe(true)
-    expect(isImageApplication(gitApplication)).toBe(false)
-    expect(isImageApplication(applicationWithoutSource)).toBe(false)
-    expect(isImageApplication(imageContainer)).toBe(false)
+    expect(isApplicationWithImageSource(imageApplication)).toBe(true)
+    expect(isApplicationWithImageSource(gitApplication)).toBe(false)
+    expect(isApplicationWithImageSource(applicationWithoutSource)).toBe(false)
+    expect(isApplicationWithImageSource(imageContainer)).toBe(false)
   })
 
   it('identifies PostgreSQL databases only', () => {

@@ -1,6 +1,6 @@
 import { Chance } from 'chance'
 import { BuildModeEnum, PortProtocolEnum, StorageTypeEnum } from 'qovery-typescript-axios'
-import { type Application, type ImageApplication } from '@qovery/domains/services/data-access'
+import { type Application, type ApplicationWithImageSource } from '@qovery/domains/services/data-access'
 
 const chance = new Chance('123')
 
@@ -59,7 +59,7 @@ export const applicationFactoryMock = (howMany: number): Application[] =>
     },
   }))
 
-export const imageApplicationFactoryMock = (howMany: number): ImageApplication[] =>
+export const imageApplicationFactoryMock = (howMany: number): ApplicationWithImageSource[] =>
   applicationFactoryMock(howMany).map(({ git_repository, build_mode, dockerfile_path, ...application }) => ({
     ...application,
     auto_deploy: false,

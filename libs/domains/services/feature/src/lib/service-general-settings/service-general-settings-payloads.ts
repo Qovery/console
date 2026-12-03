@@ -26,7 +26,7 @@ import {
   type Helm,
   type Job,
   type Terraform,
-  isImageApplication,
+  isApplicationWithImageSource,
 } from '@qovery/domains/services/data-access'
 import { type ApplicationGeneralData, type JobGeneralData } from '@qovery/shared/interfaces'
 import { parseCmd } from '@qovery/shared/util-js'
@@ -137,7 +137,7 @@ export const handleGitApplicationSubmit = (
   }
   cloneApplication.auto_deploy = data.auto_deploy
 
-  if (isImageApplication(application)) {
+  if (isApplicationWithImageSource(application)) {
     // Without an edit the API keeps the stored source: sending the form's copy could roll back a newer tag.
     if (isImageEdited) {
       cloneApplication.source = {

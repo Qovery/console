@@ -221,7 +221,7 @@ export type AgenticWorkflow = _AgenticWorkflow & {
   serviceType: AgenticWorkflowType
   icon_uri: string
 }
-export type ImageApplication = Application & { source: ContainerSourceResponseOneOf }
+export type ApplicationWithImageSource = Application & { source: ContainerSourceResponseOneOf }
 export type AnyService = Application | Database | Container | Job | Helm | Terraform | ArgoCd | AgenticWorkflow
 export type BlueprintService = AnyService & {
   blueprint_id: string
@@ -253,7 +253,7 @@ export function isGitContainer(service: AnyService): service is Container & { so
   return isContainer(service) && isContainerGitSource(service.source)
 }
 
-export function isImageApplication(service: AnyService): service is ImageApplication {
+export function isApplicationWithImageSource(service: AnyService): service is ApplicationWithImageSource {
   return isApplication(service) && isContainerImageSource(service.source)
 }
 

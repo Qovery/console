@@ -4,9 +4,9 @@ import { type ReactNode } from 'react'
 import { match } from 'ts-pattern'
 import {
   isAgenticWorkflow,
+  isApplicationWithImageSource,
   isBlueprintService,
   isEditableService,
-  isImageApplication,
 } from '@qovery/domains/services/data-access'
 import { useService } from '@qovery/domains/services/feature'
 import { isContainerGitSource, isHelmGitSource, isJobGitSource } from '@qovery/shared/enums'
@@ -155,7 +155,7 @@ export function ServiceSettingsLayout({ children }: ServiceSettingsLayoutProps) 
             domainLink,
             portLink,
             healthchecksLink,
-            ...(isImageApplication(application) ? [] : [deploymentRestrictionsLink, buildSettingsLink]),
+            ...(isApplicationWithImageSource(application) ? [] : [deploymentRestrictionsLink, buildSettingsLink]),
             advancedSettingsLink,
             dangerZoneLink,
           ])

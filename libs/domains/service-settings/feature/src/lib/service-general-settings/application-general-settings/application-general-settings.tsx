@@ -1,7 +1,7 @@
 import { BuildModeEnum, type Organization } from 'qovery-typescript-axios'
 import { Controller, useFormContext } from 'react-hook-form'
 import { AnnotationSetting, EditGitRepositorySettings, LabelSetting } from '@qovery/domains/organizations/feature'
-import { type Application, isImageApplication } from '@qovery/domains/services/data-access'
+import { type Application, isApplicationWithImageSource } from '@qovery/domains/services/data-access'
 import {
   AutoDeploySection,
   EntrypointCmdInputs,
@@ -30,7 +30,7 @@ export function ApplicationGeneralSettings({
   const { control, watch } = useFormContext()
   const watchBuildMode = watch('build_mode')
 
-  if (isImageApplication(service)) {
+  if (isApplicationWithImageSource(service)) {
     return (
       <>
         <Section className="gap-4">

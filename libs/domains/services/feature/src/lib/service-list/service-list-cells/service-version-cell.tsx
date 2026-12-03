@@ -15,9 +15,9 @@ import {
   type Job,
   type Terraform,
   getBlueprintGitRepository,
+  isApplicationWithImageSource,
   isBlueprintService,
   isContainer,
-  isImageApplication,
 } from '@qovery/domains/services/data-access'
 import {
   IconEnum,
@@ -254,7 +254,7 @@ export function ServiceVersionCell({ service }: ServiceVersionCellProps) {
           </span>
         </div>
         {(service.serviceType === 'CONTAINER' ||
-          isImageApplication(service) ||
+          isApplicationWithImageSource(service) ||
           (service.serviceType === 'JOB' && isJobContainerSource(service.source))) && (
           <div className="shrink-0">
             <LastVersion

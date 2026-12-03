@@ -3,10 +3,10 @@ import { match } from 'ts-pattern'
 import {
   type AnyService,
   isApplication,
+  isApplicationWithImageSource,
   isBlueprintService,
   isContainer,
   isHelm,
-  isImageApplication,
   isJob,
 } from '@qovery/domains/services/data-access'
 import {
@@ -80,7 +80,7 @@ export function toVersionedService(service: AnyService): VersionedService | unde
   // Blueprint-backed services are deployed through their blueprint flow.
   if (isBlueprintService(service)) return undefined
 
-  if (isImageApplication(service)) {
+  if (isApplicationWithImageSource(service)) {
     const { image } = service.source
     if (!image.registry.id) return undefined
 
