@@ -30,6 +30,7 @@ import {
   Skeleton as SkeletonPrimitive,
   TableFilter,
   TablePrimitives,
+  Truncate,
   useModal,
   useModalConfirmation,
 } from '@qovery/shared/ui'
@@ -149,6 +150,7 @@ const MembersTable = (props: MembersTableProps) => {
         enableColumnFilter: true,
         enableSorting: false,
         filterFn: 'arrIncludesSome',
+        meta: { customFilterValue: ({ filterValue }) => <Truncate text={filterValue.join(', ')} truncateLimit={18} /> },
       }),
       memberColumnHelper.accessor(
         (member) => (member.last_activity_at ? new Date(member.last_activity_at).getTime() : 0),

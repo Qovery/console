@@ -19,7 +19,7 @@ import {
 } from '@qovery/shared/ui'
 import { dateMediumLocalFormat, dateUTCString, timeAgo } from '@qovery/shared/util-dates'
 import { useCopyToClipboard } from '@qovery/shared/util-hooks'
-import { pluralize, upperCaseFirstLetter } from '@qovery/shared/util-js'
+import { upperCaseFirstLetter } from '@qovery/shared/util-js'
 import { getMemberRoles, isOrganizationOwner } from '../member-roles'
 
 export type RowMemberProps = ({ member: Member; invite?: never } | { invite: InviteMember; member?: never }) & {
@@ -71,7 +71,8 @@ export function RowMember(props: RowMemberProps) {
   const name = displayName.split(' ')
   const isOwner = activeMember && isOrganizationOwner(activeMember, availableRoles)
   const roles = getMemberRoles(member, availableRoles)
-  const hiddenRoles = roles.slice(3)
+  const hasOverflow = roles.length > 3
+  const visibleRoles = hasOverflow ? roles.slice(0, 2) : roles
   const lastActivity = activeMember?.last_activity_at
   const removeLabel = invite ? 'Revoke invite' : 'Remove member'
 
@@ -119,34 +120,32 @@ export function RowMember(props: RowMemberProps) {
         </div>
       </Table.Cell>
       <Table.Cell>
-        <div className="flex items-center gap-1">
-          {roles.slice(0, 3).map((role) => (
-            <Tooltip key={role.id || role.name} content={role.name} classNameContent="max-w-xs break-words">
-              <Badge size="sm" variant="surface" className="min-w-0 shrink" tabIndex={0}>
+        <Tooltip
+          disabled={!hasOverflow}
+          content={
+            hasOverflow && (
+              <ul>
+                {roles.map((role) => (
+                  <li key={role.id || role.name}>{role.name}</li>
+                ))}
+              </ul>
+            )
+          }
+          classNameContent="max-w-xs break-words"
+        >
+          <div className="flex items-center gap-1" tabIndex={hasOverflow ? 0 : undefined}>
+            {visibleRoles.map((role) => (
+              <Badge key={role.id || role.name} size="sm" variant="surface" className="min-w-0 shrink font-medium">
                 <span className="truncate">{role.name}</span>
               </Badge>
-            </Tooltip>
-          ))}
-          {hiddenRoles.length > 0 && (
-            <Tooltip
-              content={
-                <ul>
-                  {hiddenRoles.map((role) => (
-                    <li key={role.id || role.name}>{role.name}</li>
-                  ))}
-                </ul>
-              }
-              classNameContent="max-w-xs break-words"
-            >
-              <Badge size="sm" variant="surface" className="relative" tabIndex={0}>
-                <span aria-hidden="true">+{hiddenRoles.length}</span>
-                <span className="sr-only">
-                  {hiddenRoles.length} more {pluralize(hiddenRoles.length, 'role')}
-                </span>
+            ))}
+            {hasOverflow && (
+              <Badge size="sm" variant="surface" className="whitespace-nowrap font-medium">
+                +{roles.length - visibleRoles.length} roles
               </Badge>
-            </Tooltip>
-          )}
-        </div>
+            )}
+          </div>
+        </Tooltip>
       </Table.Cell>
       <Table.Cell className="whitespace-nowrap text-xs text-neutral">
         {invite ? (

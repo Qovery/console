@@ -2,6 +2,8 @@ import { useModal } from '@qovery/shared/ui'
 import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { EditRolesModal } from './edit-roles-modal'
 
+const roleSelect = () => screen.getByRole('combobox', { name: 'Roles' })
+const roleOption = (name: string) => screen.getByRole('option', { name })
 const mockSave = jest.fn()
 jest.mock('../hooks/use-edit-member-role/use-edit-member-role', () => ({
   useEditMemberRole: () => ({ mutateAsync: mockSave }),
@@ -21,12 +23,27 @@ function renderEditor(count = 1) {
 
 beforeEach(() => mockSave.mockReset())
 
-it('keeps unsaved changes when Enter is pressed in the search field', async () => {
+it('capitalizes built-in role labels and preserves custom names', async () => {
+  const roles = [
+    { id: '22222222-2222-2222-2222-222222222222', name: 'devops' },
+    { id: '44444444-4444-4444-4444-444444444444', name: 'VIEWER' },
+    { id: 'custom-role', name: 'devOPS' },
+  ]
+  const member = { id: 'm', email: 'alex@example.org', created_at: '', roles: [roles[0]] }
+  const { userEvent } = renderWithProviders(
+    <EditRolesModal organizationId="org" member={member} availableRoles={roles} onClose={jest.fn()} />
+  )
+  await userEvent.click(roleSelect())
+  expect(roleOption('DevOps')).toHaveAttribute('aria-selected', 'true')
+  expect(roleOption('Viewer')).toHaveAttribute('aria-selected', 'false')
+  expect(roleOption('devOPS')).toHaveAttribute('aria-selected', 'false')
+})
+
+it('selects a search result with Enter and commits it only on Save', async () => {
   const { close, userEvent } = renderEditor()
-  await userEvent.click(screen.getByRole('checkbox', { name: 'Role 5' }))
+  await userEvent.type(roleSelect(), 'Role 5{Enter}')
   const save = screen.getByRole('button', { name: 'Save roles' })
   expect(save).toBeEnabled()
-  await userEvent.type(screen.getByRole('textbox'), 'Role 5{Enter}')
   expect(mockSave).not.toHaveBeenCalled()
   expect(close).not.toHaveBeenCalled()
   await userEvent.click(save)
@@ -65,7 +82,8 @@ it('locks all dismissal controls while saving and restores them after an error',
   }
   const { userEvent } = renderWithProviders(<Launcher />)
   await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
-  await userEvent.click(screen.getByRole('checkbox', { name: 'Role 5' }))
+  await userEvent.click(roleSelect())
+  await userEvent.click(roleOption('Role 5'))
   await userEvent.click(screen.getByRole('button', { name: 'Save roles' }))
   const cancel = screen.getByRole('button', { name: 'Cancel' })
   await waitFor(() => expect(cancel).toBeDisabled())
@@ -76,7 +94,7 @@ it('locks all dismissal controls while saving and restores them after an error',
 
   rejectSave(new Error('Network error'))
   await waitFor(() => expect(cancel).toBeEnabled())
-  expect(screen.getByRole('checkbox', { name: 'Role 5' })).toBeChecked()
+  expect(screen.getByText('Role 5')).toBeInTheDocument()
   await userEvent.keyboard('{Escape}')
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 })
@@ -86,25 +104,27 @@ it('keeps checked roles across searches and retries the full selection', async (
   const { close, userEvent } = renderEditor()
   const save = screen.getByRole('button', { name: 'Save roles' })
   expect(save).toBeDisabled()
-  expect(screen.getByRole('checkbox', { name: 'Role 0' })).toBeChecked()
-  const search = screen.getByRole('textbox')
+  const search = roleSelect()
+  await userEvent.click(search)
+  expect(roleOption('Role 0')).toHaveAttribute('aria-selected', 'true')
   await userEvent.type(search, 'Role 5')
-  expect(screen.queryByRole('checkbox', { name: 'Role 0' })).not.toBeInTheDocument()
-  await userEvent.click(screen.getByRole('checkbox', { name: 'Role 5' }))
-  await userEvent.clear(search)
-  expect(screen.getByRole('checkbox', { name: 'Role 0' })).toBeChecked()
+  expect(screen.queryByRole('option', { name: 'Role 0' })).not.toBeInTheDocument()
+  await userEvent.click(roleOption('Role 5'))
+  await userEvent.click(search)
+  expect(roleOption('Role 0')).toHaveAttribute('aria-selected', 'true')
   await userEvent.click(save)
   expect(mockSave).toHaveBeenCalledTimes(1)
   expect(mockSave).toHaveBeenCalledWith({ organizationId: 'org', userId: 'm', roleIds: ['0', '5'] })
   expect(close).not.toHaveBeenCalled()
-  expect(screen.getByRole('checkbox', { name: 'Role 5' })).toBeChecked()
+  expect(screen.getByText('Role 5')).toBeInTheDocument()
   await userEvent.click(save)
   await waitFor(() => expect(close).toHaveBeenCalledTimes(1))
 })
 
 it('requires at least one role and discards edits on Cancel', async () => {
   const { close, userEvent } = renderEditor()
-  await userEvent.click(screen.getByRole('checkbox', { name: 'Role 0' }))
+  await userEvent.click(roleSelect())
+  await userEvent.click(roleOption('Role 0'))
   expect(screen.getByRole('button', { name: 'Save roles' })).toBeDisabled()
   await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(close).toHaveBeenCalled()
@@ -113,12 +133,13 @@ it('requires at least one role and discards edits on Cancel', async () => {
 
 it('allows replacing a role when all ten slots are in use', async () => {
   const { userEvent } = renderEditor(10)
-  const extra = screen.getByRole('checkbox', { name: 'Role 10' })
-  expect(extra).toBeDisabled()
-  expect(screen.getByText(/remove a role to add another/i)).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('checkbox', { name: 'Role 0' }))
-  await userEvent.click(extra)
-  expect(screen.getByRole('checkbox', { name: 'Role 0' })).toBeDisabled()
+  await userEvent.click(roleSelect())
+  expect(roleOption('Role 10')).toHaveAttribute('aria-disabled', 'true')
+  await userEvent.click(roleOption('Role 0'))
+  await userEvent.click(roleSelect())
+  await userEvent.click(roleOption('Role 10'))
+  await userEvent.click(roleSelect())
+  expect(roleOption('Role 0')).toHaveAttribute('aria-disabled', 'true')
   await userEvent.click(screen.getByRole('button', { name: 'Save roles' }))
   expect(mockSave.mock.calls[0][0].roleIds).toEqual(availableRoles.slice(1).map(({ id }) => id))
 })

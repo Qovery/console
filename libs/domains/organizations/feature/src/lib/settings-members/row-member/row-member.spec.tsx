@@ -81,30 +81,31 @@ describe('RowMember', () => {
   })
 
   it.each([
-    { count: 1, overflow: [] },
-    { count: 3, overflow: [] },
-    { count: 4, overflow: ['1 more role'] },
-    { count: 10, overflow: ['7 more roles'] },
-  ])('shows up to three badges for $count roles in API order', ({ count, overflow }) => {
+    { count: 1, visible: 1, summary: '' },
+    { count: 3, visible: 3, summary: '' },
+    { count: 4, visible: 2, summary: '+2 roles' },
+    { count: 10, visible: 2, summary: '+8 roles' },
+  ])('shows the badges for $count roles in API order', ({ count, visible, summary }) => {
     const roles = Array.from({ length: count }, (_, i) => ({ id: String(i), name: 'Operations team ' + i }))
     renderRowMember({ member: { ...baseMember, roles } })
     const roleCell = screen.getAllByRole('cell')[1]
-    const expected = [...roles.slice(0, 3).map(({ name }) => name), ...overflow]
-    expect(roleCell).toHaveAccessibleName(expected.join(' '))
-    expect(roleCell.querySelectorAll('[tabindex="0"]')).toHaveLength(expected.length)
+    const labels = roles.slice(0, visible).map(({ name }) => name)
+    if (summary) labels.push(summary)
+    expect(roleCell).toHaveAccessibleName(labels.join(' '))
+    expect(roleCell.querySelectorAll('[tabindex="0"]')).toHaveLength(summary ? 1 : 0)
   })
 
-  it('reveals overflow roles on hover and keyboard focus', async () => {
+  it('reveals every role when hovering a visible badge or focusing the group', async () => {
     const roles = Array.from({ length: 10 }, (_, i) => ({ id: String(i), name: 'Operations team ' + i }))
     const { userEvent } = renderRowMember({ member: { ...baseMember, roles } })
-
-    const overflow = screen.getByText('+7')
-    await userEvent.hover(overflow)
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Operations team 9')
-    await userEvent.unhover(overflow)
-    for (let i = 0; i < 4; i++) await userEvent.tab()
-    expect(overflow.parentElement).toHaveFocus()
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Operations team 3')
+    const badge = screen.getByText('Operations team 0')
+    const group = screen.getAllByRole('cell')[1].querySelector('[tabindex="0"]')
+    await userEvent.hover(badge)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(roles.map(({ name }) => name).join(''))
+    await userEvent.unhover(badge)
+    await userEvent.tab()
+    expect(group).toHaveFocus()
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(roles.map(({ name }) => name).join(''))
   })
 
   it('shows relative last activity with the exact UTC date on hover', async () => {

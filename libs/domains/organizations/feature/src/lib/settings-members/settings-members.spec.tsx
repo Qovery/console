@@ -290,11 +290,12 @@ describe('SettingsMembers', () => {
   })
 
   it('filters members by roles hidden behind the overflow badge', async () => {
-    const roles = ['Admin', 'Build', 'Deploy', 'Audit'].map((name) => ({ id: name, name }))
+    const roles = ['Admin', 'Build', 'Deploy', 'auditQA'].map((name) => ({ id: name, name }))
     useMembersMock.mockReturnValue({ data: [ownerMember, { ...adminMember, roles }], isSuccess: true })
     const { userEvent } = renderWithProviders(<SettingsMembers />)
     await userEvent.click(screen.getByRole('button', { name: 'Roles' }))
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Audit' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'auditQA' }))
+    expect(screen.getByRole('button', { name: 'auditQA' })).toBeInTheDocument()
     expect(screen.getByText(adminMember.email)).toBeInTheDocument()
     expect(screen.queryByText(ownerMember.email)).not.toBeInTheDocument()
   })

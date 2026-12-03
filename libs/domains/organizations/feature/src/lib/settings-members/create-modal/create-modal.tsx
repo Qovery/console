@@ -1,8 +1,8 @@
 import { type InviteMemberRequest, type OrganizationAvailableRole } from 'qovery-typescript-axios'
-import { Controller, FormProvider, useForm, useFormContext } from 'react-hook-form'
+import { Controller, FormProvider, useForm } from 'react-hook-form'
 import { InputSelect, InputText, ModalCrud } from '@qovery/shared/ui'
-import { upperCaseFirstLetter } from '@qovery/shared/util-js'
 import { useCreateInviteMember } from '../../hooks/use-create-invite-member/use-create-invite-member'
+import { getRoleLabel } from '../member-roles'
 
 export interface CreateModalProps {
   onClose: () => void
@@ -84,7 +84,7 @@ export function CreateModal(props: CreateModalProps) {
               className="mt-4 w-full"
               label="Role"
               options={availableRoles.map((availableRole: OrganizationAvailableRole) => ({
-                label: upperCaseFirstLetter(availableRole.name),
+                label: getRoleLabel(availableRole),
                 value: availableRole.id ?? '',
               }))}
               onChange={field.onChange}
