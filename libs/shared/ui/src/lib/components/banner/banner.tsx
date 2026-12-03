@@ -111,7 +111,7 @@ export const Banner = forwardRef<HTMLDivElement, PropsWithChildren<BannerProps>>
       className={twMerge(
         bannerVariants({ color }),
         'relative',
-        navigation && 'max-md:flex-wrap max-md:gap-2',
+        navigation ? 'max-md:flex-wrap max-md:gap-2' : undefined,
         dismissible && 'max-md:pr-12',
         className
       )}
