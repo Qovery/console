@@ -3,7 +3,6 @@ import {
   getBillingSettingsLinks,
   getNotificationsSettingsLinks,
   hasBillingRole,
-  useIsBillingUsageEnabled,
 } from '@qovery/domains/organizations/feature'
 import { useUserRole } from '@qovery/shared/iam/feature'
 import { Sidebar } from '@qovery/shared/ui'
@@ -18,7 +17,6 @@ function RouteComponent() {
     location: { pathname },
   } = useRouterState()
   const { roles } = useUserRole()
-  const isBillingUsageEnabled = useIsBillingUsageEnabled()
 
   const isOrganizationAdmin = roles.some((role) => role.includes(`organization:${organizationId}:admin`))
 
@@ -50,7 +48,7 @@ function RouteComponent() {
     type: 'group',
     title: 'Billing & plans',
     icon: 'credit-card' as const,
-    children: getBillingSettingsLinks(pathSettings, isBillingUsageEnabled, hasBillingRole(roles, organizationId)),
+    children: getBillingSettingsLinks(pathSettings, hasBillingRole(roles, organizationId)),
   }
 
   const containerRegistriesLink = {
@@ -88,7 +86,7 @@ function RouteComponent() {
     type: 'group',
     title: 'Notifications',
     icon: 'bell' as const,
-    children: getNotificationsSettingsLinks(pathSettings, isBillingUsageEnabled),
+    children: getNotificationsSettingsLinks(pathSettings),
   }
 
   // Policy tokens, the Copilot, skills, skill presets, agent activity and the Agent Tasks pages live
@@ -128,11 +126,7 @@ function RouteComponent() {
             {LINKS_SETTINGS.map((link) => {
               if ('children' in link) {
                 const isChildPathActive = (childPath: string) =>
-                  pathname === childPath ||
-                  pathname.startsWith(`${childPath}/`) ||
-                  (!isBillingUsageEnabled &&
-                    ((childPath === `${pathSettings}/billing-summary` && pathname === `${pathSettings}/usage`) ||
-                      (childPath === `${pathSettings}/billing-details` && pathname === `${pathSettings}/billing`)))
+                  pathname === childPath || pathname.startsWith(`${childPath}/`)
                 const groupActive = link.children.some((child) => isChildPathActive(child.to))
 
                 return (
