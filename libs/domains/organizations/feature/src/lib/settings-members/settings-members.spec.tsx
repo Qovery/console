@@ -2,7 +2,7 @@ import { useAuth0 } from '@auth0/auth0-react'
 import { BillingApi, type Gate } from 'qovery-pricing-typescript-axios'
 import { type ReactNode } from 'react'
 import { inviteMembersMock, membersMock, organizationFactoryMock } from '@qovery/shared/factories'
-import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
+import { renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
 import * as useAvailableRolesHook from '../hooks/use-available-roles/use-available-roles'
 import * as useCreateInviteMemberHook from '../hooks/use-create-invite-member/use-create-invite-member'
 import * as useDeleteInviteMemberHook from '../hooks/use-delete-invite-member/use-delete-invite-member'
@@ -268,6 +268,25 @@ describe('SettingsMembers', () => {
     const [{ content }] = mockOpenModal.mock.calls[0]
     expect(content.type).toBe(EditRolesModal)
     expect(content.props.member).toBe(adminMember)
+  })
+
+  it('lists the owner first by default and respects an explicit activity sort', async () => {
+    useMembersMock.mockReturnValue({
+      data: [
+        { ...adminMember, last_activity_at: '2026-12-01T10:00:00Z' },
+        { ...ownerMember, last_activity_at: '2026-11-01T10:00:00Z' },
+      ],
+      isSuccess: true,
+    })
+    const { userEvent } = renderWithProviders(<SettingsMembers />)
+    const membersTable = within(screen.getAllByRole('table')[0])
+    expect(membersTable.getAllByRole('row')[1]).toHaveTextContent(ownerMember.email)
+    const activity = membersTable.getByRole('button', { name: 'Last activity' })
+    await userEvent.click(activity)
+    expect(membersTable.getAllByRole('row')[1]).toHaveTextContent(adminMember.email)
+    await userEvent.click(activity)
+    await userEvent.click(activity)
+    expect(membersTable.getAllByRole('row')[1]).toHaveTextContent(ownerMember.email)
   })
 
   it('filters members by roles hidden behind the overflow badge', async () => {

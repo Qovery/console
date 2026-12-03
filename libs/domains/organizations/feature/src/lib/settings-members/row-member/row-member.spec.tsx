@@ -1,6 +1,6 @@
 import { inviteMembersMock, membersMock } from '@qovery/shared/factories'
 import { TablePrimitives } from '@qovery/shared/ui'
-import { dateMediumLocalFormat } from '@qovery/shared/util-dates'
+import { dateMediumLocalFormat, dateUTCString } from '@qovery/shared/util-dates'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import RowMember, { type RowMemberProps } from './row-member'
 
@@ -107,13 +107,16 @@ describe('RowMember', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Operations team 3')
   })
 
-  it('should show last activity and created date', () => {
-    renderRowMember()
+  it('shows relative last activity with the exact UTC date on hover', async () => {
+    const lastActivity = '2026-08-03T10:15:00Z'
+    const { userEvent } = renderRowMember({ member: { ...baseMember, last_activity_at: lastActivity } })
 
     const dateLastActivity = screen.getByTestId('last-activity')
     const dateCreatedAt = screen.getByTestId('created-at')
 
     expect(dateLastActivity).toHaveTextContent(/ago/i)
+    await userEvent.hover(dateLastActivity)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(dateUTCString(lastActivity))
     expect(dateCreatedAt).toHaveTextContent(dateMediumLocalFormat(baseMember.created_at))
   })
 
