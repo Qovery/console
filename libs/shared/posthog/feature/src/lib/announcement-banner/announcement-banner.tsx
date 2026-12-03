@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Banner, BannerNavigation, Button, Icon, Tooltip } from '@qovery/shared/ui'
 import { useLocalStorage } from '@qovery/shared/util-hooks'
+import { twMerge } from '@qovery/shared/util-js'
 import {
   type AnnouncementBannerPayload,
   useAnnouncementBanner,
@@ -97,7 +98,12 @@ export function AnnouncementBanner() {
   return (
     <Banner
       color={color}
-      className={hasMultiple ? 'md:px-[170px]' : undefined}
+      stackOnMobile
+      className={twMerge(
+        'max-md:justify-start max-md:py-3',
+        usesBannerDismissButton && 'md:px-12',
+        hasMultiple && 'md:px-[170px]'
+      )}
       buttonLabel={hasActionButton ? buttonLabel : undefined}
       buttonIconRight={hasActionButton ? 'arrow-up-right-from-square' : undefined}
       onClickButton={hasActionButton ? () => window.open(buttonUrl, '_blank', 'noopener,noreferrer') : undefined}
@@ -130,8 +136,8 @@ export function AnnouncementBanner() {
       }
     >
       <Tooltip content={bannerText} side="bottom" classNameContent="max-w-[480px] text-center whitespace-normal">
-        <span className="min-w-0 break-words text-center md:truncate" title={bannerText}>
-          {title && <strong className="mr-2">{title}</strong>}
+        <span className="block min-w-0 break-words text-left md:truncate md:text-center" title={bannerText}>
+          {title && <strong className="max-md:mb-1 max-md:block md:mr-2">{title}</strong>}
           {message}
         </span>
       </Tooltip>
