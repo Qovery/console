@@ -6,6 +6,7 @@ import {
   UsagePage,
   type UsagePageHeading,
   proposalFromSearch,
+  proposalSourceFromSearch,
   usePricingClient,
   yearlyOfferFromSearch,
 } from '@qovery/shared/billing/feature'
@@ -171,6 +172,8 @@ export function SettingsBillingUsage() {
   const [headingElement, setHeadingElement] = useState<HTMLDivElement | null>(null)
   // The plan proposal email's "Review the plan" link: ?proposal=<id> opens its review
   const [proposalId] = useState(() => proposalFromSearch(window.location.search))
+  // Where that link came from (&source=email from the email, bar from the top bar), reported for Qovery staff
+  const [proposalSource] = useState(() => proposalSourceFromSearch(window.location.search))
   // The yearly offer email's button: ?offer=yearly opens the offer's review, for the organization it was opened on
   const [yearlyOfferFor] = useState(() => (yearlyOfferFromSearch(window.location.search) ? organizationId : undefined))
   const yearlyOffer = yearlyOfferFor === organizationId
@@ -205,7 +208,7 @@ export function SettingsBillingUsage() {
             offers="none"
             open={
               proposalId
-                ? { modal: 'upgrade', proposal: proposalId }
+                ? { modal: 'upgrade', proposal: proposalId, source: proposalSource }
                 : yearlyOffer
                   ? { modal: 'upgrade', yearly: true }
                   : undefined

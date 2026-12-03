@@ -37,7 +37,14 @@ export async function hideProposal(
 
 type ProposalAction = { proposalId: number; days: number } | { proposalId: number; request: DismissProposalRequest }
 
-export function useProposal(organizationId: string, client: PricingClient, enabled = true) {
+// Reports each display of the proposal ("seen", from the card or the top bar) so staff see who saw
+// it and how often; pricing-api counts repeats within 30 minutes as one visit.
+export function useProposal(
+  organizationId: string,
+  client: PricingClient,
+  enabled = true,
+  source: 'card' | 'bar' = 'card'
+) {
   const queryClient = useQueryClient()
   const query = useProposals(organizationId, client, enabled)
   const proposal = query.proposal
@@ -45,17 +52,17 @@ export function useProposal(organizationId: string, client: PricingClient, enabl
   const isPreview = proposal?.preview
   const viewed = useRef<{ organizationId: string; proposalId: number } | undefined>(undefined)
   useEffect(() => {
-    if (proposalId === undefined || isPreview || !client.viewProposal) return
+    if (proposalId === undefined || isPreview || (!client.proposalEvent && !client.viewProposal)) return
     if (viewed.current?.organizationId === organizationId && viewed.current.proposalId === proposalId) return
     viewed.current = { organizationId, proposalId }
     queryClient
       .fetchQuery({
-        ...billing.proposalView({ client, organizationId, proposalId }),
+        ...billing.proposalView({ client, organizationId, proposalId, source }),
         staleTime: proposalsStaleTime,
         retry: false,
       })
       .catch(() => undefined)
-  }, [client, isPreview, organizationId, proposalId, queryClient])
+  }, [client, isPreview, organizationId, proposalId, queryClient, source])
 
   const mutation = useMutation({
     mutationFn: async (action: ProposalAction) => {

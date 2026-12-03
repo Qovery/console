@@ -772,10 +772,12 @@ describe('SettingsBillingUsage', () => {
     expect(
       await screen.findByText('Ada Lovelace from Qovery suggests Scale: about $2,400 less a year at your current usage')
     ).toBeInTheDocument()
-    expect(calledPaths(adapter)).toContain('/organization/org-northwind/proposals/7/view')
+    // Each display is reported for Qovery staff, with where it showed
+    await waitFor(() => expect(bodyOf(adapter, '/proposals/7/events')).toEqual([{ event: 'seen', source: 'card' }]))
 
     await userEvent.click(screen.getByRole('button', { name: 'Review' }))
     expect(await screen.findByText(/already taken off above/)).toBeInTheDocument()
+    expect(bodyOf(adapter, '/proposals/7/events')).toContainEqual({ event: 'review_opened', source: 'card' })
     expect(bodyOf(adapter, '/proposals/7/accept')).toEqual([{ dry_run: true }])
     await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     expect(sentTo(adapter, '/proposals/7/accept')).toEqual([
@@ -827,6 +829,27 @@ describe('SettingsBillingUsage', () => {
       expect(await screen.findByText(/already taken off above/)).toBeInTheDocument()
       expect(bodyOf(adapter, '/proposals/7/accept')).toEqual([{ dry_run: true }])
       expect(calledPaths(adapter).filter((path) => path.endsWith('/proposals'))).toHaveLength(1)
+      // An email link without a source is the email: the click, then the review opened
+      const events = bodyOf(adapter, '/proposals/7/events') as { event: string }[]
+      expect(events.filter((e) => e.event !== 'seen')).toEqual([
+        { event: 'email_clicked', source: 'email' },
+        { event: 'review_opened', source: 'email' },
+      ])
+    } finally {
+      window.history.replaceState({}, '', originalUrl)
+    }
+  })
+
+  it('should report a review opened from the top bar link', async () => {
+    const originalUrl = window.location.href
+    window.history.pushState({}, '', '/organization/org-northwind/settings/usage?proposal=7&source=bar')
+    try {
+      const adapter = mockUsage(baseUsage, proposalRoutes())
+      renderWithProviders(<SettingsBillingUsage />)
+
+      expect(await screen.findByText(/already taken off above/)).toBeInTheDocument()
+      const events = bodyOf(adapter, '/proposals/7/events') as { event: string }[]
+      expect(events.filter((e) => e.event !== 'seen')).toEqual([{ event: 'review_opened', source: 'bar' }])
     } finally {
       window.history.replaceState({}, '', originalUrl)
     }
@@ -1070,6 +1093,7 @@ describe('pickConsoleCalls', () => {
       'requestUpgrade',
       'proposals',
       'viewProposal',
+      'proposalEvent',
       'snoozeProposal',
       'dismissProposal',
       'quoteProposal',

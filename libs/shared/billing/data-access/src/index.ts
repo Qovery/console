@@ -12,4 +12,7 @@ export {
   type PlanChangeOptions,
   type PlanOptionsWithCurrency,
   type PricingClient,
+  reportProposal,
+  type ProposalEvent,
+  type ProposalSource,
 } from './lib/shared-billing-data-access'
