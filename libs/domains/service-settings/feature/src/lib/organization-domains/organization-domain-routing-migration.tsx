@@ -201,8 +201,8 @@ export function OrganizationDomainRoutingMigration({ project, environment, onCan
           {plan.unrouted_services.length ? (
             <p className="text-sm text-neutral-subtle">
               Without a public port,{' '}
-              {plan.unrouted_services.map(({ service_id }) => serviceName(service_id)).join(', ')} lose{' '}
-              {plan.unrouted_services.length > 1 ? 'their' : 'its'} host variables.
+              {plan.unrouted_services.map(({ service_id }) => serviceName(service_id)).join(', ')}{' '}
+              {plan.unrouted_services.length > 1 ? 'lose their' : 'loses its'} host variables.
             </p>
           ) : null}
           <Callout.Root color="yellow">
