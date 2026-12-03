@@ -150,7 +150,7 @@ export const handleGitApplicationSubmit = (
 
   let cloneApplication: ApplicationEditRequest = {
     ...application,
-    // The API keeps the stored source when `source` is absent: only a switch sends it
+    // The API keeps the stored source when `source` is absent: send it on a switch or an image change
     source: undefined,
     dockerfile_path: undefined,
     docker_target_build_stage: undefined,
