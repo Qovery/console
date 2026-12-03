@@ -1,3 +1,4 @@
+import Select from 'react-select/base'
 import { useModal } from '@qovery/shared/ui'
 import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { EditRolesModal } from './edit-roles-modal'
@@ -57,6 +58,30 @@ it('finds roles that differ only at the end of a long label for a member with on
   await userEvent.click(roleOption(roles[1].name))
   await userEvent.click(screen.getByRole('button', { name: 'Save roles' }))
   expect(mockSave).toHaveBeenCalledWith({ organizationId: 'org', userId: 'm', roleIds: ['eu', 'us'] })
+})
+
+it('keeps focus on the toggled role when switching between pointer and keyboard', async () => {
+  // jsdom reports touch support, which makes react-select close the menu after a selection.
+  const blurOnSelect = jest.replaceProperty(Select.defaultProps, 'blurInputOnSelect', false)
+  try {
+    const { userEvent } = renderEditor(9)
+    const search = roleSelect()
+    await userEvent.click(search)
+    const role = roleOption('Role 9')
+    await userEvent.hover(role)
+    expect(search).toHaveAttribute('aria-activedescendant', role.id)
+    await userEvent.click(role)
+    expect(search).toHaveAttribute('aria-expanded', 'true')
+    expect(roleOption('Role 9')).toHaveAttribute('aria-selected', 'true')
+    expect(search).toHaveAttribute('aria-activedescendant', role.id)
+    await userEvent.keyboard('{Enter}')
+    expect(role).toHaveAttribute('aria-selected', 'false')
+    expect(search).toHaveAttribute('aria-activedescendant', role.id)
+    await userEvent.keyboard('{ArrowDown}{Enter}')
+    expect(roleOption('Role 10')).toHaveAttribute('aria-selected', 'true')
+  } finally {
+    blurOnSelect.restore()
+  }
 })
 
 it('selects a search result with Enter and commits it only on Save', async () => {

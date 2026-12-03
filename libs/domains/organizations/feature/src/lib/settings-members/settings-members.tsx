@@ -56,7 +56,7 @@ const memberColumnHelper = createColumnHelper<Member>()
 const inviteColumnHelper = createColumnHelper<InviteMember>()
 
 const memberTableClass = 'w-full min-w-[960px] table-fixed [&_td]:h-12'
-const columnWidths = ['33%', 'auto', '160px', '144px', '120px']
+const columnWidths = ['33%', 'auto', '160px', '144px', '96px']
 
 const Skeleton = () => {
   return (
@@ -65,7 +65,7 @@ const Skeleton = () => {
         <Table.Row className="divide-x divide-neutral text-xs">
           {columnWidths.map((width, index) => (
             <Table.ColumnHeaderCell key={width} style={{ width }} className="h-9 text-neutral-subtle last:text-right">
-              <SkeletonPrimitive height={16} width={index === 0 ? 140 : 72} show={true} />
+              <SkeletonPrimitive className="max-w-full" height={16} width={index === 0 ? 140 : 72} show={true} />
             </Table.ColumnHeaderCell>
           ))}
         </Table.Row>

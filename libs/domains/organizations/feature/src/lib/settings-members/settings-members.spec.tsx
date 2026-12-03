@@ -264,8 +264,7 @@ describe('SettingsMembers', () => {
 
   it('opens the role editor for the selected member', async () => {
     const { userEvent } = renderWithProviders(<SettingsMembers />)
-    await userEvent.click(screen.getByRole('button', { name: 'Member actions for ' + adminMember.name }))
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit roles' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Edit roles for ' + adminMember.name }))
     const [{ content }] = mockOpenModal.mock.calls[0]
     expect(content.type).toBe(EditRolesModal)
     expect(content.props.member).toBe(adminMember)
@@ -360,14 +359,14 @@ describe('SettingsMembers', () => {
     const { userEvent } = renderWithProviders(<SettingsMembers />)
     const [, owner, other] = within(screen.getAllByRole('table')[0]).getAllByRole('row')
     expect(within(owner).getByRole('button')).toBeDisabled()
-    const [menuButton, removeButton] = within(other).getAllByRole('button')
+    const [editButton, menuButton] = within(other).getAllByRole('button')
     expect(within(other).getAllByRole('button')).toHaveLength(2)
     expect(menuButton).toHaveAccessibleName('Member actions for ' + successor.email)
-    expect(removeButton).toHaveAccessibleName('Remove member ' + successor.email)
+    expect(editButton).toHaveAccessibleName('Edit roles for ' + successor.email)
     await userEvent.click(menuButton)
     expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
-      'Edit roles',
       'Transfer ownership',
+      'Remove member',
     ])
     await userEvent.click(screen.getByRole('menuitem', { name: 'Transfer ownership' }))
     expect(transferOwnershipMemberRoleMock).not.toHaveBeenCalled()

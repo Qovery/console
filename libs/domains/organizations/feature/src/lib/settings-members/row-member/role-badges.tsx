@@ -4,7 +4,7 @@ import { type getMemberRoles } from '../member-roles'
 import { OverflowTooltip } from '../overflow-tooltip'
 
 const MAX_VISIBLE = 3
-const badgeClass = 'whitespace-nowrap text-[11px] font-medium'
+const badgeClass = 'whitespace-nowrap font-medium'
 
 export function RoleBadges({ roles }: { roles: ReturnType<typeof getMemberRoles> }) {
   const container = useRef<HTMLDivElement>(null)

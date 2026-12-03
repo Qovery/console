@@ -119,7 +119,7 @@ export function RowMember(props: RowMemberProps) {
             labels={activeMember?.name ? [activeMember.name, member.email] : [member.email]}
           >
             {activeMember?.name && <span className="block truncate font-medium text-neutral">{activeMember.name}</span>}
-            <span className="block truncate text-[11px] text-neutral-subtle">{member.email}</span>
+            <span className="block truncate text-neutral-subtle">{member.email}</span>
           </OverflowTooltip>
         </div>
       </Table.Cell>
@@ -147,7 +147,22 @@ export function RowMember(props: RowMemberProps) {
           <OwnerActions displayName={displayName} />
         ) : (
           <div className="flex items-center justify-end gap-1">
-            {invite || userIsOwner ? (
+            {activeMember && (
+              <Tooltip content="Edit roles">
+                <Button
+                  type="button"
+                  aria-label={'Edit roles for ' + displayName}
+                  variant="outline"
+                  color="neutral"
+                  size="sm"
+                  iconOnly
+                  onClick={() => editMemberRole?.(activeMember)}
+                >
+                  <Icon iconName="pencil" iconStyle="regular" />
+                </Button>
+              </Tooltip>
+            )}
+            {(invite || userIsOwner) && (
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger asChild>
                   <Button
@@ -183,49 +198,38 @@ export function RowMember(props: RowMemberProps) {
                   ) : (
                     <>
                       <DropdownMenu.Item
-                        icon={<Icon iconName="pencil" iconStyle="regular" />}
-                        onSelect={() => editMemberRole?.(member)}
-                      >
-                        Edit roles
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Item
                         icon={<Icon iconName="right-left" iconStyle="regular" />}
                         onSelect={() => transferOwnership?.(member)}
                       >
                         Transfer ownership
                       </DropdownMenu.Item>
+                      <DropdownMenu.Item
+                        color="red"
+                        icon={<Icon iconName="trash" iconStyle="regular" />}
+                        onSelect={confirmRemoval}
+                      >
+                        Remove member
+                      </DropdownMenu.Item>
                     </>
                   )}
                 </DropdownMenu.Content>
               </DropdownMenu.Root>
-            ) : (
-              <Tooltip content="Edit roles">
+            )}
+            {(invite || !userIsOwner) && (
+              <Tooltip content={removeLabel}>
                 <Button
                   type="button"
-                  aria-label={'Edit roles for ' + displayName}
+                  aria-label={removeLabel + ' ' + displayName}
                   variant="outline"
-                  color="neutral"
+                  color="red"
                   size="sm"
                   iconOnly
-                  onClick={() => editMemberRole?.(member)}
+                  onClick={confirmRemoval}
                 >
-                  <Icon iconName="pencil" iconStyle="regular" />
+                  <Icon iconName="trash" iconStyle="regular" />
                 </Button>
               </Tooltip>
             )}
-            <Tooltip content={removeLabel}>
-              <Button
-                type="button"
-                aria-label={removeLabel + ' ' + displayName}
-                variant="outline"
-                color="red"
-                size="sm"
-                iconOnly
-                onClick={confirmRemoval}
-              >
-                <Icon iconName="trash" iconStyle="regular" />
-              </Button>
-            </Tooltip>
           </div>
         )}
       </Table.Cell>

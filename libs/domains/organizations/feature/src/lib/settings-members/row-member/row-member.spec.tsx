@@ -157,6 +157,15 @@ describe('RowMember', () => {
     expect(deleteInviteMember).toHaveBeenCalledWith(baseInviteMember.id)
   })
 
+  it('confirms removal from the owner menu before deleting the member', async () => {
+    const { props, userEvent } = renderRowMember({ userIsOwner: true })
+    await userEvent.click(screen.getByRole('button', { name: /member actions/i }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Remove member' }))
+    expect(props.deleteMember).not.toHaveBeenCalled()
+    mockOpenModalConfirmation.mock.calls[0][0].action()
+    expect(props.deleteMember).toHaveBeenCalledWith(baseMember.id)
+  })
+
   it('should call transferOwnership when user is owner', async () => {
     const member = { ...baseMember }
     const transferOwnership = jest.fn()
