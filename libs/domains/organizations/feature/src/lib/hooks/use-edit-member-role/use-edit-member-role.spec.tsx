@@ -16,7 +16,7 @@ it('replaces roles after saving even when an older members request finishes late
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const membersQuery = queries.organizations.members({ organizationId })
   client.setQueryData(membersQuery.queryKey, members, { updatedAt: 0 })
-  client.setQueryData(queries.organizations.availableRoles({ organizationId }).queryKey, roles)
+  const roleLabels = new Map(roles.map(({ id, name }) => [id, name]))
 
   let finishRead!: (value: { data: { results: Member[] } }) => void
   const staleRead = new Promise<{ data: { results: Member[] } }>((resolve) => {
@@ -26,7 +26,7 @@ it('replaces roles after saving even when an older members request finishes late
     .spyOn(axios, 'request')
     .mockImplementation(async (config) => (config.method === 'GET' ? staleRead : { data: undefined }))
   try {
-    const { result } = renderHook(() => ({ list: useQuery(membersQuery), edit: useEditMemberRole() }), {
+    const { result } = renderHook(() => ({ list: useQuery(membersQuery), edit: useEditMemberRole(roleLabels) }), {
       wrapper: ({ children }: PropsWithChildren) => (
         <QueryClientProvider client={client}>{children}</QueryClientProvider>
       ),

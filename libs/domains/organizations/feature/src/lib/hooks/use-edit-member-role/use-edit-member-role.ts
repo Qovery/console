@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { type Member, type OrganizationAvailableRole } from 'qovery-typescript-axios'
+import { type Member } from 'qovery-typescript-axios'
 import { mutations } from '@qovery/domains/organizations/data-access'
 import { queries } from '@qovery/state/util-queries'
 
-export function useEditMemberRole() {
+export function useEditMemberRole(roleLabels: ReadonlyMap<string, string>) {
   const queryClient = useQueryClient()
 
   return useMutation(mutations.editMemberRole, {
@@ -11,18 +11,11 @@ export function useEditMemberRole() {
       const queryKey = queries.organizations.members({ organizationId }).queryKey
       // Auth0's search index can still return the previous roles immediately after a successful update.
       await queryClient.cancelQueries({ queryKey })
-      const availableRoles = queryClient.getQueryData<OrganizationAvailableRole[]>(
-        queries.organizations.availableRoles({ organizationId }).queryKey
-      )
+      const roles = roleIds.map((id) => ({ id, name: roleLabels.get(id) ?? id }))
       queryClient.setQueryData<Member[]>(queryKey, (members) =>
-        members?.map((member) => {
-          if (member.id !== userId) return member
-          const roleNames = new Map<string, string>()
-          if (member.role_id) roleNames.set(member.role_id, member.role_name || member.role || member.role_id)
-          for (const role of [...(availableRoles ?? []), ...(member.roles ?? [])]) roleNames.set(role.id, role.name)
-          const roles = roleIds.map((id) => ({ id, name: roleNames.get(id) ?? id }))
-          return { ...member, roles, role_id: roles[0]?.id, role_name: roles[0]?.name }
-        })
+        members?.map((member) =>
+          member.id === userId ? { ...member, roles, role_id: roles[0]?.id, role_name: roles[0]?.name } : member
+        )
       )
     },
     meta: {

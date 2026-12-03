@@ -23,7 +23,6 @@ export function EditRolesModal({ member, organizationId, availableRoles, onClose
   const { field } = useController({ name: 'roleIds', control: methods.control })
   const selected = field.value
   const changed = selected.length !== initialIds.length || selected.some((id) => !initialIds.includes(id))
-  const { mutateAsync: saveRoles } = useEditMemberRole()
   const { setModalDismissible } = useModal()
   const roleLabels = new Map<string, string>()
   for (const role of assigned) {
@@ -32,6 +31,7 @@ export function EditRolesModal({ member, organizationId, availableRoles, onClose
   for (const role of availableRoles) {
     if (!roleLabels.has(role.id)) roleLabels.set(role.id, getRoleLabel(role))
   }
+  const { mutateAsync: saveRoles } = useEditMemberRole(roleLabels)
   const options = Array.from(roleLabels)
     .filter(([, label]) => label.toUpperCase() !== MemberRoleEnum.OWNER)
     .map(([value, label]) => ({ value, label, isDisabled: selected.length >= MAX_ROLES && !selected.includes(value) }))
