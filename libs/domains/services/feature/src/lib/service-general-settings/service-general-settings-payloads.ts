@@ -117,6 +117,8 @@ export const handleGitApplicationSubmit = (
     dockerfile_path: undefined,
     docker_target_build_stage: undefined,
     git_repository: undefined,
+    // The edit sends `git_repository`. `source` is read in its response shape, which the API refuses.
+    source: undefined,
     name: data.name,
     description: data.description || '',
     icon_uri: data.icon_uri,
