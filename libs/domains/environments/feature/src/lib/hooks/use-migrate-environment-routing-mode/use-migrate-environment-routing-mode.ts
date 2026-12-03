@@ -6,12 +6,15 @@ export function useMigrateEnvironmentRoutingMode({ projectId }: { projectId: str
   const queryClient = useQueryClient()
 
   return useMutation(mutations.migrateEnvironmentRoutingMode, {
-    onSuccess(_, { environmentId }) {
+    // A 500 may come after the migration is committed: read the routing state again whatever the outcome.
+    onSettled(_data, _error, { environmentId }) {
       // The environment list carries `routing_capabilities`, which the migration changes.
       queryClient.invalidateQueries({ queryKey: queries.environments.list({ projectId }).queryKey })
       queryClient.invalidateQueries({
         queryKey: queries.environments.routingModeMigrationPlan({ environmentId }).queryKey,
       })
+    },
+    onSuccess(_, { environmentId }) {
       queryClient.invalidateQueries({ queryKey: queries.environments.listStatuses(projectId).queryKey })
       queryClient.invalidateQueries({ queryKey: queries.environments.deploymentHistory({ environmentId }).queryKey })
       // The migration rewrites or removes the services' host variables.

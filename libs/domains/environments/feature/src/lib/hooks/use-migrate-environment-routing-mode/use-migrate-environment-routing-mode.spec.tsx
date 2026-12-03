@@ -33,3 +33,24 @@ it('refreshes the environment list so the routing capabilities follow the migrat
   })
   expect(invalidate).toHaveBeenCalledWith({ queryKey: queries.variables.list._def })
 })
+
+it('reads the routing state again when the migration fails, as it may be committed', async () => {
+  jest
+    .spyOn(mutations, 'migrateEnvironmentRoutingMode')
+    .mockRejectedValue({ message: 'Server error', response: { status: 500 } })
+  const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+  const invalidate = jest.spyOn(queryClient, 'invalidateQueries')
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  )
+  const { result } = renderHook(() => useMigrateEnvironmentRoutingMode({ projectId: 'project' }), { wrapper })
+
+  await act(async () => {
+    await expect(result.current.mutateAsync({ environmentId: 'env' })).rejects.toBeDefined()
+  })
+
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: queries.environments.list({ projectId: 'project' }).queryKey })
+  expect(invalidate).toHaveBeenCalledWith({
+    queryKey: queries.environments.routingModeMigrationPlan({ environmentId: 'env' }).queryKey,
+  })
+})
