@@ -1,16 +1,15 @@
 import { useParams } from '@tanstack/react-router'
-import { useIsBillingUsageEnabled, useOrganization } from '@qovery/domains/organizations/feature'
+import { useOrganization } from '@qovery/domains/organizations/feature'
 import { OfferHost, usePricingClient } from '@qovery/shared/billing/feature'
 import { useUserRole } from '@qovery/shared/iam/feature'
 import { AnnouncementBanner } from '@qovery/shared/posthog/feature'
 import { Banner } from '@qovery/shared/ui'
-import { OrganizationFreeTrialBanner } from './organization-free-trial-banner'
+import { OrganizationRestrictionBanner } from './organization-restriction-banner'
 
 export function OrganizationBanners() {
   const { organizationId = '' } = useParams({ strict: false })
   const { data: organization } = useOrganization({ organizationId, enabled: !!organizationId })
   const { roles, isQoveryAdminUser } = useUserRole()
-  const billingEnabled = useIsBillingUsageEnabled()
   const client = usePricingClient()
   const usagePath = `/organization/${encodeURIComponent(organizationId)}/settings/usage`
 
@@ -31,8 +30,8 @@ export function OrganizationBanners() {
         </Banner>
       ) : null}
       <AnnouncementBanner />
-      <OrganizationFreeTrialBanner />
-      {billingEnabled && organizationId && (
+      <OrganizationRestrictionBanner />
+      {organizationId && (
         <OfferHost
           key={organizationId}
           organizationId={organizationId}

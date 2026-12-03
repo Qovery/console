@@ -66,15 +66,8 @@ const mockPreferencesClient = () => {
 }
 
 describe('getNotificationsSettingsLinks', () => {
-  it('should list Slack and Webhook only when the new billing pages are off', () => {
-    expect(getNotificationsSettingsLinks('/organization/1/settings', false)).toEqual([
-      { title: 'Slack', to: '/organization/1/settings/notifications/slack' },
-      { title: 'Webhook', to: '/organization/1/settings/webhook' },
-    ])
-  })
-
-  it('should add Billing when the new billing pages are on', () => {
-    expect(getNotificationsSettingsLinks('/organization/1/settings', true)).toEqual([
+  it('should list Slack, Webhook and Billing', () => {
+    expect(getNotificationsSettingsLinks('/organization/1/settings')).toEqual([
       { title: 'Slack', to: '/organization/1/settings/notifications/slack' },
       { title: 'Webhook', to: '/organization/1/settings/webhook' },
       { title: 'Billing', to: '/organization/1/settings/notifications/billing' },
