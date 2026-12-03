@@ -110,3 +110,4 @@ export * from './lib/hooks/use-cluster-operator-status/use-cluster-operator-stat
 export * from './lib/hooks/use-update-platform-configuration/use-update-platform-configuration'
 export * from './lib/hooks/use-cluster-operator-bootstrap/use-cluster-operator-bootstrap'
 export * from './lib/hooks/use-update-cluster-operator/use-update-cluster-operator'
+export * from './lib/hooks/use-cluster-creation-restriction/use-cluster-creation-restriction'

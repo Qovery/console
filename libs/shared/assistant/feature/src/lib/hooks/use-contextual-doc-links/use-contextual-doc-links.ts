@@ -33,14 +33,14 @@ const mapping = {
         'Control the access to your cluster and environment resources by defining and assigning roles to your users',
     },
   ],
-  '/organization/:organizationId/settings/billing-summary': [
+  '/organization/:organizationId/settings/usage': [
     {
       link: 'https://www.qovery.com/docs/configuration/organization#billing',
       label: 'Retrieve your invoices and manage your plan',
     },
     { link: 'https://www.qovery.com/pricing/', label: 'Check pricing and compare plans' },
   ],
-  '/organization/:organizationId/settings/billing-detail': [
+  '/organization/:organizationId/settings/billing': [
     {
       link: 'https://www.qovery.com/docs/configuration/organization#billing',
       label: 'Manage the credit card used for the payments',
@@ -695,12 +695,16 @@ const tanstackRouteAliases: Array<{ pattern: string; target: MappingPath }> = [
     target: '/organization/:organizationId/settings/roles',
   },
   {
-    pattern: '/organization/:organizationId/settings/billing-summary',
-    target: '/organization/:organizationId/settings/billing-summary',
+    pattern: '/organization/:organizationId/settings/invoices',
+    target: '/organization/:organizationId/settings/usage',
   },
   {
-    pattern: '/organization/:organizationId/settings/billing-details',
-    target: '/organization/:organizationId/settings/billing-detail',
+    pattern: '/organization/:organizationId/settings/usage',
+    target: '/organization/:organizationId/settings/usage',
+  },
+  {
+    pattern: '/organization/:organizationId/settings/billing',
+    target: '/organization/:organizationId/settings/billing',
   },
   {
     pattern: '/organization/:organizationId/settings/container-registries',

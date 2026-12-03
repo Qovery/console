@@ -2432,23 +2432,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@chargebee/chargebee-js-react-wrapper@npm:0.6.9":
-  version: 0.6.9
-  resolution: "@chargebee/chargebee-js-react-wrapper@npm:0.6.9"
-  peerDependencies:
-    react: ^19.0.0 || ^18.0.0 || ^17.0.0
-    react-dom: ^19.0.0 || ^18.0.0 || ^17.0.0
-  checksum: 829677d29a5df6f48240dcb9599326c585fb02d6b5409a678ba7d815b0fb754cafde5d36b518904901780cf8b282f1f615c4c9e7f4e2fb2aed6677e3bb5d20eb
-  languageName: node
-  linkType: hard
-
-"@chargebee/chargebee-js-types@npm:1.0.8":
-  version: 1.0.8
-  resolution: "@chargebee/chargebee-js-types@npm:1.0.8"
-  checksum: 16379ce2732e258362e49e2c643613df8129f1ba4028d17a97925a28d332ab82d032d259740a5647977184db102106a63fd1ebea902d057a1caab9667e16d778
-  languageName: node
-  linkType: hard
-
 "@chevrotain/cst-dts-gen@npm:11.0.3":
   version: 11.0.3
   resolution: "@chevrotain/cst-dts-gen@npm:11.0.3"
@@ -6595,8 +6578,6 @@ __metadata:
     "@awesome.me/kit-22f4eef36a": 1.0.3
     "@babel/core": 7.28.4
     "@babel/preset-react": 7.24.1
-    "@chargebee/chargebee-js-react-wrapper": 0.6.9
-    "@chargebee/chargebee-js-types": 1.0.8
     "@codemirror/autocomplete": 6.20.3
     "@codemirror/commands": 6.11.0
     "@codemirror/state": 6.7.1
@@ -6667,7 +6648,6 @@ __metadata:
     "@types/react-beautiful-dnd": 13.1.3
     "@types/react-datepicker": 4.11.2
     "@types/react-dom": 19.3.0
-    "@types/react-payment-inputs": 1.1.0
     "@types/react-syntax-highlighter": 15.5.7
     "@types/shell-quote": 1.7.5
     "@typescript-eslint/eslint-plugin": 8.71.2
@@ -6727,7 +6707,7 @@ __metadata:
     prettier-plugin-tailwindcss: 0.5.14
     pretty-quick: 4.0.0
     qovery-pricing-typescript-axios: 0.1.2
-    qovery-typescript-axios: 1.1.1057
+    qovery-typescript-axios: 1.1.1062
     qovery-ws-typescript-axios: 0.1.666
     react: 19.3.0
     react-country-flag: 3.0.2
@@ -6739,7 +6719,6 @@ __metadata:
     react-flat-providers: 2.2.0
     react-hook-form: 7.52.0
     react-markdown: 9.0.3
-    react-payment-inputs: 1.1.9
     react-refresh: 0.14.0
     react-select: 5.10.2
     react-select-event: 5.5.1
@@ -10343,15 +10322,6 @@ __metadata:
   peerDependencies:
     "@types/react": ^19.3.0
   checksum: 9e043873433f897f3287582e43c424c93c3ac44d975007b2d2d4ef9985b4d269461abfb1502646882e724fc0725635741e1097888ceccff571bf6815841763fc
-  languageName: node
-  linkType: hard
-
-"@types/react-payment-inputs@npm:1.1.0":
-  version: 1.1.0
-  resolution: "@types/react-payment-inputs@npm:1.1.0"
-  dependencies:
-    "@types/react": "*"
-  checksum: 9232c613f68779480e939777a21f5b266bffb381504b0b9134391eebfc0f810a664c17a949d18f15719a0b87788aeec8c47be27e48e9fc59cb20af3254de1d4b
   languageName: node
   linkType: hard
 
@@ -24950,12 +24920,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"qovery-typescript-axios@npm:1.1.1057":
-  version: 1.1.1057
-  resolution: "qovery-typescript-axios@npm:1.1.1057"
+"qovery-typescript-axios@npm:1.1.1062":
+  version: 1.1.1062
+  resolution: "qovery-typescript-axios@npm:1.1.1062"
   dependencies:
     axios: 1.20.0
-  checksum: 4704a2db5c7435cf03b3ec437458bd36baedbee274c96fe23102fbf965b299edf620e2efe2f5fa47abfbafeac4279f88d4101812dcf5bea5b9d57dbc52beb9f0
+  checksum: d5dfa57b8ba233c954734e7c60b86ff2df93a8b4ea97f803391725ef54ac234ae2a6d119cee6d9cdcfc10a1716daeaa776f4942ee855cc7bcdcea69ea4896c42
   languageName: node
   linkType: hard
 
@@ -25247,16 +25217,6 @@ __metadata:
     react: ^15.5.x || ^16.x || ^17.x || ^18.x
     react-dom: ^15.5.x || ^16.x || ^17.x || ^18.x
   checksum: a7cfe62e91f7f92891cda7b885d6eec7b2854850f8703ccafcea5c04bb93a210a566a70b51b9fae0cc30c3485e04eb6a3f3ae58f495cac3ec2747b4fc44d1ad2
-  languageName: node
-  linkType: hard
-
-"react-payment-inputs@npm:1.1.9":
-  version: 1.1.9
-  resolution: "react-payment-inputs@npm:1.1.9"
-  peerDependencies:
-    react: ">=16.8.0"
-    styled-components: ">=4.0.0"
-  checksum: 4b462cc35c70a564acd867c3a145af079f86f39652e305d4f74a2aa94f5d23d2df7626cc4bacfcfd0c0840f319cce2fd62e9cdfb1cd4a261dd75fe9aab8e4497
   languageName: node
   linkType: hard
 

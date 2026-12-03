@@ -1,9 +1,26 @@
 import { type Container } from '@qovery/domains/services/data-access'
-import { containerFactoryMock, gitContainerFactoryMock } from '@qovery/shared/factories'
+import { applicationFactoryMock, containerFactoryMock, gitContainerFactoryMock } from '@qovery/shared/factories'
 import { type ApplicationGeneralData } from '@qovery/shared/interfaces'
-import { handleContainerSubmit } from './service-general-settings-payloads'
+import { handleContainerSubmit, handleGitApplicationSubmit } from './service-general-settings-payloads'
 
 const toWire = (payload: object) => JSON.parse(JSON.stringify(payload))
+
+describe('handleGitApplicationSubmit', () => {
+  it('updates Git settings through the flat fields and omits the stored source', () => {
+    const application = { ...applicationFactoryMock(1)[0], source: gitContainerFactoryMock(1)[0].source }
+    const data: ApplicationGeneralData = {
+      name: application.name,
+      serviceType: 'APPLICATION',
+      auto_deploy: true,
+      branch: 'release',
+    }
+
+    const payload = toWire(handleGitApplicationSubmit(data, application, [], []))
+
+    expect(payload.git_repository.branch).toBe('release')
+    expect(payload).not.toHaveProperty('source')
+  })
+})
 
 describe('handleContainerSubmit', () => {
   const data: ApplicationGeneralData = {

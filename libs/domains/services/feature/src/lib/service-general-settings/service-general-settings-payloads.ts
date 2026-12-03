@@ -114,6 +114,8 @@ export const handleGitApplicationSubmit = (
 ): ApplicationEditRequest => {
   let cloneApplication: ApplicationEditRequest = {
     ...application,
+    // General settings edits the current Git source through the flat fields.
+    source: undefined,
     dockerfile_path: undefined,
     docker_target_build_stage: undefined,
     git_repository: undefined,
