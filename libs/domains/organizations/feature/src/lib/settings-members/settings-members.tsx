@@ -54,8 +54,8 @@ const { Table } = TablePrimitives
 const memberColumnHelper = createColumnHelper<Member>()
 const inviteColumnHelper = createColumnHelper<InviteMember>()
 
-const memberTableClass = 'w-full min-w-[860px] table-fixed'
-const columnWidths = ['30%', '32%', '14%', 'auto', '120px']
+const memberTableClass = 'w-full min-w-[960px] table-fixed'
+const columnWidths = ['30%', 'auto', '160px', '144px', '120px']
 
 const Skeleton = () => {
   return (
