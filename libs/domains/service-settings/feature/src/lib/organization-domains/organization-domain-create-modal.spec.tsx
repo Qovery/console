@@ -57,6 +57,7 @@ jest.mock('@qovery/domains/services/feature', () => ({
 const mockMigrate = jest.fn()
 let mockPlan: Record<string, unknown> = {}
 let mockPlanFailed = false
+let mockPlanPaused = false
 jest.mock('@qovery/domains/environments/feature', () => ({
   useMigrateEnvironmentRoutingMode: () => ({ mutateAsync: mockMigrate, isLoading: false }),
 }))
@@ -75,6 +76,7 @@ beforeEach(() => {
   mockCnameTargetFailed = false
   mockCanShare = true
   mockPlanFailed = false
+  mockPlanPaused = false
   mockPlan = {
     dry_run: true,
     blockers: [],
@@ -122,6 +124,7 @@ beforeEach(() => {
     return {
       data: select ? select(data) : data,
       status: failed ? 'error' : 'success',
+      fetchStatus: queryKey[1] === 'routingModeMigrationPlan' && mockPlanPaused ? 'paused' : 'idle',
       isLoading: false,
       isError: failed,
       refetch: mockRefetchCnameTarget,
@@ -477,5 +480,12 @@ it('does not migrate on a plan that failed to refresh', async () => {
   mockPlanFailed = true
   await userEvent.click(screen.getByRole('button', { name: 'Migrate environment' }))
   expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Migrate and redeploy' })).toBeDisabled()
+})
+
+it('does not migrate while the fresh plan waits for the network', async () => {
+  const { userEvent } = await addFirstRouteOnUnsharedEnvironment()
+  mockPlanPaused = true
+  await userEvent.click(screen.getByRole('button', { name: 'Migrate environment' }))
   expect(screen.getByRole('button', { name: 'Migrate and redeploy' })).toBeDisabled()
 })

@@ -106,6 +106,7 @@ export function OrganizationDomainRoutingMigration({ project, environment, onCan
     error: planError,
     refetch,
     isFetching,
+    fetchStatus,
   } = useQuery({
     ...queries.environments.routingModeMigrationPlan({ environmentId: environment.id }),
     retry: false,
@@ -117,7 +118,8 @@ export function OrganizationDomainRoutingMigration({ project, environment, onCan
   const serviceName = (id: string) => services.find((service) => service.id === id)?.name ?? id
   const blockers = plan?.blockers ?? []
   // A failed refresh keeps the previous plan: only a successful one allows the migration.
-  const canMigrate = status === 'success' && !blockers.length && !isFetching
+  // A refresh paused offline is not fetching but has not run either: wait for it to settle.
+  const canMigrate = status === 'success' && fetchStatus === 'idle' && !blockers.length
 
   const submit = async () => {
     setError(undefined)
@@ -193,9 +195,7 @@ export function OrganizationDomainRoutingMigration({ project, environment, onCan
                 {plan.services.map((change) => (
                   <li key={change.service_id} className="border-b border-neutral px-4 py-3 last:border-b-0">
                     <p className="truncate font-medium text-neutral">{serviceName(change.service_id)}</p>
-                    <p className="truncate text-neutral-subtle" title={change.new_hostname}>
-                      {change.new_hostname}
-                    </p>
+                    <p className="break-all text-neutral-subtle">{change.new_hostname}</p>
                   </li>
                 ))}
               </ul>
