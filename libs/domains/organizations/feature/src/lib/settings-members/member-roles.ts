@@ -11,6 +11,8 @@ const defaultRoleLabels = new Map([
 ])
 
 export function getRoleLabel({ id, name }: { id?: string; name: string }) {
+  // The members endpoint labels the owner explicitly but may return the Admin role ID.
+  if (name.toUpperCase() === MemberRoleEnum.OWNER) return 'Owner'
   if (id) return defaultRoleLabels.get(id) ?? name
   return Array.from(defaultRoleLabels.values()).find((label) => label.toLowerCase() === name.toLowerCase()) ?? name
 }
@@ -23,7 +25,8 @@ export function getMemberRoles(member: Member | InviteMember, availableRoles: Or
   const match = availableRoles.find((role) =>
     member.role_id ? role.id === member.role_id : role.name.toLowerCase() === legacyName?.toLowerCase()
   )
-  const name = match?.name || legacyName || member.role_id
+  const name =
+    legacyName?.toUpperCase() === MemberRoleEnum.OWNER ? legacyName : match?.name || legacyName || member.role_id
   const id = member.role_id || match?.id
   return name ? [{ id, name: getRoleLabel({ id, name }) }] : []
 }

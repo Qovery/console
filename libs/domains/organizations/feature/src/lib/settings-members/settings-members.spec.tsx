@@ -311,6 +311,30 @@ describe('SettingsMembers', () => {
     expect(row.queryByRole('button', { name: /invite actions/i })).not.toBeInTheDocument()
   })
 
+  it.each([true, false])(
+    'keeps Owner distinct from Admin when they share an ID (multi-role response: %s)',
+    async (multiRole) => {
+      const adminId = '11111111-1111-1111-1111-111111111111'
+      const owner = {
+        ...ownerMember,
+        role_id: adminId,
+        roles: multiRole ? [{ id: adminId, name: 'Owner' }] : undefined,
+      }
+      const admin = { ...adminMember, role_id: adminId }
+      useAvailableRolesMock.mockReturnValue({ data: [{ id: adminId, name: 'admin' }] })
+      useMembersMock.mockReturnValue({ data: [admin, owner], isSuccess: true })
+      const { userEvent } = renderWithProviders(<SettingsMembers />)
+      const table = within(screen.getAllByRole('table')[0])
+      const ownerRow = within(table.getAllByRole('row')[1])
+      expect(ownerRow.getByText('Owner')).toBeInTheDocument()
+      expect(ownerRow.queryByRole('button')).not.toBeInTheDocument()
+      await userEvent.click(table.getByRole('button', { name: 'Roles' }))
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Owner' }))
+      expect(table.getByText(owner.email)).toBeInTheDocument()
+      expect(table.queryByText(admin.email)).not.toBeInTheDocument()
+    }
+  )
+
   it('resolves a legacy owner by role ID for ordering, protected actions and transfer', () => {
     const ownerWithRoleId = {
       ...ownerMember,
