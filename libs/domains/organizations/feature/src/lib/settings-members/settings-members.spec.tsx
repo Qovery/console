@@ -13,6 +13,7 @@ import * as useMembersHook from '../hooks/use-members/use-members'
 import * as useOrganizationsHook from '../hooks/use-organizations/use-organizations'
 import * as useTransferOwnershipMemberRoleHook from '../hooks/use-transfer-ownership-member-role/use-transfer-ownership-member-role'
 import CreateModal from './create-modal/create-modal'
+import { EditRolesModal } from './edit-roles-modal'
 import { SettingsMembers } from './settings-members'
 
 const mockOpenModal = jest.fn()
@@ -261,28 +262,22 @@ describe('SettingsMembers', () => {
     expect(screen.queryByRole('button', { name: /add member/i })).not.toBeInTheDocument()
   })
 
-  it('should update member role when selecting a new role', async () => {
+  it('opens the role editor for the selected member', async () => {
     const { userEvent } = renderWithProviders(<SettingsMembers />)
+    await userEvent.click(screen.getByRole('button', { name: 'Edit roles for ' + adminMember.name }))
+    const [{ content }] = mockOpenModal.mock.calls[0]
+    expect(content.type).toBe(EditRolesModal)
+    expect(content.props.member).toBe(adminMember)
+  })
 
-    const roleButtons = screen.getAllByRole('button', { name: /member role/i })
-    const editableButton = roleButtons.find((button) => !button.hasAttribute('disabled'))
-
-    if (!editableButton) {
-      throw new Error('No editable role button found')
-    }
-
-    await userEvent.click(editableButton)
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Owner' }))
-
-    await waitFor(() => {
-      expect(editMemberRoleMock).toHaveBeenCalledWith({
-        organizationId: 'org-1',
-        memberRoleUpdateRequest: {
-          user_id: adminMember.id,
-          role_id: 'role-owner',
-        },
-      })
-    })
+  it('filters members by roles hidden behind the overflow badge', async () => {
+    const roles = ['Admin', 'Build', 'Deploy', 'Audit'].map((name) => ({ id: name, name }))
+    useMembersMock.mockReturnValue({ data: [ownerMember, { ...adminMember, roles }], isSuccess: true })
+    const { userEvent } = renderWithProviders(<SettingsMembers />)
+    await userEvent.click(screen.getByRole('button', { name: 'Roles' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Audit' }))
+    expect(screen.getByText(adminMember.email)).toBeInTheDocument()
+    expect(screen.queryByText(ownerMember.email)).not.toBeInTheDocument()
   })
 
   it('should open confirmation and transfer ownership', async () => {

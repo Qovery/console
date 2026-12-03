@@ -21,7 +21,6 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { match } from 'ts-pattern'
 import { useBillingPaywall } from '@qovery/shared/billing/feature'
 import { SettingsHeading } from '@qovery/shared/console-shared'
-import { MemberRoleEnum } from '@qovery/shared/enums'
 import {
   Button,
   Callout,
@@ -41,29 +40,39 @@ import { useAvailableRoles } from '../hooks/use-available-roles/use-available-ro
 import { useCreateInviteMember } from '../hooks/use-create-invite-member/use-create-invite-member'
 import { useDeleteInviteMember } from '../hooks/use-delete-invite-member/use-delete-invite-member'
 import { useDeleteMember } from '../hooks/use-delete-member/use-delete-member'
-import { useEditMemberRole } from '../hooks/use-edit-member-role/use-edit-member-role'
 import { useInviteMembers } from '../hooks/use-invite-members/use-invite-members'
 import { useMembers } from '../hooks/use-members/use-members'
 import { useOrganizations } from '../hooks/use-organizations/use-organizations'
 import { useTransferOwnershipMemberRole } from '../hooks/use-transfer-ownership-member-role/use-transfer-ownership-member-role'
 import CreateModal from './create-modal/create-modal'
+import { EditRolesModal } from './edit-roles-modal'
+import { getMemberRoles, isOrganizationOwner } from './member-roles'
 import RowMember from './row-member/row-member'
 
 const { Table } = TablePrimitives
 
-const Skeleton = () => {
-  const columnSizes = ['35%', '22%', '21%', '21%']
+const memberColumnHelper = createColumnHelper<Member>()
+const inviteColumnHelper = createColumnHelper<InviteMember>()
 
+const memberTableClass = 'w-full min-w-[860px] table-fixed'
+const columnWidths = { member: '30%', roles: 'auto', activity: '144px', created: '144px', actions: '120px' }
+
+const MemberColumns = () => (
+  <colgroup>
+    {Object.entries(columnWidths).map(([column, width]) => (
+      <col key={column} style={{ width }} />
+    ))}
+  </colgroup>
+)
+
+const Skeleton = () => {
   return (
-    <Table.Root className="max-md:min-w-[760px]">
+    <Table.Root className={memberTableClass}>
+      <MemberColumns />
       <Table.Header>
-        <Table.Row className="text-xs">
-          {columnSizes.map((columnSize, index) => (
-            <Table.ColumnHeaderCell
-              key={columnSize}
-              className={`border-neutral text-xs font-medium text-neutral ${index === 0 ? 'border-r' : ''}`}
-              style={{ width: columnSize }}
-            >
+        <Table.Row className="divide-x divide-neutral text-xs text-neutral-subtle">
+          {Object.keys(columnWidths).map((column, index) => (
+            <Table.ColumnHeaderCell key={column} className="whitespace-nowrap last:text-right">
               <SkeletonPrimitive height={16} width={index === 0 ? 140 : 72} show={true} />
             </Table.ColumnHeaderCell>
           ))}
@@ -71,27 +80,32 @@ const Skeleton = () => {
       </Table.Header>
       <Table.Body className="divide-y divide-neutral">
         {Array.from({ length: 10 }).map((_, rowIndex) => (
-          <Table.Row key={rowIndex}>
-            <Table.Cell className="border-r border-neutral px-0" style={{ width: columnSizes[0] }}>
+          <Table.Row key={rowIndex} className="divide-x divide-neutral [&>td]:h-12">
+            <Table.Cell className="px-0">
               <div className="flex h-full items-center justify-between pr-4">
-                <div className="flex items-center px-4 py-3">
+                <div className="flex items-center px-4 py-1">
                   <SkeletonPrimitive className="shrink-0" width={32} height={32} rounded show={true} />
                   <div className="ml-3 flex flex-col gap-1">
                     <SkeletonPrimitive width={120} height={16} show={true} />
                     <SkeletonPrimitive width={100} height={16} show={true} />
                   </div>
                 </div>
-                <SkeletonPrimitive className="shrink-0" width={28} height={26} show={true} />
               </div>
             </Table.Cell>
-            <Table.Cell className="px-4" style={{ width: columnSizes[1] }}>
-              <SkeletonPrimitive className="shrink-0" width={176} height={30} show={true} />
+            <Table.Cell className="px-4">
+              <SkeletonPrimitive className="shrink-0" width={88} height={20} show={true} />
             </Table.Cell>
-            <Table.Cell className="px-4" style={{ width: columnSizes[2] }}>
+            <Table.Cell className="px-4">
               <SkeletonPrimitive className="shrink-0" width={64} height={16} show={true} />
             </Table.Cell>
-            <Table.Cell className="px-4" style={{ width: columnSizes[3] }}>
+            <Table.Cell className="px-4">
               <SkeletonPrimitive className="shrink-0" width={64} height={16} show={true} />
+            </Table.Cell>
+            <Table.Cell>
+              <div className="flex justify-end gap-1">
+                <SkeletonPrimitive width={28} height={28} show />
+                <SkeletonPrimitive width={28} height={28} show />
+              </div>
             </Table.Cell>
           </Table.Row>
         ))}
@@ -101,12 +115,11 @@ const Skeleton = () => {
 }
 
 interface MembersTableProps {
-  editMemberRole: (userId: string, roleId: string) => void
+  editMemberRole: (member: Member) => void
   deleteMember: (userId: string) => void
   deleteInviteMember: (inviteId: string) => void
   resendInvite: (inviteId: string, data: InviteMemberRequest) => void
   transferOwnership: (user: Member) => void
-  loadingUpdateRole: { userId: string; loading: boolean }
   members?: Member[]
   inviteMembers?: InviteMember[]
   availableRoles?: OrganizationAvailableRole[]
@@ -124,18 +137,13 @@ const MembersTable = (props: MembersTableProps) => {
     deleteInviteMember,
     availableRoles,
     editMemberRole,
-    loadingUpdateRole,
     deleteMember,
     transferOwnership,
     userId,
     resendInvite,
   } = props
 
-  const columnSizes = [35, 22, 21, 21]
   const membersCountLabel = `${pluralize(members.length, 'Member', 'Members')} (${members.length})`
-
-  const memberColumnHelper = createColumnHelper<Member>()
-  const inviteColumnHelper = createColumnHelper<InviteMember>()
 
   const memberColumns = useMemo(
     () => [
@@ -143,7 +151,9 @@ const MembersTable = (props: MembersTableProps) => {
         id: 'member',
         header: 'Member',
       }),
-      memberColumnHelper.accessor('role_name', {
+      memberColumnHelper.accessor((member) => getMemberRoles(member, availableRoles).map(({ name }) => name), {
+        id: 'roles',
+        getUniqueValues: (member) => getMemberRoles(member, availableRoles).map(({ name }) => name),
         header: 'Roles',
         enableColumnFilter: true,
         enableSorting: false,
@@ -164,8 +174,9 @@ const MembersTable = (props: MembersTableProps) => {
         enableColumnFilter: false,
         enableSorting: true,
       }),
+      memberColumnHelper.display({ id: 'actions', header: 'Actions' }),
     ],
-    []
+    [availableRoles]
   )
 
   const inviteColumns = useMemo(
@@ -188,6 +199,7 @@ const MembersTable = (props: MembersTableProps) => {
         enableColumnFilter: false,
         enableSorting: true,
       }),
+      inviteColumnHelper.display({ id: 'actions', header: 'Actions' }),
     ],
     []
   )
@@ -236,16 +248,13 @@ const MembersTable = (props: MembersTableProps) => {
 
   return (
     <>
-      <Table.Root className="max-md:min-w-[760px]">
+      <Table.Root className={memberTableClass}>
+        <MemberColumns />
         <Table.Header>
           {membersTable.getHeaderGroups().map((headerGroup) => (
-            <Table.Row key={headerGroup.id} className="text-xs">
+            <Table.Row key={headerGroup.id} className="divide-x divide-neutral text-xs text-neutral-subtle">
               {headerGroup.headers.map((header, index) => (
-                <Table.ColumnHeaderCell
-                  key={header.id}
-                  className={`border-neutral text-xs font-medium text-neutral ${index === 0 ? 'border-r' : ''}`}
-                  style={{ width: `${columnSizes[index]}%` }}
-                >
+                <Table.ColumnHeaderCell key={header.id} className="whitespace-nowrap last:text-right">
                   {header.isPlaceholder ? null : index === 0 ? (
                     membersCountLabel
                   ) : header.column.getCanFilter() ? (
@@ -275,29 +284,24 @@ const MembersTable = (props: MembersTableProps) => {
           {membersTable.getRowModel().rows.map((row) => (
             <RowMember
               key={row.original.id}
-              userIsOwner={userIsOwner?.role_name?.toUpperCase() === MemberRoleEnum.OWNER}
+              userIsOwner={Boolean(userIsOwner && isOrganizationOwner(userIsOwner))}
               member={row.original}
               availableRoles={availableRoles}
               editMemberRole={editMemberRole}
               transferOwnership={transferOwnership}
               deleteMember={deleteMember}
-              columnSizes={columnSizes}
-              loadingUpdateRole={loadingUpdateRole.userId === row.original.id && loadingUpdateRole.loading}
             />
           ))}
         </Table.Body>
       </Table.Root>
       {inviteMembers.length > 0 && (
-        <Table.Root className="max-md:min-w-[760px]">
+        <Table.Root className={memberTableClass}>
+          <MemberColumns />
           <Table.Header>
             {inviteTable.getHeaderGroups().map((headerGroup) => (
-              <Table.Row key={headerGroup.id} className="text-xs">
-                {headerGroup.headers.map((header, index) => (
-                  <Table.ColumnHeaderCell
-                    key={header.id}
-                    className={`border-neutral text-xs font-medium text-neutral ${index === 0 ? 'border-r' : ''}`}
-                    style={{ width: `${columnSizes[index]}%` }}
-                  >
+              <Table.Row key={headerGroup.id} className="divide-x divide-neutral text-xs text-neutral-subtle">
+                {headerGroup.headers.map((header) => (
+                  <Table.ColumnHeaderCell key={header.id} className="whitespace-nowrap last:text-right">
                     {header.isPlaceholder ? null : header.column.getCanSort() ? (
                       <button
                         type="button"
@@ -328,7 +332,6 @@ const MembersTable = (props: MembersTableProps) => {
                 transferOwnership={transferOwnership}
                 deleteInviteMember={deleteInviteMember}
                 resendInvite={resendInvite}
-                columnSizes={columnSizes}
               />
             ))}
           </Table.Body>
@@ -345,7 +348,6 @@ const MembersTableWithData = ({
   deleteInviteMember,
   resendInvite,
   transferOwnership,
-  loadingUpdateRole,
   userId,
 }: MembersTableWithDataProps) => {
   const { data: members = [] } = useMembers({ organizationId, suspense: true })
@@ -362,7 +364,6 @@ const MembersTableWithData = ({
       deleteInviteMember={deleteInviteMember}
       resendInvite={resendInvite}
       transferOwnership={transferOwnership}
-      loadingUpdateRole={loadingUpdateRole}
       userId={userId}
     />
   )
@@ -384,7 +385,6 @@ export function SettingsMembers() {
 
   const hasPermissionError = (membersError as SerializedError)?.response?.status === 403
   const shouldShowPermissionError = hasPermissionError || hasPreviousRequestFailed.current
-  const { mutateAsync: editMemberRole } = useEditMemberRole()
   const { mutateAsync: deleteMember } = useDeleteMember()
   const { mutateAsync: deleteInviteMember } = useDeleteInviteMember()
   const { mutateAsync: transferOwnershipMemberRole } = useTransferOwnershipMemberRole()
@@ -393,7 +393,6 @@ export function SettingsMembers() {
   const { user } = useAuth0()
 
   const { openModal, closeModal } = useModal()
-  const [loadingUpdateRole, setLoadingUpdateRole] = useState({ userId: '', loading: false })
 
   const { openModalConfirmation } = useModalConfirmation()
   const { showChat } = useSupportChat()
@@ -405,16 +404,18 @@ export function SettingsMembers() {
   )
   const isInviteLocked = paywall.locked('member.invite')
 
-  const onClickEditMemberRole = async (userId: string, roleId: string) => {
-    const data = { user_id: userId, role_id: roleId }
-    setLoadingUpdateRole({ userId, loading: true })
-
-    try {
-      await editMemberRole({ organizationId, memberRoleUpdateRequest: data })
-      setLoadingUpdateRole({ userId, loading: false })
-    } catch (error) {
-      console.error(error)
-    }
+  const onClickEditMemberRole = (member: Member) => {
+    openModal({
+      content: (
+        <EditRolesModal
+          member={member}
+          organizationId={organizationId}
+          availableRoles={availableRoles}
+          onClose={closeModal}
+        />
+      ),
+      options: { fakeModal: true },
+    })
   }
 
   const onClickDeleteMember = async (userId: string) => {
@@ -486,8 +487,8 @@ export function SettingsMembers() {
             title="Manage your team"
             description={
               hasEnterpriseConnection
-                ? 'This section allows you to manage the members of your organization and assign a role to each of them. Members are added automatically from your Identity Provider at first login. Deleted members from your Identity Provider must be manually removed here.'
-                : 'This section allows you to manage the members of your organization (add / remove) and assign a role to each of them. You can invite someone to join your organization via email.'
+                ? 'This section allows you to manage the members of your organization and assign roles to each of them. Members are added automatically from your Identity Provider at first login. Deleted members from your Identity Provider must be manually removed here.'
+                : 'This section allows you to manage the members of your organization (add / remove) and assign roles to each of them. You can invite someone to join your organization via email.'
             }
           />
 
@@ -527,7 +528,6 @@ export function SettingsMembers() {
               deleteMember={onClickDeleteMember}
               deleteInviteMember={onClickRevokeMemberInvite}
               resendInvite={onClickResendInvite}
-              loadingUpdateRole={loadingUpdateRole}
             />
           </Suspense>
         </div>

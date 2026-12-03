@@ -5,6 +5,11 @@ import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import RowMember, { type RowMemberProps } from './row-member'
 
 const mockOpenModalConfirmation = jest.fn()
+const mockCopy = jest.fn()
+jest.mock('@qovery/shared/util-hooks', () => ({
+  ...jest.requireActual('@qovery/shared/util-hooks'),
+  useCopyToClipboard: () => [undefined, mockCopy],
+}))
 
 jest.mock('@qovery/shared/ui', () => {
   const actual = jest.requireActual('@qovery/shared/ui')
@@ -22,8 +27,6 @@ const availableRoles = [
   { id: 'role-owner', name: 'Owner' },
   { id: 'role-admin', name: 'Admin' },
 ]
-
-const columnSizes = [35, 22, 21, 21]
 
 const baseMember = {
   ...membersMock(1, 'Admin', 'member-1')[0],
@@ -45,7 +48,6 @@ const renderRowMember = (overrideProps?: Partial<RowMemberProps>) => {
     editMemberRole: jest.fn(),
     deleteMember: jest.fn(),
     transferOwnership: jest.fn(),
-    columnSizes,
     availableRoles,
     ...overrideProps,
   }
@@ -72,22 +74,34 @@ describe('RowMember', () => {
     expect(baseElement).toBeTruthy()
   })
 
-  it('should have disabled input for owner', () => {
-    const ownerMember = {
-      ...membersMock(1, 'Owner', 'member-owner')[0],
-      role_id: 'role-owner',
-      role_name: 'Owner',
-    }
-
-    renderRowMember({ member: ownerMember })
-
-    expect(screen.getByTestId('input')).toBeDisabled()
+  it('renders the owner as read-only', () => {
+    renderRowMember({ member: { ...baseMember, roles: [{ id: 'owner', name: 'Owner' }] } })
+    expect(screen.getByText('Owner')).toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
-  it('should have disabled input while loading', () => {
-    renderRowMember({ loadingUpdateRole: true })
+  it.each([1, 3, 10])('shows up to three badges for %i roles in API order', (count) => {
+    const roles = Array.from({ length: count }, (_, i) => ({ id: String(i), name: 'Operations team ' + i }))
+    renderRowMember({ member: { ...baseMember, roles } })
+    const visible = screen.getAllByRole('cell')[1]
+    expect(
+      Array.from(visible.querySelectorAll('[tabindex]'))
+        .slice(0, 3)
+        .map((tag) => tag.textContent)
+    ).toEqual(roles.slice(0, 3).map(({ name }) => name))
+  })
 
-    expect(screen.getByTestId('input')).toBeDisabled()
+  it('reveals overflow roles on hover and keyboard focus', async () => {
+    const roles = Array.from({ length: 10 }, (_, i) => ({ id: String(i), name: 'Operations team ' + i }))
+    const { userEvent } = renderRowMember({ member: { ...baseMember, roles } })
+
+    const overflow = screen.getByText('+7')
+    await userEvent.hover(overflow)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Operations team 9')
+    await userEvent.unhover(overflow)
+    for (let i = 0; i < 4; i++) await userEvent.tab()
+    expect(overflow).toHaveFocus()
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Operations team 3')
   })
 
   it('should show last activity and created date', () => {
@@ -100,13 +114,26 @@ describe('RowMember', () => {
     expect(dateCreatedAt).toHaveTextContent(dateMediumLocalFormat(baseMember.created_at))
   })
 
-  it('should call editMemberRole when selecting a new role', async () => {
+  it('opens edit and confirms removal for the same member', async () => {
     const { props, userEvent } = renderRowMember()
+    await userEvent.click(screen.getByRole('button', { name: /edit roles for/i }))
+    expect(props.editMemberRole).toHaveBeenCalledWith(baseMember)
+    await userEvent.click(screen.getByRole('button', { name: /remove member/i }))
+    expect(props.deleteMember).not.toHaveBeenCalled()
+    mockOpenModalConfirmation.mock.calls[0][0].action()
+    expect(props.deleteMember).toHaveBeenCalledWith(baseMember.id)
+  })
 
-    await userEvent.click(screen.getByRole('button', { name: /member role/i }))
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Owner' }))
-
-    expect(props.editMemberRole).toHaveBeenCalledWith(baseMember.id, 'role-owner')
+  it('copies the invitation link and confirms revocation', async () => {
+    const deleteInviteMember = jest.fn()
+    const { userEvent } = renderRowMember({ member: baseInviteMember, deleteInviteMember })
+    await userEvent.click(screen.getByRole('button', { name: /invite actions for/i }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Copy invitation link' }))
+    expect(mockCopy).toHaveBeenCalledWith(baseInviteMember.invitation_link)
+    await userEvent.click(screen.getByRole('button', { name: /revoke invite/i }))
+    expect(deleteInviteMember).not.toHaveBeenCalled()
+    mockOpenModalConfirmation.mock.calls[0][0].action()
+    expect(deleteInviteMember).toHaveBeenCalledWith(baseInviteMember.id)
   })
 
   it('should call transferOwnership when user is owner', async () => {

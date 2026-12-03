@@ -7,14 +7,14 @@ export function useEditMemberRole() {
 
   return useMutation(mutations.editMemberRole, {
     onSuccess(_, { organizationId }) {
-      queryClient.invalidateQueries({
+      return queryClient.invalidateQueries({
         queryKey: queries.organizations.members({ organizationId }).queryKey,
       })
     },
     meta: {
       notifyOnSuccess: {
-        title: 'Member role updated',
-        description: 'Target user needs to relog or wait a few minutes to make it work.',
+        title: 'Member roles updated',
+        description: 'The member can sign in again to apply the change immediately, or wait a few minutes.',
       },
       notifyOnError: true,
     },
