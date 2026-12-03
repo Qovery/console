@@ -24,15 +24,23 @@ export function buildServiceGeneralPayload({
   data,
   labelsGroups,
   annotationsGroups,
+  isImageEdited = false,
 }: {
   service: EditableService
   data: ServiceGeneralData
   labelsGroups: OrganizationLabelsGroupEnrichedResponse[]
   annotationsGroups: OrganizationAnnotationsGroupResponse[]
+  isImageEdited?: boolean
 }) {
   const payload = match(service)
     .with({ serviceType: 'APPLICATION' }, (application) => ({
-      ...handleGitApplicationSubmit(data as ApplicationGeneralData, application, labelsGroups, annotationsGroups),
+      ...handleGitApplicationSubmit(
+        data as ApplicationGeneralData,
+        application,
+        labelsGroups,
+        annotationsGroups,
+        isImageEdited
+      ),
       serviceType: application.serviceType,
     }))
     .with({ serviceType: 'JOB' }, (job) => ({

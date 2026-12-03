@@ -48,6 +48,13 @@ export function ImageTag({
 
   return isFetching ? (
     <div className="flex justify-center">
+      {/* Keeps the field registered so the tag stays required while the spinner replaces the input. */}
+      <Controller
+        name="image_tag"
+        control={control}
+        rules={{ required: 'Please select a value.' }}
+        render={() => <span hidden />}
+      />
       <LoaderSpinner />
     </div>
   ) : options.length > 0 && (imageTag ? versionKnown : true) ? (

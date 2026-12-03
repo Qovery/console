@@ -1,24 +1,213 @@
 import { type Container } from '@qovery/domains/services/data-access'
-import { applicationFactoryMock, containerFactoryMock, gitContainerFactoryMock } from '@qovery/shared/factories'
+import {
+  applicationFactoryMock,
+  containerFactoryMock,
+  gitContainerFactoryMock,
+  imageApplicationFactoryMock,
+} from '@qovery/shared/factories'
 import { type ApplicationGeneralData } from '@qovery/shared/interfaces'
-import { handleContainerSubmit, handleGitApplicationSubmit } from './service-general-settings-payloads'
+import { getServiceGeneralDefaultValues } from './service-general-default-values'
+import {
+  handleContainerSubmit,
+  handleGitApplicationSubmit,
+  isImageSourceEdited,
+} from './service-general-settings-payloads'
 
 const toWire = (payload: object) => JSON.parse(JSON.stringify(payload))
 
 describe('handleGitApplicationSubmit', () => {
-  it('updates Git settings through the flat fields and omits the stored source', () => {
-    const application = { ...applicationFactoryMock(1)[0], source: gitContainerFactoryMock(1)[0].source }
-    const data: ApplicationGeneralData = {
-      name: application.name,
-      serviceType: 'APPLICATION',
+  const data: ApplicationGeneralData = {
+    name: 'api',
+    description: 'API service',
+    serviceType: 'APPLICATION',
+    auto_deploy: false,
+    image_entry_point: '/bin/sh',
+    cmd_arguments: 'serve --port 80',
+  }
+
+  describe('Git application', () => {
+    const application = applicationFactoryMock(1)[0]
+
+    it('updates Git settings through the flat fields and omits the stored source', () => {
+      const applicationWithGitSource = { ...application, source: gitContainerFactoryMock(1)[0].source }
+      const gitSettings: ApplicationGeneralData = {
+        name: application.name,
+        serviceType: 'APPLICATION',
+        auto_deploy: true,
+        branch: 'release',
+      }
+
+      const payload = toWire(handleGitApplicationSubmit(gitSettings, applicationWithGitSource, [], []))
+
+      expect(payload.git_repository.branch).toBe('release')
+      expect(payload).not.toHaveProperty('source')
+    })
+
+    const gitData: ApplicationGeneralData = {
+      ...data,
       auto_deploy: true,
+      build_mode: 'DOCKER',
+      dockerfile_path: 'Dockerfile.prod',
+      docker_target_build_stage: 'runtime',
+      provider: 'GITLAB',
       branch: 'release',
+      root_path: '/api',
+      git_token_id: 'token-id',
     }
 
-    const payload = toWire(handleGitApplicationSubmit(data, application, [], []))
+    it('should send the Git fields from the form', () => {
+      const payload = toWire(handleGitApplicationSubmit(gitData, application, [], []))
 
-    expect(payload.git_repository.branch).toBe('release')
-    expect(payload).not.toHaveProperty('source')
+      expect(payload).toMatchObject({
+        name: 'api',
+        description: 'API service',
+        auto_deploy: true,
+        build_mode: 'DOCKER',
+        dockerfile_path: 'Dockerfile.prod',
+        docker_target_build_stage: 'runtime',
+        git_repository: {
+          provider: 'GITLAB',
+          url: application.git_repository?.url,
+          branch: 'release',
+          root_path: '/api',
+          git_token_id: 'token-id',
+        },
+        entrypoint: '/bin/sh',
+        arguments: ['serve', '--port', '80'],
+      })
+    })
+
+    it('should not send back the source returned by the API', () => {
+      const source = {
+        git_repository: {
+          provider: 'GITHUB' as const,
+          owner: 'qovery',
+          name: 'qovery/console',
+          url: 'https://github.com/qovery/console.git',
+          branch: 'main',
+          root_path: '/',
+          dockerfile_path: 'Dockerfile',
+        },
+      }
+
+      const payload = toWire(handleGitApplicationSubmit(gitData, { ...application, source }, [], []))
+
+      expect(payload).not.toHaveProperty('source')
+      expect(payload.git_repository.branch).toBe('release')
+    })
+
+    it('should not prefill image fields', () => {
+      const defaultValues = getServiceGeneralDefaultValues(application)
+
+      expect(defaultValues).not.toHaveProperty('registry')
+      expect(defaultValues).not.toHaveProperty('image_name')
+      expect(defaultValues).not.toHaveProperty('image_tag')
+    })
+  })
+
+  describe('image application', () => {
+    const application = imageApplicationFactoryMock(1)[0]
+    const storedImage = { registry: 'registry-id', image_name: 'qovery/console', image_tag: '1.4.2' }
+
+    it('should prefill the form with the stored registry, image and tag', () => {
+      expect(getServiceGeneralDefaultValues(application)).toMatchObject(storedImage)
+    })
+
+    it('should keep the stored source and send no Git field when the image is not edited', () => {
+      const payload = toWire(handleGitApplicationSubmit({ ...data, ...storedImage }, application, [], []))
+
+      expect(payload).toMatchObject({
+        name: 'api',
+        description: 'API service',
+        auto_deploy: false,
+        entrypoint: '/bin/sh',
+        arguments: ['serve', '--port', '80'],
+      })
+      expect(payload).not.toHaveProperty('source')
+      expect(payload).not.toHaveProperty('git_repository')
+      expect(payload).not.toHaveProperty('build_mode')
+      expect(payload).not.toHaveProperty('dockerfile_path')
+      expect(payload).not.toHaveProperty('docker_target_build_stage')
+      expect(payload).not.toHaveProperty('build_settings')
+    })
+
+    it.each([
+      ['registry', { registry: 'other-registry-id' }],
+      ['image name', { image_name: 'qovery/api' }],
+      ['tag', { image_tag: '1.5.0' }],
+    ])('should send the image source when the %s is edited', (_, change) => {
+      const image = { ...storedImage, ...change }
+
+      const payload = toWire(handleGitApplicationSubmit({ ...data, ...image }, application, [], [], true))
+
+      expect(payload.source).toEqual({
+        image: { registry_id: image.registry, image_name: image.image_name, tag: image.image_tag },
+      })
+      expect(payload).not.toHaveProperty('git_repository')
+      expect(payload).not.toHaveProperty('build_mode')
+      expect(payload).not.toHaveProperty('dockerfile_path')
+    })
+
+    it('should not send back the image the form opened with when the service moved to another tag', () => {
+      const refreshedApplication = {
+        ...application,
+        source: { image: { ...application.source.image, tag: '1.5.0' } },
+      }
+
+      const payload = toWire(
+        handleGitApplicationSubmit(
+          { ...data, ...storedImage, description: 'Edited while the service refreshed' },
+          refreshedApplication,
+          [],
+          []
+        )
+      )
+
+      expect(payload.description).toBe('Edited while the service refreshed')
+      expect(payload).not.toHaveProperty('source')
+    })
+
+    it('should send the edited image even when it matches the stored one', () => {
+      const payload = toWire(handleGitApplicationSubmit({ ...data, ...storedImage }, application, [], [], true))
+
+      expect(payload.source).toEqual({
+        image: { registry_id: 'registry-id', image_name: 'qovery/console', tag: '1.4.2' },
+      })
+    })
+
+    describe('isImageSourceEdited', () => {
+      const initialValues = getServiceGeneralDefaultValues(application)
+
+      it('should be false when the registry, image and tag are the ones the form opened with', () => {
+        expect(isImageSourceEdited({ ...data, ...storedImage }, initialValues)).toBe(false)
+      })
+
+      it.each([
+        ['registry', { registry: 'other-registry-id' }],
+        ['image name', { image_name: 'qovery/api' }],
+        ['tag', { image_tag: '1.5.0' }],
+      ])('should be true when the %s differs from the one the form opened with', (_, change) => {
+        expect(isImageSourceEdited({ ...data, ...storedImage, ...change }, initialValues)).toBe(true)
+      })
+
+      it('should ignore the other fields', () => {
+        expect(isImageSourceEdited({ ...data, ...storedImage, description: 'Other' }, initialValues)).toBe(false)
+      })
+    })
+
+    it('should not send Git fields when the API returns them empty', () => {
+      const payload = toWire(
+        handleGitApplicationSubmit(
+          { ...data, ...storedImage },
+          { ...application, build_mode: undefined, git_repository: undefined },
+          [],
+          []
+        )
+      )
+
+      expect(payload).not.toHaveProperty('git_repository')
+      expect(payload).not.toHaveProperty('source')
+    })
   })
 })
 

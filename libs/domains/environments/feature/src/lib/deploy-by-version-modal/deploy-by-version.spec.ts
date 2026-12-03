@@ -1,8 +1,10 @@
 import { type Commit } from 'qovery-typescript-axios'
 import {
+  applicationFactoryMock,
   containerFactoryMock,
   gitContainerFactoryMock,
   helmFactoryMock,
+  imageApplicationFactoryMock,
   terraformFactoryMock,
 } from '@qovery/shared/factories'
 import {
@@ -150,6 +152,51 @@ describe('deploy by version', () => {
       currentVersion: imageContainer.tag,
     })
     expect(toVersionedService(gitContainer)).toBeUndefined()
+  })
+
+  it('offers registry tags for an image application and commits for a Git application', () => {
+    const imageApplication = imageApplicationFactoryMock(1)[0]
+    const gitApplication = applicationFactoryMock(1)[0]
+
+    expect(toVersionedService(imageApplication)).toMatchObject({
+      id: imageApplication.id,
+      serviceType: 'APPLICATION',
+      sourceType: 'container',
+      currentVersion: '1.4.2',
+      containerRegistryId: 'registry-id',
+      imageName: 'qovery/console',
+    })
+    expect(toVersionedService(gitApplication)).toMatchObject({
+      id: gitApplication.id,
+      serviceType: 'APPLICATION',
+      sourceType: 'git',
+    })
+  })
+
+  it('deploys an image application by tag and a Git application by commit', () => {
+    const imageApplication: DeployByVersionService = {
+      id: 'image-application',
+      name: 'Image application',
+      iconUri: 'app://qovery-console/application',
+      serviceType: 'APPLICATION',
+      sourceType: 'container',
+      currentVersion: '1.4.2',
+      containerRegistryId: 'registry',
+      imageName: 'qovery/console',
+      versions: [{ value: '1.5.0' }, { value: '1.4.2' }],
+      isSkipped: false,
+    }
+    const applications = [services[0], imageApplication]
+
+    const payload = buildDeployByVersionPayload(applications, createInitialSelections(applications))
+
+    expect(payload).toEqual({
+      applications: [
+        { application_id: 'application', git_commit_id: 'app-new' },
+        { application_id: 'image-application', image_tag: '1.5.0' },
+      ],
+    })
+    expect(countDeployByVersionServices(payload)).toBe(2)
   })
 
   it('includes a regular Terraform service and reads its deployed commit', () => {

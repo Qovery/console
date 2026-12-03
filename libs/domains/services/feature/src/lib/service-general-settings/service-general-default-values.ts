@@ -1,6 +1,6 @@
 import { BuildModeEnum, TerraformAutoDeployConfigTerraformActionEnum } from 'qovery-typescript-axios'
 import { P, match } from 'ts-pattern'
-import { type EditableService } from '@qovery/domains/services/data-access'
+import { type EditableService, isApplicationWithImageSource } from '@qovery/domains/services/data-access'
 import { isHelmGitSource, isHelmRepositorySource, isJobContainerSource, isJobGitSource } from '@qovery/shared/enums'
 import { type ApplicationGeneralData, type JobGeneralData } from '@qovery/shared/interfaces'
 import { joinArgsWithQuotes } from '@qovery/shared/util-js'
@@ -36,6 +36,11 @@ export function getServiceGeneralDefaultValues(service: EditableService): Partia
       cmd_arguments: application.arguments?.length ? joinArgsWithQuotes(application.arguments) : '',
       labels_groups: application.labels_groups?.map((group) => group.id),
       annotations_groups: application.annotations_groups?.map((group) => group.id),
+      ...(isApplicationWithImageSource(application) && {
+        registry: application.source.image.registry.id,
+        image_name: application.source.image.image_name,
+        image_tag: application.source.image.tag,
+      }),
     }))
     .with({ serviceType: 'CONTAINER' }, (container) => ({
       registry: container.registry?.id,
