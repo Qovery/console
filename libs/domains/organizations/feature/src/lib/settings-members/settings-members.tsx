@@ -55,24 +55,15 @@ const memberColumnHelper = createColumnHelper<Member>()
 const inviteColumnHelper = createColumnHelper<InviteMember>()
 
 const memberTableClass = 'w-full min-w-[860px] table-fixed'
-const columnWidths = { member: '30%', roles: '32%', activity: '14%', created: 'auto', actions: '120px' }
-
-const MemberColumns = () => (
-  <colgroup>
-    {Object.entries(columnWidths).map(([column, width]) => (
-      <col key={column} style={{ width }} />
-    ))}
-  </colgroup>
-)
+const columnWidths = ['30%', '32%', '14%', 'auto', '120px']
 
 const Skeleton = () => {
   return (
     <Table.Root className={memberTableClass}>
-      <MemberColumns />
       <Table.Header>
         <Table.Row className="divide-x divide-neutral text-xs">
-          {Object.keys(columnWidths).map((column, index) => (
-            <Table.ColumnHeaderCell key={column} className="font-medium text-neutral last:text-right">
+          {columnWidths.map((width, index) => (
+            <Table.ColumnHeaderCell key={width} style={{ width }} className="font-medium text-neutral last:text-right">
               <SkeletonPrimitive height={16} width={index === 0 ? 140 : 72} show={true} />
             </Table.ColumnHeaderCell>
           ))}
@@ -255,12 +246,15 @@ const MembersTable = (props: MembersTableProps) => {
   return (
     <>
       <Table.Root className={memberTableClass}>
-        <MemberColumns />
         <Table.Header>
           {membersTable.getHeaderGroups().map((headerGroup) => (
             <Table.Row key={headerGroup.id} className="divide-x divide-neutral text-xs">
               {headerGroup.headers.map((header, index) => (
-                <Table.ColumnHeaderCell key={header.id} className="font-medium text-neutral last:text-right">
+                <Table.ColumnHeaderCell
+                  key={header.id}
+                  style={{ width: columnWidths[index] }}
+                  className="font-medium text-neutral last:text-right"
+                >
                   {header.isPlaceholder ? null : index === 0 ? (
                     membersCountLabel
                   ) : header.column.getCanFilter() ? (
@@ -302,12 +296,15 @@ const MembersTable = (props: MembersTableProps) => {
       </Table.Root>
       {inviteMembers.length > 0 && (
         <Table.Root className={memberTableClass}>
-          <MemberColumns />
           <Table.Header>
             {inviteTable.getHeaderGroups().map((headerGroup) => (
               <Table.Row key={headerGroup.id} className="divide-x divide-neutral text-xs">
-                {headerGroup.headers.map((header) => (
-                  <Table.ColumnHeaderCell key={header.id} className="font-medium text-neutral last:text-right">
+                {headerGroup.headers.map((header, index) => (
+                  <Table.ColumnHeaderCell
+                    key={header.id}
+                    style={{ width: columnWidths[index] }}
+                    className="font-medium text-neutral last:text-right"
+                  >
                     {header.isPlaceholder ? null : header.column.getCanSort() ? (
                       <button
                         type="button"
@@ -333,9 +330,8 @@ const MembersTable = (props: MembersTableProps) => {
             {inviteTable.getRowModel().rows.map((row) => (
               <RowMember
                 key={row.original.id}
-                member={row.original}
+                invite={row.original}
                 availableRoles={availableRoles}
-                transferOwnership={transferOwnership}
                 deleteInviteMember={deleteInviteMember}
                 resendInvite={resendInvite}
               />

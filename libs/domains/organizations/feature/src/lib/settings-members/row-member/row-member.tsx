@@ -22,8 +22,7 @@ import { useCopyToClipboard } from '@qovery/shared/util-hooks'
 import { pluralize, upperCaseFirstLetter } from '@qovery/shared/util-js'
 import { getMemberRoles, isOrganizationOwner } from '../member-roles'
 
-export interface RowMemberProps {
-  member: Member | InviteMember
+export type RowMemberProps = ({ member: Member; invite?: never } | { invite: InviteMember; member?: never }) & {
   transferOwnership?: (user: Member) => void
   editMemberRole?: (member: Member) => void
   deleteMember?: (userId: string) => void
@@ -53,7 +52,8 @@ const getProviderIcon = (id: string): IconEnum | undefined => {
 
 export function RowMember(props: RowMemberProps) {
   const {
-    member,
+    member: activeMember,
+    invite,
     availableRoles,
     editMemberRole,
     deleteMember,
@@ -66,13 +66,13 @@ export function RowMember(props: RowMemberProps) {
   const [, copyToClipboard] = useCopyToClipboard()
   const { openModalConfirmation } = useModalConfirmation()
 
-  const invite = 'invitation_status' in member ? member : undefined
-  const displayName = ('name' in member && member.name) || member.email
+  const member = activeMember ?? invite
+  const displayName = activeMember?.name || member.email
   const name = displayName.split(' ')
-  const isOwner = !invite && isOrganizationOwner(member, availableRoles)
+  const isOwner = activeMember && isOrganizationOwner(activeMember, availableRoles)
   const roles = getMemberRoles(member, availableRoles)
   const hiddenRoles = roles.slice(3)
-  const lastActivity = 'last_activity_at' in member ? member.last_activity_at : undefined
+  const lastActivity = activeMember?.last_activity_at
   const removeLabel = invite ? 'Revoke invite' : 'Remove member'
 
   const confirmRemoval = () =>
@@ -102,7 +102,7 @@ export function RowMember(props: RowMemberProps) {
               <Avatar
                 size="sm"
                 radius="full"
-                src={(member as Member).profile_picture_url}
+                src={activeMember?.profile_picture_url}
                 fallback={
                   <span className="flex h-8 w-8 items-center justify-center rounded-full bg-surface-neutral-component">
                     {name[0]?.charAt(0).toUpperCase()}
@@ -113,7 +113,7 @@ export function RowMember(props: RowMemberProps) {
             </Indicator>
           )}
           <div className="ml-3 truncate text-xs">
-            {'name' in member && member.name && <p className="mb-1 truncate font-medium text-neutral">{member.name}</p>}
+            {activeMember?.name && <p className="mb-1 truncate font-medium text-neutral">{activeMember.name}</p>}
             <span className="truncate text-neutral-subtle">{member.email}</span>
           </div>
         </div>

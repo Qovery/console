@@ -42,14 +42,14 @@ const baseInviteMember = {
   role_name: 'Admin',
 }
 
-const renderRowMember = (overrideProps?: Partial<RowMemberProps>) => {
+const renderRowMember = ({ member = baseMember, invite, ...overrideProps }: Partial<RowMemberProps> = {}) => {
   const props: RowMemberProps = {
-    member: baseMember,
     editMemberRole: jest.fn(),
     deleteMember: jest.fn(),
     transferOwnership: jest.fn(),
     availableRoles,
     ...overrideProps,
+    ...(invite ? { invite } : { member }),
   }
 
   return {
@@ -132,7 +132,7 @@ describe('RowMember', () => {
 
   it('copies the invitation link and confirms revocation', async () => {
     const deleteInviteMember = jest.fn()
-    const { userEvent } = renderRowMember({ member: baseInviteMember, deleteInviteMember })
+    const { userEvent } = renderRowMember({ invite: baseInviteMember, deleteInviteMember })
     await userEvent.click(screen.getByRole('button', { name: /invite actions for/i }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'Copy invitation link' }))
     expect(mockCopy).toHaveBeenCalledWith(baseInviteMember.invitation_link)
@@ -158,7 +158,7 @@ describe('RowMember', () => {
     const resendInvite = jest.fn()
 
     const { userEvent } = renderRowMember({
-      member: baseInviteMember,
+      invite: baseInviteMember,
       resendInvite,
     })
 

@@ -299,8 +299,25 @@ describe('SettingsMembers', () => {
     expect(screen.queryByText(ownerMember.email)).not.toBeInTheDocument()
   })
 
+  it('shows activity and member actions for accepted invitations in the members response', () => {
+    const accepted = { ...adminMember, invitation_status: 'ACCEPTED', last_activity_at: '2026-08-03T10:15:00Z' }
+    useMembersMock.mockReturnValue({ data: [accepted], isSuccess: true })
+    renderWithProviders(<SettingsMembers />)
+
+    const row = within(within(screen.getAllByRole('table')[0]).getAllByRole('row')[1])
+    expect(row.getByTestId('last-activity')).toHaveTextContent(/ago/)
+    expect(row.getByRole('button', { name: 'Edit roles for ' + accepted.name })).toBeInTheDocument()
+    expect(row.queryByRole('button', { name: /invite actions/i })).not.toBeInTheDocument()
+  })
+
   it('resolves a legacy owner by role ID for ordering, protected actions and transfer', () => {
-    const ownerWithRoleId = { ...ownerMember, roles: [], role: undefined, role_name: undefined }
+    const ownerWithRoleId = {
+      ...ownerMember,
+      invitation_status: 'ACCEPTED',
+      roles: [],
+      role: undefined,
+      role_name: undefined,
+    }
     useMembersMock.mockReturnValue({ data: [adminMember, ownerWithRoleId], isSuccess: true })
     renderWithProviders(<SettingsMembers />)
 
