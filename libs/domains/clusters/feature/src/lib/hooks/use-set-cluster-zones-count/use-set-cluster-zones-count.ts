@@ -24,12 +24,21 @@ export function useSetClusterZonesCount() {
       const advancedSettings = await queryClient.fetchQuery(
         queries.clusters.advancedSettings({ organizationId, clusterId })
       )
-      return mutations.editAdvancedSettings({
+      const saved = await mutations.editAdvancedSettings({
         organizationId,
         clusterId,
         // `cluster.zones_count` is not in the generated client yet (qovery-openapi-spec #1268)
         clusterAdvancedSettings: { ...advancedSettings, 'cluster.zones_count': zonesCount } as ClusterAdvancedSettings,
       })
+      // A backend without the setting accepts the PUT and drops the field: fail so the creation flow stops before
+      // deploying with 3 zones, which would lock that value
+      const savedZonesCount = (saved as Record<string, unknown> | undefined)?.['cluster.zones_count']
+      if (savedZonesCount !== zonesCount) {
+        throw new Error(
+          `The number of availability zones was not saved (expected ${zonesCount}). The cluster was not deployed.`
+        )
+      }
+      return saved
     },
     {
       onSuccess(_, { organizationId, clusterId }) {

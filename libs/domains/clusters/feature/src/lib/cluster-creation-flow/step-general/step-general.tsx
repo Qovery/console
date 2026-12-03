@@ -151,6 +151,8 @@ export function StepGeneral({ organizationId, onSubmit, labelsSetting }: StepGen
         },
       },
       infrastructure_charts_parameters: d?.infrastructure_charts_parameters,
+      // Changing the cloud provider resets the resources data, so a kept value always matches the provider
+      zones_count: d?.zones_count,
     }))
 
     if (credentials.length > 0 || data.installation_type === 'PARTIALLY_MANAGED') {

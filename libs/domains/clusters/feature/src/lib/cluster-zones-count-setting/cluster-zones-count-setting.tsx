@@ -74,9 +74,8 @@ export function ClusterZonesCountSetting({ cloudProvider, isProduction }: Cluste
               options={ZONES_COUNT_OPTIONS}
             />
             <p className="ml-3 mt-1 text-xs text-neutral-subtle">
-              Nodes run in fewer zones of the region, which lowers NAT gateway and cross-zone costs. With 1 zone, a zone
-              outage takes the cluster down; with 2 zones, it keeps running with less capacity. It cannot be changed
-              after the first deployment.
+              Using fewer zones can reduce cross-zone traffic. With 1 zone, a zone outage takes the cluster down; with 2
+              zones, it keeps running with less capacity. It cannot be changed after the first deployment.
             </p>
           </div>
         )}
