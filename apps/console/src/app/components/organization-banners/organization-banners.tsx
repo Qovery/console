@@ -25,8 +25,10 @@ export function OrganizationBanners() {
     <>
       {displayQoveryAdminBanner ? (
         <Banner color="yellow">
-          Qovery admin message - This organization is a customer (<b>{organization?.name}</b>), please be careful with
-          actions.
+          <p className="min-w-0 break-words">
+            Qovery admin message - This organization is a customer (<b>{organization?.name}</b>), please be careful with
+            actions.
+          </p>
         </Banner>
       ) : null}
       <AnnouncementBanner />

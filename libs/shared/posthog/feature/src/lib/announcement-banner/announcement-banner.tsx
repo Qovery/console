@@ -19,7 +19,6 @@ const VARIANT_PRIORITY: Record<AnnouncementBannerPayload['variant'], number> = {
 }
 
 const BANNER_ICON_BUTTON_CLASSNAME = 'flex h-7 w-7 items-center justify-center p-0'
-const MULTIPLE_BANNERS_CONTENT_CLASSNAME = 'pl-4 pr-[170px] sm:px-[170px]'
 
 const LEGACY_DISMISSED_KEY = 'announcement_banner_dismissed'
 const DISMISSED_MESSAGES_KEY = 'announcement_banners_dismissed'
@@ -98,42 +97,44 @@ export function AnnouncementBanner() {
   return (
     <Banner
       color={color}
-      className={hasMultiple ? MULTIPLE_BANNERS_CONTENT_CLASSNAME : undefined}
+      className={hasMultiple ? 'md:px-[170px]' : undefined}
       buttonLabel={hasActionButton ? buttonLabel : undefined}
       buttonIconRight={hasActionButton ? 'arrow-up-right-from-square' : undefined}
       onClickButton={hasActionButton ? () => window.open(buttonUrl, '_blank', 'noopener,noreferrer') : undefined}
       dismissible={usesBannerDismissButton}
       onDismiss={usesBannerDismissButton ? handleDismiss : undefined}
+      navigation={
+        hasMultiple && (
+          <BannerNavigation
+            currentIndex={currentIndex}
+            count={visibleBanners.length}
+            color={color}
+            onPrevious={handlePrev}
+            onNext={handleNext}
+          >
+            {dismissible && <div className="mx-3 h-4 w-px bg-current opacity-20" />}
+            {dismissible && (
+              <Button
+                type="button"
+                className={BANNER_ICON_BUTTON_CLASSNAME}
+                variant="plain"
+                color={color}
+                onClick={handleDismiss}
+                aria-label="Dismiss"
+              >
+                <Icon iconName="xmark" />
+              </Button>
+            )}
+          </BannerNavigation>
+        )
+      }
     >
       <Tooltip content={bannerText} side="bottom" classNameContent="max-w-[480px] text-center whitespace-normal">
-        <span className="min-w-0 truncate text-center" title={bannerText}>
+        <span className="min-w-0 break-words text-center md:truncate" title={bannerText}>
           {title && <strong className="mr-2">{title}</strong>}
           {message}
         </span>
       </Tooltip>
-      {hasMultiple && (
-        <BannerNavigation
-          currentIndex={currentIndex}
-          count={visibleBanners.length}
-          color={color}
-          onPrevious={handlePrev}
-          onNext={handleNext}
-        >
-          {dismissible && <div className="mx-3 h-4 w-px bg-current opacity-20" />}
-          {dismissible && (
-            <Button
-              type="button"
-              className={BANNER_ICON_BUTTON_CLASSNAME}
-              variant="plain"
-              color={color}
-              onClick={handleDismiss}
-              aria-label="Dismiss"
-            >
-              <Icon iconName="xmark" />
-            </Button>
-          )}
-        </BannerNavigation>
-      )}
     </Banner>
   )
 }
