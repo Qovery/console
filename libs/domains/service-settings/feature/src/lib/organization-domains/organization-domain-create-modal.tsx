@@ -23,6 +23,10 @@ import { getCustomDomainProblem } from '../utils/get-custom-domain-problem'
 import { validateCustomDomain } from '../utils/validate-custom-domain'
 import { OrganizationDomainCnameRecords } from './organization-domain-cname-records'
 import { OrganizationDomainRouteItem } from './organization-domain-route-item'
+import {
+  OrganizationDomainRoutingMigration,
+  OrganizationDomainRoutingMigrationCallout,
+} from './organization-domain-routing-migration'
 
 // The selects render their menus outside the modal, and the modal cancels wheel and touch moves that reach the document
 // from outside itself. React events of a portalled menu still bubble through its React parents: stop those here.
@@ -235,6 +239,7 @@ export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCre
   const [routes, setRoutes] = useState<NewDomainRoute[]>([])
   // `undefined`: domain view. A number: the route being edited. `null`: a new route.
   const [editedRoute, setEditedRoute] = useState<number | null>()
+  const [migrating, setMigrating] = useState(false)
   const [conflicts, setConflicts] = useState<CustomDomainErrorResponse[]>([])
   const [createError, setCreateError] = useState<string>()
   // Any change to the domain or its routes starts a new attempt: the errors of the previous one no longer apply.
@@ -278,21 +283,17 @@ export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCre
   const domain = watch('domain')
   const canAddRoute = !lockedTo || canShare
   const addRouteButton = (variant: 'outline' | 'solid') => (
-    <Tooltip content="This environment can't share a domain between services." disabled={canAddRoute}>
-      <span className="inline-flex">
-        <Button
-          type="button"
-          size="sm"
-          variant={variant}
-          color="neutral"
-          disabled={!canAddRoute || isCreating}
-          onClick={() => setEditedRoute(null)}
-        >
-          <Icon iconName="circle-plus" iconStyle="regular" />
-          Add route
-        </Button>
-      </span>
-    </Tooltip>
+    <Button
+      type="button"
+      size="sm"
+      variant={variant}
+      color="neutral"
+      disabled={isCreating}
+      onClick={() => setEditedRoute(null)}
+    >
+      <Icon iconName="circle-plus" iconStyle="regular" />
+      Add route
+    </Button>
   )
 
   const create = handleSubmit(async (values) => {
@@ -316,6 +317,20 @@ export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCre
       setModalDismissible(true)
     }
   })
+
+  if (migrating && lockedTo) {
+    return (
+      <OrganizationDomainRoutingMigration
+        project={lockedTo.project}
+        environment={lockedTo.environment}
+        onCancel={() => setMigrating(false)}
+        onMigrated={() => {
+          clearErrors()
+          setMigrating(false)
+        }}
+      />
+    )
+  }
 
   if (editedRoute !== undefined) {
     const otherRoutes = routes.filter((_, index) => index !== editedRoute)
@@ -418,7 +433,7 @@ export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCre
           <Heading level={3} className="text-neutral-subtle">
             Routes
           </Heading>
-          {routes.length ? addRouteButton('outline') : null}
+          {routes.length && canAddRoute ? addRouteButton('outline') : null}
         </div>
         {routes.length ? (
           <ul className="overflow-hidden rounded-lg border border-neutral bg-surface-neutral-subtle">
@@ -478,6 +493,13 @@ export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCre
             <p className="flex-1 text-sm font-medium text-neutral-subtle">No route added</p>
             {addRouteButton('solid')}
           </div>
+        )}
+        {canAddRoute ? null : (
+          <OrganizationDomainRoutingMigrationCallout
+            environmentId={environmentId}
+            disabled={isCreating}
+            onReview={() => setMigrating(true)}
+          />
         )}
         {[...unmatchedConflicts.map(({ message }) => message), ...(createError ? [createError] : [])].map((message) => (
           <p key={message} role="alert" className="text-xs text-negative">
