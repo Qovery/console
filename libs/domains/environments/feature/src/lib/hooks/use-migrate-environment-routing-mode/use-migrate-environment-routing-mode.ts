@@ -1,0 +1,24 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { mutations } from '@qovery/domains/environments/data-access'
+import { queries } from '@qovery/state/util-queries'
+
+export function useMigrateEnvironmentRoutingMode({ projectId }: { projectId: string }) {
+  const queryClient = useQueryClient()
+
+  return useMutation(mutations.migrateEnvironmentRoutingMode, {
+    onSuccess(_, { environmentId }) {
+      // The environment list carries `routing_capabilities`, which the migration changes.
+      queryClient.invalidateQueries({ queryKey: queries.environments.list({ projectId }).queryKey })
+      queryClient.invalidateQueries({
+        queryKey: queries.environments.routingModeMigrationPlan({ environmentId }).queryKey,
+      })
+      queryClient.invalidateQueries({ queryKey: queries.environments.listStatuses(projectId).queryKey })
+      queryClient.invalidateQueries({ queryKey: queries.environments.deploymentHistory({ environmentId }).queryKey })
+    },
+    meta: {
+      notifyOnSuccess: { title: 'Environment migrated. It is redeploying.' },
+    },
+  })
+}
+
+export default useMigrateEnvironmentRoutingMode
