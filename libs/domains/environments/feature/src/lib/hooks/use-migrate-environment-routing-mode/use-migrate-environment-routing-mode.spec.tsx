@@ -31,4 +31,5 @@ it('refreshes the environment list so the routing capabilities follow the migrat
   expect(invalidate).toHaveBeenCalledWith({
     queryKey: queries.environments.routingModeMigrationPlan({ environmentId: 'env' }).queryKey,
   })
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: queries.variables.list._def })
 })

@@ -14,6 +14,8 @@ export function useMigrateEnvironmentRoutingMode({ projectId }: { projectId: str
       })
       queryClient.invalidateQueries({ queryKey: queries.environments.listStatuses(projectId).queryKey })
       queryClient.invalidateQueries({ queryKey: queries.environments.deploymentHistory({ environmentId }).queryKey })
+      // The migration rewrites or removes the services' host variables.
+      queryClient.invalidateQueries({ queryKey: queries.variables.list._def })
     },
     meta: {
       notifyOnSuccess: { title: 'Environment migrated. It is redeploying.' },
