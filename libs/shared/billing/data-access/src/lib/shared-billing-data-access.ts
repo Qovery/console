@@ -61,6 +61,12 @@ import {
 } from 'qovery-pricing-typescript-axios'
 import { z } from 'zod'
 
+/** What the console reports on a plan proposal, for Qovery staff: the card or top bar shown, the
+ * review opened on it, the arrival from the proposal email's button. */
+export type ProposalEvent = 'seen' | 'review_opened' | 'email_clicked'
+/** Where it happened: the billing page's card, the top bar, the email's link, another link. */
+export type ProposalSource = 'card' | 'bar' | 'email' | 'link' | 'console'
+
 export class BillingError extends Error {
   constructor(
     public status: number,
@@ -193,7 +199,15 @@ export interface PricingClient {
   // Optional: plan proposals Qovery staff send (billing roles; members get { proposal: null }).
   // Review quotes and accepts through the plan change rules, with the proposal's concession.
   proposals?(organizationId: string): Promise<Proposals>
+  /** Older pricing-api: records the first view only. proposalEvent replaces it. */
   viewProposal?(organizationId: string, proposalId: number): Promise<void>
+  /** What the signed-in person did with the proposal, so staff know who saw it and who opened Review. */
+  proposalEvent?(
+    organizationId: string,
+    proposalId: number,
+    event: ProposalEvent,
+    source?: ProposalSource
+  ): Promise<void>
   /** Remind me later: the banner comes back after `days` (3, 7 or 14) with a reminder email. */
   snoozeProposal?(organizationId: string, proposalId: number, days: number): Promise<SnoozeProposalResponse>
   dismissProposal?(
@@ -280,7 +294,13 @@ async function billingData<T>(request: Promise<AxiosResponse<T>>): Promise<T> {
 export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOptions): PricingClient {
   const basePath = pricingApiUrl.replace(/\/$/, '')
   const configuration = new Configuration({ basePath, accessToken: getToken ? async () => getToken() : undefined })
-  const api = new BillingApi(configuration, basePath, axios.create({ baseURL: basePath, validateStatus: () => true }))
+  const http = axios.create({ baseURL: basePath, validateStatus: () => true })
+  const api = new BillingApi(configuration, basePath, http)
+  // For the calls the published SDK does not have yet (proposalEvent, until qovery-pricing-typescript-axios 0.1.7).
+  const authHeaders = async (): Promise<Record<string, string>> => {
+    const token = getToken ? await getToken() : ''
+    return token ? { Authorization: `Bearer ${token}` } : {}
+  }
   return {
     mode: 'live',
     publicPlans: () => billingData(api.publicPlans()),
@@ -335,6 +355,14 @@ export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOp
       ),
     proposals: (org) => billingData(api.proposals({ organizationId: org })),
     viewProposal: (org, id) => billingData(api.viewProposal({ organizationId: org, proposalId: id })),
+    proposalEvent: async (org, id, event, source) =>
+      billingData(
+        http.post<void>(
+          `/organization/${encodeURIComponent(org)}/proposals/${id}/events`,
+          source ? { event, source } : { event },
+          { headers: { 'Content-Type': 'application/json', ...(await authHeaders()) } }
+        )
+      ),
     snoozeProposal: (org, id, days) =>
       billingData(api.snoozeProposal({ organizationId: org, proposalId: id, snoozeProposalRequest: { days } })),
     dismissProposal: (org, id, request) =>
@@ -448,10 +476,15 @@ export const billing = createQueryKeys('billing', {
       }
     },
   }),
-  proposalView: ({ client, organizationId, proposalId }: BillingRead & { proposalId?: number }) => ({
-    queryKey: [billingClientId(client), organizationId, proposalId],
+  proposalView: ({
+    client,
+    organizationId,
+    proposalId,
+    source = 'card',
+  }: BillingRead & { proposalId?: number; source?: ProposalSource }) => ({
+    queryKey: [billingClientId(client), organizationId, proposalId, source],
     async queryFn() {
-      if (proposalId !== undefined) await client.viewProposal?.(organizationId, proposalId)
+      if (proposalId !== undefined) await reportProposal(client, organizationId, proposalId, 'seen', source)
       return true
     },
   }),
@@ -466,3 +499,20 @@ export const billing = createQueryKeys('billing', {
       Promise.reject(new Error('Invoices are unavailable')),
   }),
 })
+
+/** Reports what the person did with a proposal when the client can: proposalEvent, else the first
+ * view through the older viewProposal (seen only). Never throws: it is for staff, not the customer. */
+export async function reportProposal(
+  client: Pick<PricingClient, 'proposalEvent' | 'viewProposal'>,
+  organizationId: string,
+  proposalId: number,
+  event: ProposalEvent,
+  source: ProposalSource
+): Promise<void> {
+  try {
+    if (client.proposalEvent) await client.proposalEvent(organizationId, proposalId, event, source)
+    else if (event === 'seen') await client.viewProposal?.(organizationId, proposalId)
+  } catch {
+    // Analytics only: the banner and the review work without it.
+  }
+}

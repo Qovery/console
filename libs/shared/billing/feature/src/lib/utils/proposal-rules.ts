@@ -1,4 +1,5 @@
 import type { PlanProposal } from 'qovery-pricing-typescript-axios'
+import type { ProposalEvent, ProposalSource } from '@qovery/shared/billing/data-access'
 
 /** "3 days", "1 week", "2 weeks": the Remind me later choices. */
 export function snoozeLabel(days: number): string {
@@ -61,6 +62,27 @@ export function isProposalChange(
   period: string
 ): boolean {
   return !!p && p.plan.code === plan && p.period === period
+}
+
+/** Where a console URL that opens a proposal came from (?source=): the email's button, the top bar,
+ * another link. No source is the email: the emails sent before December 2026 carried none. */
+export function proposalSourceFromSearch(search: string): ProposalSource {
+  const v = new URLSearchParams(search).get('source')
+  if (!v || v === 'email') return 'email'
+  return v === 'bar' || v === 'card' ? v : 'link'
+}
+
+/** What to report when a proposal link opens its review: coming from the email is a click on it,
+ * then the review opened. */
+export function proposalLinkEvents(source: ProposalSource): { event: ProposalEvent; source: ProposalSource }[] {
+  const review = { event: 'review_opened' as const, source }
+  return source === 'email' ? [{ event: 'email_clicked', source }, review] : [review]
+}
+
+/** The billing page URL that opens a proposal's review, saying where the person came from (the top
+ * bar's Review by default). */
+export function proposalReviewPath(path: string, proposalId: number, source: ProposalSource = 'bar'): string {
+  return `${path}?proposal=${proposalId}&source=${source}`
 }
 
 /** The proposal id a console URL opens (?proposal=12), or undefined. */

@@ -1,6 +1,6 @@
 import { useParams } from '@tanstack/react-router'
 import { useOrganization } from '@qovery/domains/organizations/feature'
-import { OfferHost, usePricingClient } from '@qovery/shared/billing/feature'
+import { OfferHost, proposalReviewPath, usePricingClient } from '@qovery/shared/billing/feature'
 import { useUserRole } from '@qovery/shared/iam/feature'
 import { AnnouncementBanner } from '@qovery/shared/posthog/feature'
 import { Banner } from '@qovery/shared/ui'
@@ -38,7 +38,7 @@ export function OrganizationBanners() {
           client={client}
           variant="bar"
           modal={false}
-          onReviewProposal={(proposal) => window.location.assign(`${usagePath}?proposal=${proposal.id}`)}
+          onReviewProposal={(proposal) => window.location.assign(proposalReviewPath(usagePath, proposal.id))}
           onAction={(offer) => {
             const action = offer.content.action
             if (action.type === 'url' && action.url) window.open(action.url, '_blank', 'noopener')
