@@ -30,7 +30,6 @@ export type RowMemberProps = ({ member: Member; invite?: never } | { invite: Inv
   deleteInviteMember?: (inviteId: string) => void
   resendInvite?: (inviteId: string, data: InviteMemberRequest) => void
   availableRoles?: OrganizationAvailableRole[]
-  transferCandidates?: Member[]
   userIsOwner?: boolean
 }
 
@@ -61,7 +60,6 @@ export function RowMember(props: RowMemberProps) {
     deleteMember,
     deleteInviteMember,
     transferOwnership,
-    transferCandidates,
     resendInvite,
     userIsOwner,
   } = props
@@ -173,10 +171,10 @@ export function RowMember(props: RowMemberProps) {
       </Table.Cell>
       <Table.Cell>
         {isOwner ? (
-          <OwnerActions displayName={displayName} candidates={transferCandidates} onTransfer={transferOwnership} />
+          <OwnerActions displayName={displayName} />
         ) : (
           <div className="flex items-center justify-end gap-1">
-            {(invite || userIsOwner) && (
+            {invite || userIsOwner ? (
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger asChild>
                   <Button
@@ -210,17 +208,24 @@ export function RowMember(props: RowMemberProps) {
                       </DropdownMenu.Item>
                     </>
                   ) : (
-                    <DropdownMenu.Item
-                      icon={<Icon iconName="right-left" iconStyle="regular" />}
-                      onSelect={() => transferOwnership?.(member)}
-                    >
-                      Transfer ownership
-                    </DropdownMenu.Item>
+                    <>
+                      <DropdownMenu.Item
+                        icon={<Icon iconName="pencil" iconStyle="regular" />}
+                        onSelect={() => editMemberRole?.(member)}
+                      >
+                        Edit roles
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item
+                        icon={<Icon iconName="right-left" iconStyle="regular" />}
+                        onSelect={() => transferOwnership?.(member)}
+                      >
+                        Transfer ownership
+                      </DropdownMenu.Item>
+                    </>
                   )}
                 </DropdownMenu.Content>
               </DropdownMenu.Root>
-            )}
-            {!invite && (
+            ) : (
               <Tooltip content="Edit roles">
                 <Button
                   type="button"

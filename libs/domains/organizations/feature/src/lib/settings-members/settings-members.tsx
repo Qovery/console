@@ -288,9 +288,6 @@ const MembersTable = (props: MembersTableProps) => {
             <RowMember
               key={row.original.id}
               userIsOwner={userIsOwner}
-              transferCandidates={
-                userIsOwner && row.original.id === userId ? members.filter(({ id }) => id !== userId) : undefined
-              }
               member={row.original}
               availableRoles={availableRoles}
               editMemberRole={editMemberRole}

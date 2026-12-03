@@ -264,7 +264,8 @@ describe('SettingsMembers', () => {
 
   it('opens the role editor for the selected member', async () => {
     const { userEvent } = renderWithProviders(<SettingsMembers />)
-    await userEvent.click(screen.getByRole('button', { name: 'Edit roles for ' + adminMember.name }))
+    await userEvent.click(screen.getByRole('button', { name: 'Member actions for ' + adminMember.name }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit roles' }))
     const [{ content }] = mockOpenModal.mock.calls[0]
     expect(content.type).toBe(EditRolesModal)
     expect(content.props.member).toBe(adminMember)
@@ -354,15 +355,22 @@ describe('SettingsMembers', () => {
     expect(screen.getByRole('button', { name: 'Member actions for ' + adminMember.name })).toBeInTheDocument()
   })
 
-  it('lets the owner choose an active successor from their own row before confirming', async () => {
+  it('shows only disabled removal on the owner row and both menu actions on a successor row', async () => {
     const successor = { ...adminMember, name: undefined }
     useMembersMock.mockReturnValue({ data: [ownerMember, successor], isSuccess: true })
     const { userEvent } = renderWithProviders(<SettingsMembers />)
-    const ownerRow = within(within(screen.getAllByRole('table')[0]).getAllByRole('row')[1])
-    await userEvent.click(ownerRow.getByRole('button', { name: 'Transfer ownership' }))
-    const menu = within(screen.getByRole('menu', { name: 'Transfer ownership' }))
-    expect(menu.getAllByRole('menuitem')).toHaveLength(1)
-    await userEvent.click(menu.getByRole('menuitem', { name: successor.email }))
+    const [, owner, other] = within(screen.getAllByRole('table')[0]).getAllByRole('row')
+    expect(within(owner).getByRole('button')).toBeDisabled()
+    const [menuButton, removeButton] = within(other).getAllByRole('button')
+    expect(within(other).getAllByRole('button')).toHaveLength(2)
+    expect(menuButton).toHaveAccessibleName('Member actions for ' + successor.email)
+    expect(removeButton).toHaveAccessibleName('Remove member ' + successor.email)
+    await userEvent.click(menuButton)
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Edit roles',
+      'Transfer ownership',
+    ])
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Transfer ownership' }))
     expect(transferOwnershipMemberRoleMock).not.toHaveBeenCalled()
     expect(mockOpenModalConfirmation).toHaveBeenCalledWith(expect.objectContaining({ name: successor.email }))
     await mockOpenModalConfirmation.mock.calls[0][0].action()
