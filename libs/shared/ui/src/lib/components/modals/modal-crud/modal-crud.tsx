@@ -8,7 +8,7 @@ import Truncate from '../../truncate/truncate'
 
 export interface ModalCrudProps {
   children: ReactNode
-  title: string
+  title: ReactNode
   onClose: () => void
   onSubmit: FormEventHandler<HTMLFormElement>
   isEdit?: boolean

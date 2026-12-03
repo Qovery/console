@@ -15,6 +15,7 @@ interface EditRolesModalProps {
 }
 
 export function EditRolesModal({ member, organizationId, availableRoles, onClose }: EditRolesModalProps) {
+  const displayName = member.name?.trim() || member.email
   const assigned = getMemberRoles(member, availableRoles)
   const initialIds = assigned.flatMap(({ id }) => (id ? [id] : []))
   const methods = useForm({ defaultValues: { roleIds: initialIds }, mode: 'onChange' })
@@ -53,7 +54,11 @@ export function EditRolesModal({ member, organizationId, availableRoles, onClose
   return (
     <FormProvider {...methods}>
       <ModalCrud
-        title={`Edit ${member.name?.trim() || member.email} roles`}
+        title={
+          <span className="flex items-baseline gap-1.5 pr-8" title={displayName}>
+            Edit <span className="truncate">{displayName}</span> roles
+          </span>
+        }
         onClose={onClose}
         onSubmit={submit}
         submitLabel="Save roles"
@@ -68,6 +73,7 @@ export function EditRolesModal({ member, organizationId, availableRoles, onClose
         >
           <InputSelect
             label="Roles"
+            wrapLongLabels
             options={options}
             value={selected}
             onChange={field.onChange}

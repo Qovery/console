@@ -39,6 +39,26 @@ it('capitalizes built-in role labels and preserves custom names', async () => {
   expect(roleOption('devOPS')).toHaveAttribute('aria-selected', 'false')
 })
 
+it('finds roles that differ only at the end of a long label for a member with only an email', async () => {
+  const prefix = 'PlatformEngineering'.repeat(20)
+  const roles = [
+    { id: 'eu', name: prefix + '-europe' },
+    { id: 'us', name: prefix + '-america' },
+  ]
+  const email = 'a'.repeat(63) + '@' + 'b'.repeat(63) + '.example.org'
+  const member = { id: 'm', email, created_at: '', roles: [roles[0]] }
+  const { userEvent } = renderWithProviders(
+    <EditRolesModal organizationId="org" member={member} availableRoles={roles} onClose={jest.fn()} />
+  )
+
+  expect(screen.getByRole('heading', { name: `Edit ${email} roles` })).toBeInTheDocument()
+  await userEvent.type(roleSelect(), 'america')
+  expect(screen.getAllByRole('option')).toHaveLength(1)
+  await userEvent.click(roleOption(roles[1].name))
+  await userEvent.click(screen.getByRole('button', { name: 'Save roles' }))
+  expect(mockSave).toHaveBeenCalledWith({ organizationId: 'org', userId: 'm', roleIds: ['eu', 'us'] })
+})
+
 it('selects a search result with Enter and commits it only on Save', async () => {
   const { close, userEvent } = renderEditor()
   await userEvent.type(roleSelect(), 'Role 5{Enter}')

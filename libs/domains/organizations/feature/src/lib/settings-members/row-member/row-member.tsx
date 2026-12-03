@@ -21,6 +21,7 @@ import { dateMediumLocalFormat, dateUTCString, timeAgo } from '@qovery/shared/ut
 import { useCopyToClipboard } from '@qovery/shared/util-hooks'
 import { upperCaseFirstLetter } from '@qovery/shared/util-js'
 import { getMemberRoles, isOrganizationOwner } from '../member-roles'
+import { OverflowTooltip } from '../overflow-tooltip'
 import { OwnerActions } from './owner-actions'
 
 export type RowMemberProps = ({ member: Member; invite?: never } | { invite: InviteMember; member?: never }) & {
@@ -114,44 +115,48 @@ export function RowMember(props: RowMemberProps) {
               />
             </Indicator>
           )}
-          <div className="ml-3 truncate text-xs">
-            {activeMember?.name && <p className="truncate font-medium text-neutral">{activeMember.name}</p>}
-            <span className="truncate text-[11px] text-neutral-subtle">{member.email}</span>
-          </div>
+          <OverflowTooltip
+            className="ml-3 min-w-0 text-xs"
+            content={
+              <>
+                {activeMember?.name && <span className="block">{activeMember.name}</span>}
+                {member.email}
+              </>
+            }
+          >
+            {activeMember?.name && <span className="block truncate font-medium text-neutral">{activeMember.name}</span>}
+            <span className="block truncate text-[11px] text-neutral-subtle">{member.email}</span>
+          </OverflowTooltip>
         </div>
       </Table.Cell>
       <Table.Cell>
-        <Tooltip
-          disabled={!hasOverflow}
+        <OverflowTooltip
+          hasHiddenRoles={hasOverflow}
+          className="flex w-fit max-w-full items-center gap-1"
           content={
-            hasOverflow && (
-              <ul>
-                {roles.map((role) => (
-                  <li key={role.id || role.name}>{role.name}</li>
-                ))}
-              </ul>
-            )
+            <ul>
+              {roles.map((role) => (
+                <li key={role.id || role.name}>{role.name}</li>
+              ))}
+            </ul>
           }
-          classNameContent="max-w-xs break-words"
         >
-          <div className="flex w-fit max-w-full items-center gap-1" tabIndex={hasOverflow ? 0 : undefined}>
-            {visibleRoles.map((role) => (
-              <Badge
-                key={role.id || role.name}
-                size="sm"
-                variant="surface"
-                className="min-w-0 shrink text-[11px] font-medium"
-              >
-                <span className="truncate">{role.name}</span>
-              </Badge>
-            ))}
-            {hasOverflow && (
-              <Badge size="sm" variant="surface" className="whitespace-nowrap text-[11px] font-medium">
-                +{roles.length - visibleRoles.length}
-              </Badge>
-            )}
-          </div>
-        </Tooltip>
+          {visibleRoles.map((role) => (
+            <Badge
+              key={role.id || role.name}
+              size="sm"
+              variant="surface"
+              className="min-w-0 shrink text-[11px] font-medium"
+            >
+              <span className="truncate">{role.name}</span>
+            </Badge>
+          ))}
+          {hasOverflow && (
+            <Badge size="sm" variant="surface" className="whitespace-nowrap text-[11px] font-medium">
+              +{roles.length - visibleRoles.length}
+            </Badge>
+          )}
+        </OverflowTooltip>
       </Table.Cell>
       <Table.Cell className="whitespace-nowrap text-xs text-neutral">
         {invite ? (

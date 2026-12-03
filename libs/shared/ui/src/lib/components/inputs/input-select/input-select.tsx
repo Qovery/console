@@ -42,6 +42,7 @@ export interface InputSelectProps {
     icon?: ReactNode
     title?: string
   }
+  wrapLongLabels?: boolean
   isFilter?: boolean
   autoFocus?: boolean
   placeholder?: string
@@ -58,7 +59,7 @@ export interface InputSelectProps {
 // react-select forwards unknown props through `selectProps`, which lets the renderers below stay at module level.
 // Their identity must remain stable: a new component type on each render remounts the whole menu, which detaches the
 // option under the pointer and swallows in-flight clicks.
-type InputSelectCustomProps = Pick<InputSelectProps, 'menuListButton' | 'minInputLength'>
+type InputSelectCustomProps = Pick<InputSelectProps, 'menuListButton' | 'minInputLength' | 'wrapLongLabels'>
 
 // Read the custom props forwarded by `InputSelect` back from react-select's `selectProps`.
 const getCustomProps = ({ selectProps }: { selectProps: unknown }) => selectProps as InputSelectCustomProps
@@ -110,7 +111,12 @@ const Option = (props: OptionProps<Value, true, GroupBase<Value>>) => {
       ) : (
         <Icon iconName="check" className="w-4 opacity-0" />
       )}
-      <label className="ml-1 flex flex-col gap-0.5 truncate text-sm">
+      <label
+        className={clsx(
+          'ml-1 flex min-w-0 flex-col gap-0.5 text-sm',
+          getCustomProps(props).wrapLongLabels ? 'whitespace-normal [overflow-wrap:anywhere]' : 'truncate'
+        )}
+      >
         {props.label}
         {props.data.description && <span className="font-normal">{props.data.description}</span>}
       </label>
@@ -133,7 +139,9 @@ const Option = (props: OptionProps<Value, true, GroupBase<Value>>) => {
 const MultiValueLabel = (props: MultiValueProps<Value, true, GroupBase<Value>>) => (
   <span
     className={twMerge(
-      clsx('mr-1 flex text-sm', {
+      clsx('mr-1 text-sm', {
+        'block min-w-0 truncate': getCustomProps(props).wrapLongLabels,
+        flex: !getCustomProps(props).wrapLongLabels,
         'text-neutral-subtle': props.selectProps.isDisabled,
         'text-neutral': !props.selectProps.isDisabled,
       })
@@ -222,6 +230,7 @@ export function InputSelect({
   autoFocus = false,
   placeholder,
   menuListButton,
+  wrapLongLabels,
   menuPlacement = 'auto',
   maxMenuHeight = 300,
   filterOption = 'fuzzy',
@@ -296,6 +305,7 @@ export function InputSelect({
     options,
     isMulti,
     components: selectComponents,
+    wrapLongLabels,
     menuListButton,
     minInputLength,
     name: label,
