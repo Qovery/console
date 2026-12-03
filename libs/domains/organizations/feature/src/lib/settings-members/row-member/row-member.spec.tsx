@@ -82,13 +82,13 @@ describe('RowMember', () => {
     const trigger = screen.getByRole('group', { name: /remove member/i })
     await userEvent.hover(trigger)
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      /^You cannot remove the organization owner\. Please transfer ownership first$/
+      /^You cannot remove the organization owner\. Please transfer ownership first\.$/
     )
     await userEvent.unhover(trigger)
     await userEvent.tab()
     expect(trigger).toHaveFocus()
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      /^You cannot remove the organization owner\. Please transfer ownership first$/
+      /^You cannot remove the organization owner\. Please transfer ownership first\.$/
     )
     await userEvent.keyboard('{Enter}')
     expect(mockOpenModalConfirmation).not.toHaveBeenCalled()
