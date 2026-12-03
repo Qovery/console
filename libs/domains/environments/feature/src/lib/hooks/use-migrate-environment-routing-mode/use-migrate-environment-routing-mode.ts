@@ -17,6 +17,8 @@ export function useMigrateEnvironmentRoutingMode({ projectId }: { projectId: str
     onSuccess(_, { environmentId }) {
       queryClient.invalidateQueries({ queryKey: queries.environments.listStatuses(projectId).queryKey })
       queryClient.invalidateQueries({ queryKey: queries.environments.deploymentHistory({ environmentId }).queryKey })
+      // The history screens read V2, under one key per page size.
+      queryClient.invalidateQueries({ queryKey: [...queries.environments.deploymentHistoryV2._def, environmentId] })
       // The migration rewrites or removes the services' host variables.
       queryClient.invalidateQueries({ queryKey: queries.variables.list._def })
     },

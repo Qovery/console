@@ -32,6 +32,15 @@ it('refreshes the environment list so the routing capabilities follow the migrat
     queryKey: queries.environments.routingModeMigrationPlan({ environmentId: 'env' }).queryKey,
   })
   expect(invalidate).toHaveBeenCalledWith({ queryKey: queries.variables.list._def })
+  expect(invalidate).toHaveBeenCalledWith({
+    queryKey: queries.environments.listStatuses('project').queryKey,
+  })
+  expect(invalidate).toHaveBeenCalledWith({
+    queryKey: queries.environments.deploymentHistory({ environmentId: 'env' }).queryKey,
+  })
+  expect(invalidate).toHaveBeenCalledWith({
+    queryKey: [...queries.environments.deploymentHistoryV2._def, 'env'],
+  })
 })
 
 it('reads the routing state again when the migration fails, as it may be committed', async () => {
