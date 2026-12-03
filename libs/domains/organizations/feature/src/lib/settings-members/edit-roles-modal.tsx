@@ -36,6 +36,11 @@ export function EditRolesModal({ member, organizationId, availableRoles, onClose
     .filter(([, label]) => label.toUpperCase() !== MemberRoleEnum.OWNER)
     .map(([value, label]) => ({ value, label, isDisabled: selected.length >= MAX_ROLES && !selected.includes(value) }))
   const canSave = changed && selected.length > 0 && selected.length <= MAX_ROLES
+  const selectionHint = !selected.length
+    ? 'Select at least one role to save.'
+    : options.some((option) => option.isDisabled)
+      ? 'Deselect a role to choose another.'
+      : undefined
 
   const submit = methods.handleSubmit(async ({ roleIds }) => {
     if (!canSave || isSubmitting) return
@@ -73,7 +78,8 @@ export function EditRolesModal({ member, organizationId, availableRoles, onClose
         >
           <InputSelect
             label="Roles"
-            wrapLongLabels
+            hint={selectionHint}
+            wrapOptionLabels
             options={options}
             value={selected}
             onChange={field.onChange}

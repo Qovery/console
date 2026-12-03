@@ -146,6 +146,7 @@ it('requires at least one role and discards edits on Cancel', async () => {
   await userEvent.click(roleSelect())
   await userEvent.click(roleOption('Role 0'))
   expect(screen.getByRole('button', { name: 'Save roles' })).toBeDisabled()
+  expect(screen.getByText('Select at least one role to save.')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(close).toHaveBeenCalled()
   expect(mockSave).not.toHaveBeenCalled()
@@ -153,9 +154,11 @@ it('requires at least one role and discards edits on Cancel', async () => {
 
 it('allows replacing a role when all ten slots are in use', async () => {
   const { userEvent } = renderEditor(10)
+  expect(screen.getByText('Deselect a role to choose another.')).toBeInTheDocument()
   await userEvent.click(roleSelect())
   expect(roleOption('Role 10')).toHaveAttribute('aria-disabled', 'true')
   await userEvent.click(roleOption('Role 0'))
+  expect(screen.queryByText('Deselect a role to choose another.')).not.toBeInTheDocument()
   await userEvent.click(roleSelect())
   await userEvent.click(roleOption('Role 10'))
   await userEvent.click(roleSelect())

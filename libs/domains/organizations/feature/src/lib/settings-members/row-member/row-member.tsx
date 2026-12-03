@@ -4,10 +4,10 @@ import {
   type Member,
   type OrganizationAvailableRole,
 } from 'qovery-typescript-axios'
+import { useMemo } from 'react'
 import { IconEnum } from '@qovery/shared/enums'
 import {
   Avatar,
-  Badge,
   Button,
   DropdownMenu,
   Icon,
@@ -23,6 +23,7 @@ import { upperCaseFirstLetter } from '@qovery/shared/util-js'
 import { getMemberRoles, isOrganizationOwner } from '../member-roles'
 import { OverflowTooltip } from '../overflow-tooltip'
 import { OwnerActions } from './owner-actions'
+import { RoleBadges } from './role-badges'
 
 export type RowMemberProps = ({ member: Member; invite?: never } | { invite: InviteMember; member?: never }) & {
   transferOwnership?: (user: Member) => void
@@ -72,9 +73,7 @@ export function RowMember(props: RowMemberProps) {
   const displayName = activeMember?.name || member.email
   const name = displayName.split(' ')
   const isOwner = activeMember && isOrganizationOwner(activeMember, availableRoles)
-  const roles = getMemberRoles(member, availableRoles)
-  const hasOverflow = roles.length > 3
-  const visibleRoles = roles.slice(0, 3)
+  const roles = useMemo(() => getMemberRoles(member, availableRoles), [member, availableRoles])
   const lastActivity = activeMember?.last_activity_at
   const removeLabel = invite ? 'Revoke invite' : 'Remove member'
 
@@ -117,12 +116,7 @@ export function RowMember(props: RowMemberProps) {
           )}
           <OverflowTooltip
             className="ml-3 min-w-0 text-xs"
-            content={
-              <>
-                {activeMember?.name && <span className="block">{activeMember.name}</span>}
-                {member.email}
-              </>
-            }
+            labels={activeMember?.name ? [activeMember.name, member.email] : [member.email]}
           >
             {activeMember?.name && <span className="block truncate font-medium text-neutral">{activeMember.name}</span>}
             <span className="block truncate text-[11px] text-neutral-subtle">{member.email}</span>
@@ -130,33 +124,7 @@ export function RowMember(props: RowMemberProps) {
         </div>
       </Table.Cell>
       <Table.Cell>
-        <OverflowTooltip
-          hasHiddenRoles={hasOverflow}
-          className="flex w-fit max-w-full items-center gap-1"
-          content={
-            <ul>
-              {roles.map((role) => (
-                <li key={role.id || role.name}>{role.name}</li>
-              ))}
-            </ul>
-          }
-        >
-          {visibleRoles.map((role) => (
-            <Badge
-              key={role.id || role.name}
-              size="sm"
-              variant="surface"
-              className="min-w-0 shrink text-[11px] font-medium"
-            >
-              <span className="truncate">{role.name}</span>
-            </Badge>
-          ))}
-          {hasOverflow && (
-            <Badge size="sm" variant="surface" className="whitespace-nowrap text-[11px] font-medium">
-              +{roles.length - visibleRoles.length}
-            </Badge>
-          )}
-        </OverflowTooltip>
+        <RoleBadges roles={roles} />
       </Table.Cell>
       <Table.Cell className="whitespace-nowrap text-xs text-neutral">
         {invite ? (

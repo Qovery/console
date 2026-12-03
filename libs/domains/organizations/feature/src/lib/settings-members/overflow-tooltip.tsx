@@ -3,34 +3,40 @@ import { Tooltip } from '@qovery/shared/ui'
 
 interface OverflowTooltipProps {
   children: ReactNode
-  content: ReactNode
+  labels: string[]
   className: string
   hasHiddenRoles?: boolean
 }
 
-export function OverflowTooltip({ children, content, className, hasHiddenRoles = false }: OverflowTooltipProps) {
+export function OverflowTooltip({ children, labels, className, hasHiddenRoles = false }: OverflowTooltipProps) {
   const trigger = useRef<HTMLSpanElement>(null)
   const details = useRef<HTMLDivElement>(null)
   const [clipped, setClipped] = useState(false)
   const [open, setOpen] = useState(false)
   const enabled = hasHiddenRoles || clipped
+  const labelKey = JSON.stringify(labels)
 
   useLayoutEffect(() => {
-    if (hasHiddenRoles || !trigger.current) return
-    const labels = Array.from(trigger.current.querySelectorAll<HTMLElement>('.truncate'))
-    const measure = () => setClipped(labels.some((label) => label.scrollWidth > label.clientWidth))
+    const group = trigger.current
+    if (hasHiddenRoles || !group) return
+    const measure = () => {
+      const elements = Array.from(group.querySelectorAll<HTMLElement>('.truncate'))
+      const isClipped = elements.some((label) => label.scrollWidth > label.clientWidth)
+      setClipped(isClipped)
+      if (!isClipped) setOpen(false)
+    }
     measure()
     const observer = new ResizeObserver(measure)
-    labels.forEach((label) => observer.observe(label))
+    observer.observe(group)
     return () => observer.disconnect()
-  }, [children, hasHiddenRoles])
+  }, [labelKey, hasHiddenRoles])
 
   return (
     <Tooltip
       open={enabled && open}
       onOpenChange={(nextOpen) => {
         // Tabbing across the scrollable table can scroll the focused trigger into view.
-        if (nextOpen || !trigger.current?.matches(':focus-visible')) setOpen(nextOpen)
+        if (enabled && (nextOpen || !trigger.current?.matches(':focus-visible'))) setOpen(nextOpen)
       }}
       classNameContent="max-w-[min(20rem,calc(100vw-32px))]"
       content={
@@ -38,7 +44,11 @@ export function OverflowTooltip({ children, content, className, hasHiddenRoles =
           ref={details}
           className="max-h-[min(50vh,var(--radix-tooltip-content-available-height))] overflow-y-auto [overflow-wrap:anywhere]"
         >
-          {content}
+          <ul>
+            {labels.map((label, index) => (
+              <li key={index}>{label}</li>
+            ))}
+          </ul>
         </div>
       }
     >

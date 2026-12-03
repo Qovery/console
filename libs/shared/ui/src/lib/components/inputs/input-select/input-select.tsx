@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { type ReactNode, useEffect, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useState } from 'react'
 import Select, {
   type GroupBase,
   type MenuListProps,
@@ -42,7 +42,8 @@ export interface InputSelectProps {
     icon?: ReactNode
     title?: string
   }
-  wrapLongLabels?: boolean
+  /** Wrap labels in the menu and show multiple selections as a single clipped line in the control. */
+  wrapOptionLabels?: boolean
   isFilter?: boolean
   autoFocus?: boolean
   placeholder?: string
@@ -59,7 +60,7 @@ export interface InputSelectProps {
 // react-select forwards unknown props through `selectProps`, which lets the renderers below stay at module level.
 // Their identity must remain stable: a new component type on each render remounts the whole menu, which detaches the
 // option under the pointer and swallows in-flight clicks.
-type InputSelectCustomProps = Pick<InputSelectProps, 'menuListButton' | 'minInputLength' | 'wrapLongLabels'>
+type InputSelectCustomProps = Pick<InputSelectProps, 'menuListButton' | 'minInputLength' | 'wrapOptionLabels'>
 
 // Read the custom props forwarded by `InputSelect` back from react-select's `selectProps`.
 const getCustomProps = ({ selectProps }: { selectProps: unknown }) => selectProps as InputSelectCustomProps
@@ -114,7 +115,7 @@ const Option = (props: OptionProps<Value, true, GroupBase<Value>>) => {
       <label
         className={clsx(
           'ml-1 flex min-w-0 flex-col gap-0.5 text-sm',
-          getCustomProps(props).wrapLongLabels ? 'whitespace-normal [overflow-wrap:anywhere]' : 'truncate'
+          getCustomProps(props).wrapOptionLabels ? 'whitespace-normal [overflow-wrap:anywhere]' : 'truncate'
         )}
       >
         {props.label}
@@ -136,21 +137,31 @@ const Option = (props: OptionProps<Value, true, GroupBase<Value>>) => {
   )
 }
 
-const MultiValueLabel = (props: MultiValueProps<Value, true, GroupBase<Value>>) => (
-  <span
-    className={twMerge(
-      clsx('mr-1 text-sm', {
-        'block min-w-0 truncate': getCustomProps(props).wrapLongLabels,
-        flex: !getCustomProps(props).wrapLongLabels,
-        'text-neutral-subtle': props.selectProps.isDisabled,
-        'text-neutral': !props.selectProps.isDisabled,
-      })
-    )}
-  >
-    {props.data.label}
-    {props.index + 1 !== (props.selectProps.value as MultiValue<Value>).length && ', '}
-  </span>
-)
+const MultiValueLabel = (props: MultiValueProps<Value, true, GroupBase<Value>>) => {
+  const values = props.getValue()
+  const color = props.selectProps.isDisabled ? 'text-neutral-subtle' : 'text-neutral'
+
+  if (getCustomProps(props).wrapOptionLabels) {
+    if (props.index !== 0 || props.selectProps.inputValue) return null
+    return (
+      <span className={clsx('mr-1 min-w-0 truncate text-sm', color)}>
+        {values.map((option, index) => (
+          <Fragment key={option.value}>
+            {index > 0 && ', '}
+            <span>{option.label}</span>
+          </Fragment>
+        ))}
+      </span>
+    )
+  }
+
+  return (
+    <span className={clsx('mr-1 flex text-sm', color)}>
+      {props.data.label}
+      {props.index + 1 !== values.length && ', '}
+    </span>
+  )
+}
 
 const SingleValueLabel = (props: SingleValueProps<Value>) => (
   <span
@@ -230,7 +241,7 @@ export function InputSelect({
   autoFocus = false,
   placeholder,
   menuListButton,
-  wrapLongLabels,
+  wrapOptionLabels,
   menuPlacement = 'auto',
   maxMenuHeight = 300,
   filterOption = 'fuzzy',
@@ -305,7 +316,7 @@ export function InputSelect({
     options,
     isMulti,
     components: selectComponents,
-    wrapLongLabels,
+    wrapOptionLabels,
     menuListButton,
     minInputLength,
     name: label,
