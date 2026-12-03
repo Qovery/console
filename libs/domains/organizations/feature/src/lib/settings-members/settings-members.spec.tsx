@@ -299,11 +299,15 @@ describe('SettingsMembers', () => {
     expect(screen.queryByText(ownerMember.email)).not.toBeInTheDocument()
   })
 
-  it('uses the legacy owner role when the API returns an empty roles list', () => {
-    useMembersMock.mockReturnValue({ data: [{ ...ownerMember, roles: [] }, adminMember], isSuccess: true })
+  it('resolves a legacy owner by role ID for ordering, protected actions and transfer', () => {
+    const ownerWithRoleId = { ...ownerMember, roles: [], role: undefined, role_name: undefined }
+    useMembersMock.mockReturnValue({ data: [adminMember, ownerWithRoleId], isSuccess: true })
     renderWithProviders(<SettingsMembers />)
 
-    expect(screen.getByText('Owner')).toBeInTheDocument()
+    const firstMember = within(screen.getAllByRole('table')[0]).getAllByRole('row')[1]
+    expect(firstMember).toHaveTextContent(ownerMember.email)
+    expect(firstMember).toHaveTextContent('Owner')
+    expect(within(firstMember).queryByRole('button')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit roles for ' + ownerMember.name })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Member actions for ' + adminMember.name })).toBeInTheDocument()
   })

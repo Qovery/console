@@ -14,6 +14,6 @@ export function getMemberRoles(member: Member | InviteMember, availableRoles: Or
     : []
 }
 
-export function isOrganizationOwner(member: Member) {
-  return getMemberRoles(member).some((role) => role.name.toUpperCase() === MemberRoleEnum.OWNER)
+export function isOrganizationOwner(member: Member, availableRoles: OrganizationAvailableRole[] | undefined) {
+  return getMemberRoles(member, availableRoles).some((role) => role.name.toUpperCase() === MemberRoleEnum.OWNER)
 }

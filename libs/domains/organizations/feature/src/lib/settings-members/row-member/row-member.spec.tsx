@@ -1,6 +1,6 @@
 import { inviteMembersMock, membersMock } from '@qovery/shared/factories'
 import { TablePrimitives } from '@qovery/shared/ui'
-import { dateMediumLocalFormat, dateUTCString } from '@qovery/shared/util-dates'
+import { dateMediumLocalFormat } from '@qovery/shared/util-dates'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import RowMember, { type RowMemberProps } from './row-member'
 
@@ -116,7 +116,7 @@ describe('RowMember', () => {
 
     expect(dateLastActivity).toHaveTextContent(/ago/i)
     await userEvent.hover(dateLastActivity)
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(dateUTCString(lastActivity))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Mon, 03 Aug 2026 10:15:00 GMT$/)
     expect(dateCreatedAt).toHaveTextContent(dateMediumLocalFormat(baseMember.created_at))
   })
 

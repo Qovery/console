@@ -208,10 +208,10 @@ const MembersTable = (props: MembersTableProps) => {
   const [inviteSorting, setInviteSorting] = useState<SortingState>([])
 
   const membersWithOwnerFirst = useMemo(() => {
-    const index = members.findIndex(isOrganizationOwner)
+    const index = members.findIndex((member) => isOrganizationOwner(member, availableRoles))
     if (index <= 0) return members
     return [members[index], ...members.slice(0, index), ...members.slice(index + 1)]
-  }, [members])
+  }, [members, availableRoles])
 
   const membersTable = useReactTable({
     data: membersWithOwnerFirst,
@@ -290,7 +290,7 @@ const MembersTable = (props: MembersTableProps) => {
           {membersTable.getRowModel().rows.map((row) => (
             <RowMember
               key={row.original.id}
-              userIsOwner={Boolean(userIsOwner && isOrganizationOwner(userIsOwner))}
+              userIsOwner={Boolean(userIsOwner && isOrganizationOwner(userIsOwner, availableRoles))}
               member={row.original}
               availableRoles={availableRoles}
               editMemberRole={editMemberRole}

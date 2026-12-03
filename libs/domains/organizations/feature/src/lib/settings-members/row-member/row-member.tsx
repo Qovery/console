@@ -69,7 +69,7 @@ export function RowMember(props: RowMemberProps) {
   const invite = 'invitation_status' in member ? member : undefined
   const displayName = ('name' in member && member.name) || member.email
   const name = displayName.split(' ')
-  const isOwner = !invite && isOrganizationOwner(member)
+  const isOwner = !invite && isOrganizationOwner(member, availableRoles)
   const roles = getMemberRoles(member, availableRoles)
   const hiddenRoles = roles.slice(3)
   const lastActivity = 'last_activity_at' in member ? member.last_activity_at : undefined
