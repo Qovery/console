@@ -7,7 +7,11 @@ import {
 } from '@qovery/shared/factories'
 import { type ApplicationGeneralData } from '@qovery/shared/interfaces'
 import { getServiceGeneralDefaultValues } from './service-general-default-values'
-import { handleContainerSubmit, handleGitApplicationSubmit } from './service-general-settings-payloads'
+import {
+  handleContainerSubmit,
+  handleGitApplicationSubmit,
+  isImageSourceEdited,
+} from './service-general-settings-payloads'
 
 const toWire = (payload: object) => JSON.parse(JSON.stringify(payload))
 
@@ -109,7 +113,7 @@ describe('handleGitApplicationSubmit', () => {
       expect(getServiceGeneralDefaultValues(application)).toMatchObject(storedImage)
     })
 
-    it('should keep the stored source and send no Git field when the image is unchanged', () => {
+    it('should keep the stored source and send no Git field when the image is not edited', () => {
       const payload = toWire(handleGitApplicationSubmit({ ...data, ...storedImage }, application, [], []))
 
       expect(payload).toMatchObject({
@@ -131,10 +135,10 @@ describe('handleGitApplicationSubmit', () => {
       ['registry', { registry: 'other-registry-id' }],
       ['image name', { image_name: 'qovery/api' }],
       ['tag', { image_tag: '1.5.0' }],
-    ])('should send the image source when the %s changes', (_, change) => {
+    ])('should send the image source when the %s is edited', (_, change) => {
       const image = { ...storedImage, ...change }
 
-      const payload = toWire(handleGitApplicationSubmit({ ...data, ...image }, application, [], []))
+      const payload = toWire(handleGitApplicationSubmit({ ...data, ...image }, application, [], [], true))
 
       expect(payload.source).toEqual({
         image: { registry_id: image.registry, image_name: image.image_name, tag: image.image_tag },
@@ -142,6 +146,53 @@ describe('handleGitApplicationSubmit', () => {
       expect(payload).not.toHaveProperty('git_repository')
       expect(payload).not.toHaveProperty('build_mode')
       expect(payload).not.toHaveProperty('dockerfile_path')
+    })
+
+    it('should not send back the image the form opened with when the service moved to another tag', () => {
+      const refreshedApplication = {
+        ...application,
+        source: { image: { ...application.source.image, tag: '1.5.0' } },
+      }
+
+      const payload = toWire(
+        handleGitApplicationSubmit(
+          { ...data, ...storedImage, description: 'Edited while the service refreshed' },
+          refreshedApplication,
+          [],
+          []
+        )
+      )
+
+      expect(payload.description).toBe('Edited while the service refreshed')
+      expect(payload).not.toHaveProperty('source')
+    })
+
+    it('should send the edited image even when it matches the stored one', () => {
+      const payload = toWire(handleGitApplicationSubmit({ ...data, ...storedImage }, application, [], [], true))
+
+      expect(payload.source).toEqual({
+        image: { registry_id: 'registry-id', image_name: 'qovery/console', tag: '1.4.2' },
+      })
+    })
+
+    describe('isImageSourceEdited', () => {
+      const initialValues = getServiceGeneralDefaultValues(application)
+
+      it('should be false when the registry, image and tag are the ones the form opened with', () => {
+        expect(isImageSourceEdited({ ...data, ...storedImage }, initialValues)).toBe(false)
+      })
+
+      it.each([
+        ['registry', { registry: 'other-registry-id' }],
+        ['image name', { image_name: 'qovery/api' }],
+        ['tag', { image_tag: '1.5.0' }],
+      ])('should be true when the %s differs from the one the form opened with', (_, change) => {
+        expect(isImageSourceEdited({ ...data, ...storedImage, ...change }, initialValues)).toBe(true)
+      })
+
+      it('should ignore the other fields', () => {
+        expect(isImageSourceEdited({ ...data, ...storedImage, description: 'Other' }, initialValues)).toBe(false)
+      })
     })
 
     it('should not send Git fields when the API returns them empty', () => {

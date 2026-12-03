@@ -107,11 +107,20 @@ export interface DatabaseGeneralData {
   annotations_groups?: string[]
 }
 
+export const isImageSourceEdited = (
+  data: ApplicationGeneralData,
+  initialValues: Partial<ApplicationGeneralData> = {}
+): boolean =>
+  data.registry !== initialValues.registry ||
+  data.image_name !== initialValues.image_name ||
+  data.image_tag !== initialValues.image_tag
+
 export const handleGitApplicationSubmit = (
   data: ApplicationGeneralData,
   application: Application,
   labelsGroups: OrganizationLabelsGroupEnrichedResponse[],
-  annotationsGroups: OrganizationAnnotationsGroupResponse[]
+  annotationsGroups: OrganizationAnnotationsGroupResponse[],
+  isImageEdited = false
 ): ApplicationEditRequest => {
   let cloneApplication: ApplicationEditRequest = {
     ...application,
@@ -129,11 +138,8 @@ export const handleGitApplicationSubmit = (
   cloneApplication.auto_deploy = data.auto_deploy
 
   if (isImageApplication(application)) {
-    const { image } = application.source
-    const isImageChanged =
-      data.registry !== image.registry.id || data.image_name !== image.image_name || data.image_tag !== image.tag
-
-    if (isImageChanged) {
+    // Without an edit the API keeps the stored source: sending the form's copy could roll back a newer tag.
+    if (isImageEdited) {
       cloneApplication.source = {
         image: {
           registry_id: data.registry || '',

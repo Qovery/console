@@ -15,11 +15,13 @@ import {
   type ServiceGeneralData,
   buildServiceGeneralPayload,
   getServiceGeneralDefaultValues,
+  isImageSourceEdited,
   sortDatabaseVersionValues,
   useEditService,
   useService,
 } from '@qovery/domains/services/feature'
 import { SettingsHeading } from '@qovery/shared/console-shared'
+import { type ApplicationGeneralData } from '@qovery/shared/interfaces'
 import { Button, LoaderSpinner, STICKY_FORM_ACTIONS_CLASS_NAME, Section, useModal } from '@qovery/shared/ui'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
 import { ApplicationGeneralSettings } from './application-general-settings/application-general-settings'
@@ -109,6 +111,10 @@ function ServiceGeneralSettingsContent({ organization }: ServiceGeneralSettingsP
       data,
       labelsGroups,
       annotationsGroups,
+      isImageEdited: isImageSourceEdited(
+        data as ApplicationGeneralData,
+        methods.formState.defaultValues as Partial<ApplicationGeneralData> | undefined
+      ),
     })
 
     editService({
