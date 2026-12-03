@@ -95,67 +95,52 @@ export function AnnouncementBanner() {
     }
   }
 
-  const dismissButton = dismissible && (
-    <Button
-      type="button"
-      className={twMerge(BANNER_ICON_BUTTON_CLASSNAME, !hasMultiple && 'md:absolute md:right-2')}
-      variant="plain"
-      color={color}
-      onClick={handleDismiss}
-      aria-label="Dismiss"
-    >
-      <Icon iconName="xmark" />
-    </Button>
-  )
-
   return (
     <Banner
       color={color}
+      stackOnMobile
       className={twMerge(
-        'gap-2 max-md:h-10 max-md:py-0 md:gap-4',
+        'max-md:justify-start max-md:py-3',
         usesBannerDismissButton && 'md:px-12',
         hasMultiple && 'md:px-[170px]'
       )}
+      buttonLabel={hasActionButton ? buttonLabel : undefined}
+      buttonIconRight={hasActionButton ? 'arrow-up-right-from-square' : undefined}
+      onClickButton={hasActionButton ? () => window.open(buttonUrl, '_blank', 'noopener,noreferrer') : undefined}
+      dismissible={usesBannerDismissButton}
+      onDismiss={usesBannerDismissButton ? handleDismiss : undefined}
+      navigation={
+        hasMultiple && (
+          <BannerNavigation
+            currentIndex={currentIndex}
+            count={visibleBanners.length}
+            color={color}
+            onPrevious={handlePrev}
+            onNext={handleNext}
+          >
+            {dismissible && <div className="mx-3 h-4 w-px bg-current opacity-20" />}
+            {dismissible && (
+              <Button
+                type="button"
+                className={BANNER_ICON_BUTTON_CLASSNAME}
+                variant="plain"
+                color={color}
+                onClick={handleDismiss}
+                aria-label="Dismiss"
+              >
+                <Icon iconName="xmark" />
+              </Button>
+            )}
+          </BannerNavigation>
+        )
+      }
     >
       <Tooltip content={bannerText} side="bottom" classNameContent="max-w-[480px] text-center whitespace-normal">
-        <span
-          key={currentBannerKey}
-          tabIndex={0}
-          className="no-scrollbar group min-w-0 overflow-x-auto whitespace-nowrap max-md:flex-1 max-md:[container-type:inline-size] md:truncate"
-        >
-          <span className="group-hover:[animation-play-state:paused] group-focus:!animate-none max-md:block max-md:w-max motion-safe:max-md:animate-announcement-scroll">
-            {title && <strong>{title} </strong>}
-            {message}
-          </span>
+        <span className="block min-w-0 break-words text-left md:truncate md:text-center" title={bannerText}>
+          {title && <strong className="max-md:mb-1 max-md:block md:mr-2">{title}</strong>}
+          {message}
         </span>
       </Tooltip>
-      {hasActionButton && (
-        <Button
-          type="button"
-          color={color}
-          variant="solid"
-          onClick={() => window.open(buttonUrl, '_blank', 'noopener,noreferrer')}
-          aria-label={buttonLabel}
-          title={buttonLabel}
-        >
-          <span className="max-md:hidden">{buttonLabel}</span>
-          <Icon iconName="arrow-up-right-from-square" />
-        </Button>
-      )}
-      {hasMultiple ? (
-        <BannerNavigation
-          currentIndex={currentIndex}
-          count={visibleBanners.length}
-          color={color}
-          onPrevious={handlePrev}
-          onNext={handleNext}
-        >
-          {dismissible && <div className="mx-1 h-4 w-px bg-current opacity-20 md:mx-3" />}
-          {dismissButton}
-        </BannerNavigation>
-      ) : (
-        dismissButton
-      )}
     </Banner>
   )
 }

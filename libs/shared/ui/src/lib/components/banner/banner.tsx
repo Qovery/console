@@ -32,6 +32,7 @@ const BANNER_TO_BUTTON_COLOR: Record<BannerColor, 'brand' | 'yellow' | 'red'> = 
 
 export interface BannerProps extends BannerDivProps, VariantProps<typeof bannerVariants> {
   navigation?: ReactNode
+  stackOnMobile?: boolean
   buttonLabel?: string
   buttonIconRight?: IconName
   onClickButton?: () => void
@@ -93,6 +94,7 @@ export const Banner = forwardRef<HTMLDivElement, PropsWithChildren<BannerProps>>
   {
     children,
     navigation,
+    stackOnMobile = Boolean(navigation),
     buttonLabel,
     buttonIconRight,
     onClickButton,
@@ -111,18 +113,18 @@ export const Banner = forwardRef<HTMLDivElement, PropsWithChildren<BannerProps>>
       className={twMerge(
         bannerVariants({ color }),
         'relative',
-        navigation ? 'max-md:flex-wrap max-md:gap-2' : undefined,
+        stackOnMobile && 'max-md:flex-wrap max-md:gap-2',
         dismissible && 'max-md:pr-12',
         className
       )}
       ref={forwardedRef}
       {...props}
     >
-      {navigation ? <div className="min-w-0 basis-full text-center md:contents">{children}</div> : children}
+      {stackOnMobile ? <div className="min-w-0 basis-full text-center md:contents">{children}</div> : children}
       {buttonLabel && (
         <Button
           type="button"
-          className={navigation ? 'md:ml-4' : 'ml-4'}
+          className={stackOnMobile ? 'md:ml-4' : 'ml-4'}
           variant="solid"
           color={buttonColor}
           onClick={onClickButton}
@@ -135,7 +137,11 @@ export const Banner = forwardRef<HTMLDivElement, PropsWithChildren<BannerProps>>
       {dismissible && (
         <Button
           type="button"
-          className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center p-0"
+          className={twMerge(
+            'absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center p-0',
+            stackOnMobile && 'max-md:top-2 max-md:translate-y-0'
+          )}
+          variant={stackOnMobile ? 'plain' : undefined}
           color={buttonColor}
           onClick={onDismiss}
           aria-label="Dismiss"
