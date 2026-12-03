@@ -10,7 +10,11 @@ import {
   useAnnotationsGroups,
   useLabelsGroups,
 } from '@qovery/domains/organizations/feature'
-import { isBlueprintService, isEditableService } from '@qovery/domains/services/data-access'
+import {
+  isApplicationWithImageSource,
+  isBlueprintService,
+  isEditableService,
+} from '@qovery/domains/services/data-access'
 import {
   type ServiceGeneralData,
   buildServiceGeneralPayload,
@@ -117,10 +121,20 @@ function ServiceGeneralSettingsContent({ organization }: ServiceGeneralSettingsP
       ),
     })
 
-    editService({
-      serviceId,
-      payload,
-    })
+    editService(
+      {
+        serviceId,
+        payload,
+      },
+      {
+        // The saved image becomes the baseline, so later saves do not send it again over a newer one.
+        onSuccess: () => {
+          if (isApplicationWithImageSource(service)) {
+            methods.reset(data)
+          }
+        },
+      }
+    )
   })
 
   const openContainerRegistryCreateEditModal = () => {

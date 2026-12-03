@@ -1,10 +1,18 @@
 import { type AnyService } from '@qovery/domains/services/data-access'
 import { applicationFactoryMock, imageApplicationFactoryMock, organizationFactoryMock } from '@qovery/shared/factories'
-import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
+import { act, renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { ServiceGeneralSettings } from './service-general-settings'
 
 const mockEditService = jest.fn()
+const mockServiceListeners = new Set<() => void>()
 let mockService: AnyService
+
+// Updates the service without remounting the form, like a query refetch does.
+const setMockService = (service: AnyService) =>
+  act(() => {
+    mockService = service
+    mockServiceListeners.forEach((listener) => listener())
+  })
 
 jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
@@ -23,7 +31,16 @@ jest.mock('@qovery/domains/organizations/feature', () => ({
 
 jest.mock('@qovery/domains/services/feature', () => ({
   ...jest.requireActual('@qovery/domains/services/feature'),
-  useService: () => ({ data: mockService }),
+  useService: () => {
+    jest.requireActual('react').useSyncExternalStore(
+      (listener: () => void) => {
+        mockServiceListeners.add(listener)
+        return () => mockServiceListeners.delete(listener)
+      },
+      () => mockService
+    )
+    return { data: mockService }
+  },
   useEditService: () => ({ mutate: mockEditService, isLoading: false }),
 }))
 
@@ -42,13 +59,14 @@ jest.mock('./application-general-settings/application-general-settings', () => (
 describe('ServiceGeneralSettings', () => {
   const organization = organizationFactoryMock(1)[0]
   const imageApplication = imageApplicationFactoryMock(1)[0]
-  const refreshedImageApplication = {
+  const withTag = (tag: string) => ({
     ...imageApplication,
-    source: { image: { ...imageApplication.source.image, tag: '1.5.0' } },
-  }
+    source: { image: { ...imageApplication.source.image, tag } },
+  })
 
   beforeEach(() => {
-    mockEditService.mockClear()
+    mockEditService.mockReset()
+    mockServiceListeners.clear()
     mockService = imageApplication
   })
 
@@ -67,11 +85,10 @@ describe('ServiceGeneralSettings', () => {
   })
 
   it('should not send the stale image source when the service refreshes while the form is open', async () => {
-    const { userEvent, rerender } = renderWithProviders(<ServiceGeneralSettings organization={organization} />)
+    const { userEvent } = renderWithProviders(<ServiceGeneralSettings organization={organization} />)
     await screen.findByLabelText('Description')
 
-    mockService = refreshedImageApplication
-    rerender(<ServiceGeneralSettings organization={organization} />)
+    setMockService(withTag('1.5.0'))
     const description = screen.getByLabelText('Description')
     await userEvent.clear(description)
     await userEvent.type(description, 'Edited during the refresh')
@@ -96,6 +113,29 @@ describe('ServiceGeneralSettings', () => {
     expect(payload.source).toEqual({
       image: { registry_id: 'registry-id', image_name: 'qovery/console', tag: '1.6.0' },
     })
+  })
+
+  it('should not send the saved image source again when only the description changes afterwards', async () => {
+    mockEditService.mockImplementation((_, options) => options?.onSuccess?.())
+    const { userEvent } = renderWithProviders(<ServiceGeneralSettings organization={organization} />)
+
+    const tag = await screen.findByLabelText('Image tag')
+    await userEvent.clear(tag)
+    await userEvent.type(tag, '1.6.0')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(mockEditService).toHaveBeenCalledTimes(1))
+    expect(mockEditService.mock.calls[0][0].payload.source.image.tag).toBe('1.6.0')
+
+    setMockService(withTag('1.7.0'))
+    const description = screen.getByLabelText('Description')
+    await userEvent.clear(description)
+    await userEvent.type(description, 'Edited after the save')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(mockEditService).toHaveBeenCalledTimes(2))
+    const { payload } = mockEditService.mock.calls[1][0]
+    expect(payload.description).toBe('Edited after the save')
+    expect(payload.source).toBeUndefined()
   })
 
   it('should send the Git repository and no source for a Git application', async () => {
