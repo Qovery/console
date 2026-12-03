@@ -408,6 +408,7 @@ module.exports = {
       },
       outlineColor: ({ theme }) => theme('borderColor'),
       animation: {
+        'announcement-scroll': 'announcementScroll 22s linear infinite',
         'action-bar-fade-in': '0.35s cubic-bezier(0.21, 1.02, 0.73, 1) 0s 1 normal forwards actionBarFadeIn',
         'action-bar-fade-out': '0.2s cubic-bezier(0.06, 0.71, 0.55, 1) 0s 1 normal forwards actionBarFadeOut',
 
@@ -464,6 +465,10 @@ module.exports = {
         scrollVertical: {
           from: { transform: 'translateY(-50%)' },
           to: { transform: 'translateY(0)' },
+        },
+        announcementScroll: {
+          '0%, 8%': { transform: 'translateX(0)' },
+          '92%, 100%': { transform: 'translateX(min(0px, calc(100cqw - 100%)))' },
         },
         scrollHorizontal: {
           from: { transform: 'translateX(0)' },
