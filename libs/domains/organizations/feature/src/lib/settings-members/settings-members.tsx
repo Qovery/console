@@ -55,7 +55,7 @@ const { Table } = TablePrimitives
 const memberColumnHelper = createColumnHelper<Member>()
 const inviteColumnHelper = createColumnHelper<InviteMember>()
 
-const memberTableClass = 'w-full min-w-[960px] table-fixed'
+const memberTableClass = 'w-full min-w-[960px] table-fixed [&_td]:h-12'
 const columnWidths = ['33%', 'auto', '160px', '144px', '120px']
 
 const Skeleton = () => {
@@ -64,7 +64,7 @@ const Skeleton = () => {
       <Table.Header>
         <Table.Row className="divide-x divide-neutral text-xs">
           {columnWidths.map((width, index) => (
-            <Table.ColumnHeaderCell key={width} style={{ width }} className="font-medium text-neutral last:text-right">
+            <Table.ColumnHeaderCell key={width} style={{ width }} className="h-9 text-neutral-subtle last:text-right">
               <SkeletonPrimitive height={16} width={index === 0 ? 140 : 72} show={true} />
             </Table.ColumnHeaderCell>
           ))}
@@ -75,7 +75,7 @@ const Skeleton = () => {
           <Table.Row key={rowIndex} className="divide-x divide-neutral">
             <Table.Cell className="px-0">
               <div className="flex h-full items-center justify-between pr-4">
-                <div className="flex items-center px-4 py-3">
+                <div className="flex items-center px-4 py-1.5">
                   <SkeletonPrimitive className="shrink-0" width={32} height={32} rounded show={true} />
                   <div className="ml-3 flex flex-col gap-1">
                     <SkeletonPrimitive width={120} height={16} show={true} />
@@ -243,7 +243,8 @@ const MembersTable = (props: MembersTableProps) => {
     },
   })
 
-  const userIsOwner = members.find((member) => member.id === userId)
+  const currentMember = members.find((member) => member.id === userId)
+  const userIsOwner = Boolean(currentMember && isOrganizationOwner(currentMember, availableRoles))
 
   return (
     <>
@@ -255,7 +256,7 @@ const MembersTable = (props: MembersTableProps) => {
                 <Table.ColumnHeaderCell
                   key={header.id}
                   style={{ width: columnWidths[index] }}
-                  className="font-medium text-neutral last:text-right"
+                  className="h-9 text-neutral-subtle last:text-right"
                 >
                   {header.isPlaceholder ? null : index === 0 ? (
                     membersCountLabel
@@ -286,7 +287,10 @@ const MembersTable = (props: MembersTableProps) => {
           {membersTable.getRowModel().rows.map((row) => (
             <RowMember
               key={row.original.id}
-              userIsOwner={Boolean(userIsOwner && isOrganizationOwner(userIsOwner, availableRoles))}
+              userIsOwner={userIsOwner}
+              transferCandidates={
+                userIsOwner && row.original.id === userId ? members.filter(({ id }) => id !== userId) : undefined
+              }
               member={row.original}
               availableRoles={availableRoles}
               editMemberRole={editMemberRole}
@@ -305,7 +309,7 @@ const MembersTable = (props: MembersTableProps) => {
                   <Table.ColumnHeaderCell
                     key={header.id}
                     style={{ width: columnWidths[index] }}
-                    className="font-medium text-neutral last:text-right"
+                    className="h-9 text-neutral-subtle last:text-right"
                   >
                     {header.isPlaceholder ? null : header.column.getCanSort() ? (
                       <button
@@ -441,15 +445,9 @@ export function SettingsMembers() {
   const onClickTransferOwnership = (user: Member) => {
     openModalConfirmation({
       title: 'Confirm ownership transfer',
-      description: 'Confirm by entering the member name',
-      name: user?.name,
-      action: async () => {
-        try {
-          await transferOwnershipMemberRole({ organizationId, userId: user.id })
-        } catch (error) {
-          console.error(error)
-        }
-      },
+      description: user.name ? 'Confirm by entering the member name' : 'Confirm by entering the member email',
+      name: user.name || user.email,
+      action: () => transferOwnershipMemberRole({ organizationId, userId: user.id }),
     })
   }
 

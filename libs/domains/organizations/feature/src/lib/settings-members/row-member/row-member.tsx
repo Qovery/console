@@ -21,6 +21,7 @@ import { dateMediumLocalFormat, dateUTCString, timeAgo } from '@qovery/shared/ut
 import { useCopyToClipboard } from '@qovery/shared/util-hooks'
 import { upperCaseFirstLetter } from '@qovery/shared/util-js'
 import { getMemberRoles, isOrganizationOwner } from '../member-roles'
+import { OwnerActions } from './owner-actions'
 
 export type RowMemberProps = ({ member: Member; invite?: never } | { invite: InviteMember; member?: never }) & {
   transferOwnership?: (user: Member) => void
@@ -29,6 +30,7 @@ export type RowMemberProps = ({ member: Member; invite?: never } | { invite: Inv
   deleteInviteMember?: (inviteId: string) => void
   resendInvite?: (inviteId: string, data: InviteMemberRequest) => void
   availableRoles?: OrganizationAvailableRole[]
+  transferCandidates?: Member[]
   userIsOwner?: boolean
 }
 
@@ -59,6 +61,7 @@ export function RowMember(props: RowMemberProps) {
     deleteMember,
     deleteInviteMember,
     transferOwnership,
+    transferCandidates,
     resendInvite,
     userIsOwner,
   } = props
@@ -72,7 +75,7 @@ export function RowMember(props: RowMemberProps) {
   const isOwner = activeMember && isOrganizationOwner(activeMember, availableRoles)
   const roles = getMemberRoles(member, availableRoles)
   const hasOverflow = roles.length > 3
-  const visibleRoles = hasOverflow ? roles.slice(0, 2) : roles
+  const visibleRoles = roles.slice(0, 3)
   const lastActivity = activeMember?.last_activity_at
   const removeLabel = invite ? 'Revoke invite' : 'Remove member'
 
@@ -87,7 +90,7 @@ export function RowMember(props: RowMemberProps) {
   return (
     <Table.Row className="divide-x divide-neutral">
       <Table.Cell className="px-0">
-        <div className="flex items-center px-4 py-3">
+        <div className="flex items-center px-4 py-1.5">
           {name && (
             <Indicator
               className="bottom-1 right-1"
@@ -114,8 +117,8 @@ export function RowMember(props: RowMemberProps) {
             </Indicator>
           )}
           <div className="ml-3 truncate text-xs">
-            {activeMember?.name && <p className="mb-1 truncate font-medium text-neutral">{activeMember.name}</p>}
-            <span className="truncate text-neutral-subtle">{member.email}</span>
+            {activeMember?.name && <p className="truncate font-medium text-neutral">{activeMember.name}</p>}
+            <span className="truncate text-[11px] text-neutral-subtle">{member.email}</span>
           </div>
         </div>
       </Table.Cell>
@@ -133,15 +136,20 @@ export function RowMember(props: RowMemberProps) {
           }
           classNameContent="max-w-xs break-words"
         >
-          <div className="flex items-center gap-1" tabIndex={hasOverflow ? 0 : undefined}>
+          <div className="flex w-fit max-w-full items-center gap-1" tabIndex={hasOverflow ? 0 : undefined}>
             {visibleRoles.map((role) => (
-              <Badge key={role.id || role.name} size="sm" variant="surface" className="min-w-0 shrink font-medium">
+              <Badge
+                key={role.id || role.name}
+                size="sm"
+                variant="surface"
+                className="min-w-0 shrink text-[11px] font-medium"
+              >
                 <span className="truncate">{role.name}</span>
               </Badge>
             ))}
             {hasOverflow && (
-              <Badge size="sm" variant="surface" className="whitespace-nowrap font-medium">
-                +{roles.length - visibleRoles.length} roles
+              <Badge size="sm" variant="surface" className="whitespace-nowrap text-[11px] font-medium">
+                +{roles.length - visibleRoles.length}
               </Badge>
             )}
           </div>
@@ -164,7 +172,9 @@ export function RowMember(props: RowMemberProps) {
         </Tooltip>
       </Table.Cell>
       <Table.Cell>
-        {!isOwner && (
+        {isOwner ? (
+          <OwnerActions displayName={displayName} candidates={transferCandidates} onTransfer={transferOwnership} />
+        ) : (
           <div className="flex items-center justify-end gap-1">
             {(invite || userIsOwner) && (
               <DropdownMenu.Root>

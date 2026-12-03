@@ -74,17 +74,27 @@ describe('RowMember', () => {
     expect(baseElement).toBeTruthy()
   })
 
-  it('renders the owner as read-only', () => {
-    renderRowMember({ member: { ...baseMember, roles: [{ id: 'owner', name: 'Owner' }] } })
-    expect(screen.getByText('Owner')).toBeInTheDocument()
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  it('explains why the owner cannot be removed on hover and keyboard focus', async () => {
+    const { userEvent } = renderRowMember({ member: { ...baseMember, roles: [{ id: 'owner', name: 'Owner' }] } })
+    const remove = screen.getByRole('button', { name: /remove member/i })
+    expect(remove).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /transfer ownership|edit roles/i })).not.toBeInTheDocument()
+    const trigger = screen.getByRole('group', { name: /remove member/i })
+    await userEvent.hover(trigger)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('You cannot remove the organization owner.')
+    await userEvent.unhover(trigger)
+    await userEvent.tab()
+    expect(trigger).toHaveFocus()
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('You cannot remove the organization owner.')
+    await userEvent.keyboard('{Enter}')
+    expect(mockOpenModalConfirmation).not.toHaveBeenCalled()
   })
 
   it.each([
     { count: 1, visible: 1, summary: '' },
     { count: 3, visible: 3, summary: '' },
-    { count: 4, visible: 2, summary: '+2 roles' },
-    { count: 10, visible: 2, summary: '+8 roles' },
+    { count: 4, visible: 3, summary: '+1' },
+    { count: 10, visible: 3, summary: '+7' },
   ])('shows the badges for $count roles in API order', ({ count, visible, summary }) => {
     const roles = Array.from({ length: count }, (_, i) => ({ id: String(i), name: 'Operations team ' + i }))
     renderRowMember({ member: { ...baseMember, roles } })

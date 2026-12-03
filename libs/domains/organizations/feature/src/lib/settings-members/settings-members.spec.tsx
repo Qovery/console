@@ -327,7 +327,7 @@ describe('SettingsMembers', () => {
       const table = within(screen.getAllByRole('table')[0])
       const ownerRow = within(table.getAllByRole('row')[1])
       expect(ownerRow.getByText('Owner')).toBeInTheDocument()
-      expect(ownerRow.queryByRole('button')).not.toBeInTheDocument()
+      expect(ownerRow.getByRole('button', { name: /remove member/i })).toBeDisabled()
       await userEvent.click(table.getByRole('button', { name: 'Roles' }))
       await userEvent.click(screen.getByRole('menuitem', { name: 'Owner' }))
       expect(table.getByText(owner.email)).toBeInTheDocument()
@@ -349,9 +349,24 @@ describe('SettingsMembers', () => {
     const firstMember = within(screen.getAllByRole('table')[0]).getAllByRole('row')[1]
     expect(firstMember).toHaveTextContent(ownerMember.email)
     expect(firstMember).toHaveTextContent('Owner')
-    expect(within(firstMember).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(firstMember).getByRole('button', { name: /remove member/i })).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Edit roles for ' + ownerMember.name })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Member actions for ' + adminMember.name })).toBeInTheDocument()
+  })
+
+  it('lets the owner choose an active successor from their own row before confirming', async () => {
+    const successor = { ...adminMember, name: undefined }
+    useMembersMock.mockReturnValue({ data: [ownerMember, successor], isSuccess: true })
+    const { userEvent } = renderWithProviders(<SettingsMembers />)
+    const ownerRow = within(within(screen.getAllByRole('table')[0]).getAllByRole('row')[1])
+    await userEvent.click(ownerRow.getByRole('button', { name: 'Transfer ownership' }))
+    const menu = within(screen.getByRole('menu', { name: 'Transfer ownership' }))
+    expect(menu.getAllByRole('menuitem')).toHaveLength(1)
+    await userEvent.click(menu.getByRole('menuitem', { name: successor.email }))
+    expect(transferOwnershipMemberRoleMock).not.toHaveBeenCalled()
+    expect(mockOpenModalConfirmation).toHaveBeenCalledWith(expect.objectContaining({ name: successor.email }))
+    await mockOpenModalConfirmation.mock.calls[0][0].action()
+    expect(transferOwnershipMemberRoleMock).toHaveBeenCalledWith({ organizationId: 'org-1', userId: successor.id })
   })
 
   it('should open confirmation and transfer ownership', async () => {
