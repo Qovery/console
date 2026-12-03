@@ -2,7 +2,7 @@ import { type Member, type OrganizationAvailableRole } from 'qovery-typescript-a
 import { useState } from 'react'
 import { FormProvider, useController, useForm } from 'react-hook-form'
 import { MemberRoleEnum } from '@qovery/shared/enums'
-import { Checkbox, InputText, ModalCrud } from '@qovery/shared/ui'
+import { Checkbox, InputText, ModalCrud, useModal } from '@qovery/shared/ui'
 import { useEditMemberRole } from '../hooks/use-edit-member-role/use-edit-member-role'
 import { getMemberRoles } from './member-roles'
 
@@ -19,11 +19,13 @@ export function EditRolesModal({ member, organizationId, availableRoles, onClose
   const assigned = getMemberRoles(member, availableRoles)
   const initialIds = assigned.flatMap(({ id }) => (id ? [id] : []))
   const methods = useForm({ defaultValues: { roleIds: initialIds }, mode: 'onChange' })
+  const { isSubmitting } = methods.formState
   const { field } = useController({ name: 'roleIds', control: methods.control })
   const selected = field.value
   const changed = selected.length !== initialIds.length || selected.some((id) => !initialIds.includes(id))
   const [search, setSearch] = useState('')
-  const edit = useEditMemberRole()
+  const { mutateAsync: saveRoles } = useEditMemberRole()
+  const { setModalDismissible } = useModal()
   const options = new Map(availableRoles.map((role) => [role.id, role.name]))
   for (const role of assigned) {
     if (role.id) options.set(role.id, role.name)
@@ -36,12 +38,15 @@ export function EditRolesModal({ member, organizationId, availableRoles, onClose
   const canSave = changed && selected.length > 0 && selected.length <= MAX_ROLES
 
   const submit = methods.handleSubmit(async ({ roleIds }) => {
-    if (!canSave || edit.isLoading) return
+    if (!canSave || isSubmitting) return
+    setModalDismissible(false)
     try {
-      await edit.mutateAsync({ organizationId, userId: member.id, roleIds })
+      await saveRoles({ organizationId, userId: member.id, roleIds })
     } catch {
       // The mutation displays the API error. Keep the selection for retry.
       return
+    } finally {
+      setModalDismissible(true)
     }
     onClose()
   })
@@ -54,16 +59,23 @@ export function EditRolesModal({ member, organizationId, availableRoles, onClose
         onClose={onClose}
         onSubmit={submit}
         submitLabel="Save roles"
-        submitDisabled={!canSave || edit.isLoading}
-        loading={edit.isLoading}
+        submitDisabled={!canSave || isSubmitting}
+        cancelDisabled={isSubmitting}
+        loading={isSubmitting}
       >
-        <InputText
-          name="search"
-          label="Search roles"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-        <fieldset disabled={edit.isLoading} className="mt-3 max-h-64 overflow-y-auto rounded border border-neutral p-1">
+        <div
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.preventDefault()
+          }}
+        >
+          <InputText
+            name="search"
+            label="Search roles"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </div>
+        <fieldset disabled={isSubmitting} className="mt-3 max-h-64 overflow-y-auto rounded border border-neutral p-1">
           <legend className="sr-only">Member roles</legend>
           {visible.map(([id, name]) => {
             const checked = selected.includes(id)
@@ -75,7 +87,7 @@ export function EditRolesModal({ member, organizationId, availableRoles, onClose
               >
                 <Checkbox
                   checked={checked}
-                  disabled={disabled || edit.isLoading}
+                  disabled={disabled || isSubmitting}
                   onCheckedChange={() =>
                     field.onChange(checked ? selected.filter((value) => value !== id) : [...selected, id])
                   }

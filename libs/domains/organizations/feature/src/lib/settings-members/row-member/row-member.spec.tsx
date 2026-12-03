@@ -80,15 +80,18 @@ describe('RowMember', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
-  it.each([1, 3, 10])('shows up to three badges for %i roles in API order', (count) => {
+  it.each([
+    { count: 1, overflow: [] },
+    { count: 3, overflow: [] },
+    { count: 4, overflow: ['1 more role'] },
+    { count: 10, overflow: ['7 more roles'] },
+  ])('shows up to three badges for $count roles in API order', ({ count, overflow }) => {
     const roles = Array.from({ length: count }, (_, i) => ({ id: String(i), name: 'Operations team ' + i }))
     renderRowMember({ member: { ...baseMember, roles } })
-    const visible = screen.getAllByRole('cell')[1]
-    expect(
-      Array.from(visible.querySelectorAll('[tabindex]'))
-        .slice(0, 3)
-        .map((tag) => tag.textContent)
-    ).toEqual(roles.slice(0, 3).map(({ name }) => name))
+    const roleCell = screen.getAllByRole('cell')[1]
+    const expected = [...roles.slice(0, 3).map(({ name }) => name), ...overflow]
+    expect(roleCell).toHaveAccessibleName(expected.join(' '))
+    expect(roleCell.querySelectorAll('[tabindex="0"]')).toHaveLength(expected.length)
   })
 
   it('reveals overflow roles on hover and keyboard focus', async () => {
@@ -100,7 +103,7 @@ describe('RowMember', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Operations team 9')
     await userEvent.unhover(overflow)
     for (let i = 0; i < 4; i++) await userEvent.tab()
-    expect(overflow).toHaveFocus()
+    expect(overflow.parentElement).toHaveFocus()
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Operations team 3')
   })
 

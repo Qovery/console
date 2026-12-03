@@ -16,6 +16,7 @@ export interface ModalCrudProps {
   description?: ReactNode
   submitLabel?: string
   submitDisabled?: boolean
+  cancelDisabled?: boolean
   forServiceName?: string
   onDelete?: () => void
   deleteButtonLabel?: string
@@ -38,6 +39,7 @@ export function ModalCrud(props: ModalCrudProps) {
     onDelete,
     submitLabel,
     submitDisabled,
+    cancelDisabled,
     deleteButtonLabel,
     howItWorks = null,
     customLoader = null,
@@ -95,6 +97,7 @@ export function ModalCrud(props: ModalCrudProps) {
             variant="plain"
             color="neutral"
             size="lg"
+            disabled={cancelDisabled}
             onClick={() => onClose()}
           >
             Cancel

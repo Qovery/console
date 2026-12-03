@@ -2,7 +2,7 @@ import { type InviteMember, type Member, type OrganizationAvailableRole } from '
 import { MemberRoleEnum } from '@qovery/shared/enums'
 
 export function getMemberRoles(member: Member | InviteMember, availableRoles: OrganizationAvailableRole[] = []) {
-  if ('roles' in member && member.roles) return member.roles
+  if ('roles' in member && member.roles?.length) return member.roles
 
   const legacyName = member.role_name || member.role
   const match = availableRoles.find((role) =>

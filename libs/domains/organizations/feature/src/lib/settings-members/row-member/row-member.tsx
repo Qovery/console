@@ -19,7 +19,7 @@ import {
 } from '@qovery/shared/ui'
 import { dateMediumLocalFormat, dateUTCString, timeAgo } from '@qovery/shared/util-dates'
 import { useCopyToClipboard } from '@qovery/shared/util-hooks'
-import { upperCaseFirstLetter } from '@qovery/shared/util-js'
+import { pluralize, upperCaseFirstLetter } from '@qovery/shared/util-js'
 import { getMemberRoles, isOrganizationOwner } from '../member-roles'
 
 export interface RowMemberProps {
@@ -84,9 +84,9 @@ export function RowMember(props: RowMemberProps) {
     })
 
   return (
-    <Table.Row className="divide-x divide-neutral [&>td]:h-12">
+    <Table.Row className="divide-x divide-neutral">
       <Table.Cell className="px-0">
-        <div className="flex items-center px-4 py-1">
+        <div className="flex items-center px-4 py-3">
           {name && (
             <Indicator
               className="bottom-1 right-1"
@@ -112,11 +112,9 @@ export function RowMember(props: RowMemberProps) {
               />
             </Indicator>
           )}
-          <div className="ml-3 min-w-0 text-sm">
-            {'name' in member && member.name && <p className="truncate font-medium text-neutral">{member.name}</p>}
-            <span className={invite ? 'block truncate font-medium' : 'block truncate text-neutral-subtle'}>
-              {member.email}
-            </span>
+          <div className="ml-3 truncate text-xs">
+            {'name' in member && member.name && <p className="mb-1 truncate font-medium text-neutral">{member.name}</p>}
+            <span className="truncate text-neutral-subtle">{member.email}</span>
           </div>
         </div>
       </Table.Cell>
@@ -140,14 +138,17 @@ export function RowMember(props: RowMemberProps) {
               }
               classNameContent="max-w-xs break-words"
             >
-              <Badge size="sm" variant="surface" tabIndex={0} aria-label={hiddenRoles.length + ' more roles'}>
-                +{hiddenRoles.length}
+              <Badge size="sm" variant="surface" className="relative" tabIndex={0}>
+                <span aria-hidden="true">+{hiddenRoles.length}</span>
+                <span className="sr-only">
+                  {hiddenRoles.length} more {pluralize(hiddenRoles.length, 'role')}
+                </span>
               </Badge>
             </Tooltip>
           )}
         </div>
       </Table.Cell>
-      <Table.Cell className="whitespace-nowrap">
+      <Table.Cell className="whitespace-nowrap text-xs text-neutral">
         {invite ? (
           upperCaseFirstLetter(invite.invitation_status)
         ) : lastActivity ? (
@@ -158,7 +159,7 @@ export function RowMember(props: RowMemberProps) {
           '—'
         )}
       </Table.Cell>
-      <Table.Cell className="whitespace-nowrap">
+      <Table.Cell className="whitespace-nowrap text-xs text-neutral">
         <Tooltip content={dateUTCString(member.created_at)}>
           <span data-testid="created-at">{dateMediumLocalFormat(member.created_at)}</span>
         </Tooltip>

@@ -200,6 +200,7 @@ describe('mutations.editMemberRole', () => {
       await mutations.editMemberRole({ organizationId: 'org', userId: 'member', roleIds: ['first', 'second'] })
       const [[request]] = adapter.mock.calls
       expect(request.method).toBe('put')
+      expect(request.url).toMatch(/\/organization\/org\/member$/)
       expect(JSON.parse(request.data)).toEqual({ user_id: 'member', role_ids: ['first', 'second'] })
     } finally {
       axios.defaults.adapter = originalAdapter

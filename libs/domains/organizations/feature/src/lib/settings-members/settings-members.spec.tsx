@@ -280,6 +280,15 @@ describe('SettingsMembers', () => {
     expect(screen.queryByText(ownerMember.email)).not.toBeInTheDocument()
   })
 
+  it('uses the legacy owner role when the API returns an empty roles list', () => {
+    useMembersMock.mockReturnValue({ data: [{ ...ownerMember, roles: [] }, adminMember], isSuccess: true })
+    renderWithProviders(<SettingsMembers />)
+
+    expect(screen.getByText('Owner')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit roles for ' + ownerMember.name })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Member actions for ' + adminMember.name })).toBeInTheDocument()
+  })
+
   it('should open confirmation and transfer ownership', async () => {
     const { userEvent } = renderWithProviders(<SettingsMembers />)
 

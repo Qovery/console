@@ -55,7 +55,7 @@ const memberColumnHelper = createColumnHelper<Member>()
 const inviteColumnHelper = createColumnHelper<InviteMember>()
 
 const memberTableClass = 'w-full min-w-[860px] table-fixed'
-const columnWidths = { member: '30%', roles: 'auto', activity: '144px', created: '144px', actions: '120px' }
+const columnWidths = { member: '30%', roles: '32%', activity: '14%', created: 'auto', actions: '120px' }
 
 const MemberColumns = () => (
   <colgroup>
@@ -70,9 +70,9 @@ const Skeleton = () => {
     <Table.Root className={memberTableClass}>
       <MemberColumns />
       <Table.Header>
-        <Table.Row className="divide-x divide-neutral text-xs text-neutral-subtle">
+        <Table.Row className="divide-x divide-neutral text-xs">
           {Object.keys(columnWidths).map((column, index) => (
-            <Table.ColumnHeaderCell key={column} className="whitespace-nowrap last:text-right">
+            <Table.ColumnHeaderCell key={column} className="font-medium text-neutral last:text-right">
               <SkeletonPrimitive height={16} width={index === 0 ? 140 : 72} show={true} />
             </Table.ColumnHeaderCell>
           ))}
@@ -80,10 +80,10 @@ const Skeleton = () => {
       </Table.Header>
       <Table.Body className="divide-y divide-neutral">
         {Array.from({ length: 10 }).map((_, rowIndex) => (
-          <Table.Row key={rowIndex} className="divide-x divide-neutral [&>td]:h-12">
+          <Table.Row key={rowIndex} className="divide-x divide-neutral">
             <Table.Cell className="px-0">
               <div className="flex h-full items-center justify-between pr-4">
-                <div className="flex items-center px-4 py-1">
+                <div className="flex items-center px-4 py-3">
                   <SkeletonPrimitive className="shrink-0" width={32} height={32} rounded show={true} />
                   <div className="ml-3 flex flex-col gap-1">
                     <SkeletonPrimitive width={120} height={16} show={true} />
@@ -252,9 +252,9 @@ const MembersTable = (props: MembersTableProps) => {
         <MemberColumns />
         <Table.Header>
           {membersTable.getHeaderGroups().map((headerGroup) => (
-            <Table.Row key={headerGroup.id} className="divide-x divide-neutral text-xs text-neutral-subtle">
+            <Table.Row key={headerGroup.id} className="divide-x divide-neutral text-xs">
               {headerGroup.headers.map((header, index) => (
-                <Table.ColumnHeaderCell key={header.id} className="whitespace-nowrap last:text-right">
+                <Table.ColumnHeaderCell key={header.id} className="font-medium text-neutral last:text-right">
                   {header.isPlaceholder ? null : index === 0 ? (
                     membersCountLabel
                   ) : header.column.getCanFilter() ? (
@@ -299,9 +299,9 @@ const MembersTable = (props: MembersTableProps) => {
           <MemberColumns />
           <Table.Header>
             {inviteTable.getHeaderGroups().map((headerGroup) => (
-              <Table.Row key={headerGroup.id} className="divide-x divide-neutral text-xs text-neutral-subtle">
+              <Table.Row key={headerGroup.id} className="divide-x divide-neutral text-xs">
                 {headerGroup.headers.map((header) => (
-                  <Table.ColumnHeaderCell key={header.id} className="whitespace-nowrap last:text-right">
+                  <Table.ColumnHeaderCell key={header.id} className="font-medium text-neutral last:text-right">
                     {header.isPlaceholder ? null : header.column.getCanSort() ? (
                       <button
                         type="button"
