@@ -7,7 +7,31 @@ import { useMigrateEnvironmentRoutingMode } from './use-migrate-environment-rout
 
 afterEach(() => jest.restoreAllMocks())
 
-it('refreshes the environment list so the routing capabilities follow the migration', async () => {
+function renderMigrateHook() {
+  const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+  const invalidate = jest.spyOn(queryClient, 'invalidateQueries')
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  )
+  const { result } = renderHook(() => useMigrateEnvironmentRoutingMode({ projectId: 'project' }), { wrapper })
+  return { result, invalidate }
+}
+
+const expectEverythingRefreshed = (invalidate: jest.SpyInstance) => {
+  for (const queryKey of [
+    // The environment list carries `routing_capabilities`, which the migration changes.
+    queries.environments.list({ projectId: 'project' }).queryKey,
+    queries.environments.routingModeMigrationPlan({ environmentId: 'env' }).queryKey,
+    queries.environments.listStatuses('project').queryKey,
+    queries.environments.deploymentHistory({ environmentId: 'env' }).queryKey,
+    [...queries.environments.deploymentHistoryV2._def, 'env'],
+    queries.variables.list._def,
+  ]) {
+    expect(invalidate).toHaveBeenCalledWith({ queryKey })
+  }
+}
+
+it('refreshes the routing state, statuses, histories and variables after a migration', async () => {
   const migrate = jest.spyOn(mutations, 'migrateEnvironmentRoutingMode').mockResolvedValue({
     dry_run: false,
     blockers: [],
@@ -15,51 +39,52 @@ it('refreshes the environment list so the routing capabilities follow the migrat
     unrouted_services: [],
     services_with_pending_changes: [],
   })
-  const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
-  const invalidate = jest.spyOn(queryClient, 'invalidateQueries')
-  const wrapper = ({ children }: PropsWithChildren) => (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-  )
-  const { result } = renderHook(() => useMigrateEnvironmentRoutingMode({ projectId: 'project' }), { wrapper })
+  const { result, invalidate } = renderMigrateHook()
 
   await act(async () => {
     await result.current.mutateAsync({ environmentId: 'env' })
   })
 
   expect(migrate).toHaveBeenCalledWith({ environmentId: 'env' })
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: queries.environments.list({ projectId: 'project' }).queryKey })
-  expect(invalidate).toHaveBeenCalledWith({
-    queryKey: queries.environments.routingModeMigrationPlan({ environmentId: 'env' }).queryKey,
-  })
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: queries.variables.list._def })
-  expect(invalidate).toHaveBeenCalledWith({
-    queryKey: queries.environments.listStatuses('project').queryKey,
-  })
-  expect(invalidate).toHaveBeenCalledWith({
-    queryKey: queries.environments.deploymentHistory({ environmentId: 'env' }).queryKey,
-  })
-  expect(invalidate).toHaveBeenCalledWith({
-    queryKey: [...queries.environments.deploymentHistoryV2._def, 'env'],
-  })
+  expectEverythingRefreshed(invalidate)
 })
 
-it('reads the routing state again when the migration fails, as it may be committed', async () => {
+it('refreshes the same data when the migration fails, as it may be committed', async () => {
   jest
     .spyOn(mutations, 'migrateEnvironmentRoutingMode')
     .mockRejectedValue({ message: 'Server error', response: { status: 500 } })
-  const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
-  const invalidate = jest.spyOn(queryClient, 'invalidateQueries')
-  const wrapper = ({ children }: PropsWithChildren) => (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-  )
-  const { result } = renderHook(() => useMigrateEnvironmentRoutingMode({ projectId: 'project' }), { wrapper })
+  const { result, invalidate } = renderMigrateHook()
 
   await act(async () => {
     await expect(result.current.mutateAsync({ environmentId: 'env' })).rejects.toBeDefined()
   })
 
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: queries.environments.list({ projectId: 'project' }).queryKey })
-  expect(invalidate).toHaveBeenCalledWith({
-    queryKey: queries.environments.routingModeMigrationPlan({ environmentId: 'env' }).queryKey,
+  expectEverythingRefreshed(invalidate)
+})
+
+it('settles only once the refreshed data has arrived', async () => {
+  jest.spyOn(mutations, 'migrateEnvironmentRoutingMode').mockResolvedValue({
+    dry_run: false,
+    blockers: [],
+    services: [],
+    unrouted_services: [],
+    services_with_pending_changes: [],
   })
+  const { result, invalidate } = renderMigrateHook()
+  let refreshed = false
+  invalidate.mockImplementation(
+    () =>
+      new Promise<void>((resolve) =>
+        setTimeout(() => {
+          refreshed = true
+          resolve()
+        })
+      )
+  )
+
+  await act(async () => {
+    await result.current.mutateAsync({ environmentId: 'env' })
+  })
+
+  expect(refreshed).toBe(true)
 })

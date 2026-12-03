@@ -129,9 +129,8 @@ export function OrganizationDomainRoutingMigration({ project, environment, onCan
       await migrate({ environmentId: environment.id })
       onMigrated()
     } catch (migrationError) {
+      // The hook re-reads the plan: a refusal may come from a blocker that appeared since it was read.
       setError(getMigrationErrorMessage(migrationError))
-      // A refused migration may come from a blocker that appeared since the plan was read.
-      refetch()
     } finally {
       setModalDismissible(true)
     }

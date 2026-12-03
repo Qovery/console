@@ -58,6 +58,7 @@ const mockMigrate = jest.fn()
 let mockPlan: Record<string, unknown> = {}
 let mockPlanFailed = false
 let mockPlanPaused = false
+const mockRefetchPlan = jest.fn()
 jest.mock('@qovery/domains/environments/feature', () => ({
   useMigrateEnvironmentRoutingMode: () => ({ mutateAsync: mockMigrate, isLoading: false }),
 }))
@@ -127,7 +128,7 @@ beforeEach(() => {
       fetchStatus: queryKey[1] === 'routingModeMigrationPlan' && mockPlanPaused ? 'paused' : 'idle',
       isLoading: false,
       isError: failed,
-      refetch: mockRefetchCnameTarget,
+      refetch: queryKey[1] === 'routingModeMigrationPlan' ? mockRefetchPlan : mockRefetchCnameTarget,
     } as unknown as ReturnType<typeof useQuery>
   })
 })
@@ -479,8 +480,10 @@ it('does not migrate on a plan that failed to refresh', async () => {
   const { userEvent } = await addFirstRouteOnUnsharedEnvironment()
   mockPlanFailed = true
   await userEvent.click(screen.getByRole('button', { name: 'Migrate environment' }))
-  expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Migrate and redeploy' })).toBeDisabled()
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(mockRefetchPlan).toHaveBeenCalled()
+  expect(mockRefetchCnameTarget).not.toHaveBeenCalled()
 })
 
 it('does not migrate while the fresh plan waits for the network', async () => {
