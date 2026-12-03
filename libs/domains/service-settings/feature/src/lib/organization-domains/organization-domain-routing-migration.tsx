@@ -100,17 +100,24 @@ export function OrganizationDomainRoutingMigration({ project, environment, onCan
   const [error, setError] = useState<string>()
   const {
     data: plan,
+    status,
     isLoading,
     isError,
     error: planError,
     refetch,
     isFetching,
-  } = useQuery({ ...queries.environments.routingModeMigrationPlan({ environmentId: environment.id }), retry: false })
+  } = useQuery({
+    ...queries.environments.routingModeMigrationPlan({ environmentId: environment.id }),
+    retry: false,
+    // The callout's plan may predate changes the redeploy would apply: confirm on a fresh one.
+    refetchOnMount: 'always',
+  })
   const { data: services = [] } = useQuery(queries.services.list(environment.id))
   const { mutateAsync: migrate, isLoading: isMigrating } = useMigrateEnvironmentRoutingMode({ projectId: project.id })
   const serviceName = (id: string) => services.find((service) => service.id === id)?.name ?? id
   const blockers = plan?.blockers ?? []
-  const canMigrate = Boolean(plan) && !blockers.length && !isFetching
+  // A failed refresh keeps the previous plan: only a successful one allows the migration.
+  const canMigrate = status === 'success' && !blockers.length && !isFetching
 
   const submit = async () => {
     setError(undefined)
@@ -194,7 +201,7 @@ export function OrganizationDomainRoutingMigration({ project, environment, onCan
               </ul>
               <p className="text-sm text-neutral-subtle">
                 HOST_EXTERNAL and HOSTS_EXTERNAL point to the new hostnames. The current hostnames keep working until
-                the service is deleted.
+                the service is deleted, except those of ports renamed since the last deployment.
               </p>
             </Section>
           ) : null}

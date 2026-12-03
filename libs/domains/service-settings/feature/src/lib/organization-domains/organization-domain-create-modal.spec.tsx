@@ -56,6 +56,7 @@ jest.mock('@qovery/domains/services/feature', () => ({
 
 const mockMigrate = jest.fn()
 let mockPlan: Record<string, unknown> = {}
+let mockPlanFailed = false
 jest.mock('@qovery/domains/environments/feature', () => ({
   useMigrateEnvironmentRoutingMode: () => ({ mutateAsync: mockMigrate, isLoading: false }),
 }))
@@ -73,6 +74,7 @@ beforeEach(() => {
   mockLinksFailed = false
   mockCnameTargetFailed = false
   mockCanShare = true
+  mockPlanFailed = false
   mockPlan = {
     dry_run: true,
     blockers: [],
@@ -114,9 +116,12 @@ beforeEach(() => {
       if (queryKey[0] === 'customDomains') return mockCnameTargetFailed ? undefined : 'z8f3a91c2-gtw.qovery.dev'
       return undefined
     })()
-    const failed = queryKey[0] === 'customDomains' && enabled !== false && mockCnameTargetFailed
+    const failed =
+      (queryKey[0] === 'customDomains' && enabled !== false && mockCnameTargetFailed) ||
+      (queryKey[1] === 'routingModeMigrationPlan' && mockPlanFailed)
     return {
       data: select ? select(data) : data,
+      status: failed ? 'error' : 'success',
       isLoading: false,
       isError: failed,
       refetch: mockRefetchCnameTarget,
@@ -454,4 +459,23 @@ it('keeps scroll events of a select menu from reaching the modal scroll lock', a
   screen.getByLabelText('Project').dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 40 }))
   expect(documentWheel).toHaveBeenCalled()
   document.removeEventListener('wheel', documentWheel)
+})
+
+it('reads a fresh plan when the migration opens', async () => {
+  const { userEvent } = await addFirstRouteOnUnsharedEnvironment()
+  await userEvent.click(screen.getByRole('button', { name: 'Migrate environment' }))
+  expect(jest.mocked(useQuery)).toHaveBeenCalledWith(
+    expect.objectContaining({
+      queryKey: expect.arrayContaining(['routingModeMigrationPlan']),
+      refetchOnMount: 'always',
+    })
+  )
+})
+
+it('does not migrate on a plan that failed to refresh', async () => {
+  const { userEvent } = await addFirstRouteOnUnsharedEnvironment()
+  mockPlanFailed = true
+  await userEvent.click(screen.getByRole('button', { name: 'Migrate environment' }))
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Migrate and redeploy' })).toBeDisabled()
 })
