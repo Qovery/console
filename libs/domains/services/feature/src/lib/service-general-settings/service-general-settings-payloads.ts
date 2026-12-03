@@ -150,7 +150,7 @@ export const handleGitApplicationSubmit = (
 
   let cloneApplication: ApplicationEditRequest = {
     ...application,
-    // General settings edits the current Git source through the flat fields.
+    // The API keeps the stored source when `source` is absent: only a switch sends it
     source: undefined,
     dockerfile_path: undefined,
     docker_target_build_stage: undefined,
