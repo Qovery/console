@@ -3,7 +3,7 @@ import { Button, Icon, Tooltip } from '@qovery/shared/ui'
 export function OwnerActions({ displayName }: { displayName: string }) {
   return (
     <div className="flex justify-end">
-      <Tooltip content="You cannot remove the organization owner.">
+      <Tooltip content="You cannot remove the organization owner">
         <span
           role="group"
           tabIndex={0}
