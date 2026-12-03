@@ -60,6 +60,17 @@ const columns: ColumnDef<SkillPresetResponse>[] = [
   { id: 'actions', header: () => <span className="sr-only">Actions</span>, enableSorting: false },
 ]
 
+function editorInitials(displayName: string) {
+  const name = displayName.trim().replace(/^Qovery \((.+)\)$/, '$1')
+  return name
+    .split(/\s+/)
+    .map((part) => part.match(/[\p{L}\p{N}]/u)?.[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join('')
+    .toUpperCase()
+}
+
 function ListSkeleton() {
   return (
     <div
@@ -151,12 +162,7 @@ function PresetRow({
                   alt={editor?.name ?? editedBy}
                   fallback={
                     <span className="flex h-8 w-8 items-center justify-center rounded-full bg-surface-neutral-component text-xs">
-                      {(editor?.name ?? editedBy)
-                        .split(' ')
-                        .map((part) => part.charAt(0))
-                        .slice(0, 2)
-                        .join('')
-                        .toUpperCase()}
+                      {editorInitials(editor?.name ?? editedBy)}
                     </span>
                   }
                 />
