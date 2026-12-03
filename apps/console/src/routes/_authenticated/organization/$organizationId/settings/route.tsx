@@ -51,6 +51,12 @@ function RouteComponent() {
     children: getBillingSettingsLinks(pathSettings, hasBillingRole(roles, organizationId)),
   }
 
+  const costDataLink = {
+    title: 'Cost data',
+    to: `${pathSettings}/cost-data`,
+    icon: 'wallet' as const,
+  }
+
   const containerRegistriesLink = {
     title: 'Container registries',
     to: `${pathSettings}/container-registries`,
@@ -107,6 +113,7 @@ function RouteComponent() {
     generalLink,
     teamLink,
     billingPlansLink,
+    costDataLink,
     labelsAnnotationsLink,
     argoCdIntegrationLink,
     containerRegistriesLink,
