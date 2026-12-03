@@ -71,7 +71,7 @@ const Skeleton = () => {
         </Table.Row>
       </Table.Header>
       <Table.Body className="divide-y divide-neutral">
-        {Array.from({ length: 10 }).map((_, rowIndex) => (
+        {Array.from({ length: 20 }).map((_, rowIndex) => (
           <Table.Row key={rowIndex} className="divide-x divide-neutral">
             <Table.Cell className="px-0">
               <div className="flex h-full items-center justify-between pr-4">
