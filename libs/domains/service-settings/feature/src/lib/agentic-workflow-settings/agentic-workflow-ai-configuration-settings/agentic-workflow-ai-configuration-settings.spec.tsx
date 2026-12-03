@@ -11,6 +11,7 @@ import { AgenticWorkflowSettingsFormHarness } from '../agentic-workflow-settings
 import { AgenticWorkflowAiConfigurationSettings } from './agentic-workflow-ai-configuration-settings'
 
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   useParams: () => ({ environmentId: 'environment-1', organizationId: 'organization-1' }),
 }))
 

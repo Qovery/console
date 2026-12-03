@@ -1,15 +1,9 @@
 import { useParams } from '@tanstack/react-router'
 import { BillingSettingsPage, InvoicesPage, usePricingClient } from '@qovery/shared/billing/feature'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
-import { SettingsBillingDetails } from '../settings-billing-details/settings-billing-details'
-import { SettingsBillingSummary } from '../settings-billing-summary/settings-billing-summary'
-import {
-  BillingPageLayout,
-  useBillingNavigate,
-  useIsBillingUsageEnabled,
-} from '../settings-billing-usage/settings-billing-usage'
+import { BillingPageLayout, useBillingNavigate } from '../settings-billing-usage/settings-billing-usage'
 
-export function InvoicesView() {
+export function SettingsInvoices() {
   useDocumentTitle('Invoices - Organization settings')
   const { organizationId = '' } = useParams({ strict: false })
   const client = usePricingClient()
@@ -27,7 +21,7 @@ export function InvoicesView() {
   )
 }
 
-export function BillingSettingsView() {
+export function SettingsBillingSettings() {
   useDocumentTitle('Billing - Organization settings')
   const { organizationId = '' } = useParams({ strict: false })
   const client = usePricingClient()
@@ -38,13 +32,4 @@ export function BillingSettingsView() {
       <BillingSettingsPage organizationId={organizationId} client={client} onNavigate={goTo} />
     </BillingPageLayout>
   )
-}
-
-// Without the flag, the new URLs show the pages they replace
-export function SettingsInvoices() {
-  return useIsBillingUsageEnabled() ? <InvoicesView /> : <SettingsBillingSummary />
-}
-
-export function SettingsBillingSettings() {
-  return useIsBillingUsageEnabled() ? <BillingSettingsView /> : <SettingsBillingDetails />
 }

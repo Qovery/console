@@ -3,11 +3,8 @@ import {
   type ApplicationGitRepositoryRequest,
   ArgoCDApi,
   type ArgoCdDestinationClusterMappingRequest,
-  BillingApi,
-  type BillingInfoRequest,
   ContainerRegistriesApi,
   type ContainerRegistryRequest,
-  type CreditCardRequest,
   type GitProviderEnum,
   type GitTokenRequest,
   GithubAppApi,
@@ -26,7 +23,6 @@ import {
   OrganizationApiTokenApi,
   type OrganizationApiTokenCreateRequest,
   OrganizationApiTokenScope,
-  type OrganizationBillingUsageReportRequest,
   OrganizationCustomRoleApi,
   type OrganizationCustomRoleCreateRequest,
   type OrganizationCustomRoleUpdateRequest,
@@ -41,15 +37,11 @@ import {
   type OrganizationRequest,
   OrganizationWebhookApi,
   type OrganizationWebhookCreateRequest,
-  PlanEnum,
   type QoveryMcpServerRequest,
   type TfVarsDiscoveryMode,
 } from 'qovery-typescript-axios'
 import { match } from 'ts-pattern'
 import { refactoOrganizationCustomRolePayload, refactoOrganizationPayload } from '@qovery/shared/util-js'
-
-// Re-export PlanEnum for convenience
-export { PlanEnum }
 
 const annotationsGroupApi = new OrganizationAnnotationsGroupApi()
 const labelsGroupApi = new OrganizationLabelsGroupApi()
@@ -60,7 +52,6 @@ const gitApi = new OrganizationAccountGitRepositoriesApi()
 const apiTokenApi = new OrganizationApiTokenApi()
 const policyApiTokenApi = new OrganizationPolicyApiTokenApi()
 const webhookApi = new OrganizationWebhookApi()
-const billingApi = new BillingApi()
 const customRolesApi = new OrganizationCustomRoleApi()
 const membersApi = new MembersApi()
 const mcpServersApi = new MCPServersApi()
@@ -371,34 +362,6 @@ export const organizations = createQueryKeys('organizations', {
     queryKey: [organizationId],
     async queryFn() {
       const response = await webhookApi.listOrganizationWebHooks(organizationId)
-      return response.data.results
-    },
-  }),
-  billingInfo: ({ organizationId }: { organizationId: string }) => ({
-    queryKey: [organizationId],
-    async queryFn() {
-      const response = await billingApi.getOrganizationBillingInfo(organizationId)
-      return response.data
-    },
-  }),
-  currentCost: ({ organizationId }: { organizationId: string }) => ({
-    queryKey: [organizationId],
-    async queryFn() {
-      const result = await billingApi.getOrganizationCurrentCost(organizationId)
-      return result.data
-    },
-  }),
-  invoices: ({ organizationId }: { organizationId: string }) => ({
-    queryKey: [organizationId],
-    async queryFn() {
-      const result = await billingApi.listOrganizationInvoice(organizationId)
-      return result.data.results
-    },
-  }),
-  creditCards: ({ organizationId }: { organizationId: string }) => ({
-    queryKey: [organizationId],
-    async queryFn() {
-      const response = await billingApi.listOrganizationCreditCards(organizationId)
       return response.data.results
     },
   }),
@@ -785,16 +748,6 @@ export const mutations = {
     })
     return response.data
   },
-  async generateBillingUsageReport({
-    organizationId,
-    usageReportRequest,
-  }: {
-    organizationId: string
-    usageReportRequest: OrganizationBillingUsageReportRequest
-  }) {
-    const response = await billingApi.generateBillingUsageReport(organizationId, usageReportRequest)
-    return response.data
-  },
   async createWebhook({
     organizationId,
     webhookRequest,
@@ -819,43 +772,6 @@ export const mutations = {
   },
   async deleteWebhook({ organizationId, webhookId }: { organizationId: string; webhookId: string }) {
     const response = await webhookApi.deleteOrganizationWebhook(organizationId, webhookId)
-    return response.data
-  },
-  async invoiceUrl({ organizationId, invoiceId }: { organizationId: string; invoiceId: string }) {
-    const response = await billingApi.getOrganizationInvoicePDF(organizationId, invoiceId)
-    return response.data
-  },
-  async editBillingInfo({
-    organizationId,
-    billingInfoRequest,
-  }: {
-    organizationId: string
-    billingInfoRequest: BillingInfoRequest
-  }) {
-    const response = await billingApi.editOrganizationBillingInfo(organizationId, billingInfoRequest)
-    return response.data
-  },
-  async addCreditCode({ organizationId, code }: { organizationId: string; code: string }) {
-    const response = await billingApi.addCreditCode(organizationId, { code: code })
-    return response.data
-  },
-  async addCreditCard({
-    organizationId,
-    creditCardRequest,
-  }: {
-    organizationId: string
-    creditCardRequest: CreditCardRequest
-  }) {
-    // if expiryYear does not have 4 digits, we add 2000 to it
-    if (creditCardRequest.expiry_year < 1000) {
-      creditCardRequest.expiry_year += 2000
-    }
-
-    const response = await billingApi.addCreditCard(organizationId, creditCardRequest)
-    return response.data
-  },
-  async deleteCreditCard({ organizationId, creditCardId }: { organizationId: string; creditCardId: string }) {
-    const response = await billingApi.deleteCreditCard(organizationId, creditCardId)
     return response.data
   },
   async editCustomRole({
@@ -956,10 +872,6 @@ export const mutations = {
   },
   async acceptInviteMember({ organizationId, inviteId }: { organizationId: string; inviteId: string }) {
     const response = await membersApi.postAcceptInviteMember(organizationId, inviteId)
-    return response.data
-  },
-  async changePlan({ organizationId, plan }: { organizationId: string; plan: PlanEnum }) {
-    const response = await billingApi.changePlan(organizationId, { plan })
     return response.data
   },
   async updateOrganizationOnboarding({

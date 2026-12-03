@@ -69,7 +69,7 @@ describe('BillingPage', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Invoices' }))
     await userEvent.click(screen.getByRole('tab', { name: 'Usage' }))
 
-    expect(await screen.findByRole('heading', { name: 'Plan details' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Usage', level: 1 })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Compare plans' })).not.toBeInTheDocument()
   })
 })

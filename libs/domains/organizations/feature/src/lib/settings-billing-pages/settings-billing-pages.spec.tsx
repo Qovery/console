@@ -1,24 +1,14 @@
-import { useFeatureFlagEnabled } from 'posthog-js/react'
 import type { BillingUsage, CustomerInvoice, InvoiceDetails } from 'qovery-pricing-typescript-axios'
 import { type PricingClient } from '@qovery/shared/billing/data-access'
 import { usePricingClient } from '@qovery/shared/billing/feature'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
-import { BillingSettingsView, InvoicesView, SettingsBillingSettings, SettingsInvoices } from './settings-billing-pages'
+import { SettingsBillingSettings, SettingsInvoices } from './settings-billing-pages'
 
 const mockNavigate = jest.fn()
 
-jest.mock('posthog-js/react', () => ({
-  useFeatureFlagEnabled: jest.fn(),
-}))
 jest.mock('@qovery/shared/billing/feature', () => ({
   ...jest.requireActual('@qovery/shared/billing/feature'),
   usePricingClient: jest.fn(),
-}))
-jest.mock('../settings-billing-summary/settings-billing-summary', () => ({
-  SettingsBillingSummary: () => <div>Billing summary page</div>,
-}))
-jest.mock('../settings-billing-details/settings-billing-details', () => ({
-  SettingsBillingDetails: () => <div>Billing details page</div>,
 }))
 jest.mock('@qovery/shared/util-hooks', () => ({
   ...jest.requireActual('@qovery/shared/util-hooks'),
@@ -122,35 +112,12 @@ const mockPricingClient = (
   return client
 }
 
-describe('SettingsInvoices and SettingsBillingSettings', () => {
-  it('should show the billing summary and billing details when the flag is off', () => {
-    jest.mocked(useFeatureFlagEnabled).mockReturnValue(false)
-    jest.mocked(usePricingClient).mockClear()
-
-    renderWithProviders(<SettingsInvoices />)
-    expect(screen.getByText('Billing summary page')).toBeInTheDocument()
-
-    renderWithProviders(<SettingsBillingSettings />)
-    expect(screen.getByText('Billing details page')).toBeInTheDocument()
-    expect(usePricingClient).not.toHaveBeenCalled()
-  })
-
-  it('should show the invoices page when the flag is on', async () => {
-    jest.mocked(useFeatureFlagEnabled).mockReturnValue(true)
-    mockPricingClient()
-    renderWithProviders(<SettingsInvoices />)
-
-    expect(await screen.findByText('INV-2026-0042')).toBeInTheDocument()
-    expect(screen.queryByText('Billing summary page')).not.toBeInTheDocument()
-  })
-})
-
-describe('InvoicesView', () => {
+describe('SettingsInvoices', () => {
   beforeEach(() => mockNavigate.mockClear())
 
   it('should show members one line without calling the invoice or payment APIs', async () => {
     const client = mockPricingClient('member')
-    renderWithProviders(<InvoicesView />)
+    renderWithProviders(<SettingsInvoices />)
 
     expect(
       await screen.findByText(
@@ -163,7 +130,7 @@ describe('InvoicesView', () => {
 
   it('should open the billing page to update the payment method', async () => {
     mockPricingClient()
-    const { userEvent } = renderWithProviders(<InvoicesView />)
+    const { userEvent } = renderWithProviders(<SettingsInvoices />)
 
     await screen.findByText('INV-2026-0042')
     await userEvent.click(screen.getByRole('button', { name: 'Update payment method' }))
@@ -176,7 +143,7 @@ describe('InvoicesView', () => {
 
   it('should open the details of an invoice with the usage behind its usage line', async () => {
     const client = mockPricingClient()
-    const { userEvent } = renderWithProviders(<InvoicesView />)
+    const { userEvent } = renderWithProviders(<SettingsInvoices />)
 
     await screen.findByText('INV-2026-0042')
     await userEvent.click(screen.getByRole('button', { name: 'Details of invoice INV-2026-0042' }))
@@ -188,7 +155,7 @@ describe('InvoicesView', () => {
 
   it('should confirm before paying an invoice', async () => {
     const client = mockPricingClient()
-    const { userEvent } = renderWithProviders(<InvoicesView />)
+    const { userEvent } = renderWithProviders(<SettingsInvoices />)
 
     await screen.findByText('INV-2026-0042')
     await userEvent.click(screen.getByRole('button', { name: 'Pay now' }))
@@ -200,12 +167,12 @@ describe('InvoicesView', () => {
   })
 })
 
-describe('BillingSettingsView', () => {
+describe('SettingsBillingSettings', () => {
   beforeEach(() => mockNavigate.mockClear())
 
   it('should link the overdue alert to the invoices page', async () => {
     mockPricingClient()
-    const { userEvent } = renderWithProviders(<BillingSettingsView />)
+    const { userEvent } = renderWithProviders(<SettingsBillingSettings />)
 
     await userEvent.click(await screen.findByRole('button', { name: 'View invoices' }))
 
@@ -217,7 +184,7 @@ describe('BillingSettingsView', () => {
 
   it('should show members one line', async () => {
     mockPricingClient('member')
-    renderWithProviders(<BillingSettingsView />)
+    renderWithProviders(<SettingsBillingSettings />)
 
     expect(
       await screen.findByText(
