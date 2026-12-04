@@ -15,12 +15,14 @@ import {
   type Job,
   type Terraform,
   getBlueprintGitRepository,
+  isApplicationWithImageSource,
   isBlueprintService,
   isContainer,
 } from '@qovery/domains/services/data-access'
 import {
   IconEnum,
   isContainerGitSource,
+  isContainerImageSource,
   isHelmGitSource,
   isHelmRepositorySource,
   isJobContainerSource,
@@ -252,6 +254,7 @@ export function ServiceVersionCell({ service }: ServiceVersionCellProps) {
           </span>
         </div>
         {(service.serviceType === 'CONTAINER' ||
+          isApplicationWithImageSource(service) ||
           (service.serviceType === 'JOB' && isJobContainerSource(service.source))) && (
           <div className="shrink-0">
             <LastVersion
@@ -367,6 +370,10 @@ export function ServiceVersionCell({ service }: ServiceVersionCellProps) {
           source: { image },
         },
       }) => containerInfo(image)
+    )
+    .with(
+      { service: P.intersection({ serviceType: 'APPLICATION' }, { source: P.when(isContainerImageSource) }) },
+      ({ service }) => containerInfo(service.source.image)
     )
     .with({ service: { serviceType: 'APPLICATION' } }, ({ service }) => gitInfo(service, service.git_repository))
     .with(

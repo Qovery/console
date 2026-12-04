@@ -10,16 +10,22 @@ import {
   useAnnotationsGroups,
   useLabelsGroups,
 } from '@qovery/domains/organizations/feature'
-import { isBlueprintService, isEditableService } from '@qovery/domains/services/data-access'
+import {
+  isApplicationWithImageSource,
+  isBlueprintService,
+  isEditableService,
+} from '@qovery/domains/services/data-access'
 import {
   type ServiceGeneralData,
   buildServiceGeneralPayload,
   getServiceGeneralDefaultValues,
+  isImageSourceEdited,
   sortDatabaseVersionValues,
   useEditService,
   useService,
 } from '@qovery/domains/services/feature'
 import { SettingsHeading } from '@qovery/shared/console-shared'
+import { type ApplicationGeneralData } from '@qovery/shared/interfaces'
 import { Button, LoaderSpinner, STICKY_FORM_ACTIONS_CLASS_NAME, Section, useModal } from '@qovery/shared/ui'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
 import { ApplicationGeneralSettings } from './application-general-settings/application-general-settings'
@@ -109,12 +115,26 @@ function ServiceGeneralSettingsContent({ organization }: ServiceGeneralSettingsP
       data,
       labelsGroups,
       annotationsGroups,
+      isImageEdited: isImageSourceEdited(
+        data as ApplicationGeneralData,
+        methods.formState.defaultValues as Partial<ApplicationGeneralData> | undefined
+      ),
     })
 
-    editService({
-      serviceId,
-      payload,
-    })
+    editService(
+      {
+        serviceId,
+        payload,
+      },
+      {
+        // The saved image becomes the baseline, so later saves do not send it again over a newer one.
+        onSuccess: () => {
+          if (isApplicationWithImageSource(service)) {
+            methods.reset(data)
+          }
+        },
+      }
+    )
   })
 
   const openContainerRegistryCreateEditModal = () => {
@@ -144,7 +164,11 @@ function ServiceGeneralSettingsContent({ organization }: ServiceGeneralSettingsP
 
   const formContent = match(service)
     .with({ serviceType: 'APPLICATION' }, (application) => (
-      <ApplicationGeneralSettings service={application} organization={organization} />
+      <ApplicationGeneralSettings
+        service={application}
+        organization={organization}
+        openContainerRegistryCreateEditModal={openContainerRegistryCreateEditModal}
+      />
     ))
     .with({ serviceType: 'CONTAINER' }, (container) => (
       <ContainerGeneralSettings

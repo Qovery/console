@@ -26,6 +26,7 @@ import {
   type Helm,
   type Job,
   type Terraform,
+  isApplicationWithImageSource,
 } from '@qovery/domains/services/data-access'
 import { type ApplicationGeneralData, type JobGeneralData } from '@qovery/shared/interfaces'
 import { parseCmd } from '@qovery/shared/util-js'
@@ -106,11 +107,20 @@ export interface DatabaseGeneralData {
   annotations_groups?: string[]
 }
 
+export const isImageSourceEdited = (
+  data: ApplicationGeneralData,
+  initialValues: Partial<ApplicationGeneralData> = {}
+): boolean =>
+  data.registry !== initialValues.registry ||
+  data.image_name !== initialValues.image_name ||
+  data.image_tag !== initialValues.image_tag
+
 export const handleGitApplicationSubmit = (
   data: ApplicationGeneralData,
   application: Application,
   labelsGroups: OrganizationLabelsGroupEnrichedResponse[],
-  annotationsGroups: OrganizationAnnotationsGroupResponse[]
+  annotationsGroups: OrganizationAnnotationsGroupResponse[],
+  isImageEdited = false
 ): ApplicationEditRequest => {
   let cloneApplication: ApplicationEditRequest = {
     ...application,
@@ -127,7 +137,18 @@ export const handleGitApplicationSubmit = (
   }
   cloneApplication.auto_deploy = data.auto_deploy
 
-  if ('build_mode' in cloneApplication) {
+  if (isApplicationWithImageSource(application)) {
+    // Without an edit the API keeps the stored source: sending the form's copy could roll back a newer tag.
+    if (isImageEdited) {
+      cloneApplication.source = {
+        image: {
+          registry_id: data.registry || '',
+          image_name: data.image_name || '',
+          tag: data.image_tag || '',
+        },
+      }
+    }
+  } else if ('build_mode' in cloneApplication) {
     cloneApplication.build_mode = data.build_mode
 
     if (data.build_mode === BuildModeEnum.DOCKER) {

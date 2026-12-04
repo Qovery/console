@@ -24,6 +24,7 @@ import {
 } from '@qovery/domains/services/data-access'
 import {
   isContainerGitSource,
+  isContainerImageSource,
   isHelmGitSource,
   isHelmGitValuesOverride,
   isHelmRepositorySource,
@@ -271,7 +272,7 @@ function MenuManageDeployment({
     })
   }
 
-  const deployTagVersion = (service: Container | Job, containerSource: ContainerSource) => {
+  const deployTagVersion = (service: Application | Container | Job, containerSource: ContainerSource) => {
     openModal({
       content: (
         <SelectVersionModal
@@ -530,7 +531,7 @@ function MenuManageDeployment({
         {/* Deploy another version */}
         {match({ service })
           .with(
-            { service: { serviceType: 'APPLICATION' } },
+            { service: { serviceType: 'APPLICATION', git_repository: P.not(P.nullish) } },
             { service: { serviceType: 'TERRAFORM' } },
             { service: P.intersection({ serviceType: 'JOB' }, { source: P.when(isJobGitSource) }) },
             ({ service }) => {
@@ -578,11 +579,15 @@ function MenuManageDeployment({
             () => null
           )
           .with(
+            {
+              service: P.intersection({ serviceType: 'APPLICATION' }, { source: P.when(isContainerImageSource) }),
+            },
             { service: { serviceType: 'CONTAINER' } },
             { service: P.intersection({ serviceType: 'JOB' }, { source: P.when(isJobContainerSource) }) },
             ({ service }) => {
               const containerSource = match(service)
                 .returnType<ContainerSource>()
+                .with({ serviceType: 'APPLICATION' }, ({ source: { image } }) => image)
                 .with({ serviceType: 'CONTAINER' }, (source) => source)
                 .with({ serviceType: 'JOB' }, ({ source: { image } }) => image)
                 .exhaustive()

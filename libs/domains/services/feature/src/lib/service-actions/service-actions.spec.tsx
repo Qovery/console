@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react'
 import {
+  applicationFactoryMock,
   containerFactoryMock,
   databaseFactoryMock,
   environmentFactoryMock,
   gitContainerFactoryMock,
   helmFactoryMock,
+  imageApplicationFactoryMock,
 } from '@qovery/shared/factories'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { ServiceActions } from './service-actions'
@@ -212,6 +214,59 @@ describe('ServiceActions', () => {
     expect(mockDeployService).toHaveBeenCalledWith({
       serviceId: mockService.id,
       serviceType: 'CONTAINER',
+    })
+  })
+
+  it('should deploy another image tag for an image application', async () => {
+    const application = imageApplicationFactoryMock(1)[0]
+    mockService = application
+    const { userEvent } = renderWithProviders(
+      <ServiceActions serviceId={mockService.id} environment={mockEnvironment} />,
+      {
+        container: document.body,
+      }
+    )
+
+    await userEvent.click(screen.getByLabelText(/manage deployment/i))
+    await userEvent.click(screen.getByRole('menuitem', { name: /deploy another version/i }))
+
+    const { content } = mockOpenModal.mock.calls[0][0]
+    expect(content.props.containerSource).toEqual(application.source.image)
+    expect(content.props.currentVersion).toBe('1.4.2')
+    expect(content.props).not.toHaveProperty('gitRepository')
+
+    content.props.onSubmit('1.5.0')
+
+    expect(mockDeployService).toHaveBeenCalledWith({
+      serviceId: application.id,
+      serviceType: 'APPLICATION',
+      request: { image_tag: '1.5.0' },
+    })
+  })
+
+  it('should deploy another commit for a Git application', async () => {
+    const application = applicationFactoryMock(1)[0]
+    mockService = application
+    const { userEvent } = renderWithProviders(
+      <ServiceActions serviceId={mockService.id} environment={mockEnvironment} />,
+      {
+        container: document.body,
+      }
+    )
+
+    await userEvent.click(screen.getByLabelText(/manage deployment/i))
+    await userEvent.click(screen.getByRole('menuitem', { name: /deploy another version/i }))
+
+    const { content } = mockOpenModal.mock.calls[0][0]
+    expect(content.props.gitRepository).toEqual(application.git_repository)
+    expect(content.props).not.toHaveProperty('containerSource')
+
+    content.props.onSubmit('commit-id')
+
+    expect(mockDeployService).toHaveBeenCalledWith({
+      serviceId: application.id,
+      serviceType: 'APPLICATION',
+      request: { git_commit_id: 'commit-id' },
     })
   })
 

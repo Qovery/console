@@ -1,7 +1,7 @@
 import { type Environment } from 'qovery-typescript-axios'
 import type { ReactNode } from 'react'
 import { type AnyService } from '@qovery/domains/services/data-access'
-import { containerFactoryMock, gitContainerFactoryMock } from '@qovery/shared/factories'
+import { containerFactoryMock, gitContainerFactoryMock, imageApplicationFactoryMock } from '@qovery/shared/factories'
 import { toast } from '@qovery/shared/ui'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { ServiceHeader } from './service-header'
@@ -465,6 +465,25 @@ describe('ServiceHeader', () => {
     const container = { ...containerFactoryMock(1)[0], auto_deploy: true }
 
     renderWithProviders(<ServiceHeader environment={environment} service={container} />)
+
+    expect(screen.queryByText('auto-deploy-badge')).not.toBeInTheDocument()
+  })
+
+  it('renders the registry image of an image application without Git metadata', () => {
+    const application = imageApplicationFactoryMock(1)[0]
+
+    renderWithProviders(<ServiceHeader environment={environment} service={application} />)
+
+    expect(screen.getByRole('link', { name: 'docker hub' })).toHaveAttribute('href', 'https://docker.io')
+    expect(screen.getByText('qovery/console')).toBeInTheDocument()
+    expect(screen.getByText('1.4.2')).toBeInTheDocument()
+    expect(screen.queryByText('GitHub')).not.toBeInTheDocument()
+  })
+
+  it('renders no auto-deploy badge for an image application', () => {
+    const application = { ...imageApplicationFactoryMock(1)[0], auto_deploy: true }
+
+    renderWithProviders(<ServiceHeader environment={environment} service={application} />)
 
     expect(screen.queryByText('auto-deploy-badge')).not.toBeInTheDocument()
   })

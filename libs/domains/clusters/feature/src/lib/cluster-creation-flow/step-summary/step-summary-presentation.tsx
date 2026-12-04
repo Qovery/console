@@ -18,6 +18,7 @@ import {
   type Subnets,
 } from '@qovery/shared/interfaces'
 import { Button, Callout, ExternalLink, Heading, Icon, Section } from '@qovery/shared/ui'
+import { zonesCountToApply } from '../../cluster-zones-count-setting/cluster-zones-count-setting'
 import { type ClusterAddonsData } from '../cluster-creation-flow'
 import { getValueByKey } from './get-value-by-key'
 
@@ -78,6 +79,12 @@ function getSecretManagerSummaryKey(manager: SecretManagerAccess, index: number)
 export function StepSummaryPresentation(props: StepSummaryPresentationProps) {
   const clusterBackup = props.resourcesData.infrastructure_charts_parameters?.eks_anywhere_parameters?.cluster_backup
   const showClusterBackup = Boolean(clusterBackup?.enabled)
+  const zonesCount = zonesCountToApply({
+    zonesCount: props.resourcesData.zones_count,
+    cloudProvider: props.generalData.cloud_provider,
+    isProduction: props.generalData.production,
+    isKarpenterEnabled: props.resourcesData.karpenter?.enabled,
+  })
 
   const checkIfFeaturesAvailable = () => {
     const feature = []
@@ -260,6 +267,12 @@ export function StepSummaryPresentation(props: StepSummaryPresentationProps) {
                           {(props.resourcesData.karpenter?.spot_enabled ?? false).toString()}
                         </li>
                       </>
+                    )}
+                    {zonesCount && (
+                      <li>
+                        <strong className="font-medium">Availability zones: </strong>
+                        {zonesCount}
+                      </li>
                     )}
                     {props.resourcesData.scw_control_plane && props.generalData.cloud_provider === 'SCW' && (
                       <li>
