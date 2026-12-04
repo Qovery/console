@@ -336,7 +336,7 @@ it('migrates the environment from the domain and keeps the routes added so far',
   expect(screen.getByRole('heading', { level: 2, name: 'Migrate environment routing' })).toBeInTheDocument()
   expect(screen.getByText('anycable-production.zipline.dev')).toBeInTheDocument()
   expect(
-    screen.getByText("This also deploys the pending changes of 1 service. The migration can't be undone.")
+    screen.getByText("Includes pending changes of 1 service. Can't be undone.")
   ).toBeInTheDocument()
 
   // The migration commits on the API, which then lists the environment as shareable.
