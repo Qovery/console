@@ -91,11 +91,14 @@ describe('LastCommit', () => {
       />
     )
 
+    // LastCommit already queries commits before the modal opens: drop those calls so only the modal's remain
+    mockUseCommits.mockClear()
     await userEvent.click(screen.getByRole('button', { name: /deploy from another version/i }))
 
-    expect(mockUseCommits).toHaveBeenCalledWith(
-      expect.objectContaining({ serviceId: container.id, serviceType: 'CONTAINER' })
-    )
+    expect(mockUseCommits).toHaveBeenCalled()
+    mockUseCommits.mock.calls.forEach(([props]) => {
+      expect(props).toEqual(expect.objectContaining({ serviceId: container.id, serviceType: 'CONTAINER' }))
+    })
 
     await userEvent.click(screen.getByRole('radio', { name: /rename legacy button types/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Deploy' }))
