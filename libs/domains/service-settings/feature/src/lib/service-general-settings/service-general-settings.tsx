@@ -137,32 +137,35 @@ function ServiceGeneralSettingsContent({ organization }: ServiceGeneralSettingsP
 
     const sourceSwitch = getServiceSourceSwitch(service, data)
 
-    if (!sourceSwitch) {
-      editService(
-        { serviceId, payload },
-        {
-          // The saved image becomes the baseline, so later saves do not send it again over a newer one.
-          onSuccess: () => {
-            if (isApplicationWithImageSource(service)) {
-              methods.reset(data)
-            }
-          },
-        }
-      )
+    if (sourceSwitch) {
+      openModalConfirmation({
+        title: 'Confirm source change',
+        description: 'The new source is used from the next deployment. Confirm by entering the service name',
+        name: service.name,
+        warning: getServiceSourceSwitchWarning(service, sourceSwitch),
+        action: async () => {
+          await editServiceAsync({ serviceId, payload })
+          // The saved source becomes the baseline, with auto-deploy off as the switch saves it
+          methods.reset({ ...data, auto_deploy: false })
+        },
+      })
       return
     }
 
-    openModalConfirmation({
-      title: 'Confirm source change',
-      description: 'The new source is used from the next deployment. Confirm by entering the service name',
-      name: service.name,
-      warning: getServiceSourceSwitchWarning(service, sourceSwitch),
-      action: async () => {
-        await editServiceAsync({ serviceId, payload })
-        // The saved source becomes the baseline, with auto-deploy off as the switch saves it
-        methods.reset({ ...data, auto_deploy: false })
+    editService(
+      {
+        serviceId,
+        payload,
       },
-    })
+      {
+        // The saved image becomes the baseline, so later saves do not send it again over a newer one.
+        onSuccess: () => {
+          if (isApplicationWithImageSource(service)) {
+            methods.reset(data)
+          }
+        },
+      }
+    )
   })
 
   const openContainerRegistryCreateEditModal = () => {
