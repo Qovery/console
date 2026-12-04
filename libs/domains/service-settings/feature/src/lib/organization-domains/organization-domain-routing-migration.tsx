@@ -16,10 +16,13 @@ export function getRoutingMigrationBlockerMessage(blocker: RoutingModeMigrationB
     .with('CLUSTER_NOT_READY', () => "The environment's cluster is not ready for a deployment.")
     .with('ENVIRONMENT_STOPPED', () => 'The environment is stopped. Start it first.')
     .with('DEPLOYMENT_IN_PROGRESS', () => 'A deployment is queued or running. Wait for it to finish.')
-    .with('PUBLIC_REGEX_HTTP_PATH', () => 'A public HTTP port uses a regex path.')
+    .with('PUBLIC_REGEX_HTTP_PATH', () => 'A public HTTP port uses a regex path. Use a path prefix.')
     .with('SEVERAL_PUBLIC_PORTS_NOT_SUPPORTED_YET', () => 'A service has more than one public port.')
     .with('EXPOSED_HELM_NOT_SUPPORTED_YET', () => 'A Helm service has a public port.')
-    .with('PUBLIC_PORT_NOT_DEFAULT_NOT_SUPPORTED_YET', () => "A service's default port is not its public port.")
+    .with(
+      'PUBLIC_PORT_NOT_DEFAULT_NOT_SUPPORTED_YET',
+      () => "A service's default port is not its public port. Make the public port the default."
+    )
     .otherwise((value) => `The migration is blocked (${value}).`)
 }
 
@@ -189,7 +192,10 @@ export function OrganizationDomainRoutingMigration({ project, environment, onCan
                   </li>
                 ))}
               </ul>
-              <p className="text-sm text-neutral-subtle">HOST_EXTERNAL and HOSTS_EXTERNAL will use these hostnames.</p>
+              <p className="text-sm text-neutral-subtle">
+                HOST_EXTERNAL and HOSTS_EXTERNAL will use these hostnames. Current hostnames keep working, except for
+                ports renamed since the last deployment.
+              </p>
             </Section>
           ) : null}
           {plan.unrouted_services.length ? (
