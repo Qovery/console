@@ -1,4 +1,4 @@
-import { useParams } from '@tanstack/react-router'
+import { Navigate, useParams } from '@tanstack/react-router'
 import { type ServiceDeploymentRestrictionResponse } from 'qovery-typescript-axios'
 import { Suspense } from 'react'
 import {
@@ -8,6 +8,7 @@ import {
   type Helm,
   type Job,
   type Terraform,
+  isApplicationWithImageSource,
 } from '@qovery/domains/services/data-access'
 import { useDeleteDeploymentRestriction, useDeploymentRestrictions, useService } from '@qovery/domains/services/feature'
 import { SettingsHeading } from '@qovery/shared/console-shared'
@@ -40,9 +41,19 @@ const isSupportedService = (service?: AnyService): service is SupportedService =
   (service?.serviceType === 'HELM' && isHelmGitSource(service.source))
 
 export function ServiceDeploymentRestrictionsSettings() {
-  const { environmentId = '', serviceId = '' } = useParams({ strict: false })
+  const { organizationId = '', projectId = '', environmentId = '', serviceId = '' } = useParams({ strict: false })
   const { openModal, closeModal } = useModal()
   const { data: service } = useService({ environmentId, serviceId })
+
+  if (service && isApplicationWithImageSource(service)) {
+    return (
+      <Navigate
+        to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/settings/general"
+        params={{ organizationId, projectId, environmentId, serviceId }}
+        replace
+      />
+    )
+  }
 
   if (service && !isSupportedService(service)) {
     return null

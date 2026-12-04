@@ -8,6 +8,7 @@ import {
   type DatabaseGeneralData,
   type HelmGeneralData,
   type TerraformGeneralData,
+  getStoredSourceType,
 } from './service-general-settings-payloads'
 
 export type ServiceGeneralData =
@@ -28,6 +29,7 @@ export function getServiceGeneralDefaultValues(service: EditableService): Partia
 
   return match(service)
     .with({ serviceType: 'APPLICATION' }, (application) => ({
+      serviceType: getStoredSourceType(application),
       auto_deploy: application.auto_deploy,
       dockerfile_path: application.dockerfile_path ?? 'Dockerfile',
       docker_target_build_stage: application.docker_target_build_stage,
@@ -37,6 +39,8 @@ export function getServiceGeneralDefaultValues(service: EditableService): Partia
       labels_groups: application.labels_groups?.map((group) => group.id),
       annotations_groups: application.annotations_groups?.map((group) => group.id),
       ...(isApplicationWithImageSource(application) && {
+        // An image application has no build mode: a switch to Git builds with a Dockerfile
+        build_mode: BuildModeEnum.DOCKER,
         registry: application.source.image.registry.id,
         image_name: application.source.image.image_name,
         image_tag: application.source.image.tag,
@@ -68,6 +72,7 @@ export function getServiceGeneralDefaultValues(service: EditableService): Partia
         .exhaustive()
 
       return {
+        serviceType: getStoredSourceType(job),
         auto_deploy: job.auto_deploy,
         build_mode: BuildModeEnum.DOCKER,
         dockerfile_path: isJobGitSource(job.source) ? job.source.docker?.dockerfile_path : 'Dockerfile',

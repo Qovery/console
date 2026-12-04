@@ -1,10 +1,16 @@
 import { type BuildSettings } from 'qovery-typescript-axios'
 import { type Application, type Job, type Terraform } from '@qovery/domains/services/data-access'
-import { applicationFactoryMock, cronjobFactoryMock, terraformFactoryMock } from '@qovery/shared/factories'
+import {
+  applicationFactoryMock,
+  cronjobFactoryMock,
+  imageApplicationFactoryMock,
+  terraformFactoryMock,
+} from '@qovery/shared/factories'
 import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { ServiceBuildSettings } from './service-build-settings'
 
 const mockEditService = jest.fn()
+const mockNavigate = jest.fn()
 const mockService = { data: undefined as Application | Job | Terraform | undefined }
 
 const mockDefaultAdvancedSettings = {
@@ -13,6 +19,10 @@ const mockDefaultAdvancedSettings = {
 
 jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
+  Navigate: (props: unknown) => {
+    mockNavigate(props)
+    return null
+  },
   useParams: () => ({ organizationId: 'org-1', projectId: 'proj-1', environmentId: 'env-1', serviceId: 'svc-1' }),
 }))
 
@@ -85,6 +95,31 @@ async function setup(service: Application | Job | Terraform, defaultAdvancedSett
 }
 
 describe('ServiceBuildSettings', () => {
+  beforeEach(() => {
+    mockNavigate.mockClear()
+  })
+
+  it('should send an image application, which builds nothing, back to the general settings', () => {
+    mockService.data = imageApplicationFactoryMock(1)[0]
+
+    renderWithProviders(<ServiceBuildSettings />)
+
+    expect(mockNavigate).toHaveBeenCalledWith({
+      to: '/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/settings/general',
+      params: { organizationId: 'org-1', projectId: 'proj-1', environmentId: 'env-1', serviceId: 'svc-1' },
+      replace: true,
+    })
+    expect(screen.queryByText('Build settings')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+  })
+
+  it('should not redirect a Git application', async () => {
+    await setup(mockApplication)
+
+    expect(screen.getByText('Build settings')).toBeInTheDocument()
+    expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
   it('should render number inputs for timeout, CPU, RAM, and ephemeral storage', async () => {
     await setup(mockApplication)
     expect(screen.getByLabelText(/timeout/i)).toBeInTheDocument()
