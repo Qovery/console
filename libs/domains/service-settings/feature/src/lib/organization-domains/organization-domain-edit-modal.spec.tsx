@@ -169,6 +169,14 @@ it('renames the domain from its current name', async () => {
   )
 })
 
+it('says which path goes to which port when the paths of a service use different ports', () => {
+  const routes = domain.routes.map((route) =>
+    route.id === 'route-cable' ? { ...route, port: { id: 'port-2', name: 'p8080', internal_port: 8080 } } : route
+  )
+  renderWithProviders(<OrganizationDomainEditModal domain={{ ...domain, routes }} onClose={onClose} />)
+  expect(screen.getByText('Ports: / → 3000, /cable → 8080')).toBeInTheDocument()
+})
+
 it('removes the domain from a service with all its paths and redeploys', async () => {
   const { userEvent } = renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
   // One action per service, next to every path it serves.

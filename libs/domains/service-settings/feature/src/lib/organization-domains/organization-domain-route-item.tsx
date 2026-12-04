@@ -31,7 +31,10 @@ export function OrganizationDomainRouteItem({
             <span className="truncate">Service: {service}</span>
             {uniquePorts ? (
               <span className="shrink-0">
-                {uniquePorts.length > 1 ? 'Ports' : 'Port'}: {uniquePorts.map((port) => port ?? 'none').join(', ')}
+                {uniquePorts.length > 1
+                  ? // Paths on different ports: say which path goes to which port.
+                    `Ports: ${paths.map((path, index) => `${path} → ${ports?.[index] ?? 'none'}`).join(', ')}`
+                  : `Port: ${uniquePorts[0] ?? 'none'}`}
               </span>
             ) : null}
           </p>
