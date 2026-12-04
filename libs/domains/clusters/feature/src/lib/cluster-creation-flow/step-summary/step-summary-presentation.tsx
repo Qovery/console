@@ -18,7 +18,8 @@ import {
   type Subnets,
 } from '@qovery/shared/interfaces'
 import { Button, Callout, ExternalLink, Heading, Icon, Section } from '@qovery/shared/ui'
-import { zonesCountToApply } from '../../cluster-zones-count-setting/cluster-zones-count-setting'
+import { pluralize } from '@qovery/shared/util-js'
+import { effectiveZonesCount } from '../../cluster-zones-count-setting/cluster-zones-count-setting'
 import { type ClusterAddonsData } from '../cluster-creation-flow'
 import { getValueByKey } from './get-value-by-key'
 
@@ -39,6 +40,8 @@ export interface StepSummaryPresentationProps {
   isLoadingCreate: boolean
   isLoadingCreateAndDeploy: boolean
   detailInstanceType?: ClusterInstanceTypeResponseListResultsInner
+  // Show the availability zones row (zones count setting enabled and supported by the cloud provider)
+  showZonesCount?: boolean
 }
 
 function SubnetsList({ title, index, subnets }: { title: string; index: string; subnets?: Subnets[] }) {
@@ -79,12 +82,18 @@ function getSecretManagerSummaryKey(manager: SecretManagerAccess, index: number)
 export function StepSummaryPresentation(props: StepSummaryPresentationProps) {
   const clusterBackup = props.resourcesData.infrastructure_charts_parameters?.eks_anywhere_parameters?.cluster_backup
   const showClusterBackup = Boolean(clusterBackup?.enabled)
-  const zonesCount = zonesCountToApply({
+  const zonesCount = effectiveZonesCount({
     zonesCount: props.resourcesData.zones_count,
     cloudProvider: props.generalData.cloud_provider,
     isProduction: props.generalData.production,
     isKarpenterEnabled: props.resourcesData.karpenter?.enabled,
   })
+  // One NAT gateway and egress IP per zone: always on Azure, only with static IPs on AWS
+  const hasNatGatewayPerZone =
+    props.generalData.cloud_provider === 'AZURE' ||
+    (props.generalData.cloud_provider === 'AWS' &&
+      props.featuresData?.vpc_mode !== 'EXISTING_VPC' &&
+      Boolean(props.featuresData?.features?.['STATIC_IP']?.value))
 
   const checkIfFeaturesAvailable = () => {
     const feature = []
@@ -268,10 +277,17 @@ export function StepSummaryPresentation(props: StepSummaryPresentationProps) {
                         </li>
                       </>
                     )}
-                    {zonesCount && (
-                      <li>
+                    {props.showZonesCount && (
+                      <li data-testid="summary-zones-count">
                         <strong className="font-medium">Availability zones: </strong>
                         {zonesCount}
+                        {hasNatGatewayPerZone &&
+                          ` (${zonesCount} ${pluralize(zonesCount, 'NAT gateway')}, ${zonesCount} ${pluralize(zonesCount, 'egress IP')})`}
+                        <span className="block text-neutral-subtle">
+                          {zonesCount === 1
+                            ? "Can't be changed after the cluster is created, and the cluster can't become a production cluster."
+                            : "Can't be changed after the cluster is created."}
+                        </span>
                       </li>
                     )}
                     {props.resourcesData.scw_control_plane && props.generalData.cloud_provider === 'SCW' && (
