@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
 import { type CustomDomainErrorResponse } from 'qovery-typescript-axios'
-import { useEffect, useState } from 'react'
+import { type SyntheticEvent, useEffect, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { match } from 'ts-pattern'
 import { mutations } from '@qovery/domains/custom-domains/data-access'
@@ -23,6 +23,12 @@ import { getCustomDomainProblem } from '../utils/get-custom-domain-problem'
 import { validateCustomDomain } from '../utils/validate-custom-domain'
 import { OrganizationDomainCnameRecords } from './organization-domain-cname-records'
 import { OrganizationDomainRouteItem } from './organization-domain-route-item'
+
+// The selects render their menus outside the modal, and the modal cancels wheel and touch moves that reach the document
+// from outside itself. React events of a portalled menu still bubble through its React parents: stop those here.
+const keepPortalledMenuScroll = (event: SyntheticEvent) => {
+  if (!event.currentTarget.contains(event.target as Node)) event.stopPropagation()
+}
 
 type RouteServiceType = 'APPLICATION' | 'CONTAINER' | 'HELM'
 const ROUTE_SERVICE_TYPES: string[] = ['APPLICATION', 'CONTAINER', 'HELM']
@@ -132,7 +138,7 @@ function OrganizationDomainRouteForm({
   }
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <div className="flex flex-col gap-6 p-6" onWheel={keepPortalledMenuScroll} onTouchMove={keepPortalledMenuScroll}>
       <Heading level={2} weight="bold" className="text-2xl">
         {title}
       </Heading>

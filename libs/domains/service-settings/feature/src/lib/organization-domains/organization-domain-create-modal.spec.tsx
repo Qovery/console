@@ -341,3 +341,21 @@ it('shows creation conflicts on the route they concern and keeps the modal open'
   expect(await screen.findByText('learn.acme.com is used in another environment.')).toBeInTheDocument()
   expect(onClose).not.toHaveBeenCalled()
 })
+
+it('keeps scroll events of a select menu from reaching the modal scroll lock', async () => {
+  const { userEvent } = renderWithProviders(<OrganizationDomainCreateModal onClose={onClose} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
+  await screen.findByRole('heading', { level: 2, name: 'Add route' })
+  const documentWheel = jest.fn()
+  document.addEventListener('wheel', documentWheel)
+  selectEvent.openMenu(screen.getByLabelText('Project'))
+  const option = screen.getByText('zipline')
+  // The menu renders outside the modal.
+  expect(screen.getByRole('heading', { level: 2, name: 'Add route' }).parentElement).not.toContainElement(option)
+  option.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 40 }))
+  expect(documentWheel).not.toHaveBeenCalled()
+  // Scroll events inside the modal still bubble.
+  screen.getByLabelText('Project').dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 40 }))
+  expect(documentWheel).toHaveBeenCalled()
+  document.removeEventListener('wheel', documentWheel)
+})
