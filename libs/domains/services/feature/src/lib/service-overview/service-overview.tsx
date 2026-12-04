@@ -197,11 +197,7 @@ function ServiceTerraformResourcesSection({
   )
 }
 
-function ServiceOverviewContent({
-  environment,
-  terraformResourcesSection,
-  jobStatusesCallout,
-}: ServiceOverviewProps) {
+function ServiceOverviewContent({ environment, terraformResourcesSection, jobStatusesCallout }: ServiceOverviewProps) {
   const { environmentId = '', serviceId = '' } = useParams({ strict: false })
   const { data: service } = useService({ environmentId, serviceId, suspense: true })
   const { data: runningStatus } = useRunningStatus({ environmentId, serviceId })
