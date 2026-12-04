@@ -448,6 +448,26 @@ it('counts DNS statuses on the page and filters the page by status', async () =>
   expect(screen.getByText('www.example.com')).toBeInTheDocument()
 })
 
+it('disables the Status filter without statuses to choose from, but still lets an active one be cleared', async () => {
+  // The checks are loading: no status to choose from.
+  const { userEvent } = renderWithProviders(<OrganizationDomainsContent />)
+  const search = screen.getByRole('textbox', { name: 'Search domains' })
+  expect(screen.getByRole('button', { name: 'Status' })).toBeDisabled()
+
+  // The checks are back. A trailing space renders again without changing the search.
+  mockDnsStatuses = new Map([['env:app.example.com', { status: 'failing', details: [] }]])
+  await userEvent.type(search, ' ')
+  await userEvent.click(screen.getByRole('button', { name: 'Status' }))
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Failing' }))
+
+  // A re-check runs: the active filter cannot change but can be cleared.
+  mockIsCheckingDns = true
+  await userEvent.type(search, ' ')
+  expect(screen.getByRole('button', { name: 'Failing' })).toBeDisabled()
+  await userEvent.click(screen.getByRole('button', { name: 'Clear Status filter' }))
+  expect(screen.getByRole('button', { name: 'Status' })).toBeDisabled()
+})
+
 it('keeps the DNS statuses of a failed re-check and offers to retry it', async () => {
   mockDnsStatuses = new Map([['env:app.example.com', { status: 'failing', details: [] }]])
   mockDnsRefreshFailed = true

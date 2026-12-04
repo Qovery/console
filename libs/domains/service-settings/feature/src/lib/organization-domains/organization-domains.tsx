@@ -449,7 +449,12 @@ export function OrganizationDomainsContent() {
                           <TableFilter
                             column={header.column}
                             multiple={false}
-                            disabled={header.column.id === 'environmentId' && !filters.projectId}
+                            // Nothing to choose: no project yet, or no DNS status known on this page, including while
+                            // the checks run. An active filter can still be cleared.
+                            disabled={
+                              (header.column.id === 'environmentId' && !filters.projectId) ||
+                              (header.column.id === 'status' && statusFacets.size === 0)
+                            }
                           />
                         ) : (
                           flexRender(header.column.columnDef.header, header.getContext())
