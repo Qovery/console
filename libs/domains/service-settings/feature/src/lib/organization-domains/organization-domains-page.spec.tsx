@@ -3,6 +3,7 @@ import { OrganizationDomainsPage } from './organization-domains-page'
 
 let mockFlagEnabled: boolean | undefined
 let mockHasLoadedFlags = false
+let mockGroups: Record<string, string> = {}
 type FlagsListener = (flags: string[], variants: object, context?: { errorsLoading?: boolean }) => void
 let mockFlagsListeners: FlagsListener[] = []
 const mockReloadFeatureFlags = jest.fn()
@@ -23,6 +24,7 @@ const mockPostHog = {
     return { hasLoadedFlags: mockHasLoadedFlags }
   },
   reloadFeatureFlags: () => mockReloadFeatureFlags(),
+  getGroups: () => mockGroups,
   onFeatureFlags: (listener: FlagsListener) => {
     mockFlagsListeners.push(listener)
     return () => {
@@ -40,6 +42,7 @@ describe('OrganizationDomainsPage', () => {
     mockFlagEnabled = undefined
     mockHasLoadedFlags = false
     mockFlagsListeners = []
+    mockGroups = { organization_id: 'org-123' }
   })
 
   it('waits for the flags before redirecting', () => {
@@ -66,6 +69,20 @@ describe('OrganizationDomainsPage', () => {
     expect(screen.queryByTestId('navigate')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(mockReloadFeatureFlags).toHaveBeenCalled()
+  })
+
+  it('waits for the flags of the organization before redirecting after switching organizations', () => {
+    // The flags loaded are those of the previous organization: its layout has not set the new group yet.
+    mockHasLoadedFlags = true
+    mockGroups = { organization_id: 'previous-org' }
+    renderWithProviders(<OrganizationDomainsPage />)
+    act(() => mockFlagsListeners.forEach((listener) => listener([], {})))
+    expect(screen.queryByTestId('navigate')).not.toBeInTheDocument()
+
+    // The layout sets the group of this organization and its flags load.
+    mockGroups = { organization_id: 'org-123' }
+    act(() => mockFlagsListeners.forEach((listener) => listener([], {})))
+    expect(screen.getByTestId('navigate')).toBeInTheDocument()
   })
 
   it('shows the domains when the flag is enabled', () => {

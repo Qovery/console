@@ -12,13 +12,24 @@ export function OrganizationDomainsPage() {
   // The flag is `undefined` until PostHog has loaded the flags, and stays `undefined` after for a user without it:
   // wait for the flags instead of redirecting a user who has the flag, then redirect if it is still not enabled.
   // A failed flag request says nothing about the flag: offer to load them again instead of redirecting.
-  const [flags, setFlags] = useState<'loading' | 'loaded' | 'failed'>(() =>
-    posthog.featureFlags?.hasLoadedFlags ? 'loaded' : 'loading'
+  // Flags are evaluated for the PostHog organization group, which the organization layout sets after this page mounts
+  // when switching organizations: only flags loaded for this organization's group decide.
+  const isOrganizationGroup = () => posthog.getGroups?.()?.['organization_id'] === organizationId
+  const [flagsResult, setFlagsResult] = useState<{ organizationId: string; state: 'loading' | 'loaded' | 'failed' }>(
+    () => ({
+      organizationId,
+      state: posthog.featureFlags?.hasLoadedFlags && isOrganizationGroup() ? 'loaded' : 'loading',
+    })
   )
+  const flags = flagsResult.organizationId === organizationId ? flagsResult.state : 'loading'
+  const setFlags = (state: 'loading' | 'loaded' | 'failed') => setFlagsResult({ organizationId, state })
   useEffect(
     () =>
-      posthog.onFeatureFlags((_flags, _variants, context) => setFlags(context?.errorsLoading ? 'failed' : 'loaded')),
-    [posthog]
+      posthog.onFeatureFlags((_flags, _variants, context) => {
+        if (posthog.getGroups?.()?.['organization_id'] !== organizationId) return
+        setFlagsResult({ organizationId, state: context?.errorsLoading ? 'failed' : 'loaded' })
+      }),
+    [posthog, organizationId]
   )
   if (enabled) return <OrganizationDomains />
   if (flags === 'failed')
