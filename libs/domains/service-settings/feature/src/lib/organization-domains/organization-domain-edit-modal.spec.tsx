@@ -76,8 +76,10 @@ it('shows the domain configuration, CNAME records and routes', () => {
   expect(screen.getAllByText('z1-gtw.qovery.dev')).toHaveLength(2)
   expect(screen.getByRole('switch', { name: 'Generate certificate' })).toBeChecked()
   expect(screen.getByRole('switch', { name: 'Domain behind a CDN or DNS proxy' })).not.toBeChecked()
-  expect(screen.getByText('/cable')).toBeInTheDocument()
-  expect(screen.getAllByText('Service: zipline/production/web')).toHaveLength(2)
+  // One item per service, with every path it serves.
+  expect(screen.getByText('/, /cable')).toBeInTheDocument()
+  expect(screen.getByText('Service: zipline/production/web')).toBeInTheDocument()
+  expect(screen.getByText('Port: 3000')).toBeInTheDocument()
   expect(screen.getByText('Port: none')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
 })
@@ -167,10 +169,13 @@ it('renames the domain from its current name', async () => {
   )
 })
 
-it('removes every route of a service and redeploys', async () => {
+it('removes the domain from a service with all its paths and redeploys', async () => {
   const { userEvent } = renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
-  await userEvent.click(screen.getByRole('button', { name: 'Remove route /cable of web' }))
-  expect(screen.getByRole('button', { name: 'Keep route / of web' })).toBeInTheDocument()
+  // One action per service, next to every path it serves.
+  expect(screen.getByText('/, /cable')).toBeInTheDocument()
+  expect(screen.getAllByRole('button', { name: /^Remove domain from / })).toHaveLength(2)
+  await userEvent.click(screen.getByRole('button', { name: 'Remove domain from web' }))
+  expect(screen.getByRole('button', { name: 'Keep domain on web' })).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Save and redeploy' }))
   await waitFor(() =>
     expect(mockEdit).toHaveBeenCalledWith(
@@ -184,8 +189,8 @@ it('removes every route of a service and redeploys', async () => {
 
 it('sends no service when every route is removed', async () => {
   const { userEvent } = renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
-  await userEvent.click(screen.getByRole('button', { name: 'Remove route / of web' }))
-  await userEvent.click(screen.getByRole('button', { name: 'Remove route /api of api' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Remove domain from web' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Remove domain from api' }))
   expect(screen.getByText('Saving removes this domain from every service.')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Save' }))
   await waitFor(() =>
@@ -245,6 +250,6 @@ it('shows other errors and keeps the modal open', async () => {
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Save and redeploy' }))
   expect(await screen.findByRole('alert')).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Remove route /api of api' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Remove domain from api' }))
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })

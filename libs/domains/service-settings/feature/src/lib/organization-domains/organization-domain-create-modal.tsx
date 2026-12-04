@@ -425,9 +425,9 @@ export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCre
             {routes.map((route, index) => (
               <OrganizationDomainRouteItem
                 key={route.service.id}
-                path="/"
+                paths={['/']}
                 service={routeLabel(route)}
-                port={route.port}
+                ports={[route.port]}
                 error={conflicts
                   .filter(({ service_id }) => service_id === route.service.id)
                   .map(({ message }) => message)
