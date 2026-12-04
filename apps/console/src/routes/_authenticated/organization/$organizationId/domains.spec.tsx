@@ -34,6 +34,7 @@ const mockPostHog = {
 }
 
 jest.mock('@qovery/domains/service-settings/feature', () => ({
+  DOMAIN_DNS_STATUSES: ['failing', 'unknown', 'valid'],
   OrganizationDomains: () => <div>Organization domains</div>,
 }))
 

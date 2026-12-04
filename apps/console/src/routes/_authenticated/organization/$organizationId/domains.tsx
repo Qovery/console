@@ -2,7 +2,7 @@ import { Navigate, createFileRoute } from '@tanstack/react-router'
 import { useFeatureFlagEnabled, usePostHog } from 'posthog-js/react'
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
-import { OrganizationDomains } from '@qovery/domains/service-settings/feature'
+import { DOMAIN_DNS_STATUSES, OrganizationDomains } from '@qovery/domains/service-settings/feature'
 import { LoaderSpinner } from '@qovery/shared/ui'
 
 export const Route = createFileRoute('/_authenticated/organization/$organizationId/domains')({
@@ -14,6 +14,11 @@ export const Route = createFileRoute('/_authenticated/organization/$organization
       .union([z.literal(10), z.literal(30), z.literal(50), z.literal(100)])
       .optional()
       .catch(undefined),
+    search: z.string().optional().catch(undefined),
+    projectId: z.string().optional().catch(undefined),
+    environmentId: z.string().optional().catch(undefined),
+    // Applies to the DNS statuses of the current page.
+    status: z.enum(DOMAIN_DNS_STATUSES).optional().catch(undefined),
   }),
 })
 

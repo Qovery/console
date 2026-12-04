@@ -11,7 +11,7 @@ import {
   useReactTable,
 } from '@tanstack/react-table'
 import { type OrganizationCustomDomainResponse } from 'qovery-typescript-axios'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { P, match } from 'ts-pattern'
 import { useUserRole } from '@qovery/shared/iam/feature'
 import {
@@ -145,59 +145,77 @@ export function OrganizationDomainsContent() {
   const { organizationId = '' } = useParams({ strict: false })
   const { openModal, closeModal } = useModal()
   const navigate = route.useNavigate()
-  const { page = 1, pageSize = 30 } = route.useSearch()
-  const [filterState, setFilterState] = useState<{
-    projectId: string
-    environmentId: string
-    search: string
-    // Statuses are only known for the domains on screen, so this filter applies to the current page.
-    status: DomainDnsStatus | ''
-  }>({ projectId: '', environmentId: '', search: '', status: '' })
-  const filters = { ...filterState, page, pageSize }
-  // Selection belongs to the page it was made on: leaving that page clears it, including through browser history,
-  // so coming back does not bring back bulk-action targets.
-  const [selection, setSelection] = useState<{ page: number; pageSize: number; rows: RowSelectionState }>({
-    page,
-    pageSize,
+  const urlSearch = route.useSearch()
+  const { page = 1, pageSize = 30, search = '', projectId = '' } = urlSearch
+  // Statuses are only known for the domains on screen, so this filter applies to the current page.
+  const status: DomainDnsStatus | '' = urlSearch.status ?? ''
+  // An environment only filters within its project.
+  const environmentId = projectId ? urlSearch.environmentId ?? '' : ''
+  // The input shows what is typed; the URL, and so the requests, get the search once typing pauses.
+  const [searchInput, setSearchInput] = useState(search)
+  // A search changed elsewhere, such as through browser history, replaces what was typed.
+  const [syncedSearch, setSyncedSearch] = useState(search)
+  if (search !== syncedSearch) {
+    setSyncedSearch(search)
+    if (searchInput.trim() !== search) setSearchInput(search)
+  }
+  const debouncedSearch = useDebounce(searchInput, SEARCH_DEBOUNCE_MS).trim()
+  const filters = { projectId, environmentId, search: searchInput, status, page, pageSize }
+  // Selection belongs to the page and the filters it was made with: leaving them clears it, including through browser
+  // history, so coming back does not bring back bulk-action targets.
+  const selectionKey = JSON.stringify([page, pageSize, projectId, environmentId, searchInput.trim(), status])
+  const [selection, setSelection] = useState<{ key: string; rows: RowSelectionState }>({
+    key: selectionKey,
     rows: {},
   })
-  if (selection.page !== page || selection.pageSize !== pageSize) setSelection({ page, pageSize, rows: {} })
-  const rowSelection = selection.page === page && selection.pageSize === pageSize ? selection.rows : {}
+  if (selection.key !== selectionKey) setSelection({ key: selectionKey, rows: {} })
+  const rowSelection = selection.key === selectionKey ? selection.rows : {}
   const setRowSelection: OnChangeFn<RowSelectionState> = (updater) =>
-    setSelection({ page, pageSize, rows: functionalUpdate(updater, rowSelection) })
+    setSelection({ key: selectionKey, rows: functionalUpdate(updater, rowSelection) })
+  // The filters and the page live in the URL, so a filtered view can be shared and is restored on reload.
   const setFilters = (next: typeof filters | ((current: typeof filters) => typeof filters)) => {
-    const { page: nextPage, pageSize: nextPageSize, ...nextFilterState } = functionalUpdate(next, filters)
-    const filterStateChanged = (Object.keys(nextFilterState) as (keyof typeof filterState)[]).some(
-      (key) => nextFilterState[key] !== filterState[key]
-    )
-    const filtersChanged = filterStateChanged || nextPageSize !== pageSize
-    if (filterStateChanged) setFilterState(nextFilterState)
-    if (filtersChanged) setRowSelection({})
-    if (nextPage !== page || nextPageSize !== pageSize) {
-      // Paging adds a history entry; resetting the page after a filter or page size change replaces it.
-      navigate({
-        search: (prev) => ({
-          ...prev,
-          page: nextPage,
-          pageSize: nextPageSize === pageSize ? prev.pageSize : nextPageSize,
-        }),
-        replace: filtersChanged,
-      })
-    }
+    const nextFilters = functionalUpdate(next, filters)
+    if (nextFilters.search !== searchInput) setSearchInput(nextFilters.search)
+    const nextSearch = nextFilters.search.trim()
+    const filtersChanged =
+      nextSearch !== search ||
+      nextFilters.projectId !== projectId ||
+      nextFilters.environmentId !== environmentId ||
+      nextFilters.status !== status ||
+      nextFilters.pageSize !== pageSize
+    if (!filtersChanged && nextFilters.page === page) return
+    // Paging adds a history entry; a filter or page size change replaces it.
+    navigate({
+      search: (prev) => ({
+        ...prev,
+        page: nextFilters.page,
+        pageSize: nextFilters.pageSize === pageSize ? prev.pageSize : nextFilters.pageSize,
+        search: nextSearch || undefined,
+        projectId: nextFilters.projectId || undefined,
+        environmentId: nextFilters.environmentId || undefined,
+        status: nextFilters.status || undefined,
+      }),
+      replace: filtersChanged,
+    })
   }
+  // Typing waits for a pause before the search reaches the URL, and starts again from the first page. A debounced
+  // value behind the input is not a pause: it is what the URL had before a change such as browser history.
+  const typedSearch = searchInput.trim()
+  useEffect(() => {
+    if (debouncedSearch !== typedSearch || debouncedSearch === search) return
+    navigate({ search: (prev) => ({ ...prev, page: 1, search: debouncedSearch || undefined }), replace: true })
+  }, [debouncedSearch, typedSearch, search, navigate])
   const { data: projects = [] } = useQuery(queries.projects.list({ organizationId }))
   const { data: environments = [] } = useQuery({
     ...queries.environments.list({ projectId: filters.projectId }),
     enabled: Boolean(filters.projectId),
   })
-  // The input updates on every keystroke; the requests wait for the user to pause typing.
-  const debouncedSearch = useDebounce(filters.search, SEARCH_DEBOUNCE_MS).trim()
   // The list and its DNS checks select the same page of domains.
   const listFilters = {
     organizationId,
     projectId: filters.projectId || undefined,
     environmentId: filters.environmentId || undefined,
-    search: debouncedSearch || undefined,
+    search: search || undefined,
     page: filters.page,
     pageSize: filters.pageSize,
   }
@@ -208,7 +226,7 @@ export function OrganizationDomainsContent() {
   const pageDomains = useMemo(() => data?.results ?? [], [data])
   // Rows of another search, page or filter are not shown as results while the new ones load, or while the search
   // waits for typing to pause. A background refresh of the same results keeps them.
-  const isLoadingResults = isLoading || isPreviousData || filters.search.trim() !== debouncedSearch
+  const isLoadingResults = isLoading || isPreviousData || searchInput.trim() !== search
   // Non-blocking: the checks start with the list, so rows render right away and their status cells show a skeleton
   // until the checks arrive. Once the list of these filters is known to be empty or to have failed, there is nothing to
   // check: refreshes and re-checks are skipped.
@@ -401,8 +419,8 @@ export function OrganizationDomainsContent() {
                   aria-label="Search domains"
                   placeholder="Search…"
                   className="h-8"
-                  value={filters.search}
-                  onChange={(event) => setFilters({ ...filters, search: event.target.value, page: 1 })}
+                  value={searchInput}
+                  onChange={(event) => setSearchInput(event.target.value)}
                 />
                 {/* The API checks the DNS of a page of domains at once, not of a single domain. */}
                 <Button
@@ -489,7 +507,7 @@ export function OrganizationDomainsContent() {
                     <Table.Cell colSpan={6} className="py-8 text-center text-sm text-neutral-subtle">
                       {getEmptyMessage({
                         status: pageDomains.length ? filters.status : '',
-                        filtered: Boolean(filters.search || filters.projectId),
+                        filtered: Boolean(search || projectId),
                         page: filters.page,
                       })}
                     </Table.Cell>

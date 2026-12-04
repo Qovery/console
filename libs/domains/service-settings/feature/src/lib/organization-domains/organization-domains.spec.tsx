@@ -6,7 +6,14 @@ import { OrganizationDomains, OrganizationDomainsContent } from './organization-
 
 const mockList = jest.fn()
 let mockRoles = ['organization:org-1:admin']
-let mockSearch: { page?: number; pageSize?: number } = {}
+let mockSearch: {
+  page?: number
+  pageSize?: number
+  search?: string
+  projectId?: string
+  environmentId?: string
+  status?: string
+} = {}
 const mockSearchListeners = new Set<() => void>()
 const mockNavigate = jest.fn()
 jest.mock('@tanstack/react-router', () => ({
@@ -226,8 +233,8 @@ it('reads the page from the URL and writes it back when paging', async () => {
   await userEvent.click(screen.getByTestId('button-previous-page'))
   expect(mockSearch).toEqual({ page: 2 })
   await userEvent.type(screen.getByRole('textbox', { name: 'Search domains' }), 'e')
+  await waitFor(() => expect(mockSearch).toEqual({ page: 1, search: 'e' }))
   expect(mockNavigate).toHaveBeenLastCalledWith(expect.objectContaining({ replace: true }))
-  expect(mockSearch).toEqual({ page: 1 })
 })
 
 it('explains an empty page reached through the URL', () => {
@@ -440,7 +447,7 @@ it('counts DNS statuses on the page and filters the page by status', async () =>
   expect(screen.getByText('api.example.com')).toBeInTheDocument()
   expect(screen.queryByText('app.example.com')).not.toBeInTheDocument()
   expect(within(summary).getByRole('button', { name: '1 failing' })).toHaveAttribute('aria-pressed', 'true')
-  expect(mockNavigate).not.toHaveBeenCalled()
+  expect(mockSearch).toEqual({ page: 1, status: 'failing' })
 
   await userEvent.click(screen.getByRole('button', { name: 'Clear Status filter' }))
   expect(screen.getByText('app.example.com')).toBeInTheDocument()
@@ -535,4 +542,47 @@ it('reads the page size from the URL and writes it back on the first page', asyn
   expect(mockList.mock.lastCall[0]).toEqual(
     expect.arrayContaining([expect.objectContaining({ page: 1, pageSize: 100 })])
   )
+})
+
+it('reads the search and the filters from the URL', () => {
+  mockSearch = { search: 'app', projectId: 'project-1', environmentId: 'env-1', status: 'failing' }
+  mockDnsStatuses = new Map([['env:app.example.com', { status: 'failing', details: [] }]])
+  renderWithProviders(<OrganizationDomainsContent />)
+  expect(screen.getByRole('textbox', { name: 'Search domains' })).toHaveValue('app')
+  expect(mockList.mock.lastCall[0]).toEqual(
+    expect.arrayContaining([expect.objectContaining({ search: 'app', projectId: 'project-1', environmentId: 'env-1' })])
+  )
+  expect(screen.getByRole('button', { name: 'Project one' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Production' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '1 failing' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+it('ignores an environment without its project in the URL', () => {
+  mockSearch = { environmentId: 'env-1' }
+  renderWithProviders(<OrganizationDomainsContent />)
+  expect(mockList.mock.lastCall[0]).toEqual(
+    expect.arrayContaining([expect.objectContaining({ environmentId: undefined })])
+  )
+})
+
+it('writes the filters to the URL', async () => {
+  const { userEvent } = renderWithProviders(<OrganizationDomainsContent />)
+  await userEvent.click(screen.getByRole('button', { name: 'Project' }))
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Project one' }))
+  expect(mockSearch).toEqual({ page: 1, projectId: 'project-1' })
+  expect(mockNavigate).toHaveBeenLastCalledWith(expect.objectContaining({ replace: true }))
+})
+
+it('shows the search of the URL after a browser history change', async () => {
+  mockSearch = { search: 'app' }
+  renderWithProviders(<OrganizationDomainsContent />)
+  act(() => {
+    mockSearch = { search: 'api' }
+    mockSearchListeners.forEach((listener) => listener())
+  })
+  expect(screen.getByRole('textbox', { name: 'Search domains' })).toHaveValue('api')
+  // Waiting longer than the search debounce: the previous search is not written back.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 400)))
+  expect(mockSearch).toEqual({ search: 'api' })
+  expect(mockNavigate).not.toHaveBeenCalled()
 })
