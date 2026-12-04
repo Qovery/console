@@ -19,6 +19,8 @@ import {
   type ServiceGeneralData,
   buildServiceGeneralPayload,
   getServiceGeneralDefaultValues,
+  getServiceSourceSwitch,
+  getServiceSourceSwitchWarning,
   isImageSourceEdited,
   sortDatabaseVersionValues,
   useEditService,
@@ -26,7 +28,14 @@ import {
 } from '@qovery/domains/services/feature'
 import { SettingsHeading } from '@qovery/shared/console-shared'
 import { type ApplicationGeneralData } from '@qovery/shared/interfaces'
-import { Button, LoaderSpinner, STICKY_FORM_ACTIONS_CLASS_NAME, Section, useModal } from '@qovery/shared/ui'
+import {
+  Button,
+  LoaderSpinner,
+  STICKY_FORM_ACTIONS_CLASS_NAME,
+  Section,
+  useModal,
+  useModalConfirmation,
+} from '@qovery/shared/ui'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
 import { ApplicationGeneralSettings } from './application-general-settings/application-general-settings'
 import { ContainerGeneralSettings } from './container-general-settings/container-general-settings'
@@ -63,6 +72,7 @@ function ServiceGeneralSettingsContent({ organization }: ServiceGeneralSettingsP
     strict: false,
   })
   const { openModal, closeModal } = useModal()
+  const { openModalConfirmation } = useModalConfirmation()
 
   const { data: service } = useService({ environmentId, serviceId, suspense: true })
   const { data: labelsGroups = [] } = useLabelsGroups({ organizationId: organization.id, suspense: true })
@@ -72,7 +82,11 @@ function ServiceGeneralSettingsContent({ organization }: ServiceGeneralSettingsP
     suspense: true,
     enabled: service?.serviceType === 'DATABASE',
   })
-  const { mutate: editService, isLoading: isLoadingEditService } = useEditService({
+  const {
+    mutate: editService,
+    mutateAsync: editServiceAsync,
+    isLoading: isLoadingEditService,
+  } = useEditService({
     organizationId: organization.id,
     projectId,
     environmentId,
@@ -120,6 +134,23 @@ function ServiceGeneralSettingsContent({ organization }: ServiceGeneralSettingsP
         methods.formState.defaultValues as Partial<ApplicationGeneralData> | undefined
       ),
     })
+
+    const sourceSwitch = getServiceSourceSwitch(service, data)
+
+    if (sourceSwitch) {
+      openModalConfirmation({
+        title: 'Confirm source change',
+        description: 'The new source is used from the next deployment. Confirm by entering the service name',
+        name: service.name,
+        warning: getServiceSourceSwitchWarning(service, sourceSwitch),
+        action: async () => {
+          await editServiceAsync({ serviceId, payload })
+          // The saved source becomes the baseline, with auto-deploy off as the switch saves it
+          methods.reset({ ...data, auto_deploy: false })
+        },
+      })
+      return
+    }
 
     editService(
       {

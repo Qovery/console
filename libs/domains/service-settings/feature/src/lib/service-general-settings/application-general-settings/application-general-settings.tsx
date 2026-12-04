@@ -1,15 +1,11 @@
 import { BuildModeEnum, type Organization } from 'qovery-typescript-axios'
 import { Controller, useFormContext } from 'react-hook-form'
-import { AnnotationSetting, EditGitRepositorySettings, LabelSetting } from '@qovery/domains/organizations/feature'
+import { AnnotationSetting, LabelSetting } from '@qovery/domains/organizations/feature'
 import { type Application, isApplicationWithImageSource } from '@qovery/domains/services/data-access'
-import {
-  AutoDeploySection,
-  EntrypointCmdInputs,
-  GeneralContainerSettings,
-  GeneralSetting,
-} from '@qovery/domains/services/feature'
+import { AutoDeploySection, BuildSettings, EntrypointCmdInputs, GeneralSetting } from '@qovery/domains/services/feature'
 import { Heading, InputSelect, InputText, Section } from '@qovery/shared/ui'
 import { upperCaseFirstLetter } from '@qovery/shared/util-js'
+import { EditServiceSourceSettings } from '../edit-service-source-settings/edit-service-source-settings'
 
 const buildModeItems = Object.values(BuildModeEnum).map((value) => ({
   label: upperCaseFirstLetter(value),
@@ -29,8 +25,21 @@ export function ApplicationGeneralSettings({
 }: ApplicationGeneralSettingsProps) {
   const { control, watch } = useFormContext()
   const watchBuildMode = watch('build_mode')
+  const isImageSelected = watch('serviceType') === 'CONTAINER'
+  const isImageStored = isApplicationWithImageSource(service)
 
-  if (isApplicationWithImageSource(service)) {
+  const source = (
+    <Section className="gap-4">
+      <Heading>Source</Heading>
+      <EditServiceSourceSettings
+        organizationId={organization.id}
+        storedGitRepository={isImageStored ? undefined : service.git_repository}
+        openContainerRegistryCreateEditModal={openContainerRegistryCreateEditModal}
+      />
+    </Section>
+  )
+
+  if (isImageSelected || isImageStored) {
     return (
       <>
         <Section className="gap-4">
@@ -38,17 +47,11 @@ export function ApplicationGeneralSettings({
           <GeneralSetting label="Service name" service={service} />
         </Section>
 
-        <Section className="gap-4">
-          <Heading>Source</Heading>
-          <GeneralContainerSettings
-            organizationId={organization.id}
-            isSetting
-            openContainerRegistryCreateEditModal={openContainerRegistryCreateEditModal}
-          />
-        </Section>
+        {source}
 
         <Section className="gap-4">
-          <Heading>Deploy</Heading>
+          <Heading>{isImageSelected ? 'Deploy' : 'Build and deploy'}</Heading>
+          {!isImageSelected && <BuildSettings />}
           <EntrypointCmdInputs />
         </Section>
 
@@ -68,10 +71,7 @@ export function ApplicationGeneralSettings({
         <GeneralSetting label="Service name" service={service} />
       </Section>
 
-      <Section className="gap-4">
-        <Heading>Source</Heading>
-        <EditGitRepositorySettings organizationId={organization.id} gitRepository={service.git_repository} />
-      </Section>
+      {source}
 
       <Section className="gap-4">
         <Heading>Build and deploy</Heading>
