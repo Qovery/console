@@ -229,6 +229,46 @@ describe('StepSummary', () => {
     expect(mockSetClusterZonesCount).not.toHaveBeenCalled()
   })
 
+  it('should keep the API default when the flag is off and no zones count was picked', async () => {
+    ;(useFeatureFlagEnabled as jest.Mock).mockReturnValue(false)
+    mockContextValue.generalData = {
+      name: 'test-cluster',
+      cloud_provider: CloudProviderEnum.AZURE,
+      region: 'westeurope',
+      installation_type: 'MANAGED',
+      production: false,
+    }
+    mockContextValue.resourcesData = { ...defaultResourcesData, zones_count: undefined }
+    mockCreateCluster.mockResolvedValue({ id: 'cluster-123' })
+    mockEditCloudProviderInfo.mockResolvedValue({})
+
+    const { userEvent } = renderWithProviders(<StepSummary {...defaultProps} />, { wrapper: Wrapper })
+    await userEvent.click(screen.getByTestId('button-create-deploy'))
+
+    await waitFor(() => expect(mockDeployCluster).toHaveBeenCalled())
+    expect(mockSetClusterZonesCount).not.toHaveBeenCalled()
+  })
+
+  it('should send the 2 zones default when nothing was picked on a non-production cluster', async () => {
+    mockContextValue.generalData = {
+      name: 'test-cluster',
+      cloud_provider: CloudProviderEnum.AZURE,
+      region: 'westeurope',
+      installation_type: 'MANAGED',
+      production: false,
+    }
+    mockContextValue.resourcesData = { ...defaultResourcesData, zones_count: undefined }
+    mockCreateCluster.mockResolvedValue({ id: 'cluster-123' })
+    mockEditCloudProviderInfo.mockResolvedValue({})
+    mockSetClusterZonesCount.mockResolvedValue({})
+
+    const { userEvent } = renderWithProviders(<StepSummary {...defaultProps} />, { wrapper: Wrapper })
+    await userEvent.click(screen.getByTestId('button-create-deploy'))
+
+    await waitFor(() => expect(mockDeployCluster).toHaveBeenCalled())
+    expect(mockSetClusterZonesCount).toHaveBeenCalledWith(expect.objectContaining({ zonesCount: 2 }))
+  })
+
   it('should record the zones count the cluster was created with', async () => {
     const captureSpy = jest.spyOn(posthog, 'capture').mockImplementation(() => undefined)
     mockContextValue.generalData = {
