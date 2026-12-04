@@ -1,7 +1,7 @@
-import { type Container } from '@qovery/domains/services/data-access'
-import { containerFactoryMock, gitContainerFactoryMock } from '@qovery/shared/factories'
+import { type Application, type Container } from '@qovery/domains/services/data-access'
+import { applicationFactoryMock, containerFactoryMock, gitContainerFactoryMock } from '@qovery/shared/factories'
 import { type ApplicationGeneralData } from '@qovery/shared/interfaces'
-import { handleContainerSubmit } from './service-general-settings-payloads'
+import { handleContainerSubmit, handleGitApplicationSubmit } from './service-general-settings-payloads'
 
 const toWire = (payload: object) => JSON.parse(JSON.stringify(payload))
 
@@ -153,5 +153,38 @@ describe('handleContainerSubmit', () => {
         auto_preview: false,
       })
     })
+  })
+})
+
+describe('handleGitApplicationSubmit', () => {
+  it('should send the Git repository and not the source read from the application', () => {
+    const application = {
+      ...applicationFactoryMock(1)[0],
+      source: {
+        git_repository: {
+          url: 'https://github.com/qovery/api.git',
+          branch: 'main',
+          root_path: '/',
+          provider: 'GITHUB' as const,
+        },
+      },
+    } as unknown as Application
+    const data: ApplicationGeneralData = {
+      name: 'api',
+      serviceType: 'APPLICATION',
+      auto_deploy: true,
+      build_mode: 'DOCKER',
+      dockerfile_path: 'Dockerfile',
+      provider: 'GITHUB',
+      is_public_repository: true,
+      repository: 'https://github.com/qovery/api.git',
+      branch: 'main',
+      root_path: '/',
+    }
+
+    const payload = toWire(handleGitApplicationSubmit(data, application, [], []))
+
+    expect(payload.source).toBeUndefined()
+    expect(payload.git_repository).toMatchObject({ url: 'https://github.com/qovery/api.git', branch: 'main' })
   })
 })
