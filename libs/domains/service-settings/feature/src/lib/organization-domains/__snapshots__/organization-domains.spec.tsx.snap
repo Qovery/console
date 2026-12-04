@@ -230,7 +230,9 @@ exports[`renders the domains list 1`] = `
                       />
                       app.example.com
                     </td>
-                    <td />
+                    <td>
+                      DNS of app.example.com: loading
+                    </td>
                   </tr>
                 </tbody>
               </table>

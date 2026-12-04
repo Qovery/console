@@ -28,8 +28,8 @@ jest.mock('@qovery/domains/custom-domains/feature', () => ({
   useDeleteOrganizationCustomDomain: () => ({ mutateAsync: mockDelete, isLoading: false }),
 }))
 jest.mock('./organization-domain-status', () => ({
-  OrganizationDomainStatusCell: ({ result, checking }: { result?: { status: string }; checking?: boolean }) => (
-    <span>Status: {checking ? 'checking' : result?.status ?? 'loading'}</span>
+  OrganizationDomainStatusCell: ({ result }: { result?: { status: string } }) => (
+    <span>Status: {result?.status ?? 'loading'}</span>
   ),
 }))
 jest.mock('@qovery/shared/ui', () => ({
@@ -131,17 +131,6 @@ it('renders the DNS status cell', () => {
     </Table.Root>
   )
   expect(screen.getByText('Status: failing')).toBeInTheDocument()
-})
-
-it('waits for its DNS status while the checks run again', () => {
-  renderWithProviders(
-    <Table.Root>
-      <Table.Body>
-        <OrganizationDomainRow domain={domain} dnsStatus={{ status: 'failing', details: [] }} dnsChecking />
-      </Table.Body>
-    </Table.Root>
-  )
-  expect(screen.getByText('Status: checking')).toBeInTheDocument()
 })
 
 it('renders a controlled row checkbox and reports changes', async () => {

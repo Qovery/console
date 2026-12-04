@@ -65,12 +65,12 @@ jest.mock('./organization-domain-row', () => ({
     domain,
     selected,
     onSelectionChange,
-    dnsChecking,
+    dnsStatus,
   }: {
     domain: OrganizationCustomDomainResponse
     selected: boolean
     onSelectionChange: (selected: boolean) => void
-    dnsChecking?: boolean
+    dnsStatus?: { status: string }
   }) => (
     <tr>
       <td>
@@ -81,7 +81,7 @@ jest.mock('./organization-domain-row', () => ({
         />
         {domain.domain}
       </td>
-      <td>{dnsChecking ? `Checking DNS for ${domain.domain}` : null}</td>
+      <td>{`DNS of ${domain.domain}: ${dnsStatus?.status ?? 'loading'}`}</td>
     </tr>
   ),
 }))
@@ -367,11 +367,14 @@ it('rechecks the DNS of the page from the table header', async () => {
   expect(mockRecheck).toHaveBeenCalledTimes(1)
 })
 
-it('disables the DNS check while it runs, with every row waiting for its status', () => {
+it('says the DNS check runs and keeps the statuses already known meanwhile', () => {
   mockIsCheckingDns = true
+  mockDnsStatuses = new Map([['env:app.example.com', { status: 'failing', details: [] }]])
   renderWithProviders(<OrganizationDomainsContent />)
   expect(screen.getByRole('button', { name: 'Check DNS records' })).toBeDisabled()
-  expect(screen.getByText('Checking DNS for app.example.com')).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent('Checking DNS…')
+  expect(screen.getByText('DNS of app.example.com: failing')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '1 failing' })).toBeInTheDocument()
 })
 
 it.each([
@@ -460,8 +463,8 @@ it('disables the Status filter without statuses to choose from, but still lets a
   await userEvent.click(screen.getByRole('button', { name: 'Status' }))
   await userEvent.click(screen.getByRole('menuitem', { name: 'Failing' }))
 
-  // A re-check runs: the active filter cannot change but can be cleared.
-  mockIsCheckingDns = true
+  // The statuses are not known anymore, as after a new search: the active filter cannot change but can be cleared.
+  mockDnsStatuses = new Map()
   await userEvent.type(search, ' ')
   expect(screen.getByRole('button', { name: 'Failing' })).toBeDisabled()
   await userEvent.click(screen.getByRole('button', { name: 'Clear Status filter' }))
@@ -478,24 +481,15 @@ it('keeps the DNS statuses of a failed re-check and offers to retry it', async (
   expect(mockRecheck).toHaveBeenCalledTimes(1)
 })
 
-it('waits for a DNS re-check before showing the counts and filtering by status again', async () => {
+it('keeps the counts and the status filter during a DNS re-check', async () => {
   mockDnsStatuses = new Map([['env:app.example.com', { status: 'failing', details: [] }]])
   const { container, userEvent } = renderWithProviders(<OrganizationDomainsContent />)
   const skeletonRows = () => container.querySelectorAll('tbody tr[aria-hidden="true"]')
-  const search = screen.getByRole('textbox', { name: 'Search domains' })
   await userEvent.click(screen.getByRole('button', { name: '1 failing' }))
-  expect(screen.getByText('app.example.com')).toBeInTheDocument()
 
-  // A re-check starts while the previous statuses are still cached. A trailing space renders again.
+  // A re-check starts while the previous statuses are still known. A trailing space renders again.
   mockIsCheckingDns = true
-  await userEvent.type(search, ' ')
-  expect(screen.queryByRole('group', { name: 'DNS status on this page' })).not.toBeInTheDocument()
-  expect(skeletonRows()).toHaveLength(10)
-  expect(screen.queryByText('app.example.com')).not.toBeInTheDocument()
-
-  // The results are back: the counts and the filtered rows come back with them.
-  mockIsCheckingDns = false
-  await userEvent.type(search, ' ')
+  await userEvent.type(screen.getByRole('textbox', { name: 'Search domains' }), ' ')
   expect(screen.getByRole('button', { name: '1 failing' })).toHaveAttribute('aria-pressed', 'true')
   expect(skeletonRows()).toHaveLength(0)
   expect(screen.getByText('app.example.com')).toBeInTheDocument()

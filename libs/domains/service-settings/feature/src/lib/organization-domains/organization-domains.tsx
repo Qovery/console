@@ -219,10 +219,9 @@ export function OrganizationDomainsContent() {
     refreshFailed: dnsRefreshFailed,
     recheck,
   } = useOrganizationDomainDnsStatuses(listFilters, { enabled: !hasNoDomainsToCheck })
-  // Not known while the checks run, including a re-check: the counts and status filters wait for the new results, as
-  // the status cells do, instead of showing the previous ones.
-  const getStatus = (domain: OrganizationCustomDomainResponse) =>
-    isCheckingDns ? undefined : getDnsStatus(domain)?.status
+  // While the checks run, the domains already checked keep their last status, in the cells as in the counts and the
+  // status filter: the "Checking DNS…" label says new results are coming.
+  const getStatus = (domain: OrganizationCustomDomainResponse) => getDnsStatus(domain)?.status
   // `undefined` while the checks load: domains without a status are left out of status facets and filters.
   const statusCounts = pageDomains.some((domain) => !getStatus(domain))
     ? undefined
@@ -387,6 +386,15 @@ export function OrganizationDomainsContent() {
                   status={filters.status}
                   onStatusChange={(status) => setFilters({ ...filters, status })}
                 />
+                {isCheckingDns && pageDomains.length ? (
+                  <span
+                    role="status"
+                    className="flex items-center gap-1.5 whitespace-nowrap text-xs text-neutral-subtle"
+                  >
+                    <LoaderSpinner classWidth="w-3" />
+                    Checking DNS…
+                  </span>
+                ) : null}
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <TableFilterSearch
@@ -496,7 +504,6 @@ export function OrganizationDomainsContent() {
                         selected={row.getIsSelected()}
                         selectionDisabled={isFetching || !row.getCanSelect()}
                         dnsStatus={getDnsStatus(row.original)}
-                        dnsChecking={isCheckingDns}
                         onSelectionChange={(selected) => row.toggleSelected(selected)}
                       />
                     ))

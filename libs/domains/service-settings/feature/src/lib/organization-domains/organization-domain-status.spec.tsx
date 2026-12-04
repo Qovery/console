@@ -11,14 +11,6 @@ it('shows a skeleton while the checks load, then the badge only', () => {
   expect(container.querySelector('[aria-busy="true"]')).not.toBeInTheDocument()
 })
 
-it('shows a skeleton while the status is rechecked', () => {
-  const { container } = renderWithProviders(
-    <OrganizationDomainStatusCell result={{ status: 'failing', details: ['Wrong host'] }} checking />
-  )
-  expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument()
-  expect(screen.queryByText('Failing')).not.toBeInTheDocument()
-})
-
 it('explains an unknown status when the check could not run', async () => {
   const { userEvent } = renderWithProviders(
     <OrganizationDomainStatusCell result={{ status: 'unknown', details: ['The cluster is unreachable.'] }} />
