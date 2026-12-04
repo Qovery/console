@@ -27,9 +27,7 @@ import { ServiceOverviewSkeleton } from './service-overview-skeleton'
 
 export interface ServiceOverviewProps {
   environment?: Environment
-  hasNoMetrics?: boolean
   terraformResourcesSection?: ReactNode
-  observabilityCallout?: ReactNode
   jobStatusesCallout?: ReactNode
 }
 
@@ -201,9 +199,7 @@ function ServiceTerraformResourcesSection({
 
 function ServiceOverviewContent({
   environment,
-  hasNoMetrics = false,
   terraformResourcesSection,
-  observabilityCallout,
   jobStatusesCallout,
 }: ServiceOverviewProps) {
   const { environmentId = '', serviceId = '' } = useParams({ strict: false })
@@ -246,7 +242,6 @@ function ServiceOverviewContent({
         <div className="flex shrink-0 flex-col gap-5 pb-8 pt-6 text-sm">
           <Section className="gap-8">
             <ServiceHeader environment={environment} service={service} />
-            {hasNoMetrics && observabilityCallout}
             {isAgenticWorkflow(service) &&
               (service.schedule ? (
                 <AgenticWorkflowScheduleSection schedule={service.schedule} />
