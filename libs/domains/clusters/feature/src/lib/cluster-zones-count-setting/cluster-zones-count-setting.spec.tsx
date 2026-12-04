@@ -83,7 +83,7 @@ describe('ClusterZonesCountSetting', () => {
     unmount()
     renderWithProviders(<Form cloudProvider="AWS" karpenterEnabled />)
     expect(screen.getByRole('radio', { name: /2 zones/ })).toBeChecked()
-    expect(screen.getByText(/With static IPs \(next step\)/)).toBeInTheDocument()
+    expect(screen.getByText(/With static IPs on a VPC managed by Qovery/)).toBeInTheDocument()
   })
 
   it('should not render on providers without the setting', () => {

@@ -140,7 +140,7 @@ export function ClusterZonesCountSetting({ cloudProvider, isProduction }: Cluste
               {!lockedReason && (cloudProvider === 'AWS' || cloudProvider === 'AZURE') && (
                 <p className="text-sm text-neutral-subtle">
                   {cloudProvider === 'AWS'
-                    ? 'With static IPs (next step), each zone also gets its own NAT gateway and egress IP.'
+                    ? 'With static IPs on a VPC managed by Qovery (next step), each zone also gets its own NAT gateway and egress IP.'
                     : 'Each zone gets its own NAT gateway and egress IP.'}
                 </p>
               )}

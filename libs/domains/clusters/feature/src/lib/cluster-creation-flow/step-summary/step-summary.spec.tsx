@@ -1,3 +1,4 @@
+import { useFeatureFlagEnabled } from 'posthog-js/react'
 import { CloudProviderEnum } from 'qovery-typescript-axios'
 import { type PropsWithChildren } from 'react'
 import * as cloudProvidersDomain from '@qovery/domains/cloud-providers/feature'
@@ -98,6 +99,7 @@ const defaultProps: StepSummaryProps = {
 describe('StepSummary', () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    ;(useFeatureFlagEnabled as jest.Mock).mockReturnValue(true)
     mockContextValue.generalData = {
       name: 'test-cluster',
       cloud_provider: CloudProviderEnum.AWS,
@@ -194,6 +196,26 @@ describe('StepSummary', () => {
       region: 'westeurope',
       installation_type: 'MANAGED',
       production: true,
+    }
+    mockContextValue.resourcesData = { ...defaultResourcesData, zones_count: '1' }
+    mockCreateCluster.mockResolvedValue({ id: 'cluster-123' })
+    mockEditCloudProviderInfo.mockResolvedValue({})
+
+    const { userEvent } = renderWithProviders(<StepSummary {...defaultProps} />, { wrapper: Wrapper })
+    await userEvent.click(screen.getByTestId('button-create-deploy'))
+
+    await waitFor(() => expect(mockDeployCluster).toHaveBeenCalled())
+    expect(mockSetClusterZonesCount).not.toHaveBeenCalled()
+  })
+
+  it('should not set the zones count once the feature flag is off', async () => {
+    ;(useFeatureFlagEnabled as jest.Mock).mockReturnValue(false)
+    mockContextValue.generalData = {
+      name: 'test-cluster',
+      cloud_provider: CloudProviderEnum.AZURE,
+      region: 'westeurope',
+      installation_type: 'MANAGED',
+      production: false,
     }
     mockContextValue.resourcesData = { ...defaultResourcesData, zones_count: '1' }
     mockCreateCluster.mockResolvedValue({ id: 'cluster-123' })

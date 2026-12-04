@@ -461,12 +461,15 @@ export function StepSummary({ organizationId }: StepSummaryProps) {
         clusterId: cluster.id,
         cloudProviderInfoRequest: cloudProviderCredentials,
       })
-      const zonesCount = zonesCountToApply({
-        zonesCount: resourcesData.zones_count,
-        cloudProvider: generalData.cloud_provider,
-        isProduction: generalData.production,
-        isKarpenterEnabled: resourcesData.karpenter?.enabled,
-      })
+      // A value picked while the flag was on is ignored once the flag is off: the API default (3 zones) applies
+      const zonesCount = isZonesCountFeatureEnabled
+        ? zonesCountToApply({
+            zonesCount: resourcesData.zones_count,
+            cloudProvider: generalData.cloud_provider,
+            isProduction: generalData.production,
+            isKarpenterEnabled: resourcesData.karpenter?.enabled,
+          })
+        : undefined
       if (isZonesCountFeatureEnabled && isZonesCountProvider(generalData.cloud_provider)) {
         posthog.capture('cluster-zones-count', {
           cloud_provider: generalData.cloud_provider,
