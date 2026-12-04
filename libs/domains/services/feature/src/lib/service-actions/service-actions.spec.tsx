@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { isContainerGitSource } from '@qovery/shared/enums'
 import {
   applicationFactoryMock,
   containerFactoryMock,
@@ -196,7 +197,36 @@ describe('ServiceActions', () => {
     expect(screen.getByRole('menuitem', { name: /deploy another version/i })).toBeInTheDocument()
   })
 
-  it('should not offer image versions for a Git container and deploy it without an image tag', async () => {
+  it('should deploy another commit for a Git container, not an image tag', async () => {
+    const container = gitContainerFactoryMock(1)[0]
+    mockService = container
+    const { userEvent } = renderWithProviders(
+      <ServiceActions serviceId={mockService.id} environment={mockEnvironment} />,
+      {
+        container: document.body,
+      }
+    )
+
+    await userEvent.click(screen.getByLabelText(/manage deployment/i))
+    await userEvent.click(screen.getByRole('menuitem', { name: /deploy another version/i }))
+
+    const { content } = mockOpenModal.mock.calls[0][0]
+    expect(content.props.serviceType).toBe('CONTAINER')
+    expect(content.props.gitRepository).toEqual(
+      isContainerGitSource(container.source) && container.source.git_repository
+    )
+    expect(content.props).not.toHaveProperty('containerSource')
+
+    content.props.onSubmit('commit-id')
+
+    expect(mockDeployService).toHaveBeenCalledWith({
+      serviceId: container.id,
+      serviceType: 'CONTAINER',
+      request: { git_commit_id: 'commit-id' },
+    })
+  })
+
+  it('should deploy a Git container at its stored commit without a request body', async () => {
     mockService = gitContainerFactoryMock(1)[0]
     const { userEvent } = renderWithProviders(
       <ServiceActions serviceId={mockService.id} environment={mockEnvironment} />,
@@ -206,10 +236,7 @@ describe('ServiceActions', () => {
     )
 
     await userEvent.click(screen.getByLabelText(/manage deployment/i))
-
-    expect(screen.queryByRole('menuitem', { name: /deploy another version/i })).not.toBeInTheDocument()
-
-    await userEvent.click(screen.getByRole('menuitem', { name: /^deploy/i }))
+    await userEvent.click(screen.getByRole('menuitem', { name: /^deploy$/i }))
 
     expect(mockDeployService).toHaveBeenCalledWith({
       serviceId: mockService.id,
