@@ -24,7 +24,10 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
   const { enableAlertClickOutside, setModalDismissible } = useModal()
   const targets = getDomainTargets(domain)
   const services = [...new Map(targets.map(({ service }) => [service.id, service])).values()]
-  // The API edits a domain per service, so removing a route removes every route of its service.
+  // The API edits a domain per service: a service and all its paths are removed together, so they are listed together.
+  const serviceRoutes = [...new Map(domain.routes.map(({ service }) => [service.id, service])).values()].map(
+    (service) => ({ service, routes: domain.routes.filter((route) => route.service.id === service.id) })
+  )
   const [removedServiceIds, setRemovedServiceIds] = useState<string[]>([])
   const [conflicts, setConflicts] = useState<CustomDomainErrorResponse[]>([])
   const [saveError, setSaveError] = useState<string>()
@@ -164,26 +167,26 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
           Routes
         </Heading>
         <ul className="overflow-hidden rounded-lg border border-neutral bg-surface-neutral-subtle">
-          {domain.routes.map((route) => {
-            const removable = services.some(({ id }) => id === route.service.id)
-            const removed = removedServiceIds.includes(route.service.id)
+          {serviceRoutes.map(({ service, routes }) => {
+            const removable = services.some(({ id }) => id === service.id)
+            const removed = removedServiceIds.includes(service.id)
             return (
               <OrganizationDomainRouteItem
-                key={route.id}
-                path={route.path}
-                service={`${domain.project.name}/${domain.environment.name}/${route.service.name}`}
-                port={route.port?.internal_port ?? null}
+                key={service.id}
+                paths={routes.map(({ path }) => path)}
+                service={`${domain.project.name}/${domain.environment.name}/${service.name}`}
+                ports={routes.map(({ port }) => port?.internal_port ?? null)}
                 removed={removed}
                 error={conflicts
-                  .filter(({ service_id }) => service_id === route.service.id)
+                  .filter(({ service_id }) => service_id === service.id)
                   .map(({ message }) => message)
                   .join(' ')}
                 actions={
                   removable ? (
-                    <Tooltip content={removed ? 'Keep route' : 'Remove route'}>
+                    <Tooltip content={removed ? 'Keep domain on service' : 'Remove domain from service'}>
                       <Button
                         type="button"
-                        aria-label={`${removed ? 'Keep' : 'Remove'} route ${route.path} of ${route.service.name}`}
+                        aria-label={removed ? `Keep domain on ${service.name}` : `Remove domain from ${service.name}`}
                         iconOnly
                         variant="outline"
                         color="neutral"
@@ -192,7 +195,7 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
                         onClick={() => {
                           clearErrors()
                           setRemovedServiceIds((ids) =>
-                            removed ? ids.filter((id) => id !== route.service.id) : [...ids, route.service.id]
+                            removed ? ids.filter((id) => id !== service.id) : [...ids, service.id]
                           )
                         }}
                       >

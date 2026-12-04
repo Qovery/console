@@ -1,8 +1,6 @@
-import { Navigate, createFileRoute } from '@tanstack/react-router'
-import { useFeatureFlagEnabled } from 'posthog-js/react'
+import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
-import { OrganizationDomains } from '@qovery/domains/service-settings/feature'
-import { LoaderSpinner } from '@qovery/shared/ui'
+import { DOMAIN_DNS_STATUSES, OrganizationDomainsPage } from '@qovery/domains/service-settings/feature'
 
 export const Route = createFileRoute('/_authenticated/organization/$organizationId/domains')({
   component: RouteComponent,
@@ -13,19 +11,14 @@ export const Route = createFileRoute('/_authenticated/organization/$organization
       .union([z.literal(10), z.literal(30), z.literal(50), z.literal(100)])
       .optional()
       .catch(undefined),
+    search: z.string().optional().catch(undefined),
+    projectId: z.string().optional().catch(undefined),
+    environmentId: z.string().optional().catch(undefined),
+    // Applies to the DNS statuses of the current page.
+    status: z.enum(DOMAIN_DNS_STATUSES).optional().catch(undefined),
   }),
 })
 
 function RouteComponent() {
-  const params = Route.useParams()
-  // `undefined` until PostHog has loaded the flags: wait instead of redirecting a user who has the flag.
-  const enabled = useFeatureFlagEnabled('organization-domains')
-  if (enabled === undefined)
-    return (
-      <div className="container mx-auto mt-6 flex justify-center py-12">
-        <LoaderSpinner />
-      </div>
-    )
-  if (!enabled) return <Navigate to="/organization/$organizationId/overview" params={params} replace />
-  return <OrganizationDomains />
+  return <OrganizationDomainsPage />
 }

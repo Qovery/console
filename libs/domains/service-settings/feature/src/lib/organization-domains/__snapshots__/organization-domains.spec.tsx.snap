@@ -75,7 +75,7 @@ exports[`renders the domains list 1`] = `
                   <input
                     aria-label="Search domains"
                     class="w-36 rounded-md border border-neutral bg-background py-1.5 pl-7 text-sm outline-0 transition-colors placeholder:text-neutral-subtle hover:border-neutral-component focus:outline-none h-8"
-                    placeholder="Search..."
+                    placeholder="Search…"
                     value=""
                   />
                 </span>
@@ -148,6 +148,7 @@ exports[`renders the domains list 1`] = `
                           aria-haspopup="dialog"
                           class="inline-flex items-center shrink-0 font-medium transition-[background-color,transform] active:scale-[0.97] disabled:scale-100 disabled:pointer-events-none disabled:border disabled:border-neutral disabled:text-neutral-disabled disabled:bg-surface-neutral-component focus-visible:[&:not(:active)]:outline-2 outline-0 select-none touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-y-2 [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:content-[''] outline-neutral-strong h-7 px-2 gap-x-1 rounded bg-surface-neutral-component hover:bg-surface-neutral-componentHover text-neutral whitespace-nowrap text-xs"
                           data-state="closed"
+                          disabled=""
                           type="button"
                         >
                           Status
@@ -229,7 +230,9 @@ exports[`renders the domains list 1`] = `
                       />
                       app.example.com
                     </td>
-                    <td />
+                    <td>
+                      DNS of app.example.com: loading
+                    </td>
                   </tr>
                 </tbody>
               </table>

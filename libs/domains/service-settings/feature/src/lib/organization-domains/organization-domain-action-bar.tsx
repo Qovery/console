@@ -45,7 +45,7 @@ export function OrganizationDomainActionBar({
       <div
         role="region"
         aria-label="Selected domain actions"
-        className="pointer-events-auto w-max max-w-full rounded-lg border border-neutral bg-surface-neutral p-3 pl-4 text-sm text-neutral shadow-xl"
+        className="pointer-events-auto w-max max-w-full animate-action-bar-fade-in rounded-lg border border-neutral bg-surface-neutral p-3 pl-4 text-sm text-neutral shadow-xl"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="shrink-0 whitespace-nowrap">

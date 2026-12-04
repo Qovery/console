@@ -76,6 +76,7 @@ const ORGANIZATION_TABS: NavigationTab[] = [
   {
     id: 'domains',
     label: 'Domains',
+    isNew: true,
     iconName: 'globe',
     routeId: '/_authenticated/organization/$organizationId/domains',
   },
@@ -88,7 +89,6 @@ const ORGANIZATION_TABS: NavigationTab[] = [
   {
     id: 'agents',
     label: 'Agents',
-    isNew: true,
     iconName: 'robot',
     routeId: '/_authenticated/organization/$organizationId/agents',
   },
