@@ -5,7 +5,9 @@ import { Route } from './domains'
 
 let mockFlagEnabled: boolean | undefined
 let mockHasLoadedFlags = false
-let mockFlagsListeners: (() => void)[] = []
+type FlagsListener = (flags: string[], variants: object, context?: { errorsLoading?: boolean }) => void
+let mockFlagsListeners: FlagsListener[] = []
+const mockReloadFeatureFlags = jest.fn()
 
 jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
@@ -25,7 +27,8 @@ const mockPostHog = {
   get featureFlags() {
     return { hasLoadedFlags: mockHasLoadedFlags }
   },
-  onFeatureFlags: (listener: () => void) => {
+  reloadFeatureFlags: () => mockReloadFeatureFlags(),
+  onFeatureFlags: (listener: FlagsListener) => {
     mockFlagsListeners.push(listener)
     return () => {
       mockFlagsListeners = mockFlagsListeners.filter((item) => item !== listener)
@@ -55,7 +58,7 @@ describe('Organization domains route', () => {
 
   it('redirects to the overview when the flags load without the domains flag', () => {
     renderWithProviders(<RouteComponent />)
-    act(() => mockFlagsListeners.forEach((listener) => listener()))
+    act(() => mockFlagsListeners.forEach((listener) => listener([], {})))
     expect(screen.getByTestId('navigate')).toHaveTextContent('/organization/$organizationId/overview')
   })
 
@@ -63,6 +66,14 @@ describe('Organization domains route', () => {
     mockHasLoadedFlags = true
     renderWithProviders(<RouteComponent />)
     expect(screen.getByTestId('navigate')).toBeInTheDocument()
+  })
+
+  it('offers to load the flags again when they fail to load, instead of redirecting', async () => {
+    const { userEvent } = renderWithProviders(<RouteComponent />)
+    act(() => mockFlagsListeners.forEach((listener) => listener([], {}, { errorsLoading: true })))
+    expect(screen.queryByTestId('navigate')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(mockReloadFeatureFlags).toHaveBeenCalled()
   })
 
   it('shows the domains when the flag is enabled', () => {
