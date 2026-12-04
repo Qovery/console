@@ -175,8 +175,10 @@ export function OrganizationDomainsContent() {
   // The filters and the page live in the URL, so a filtered view can be shared and is restored on reload.
   const setFilters = (next: typeof filters | ((current: typeof filters) => typeof filters)) => {
     const nextFilters = functionalUpdate(next, filters)
-    if (nextFilters.search !== searchInput) setSearchInput(nextFilters.search)
-    const nextSearch = nextFilters.search.trim()
+    // A search still being typed is committed by the debounce, with the first page; other changes keep the URL one.
+    const searchChanged = nextFilters.search !== searchInput
+    if (searchChanged) setSearchInput(nextFilters.search)
+    const nextSearch = searchChanged ? nextFilters.search.trim() : search
     const filtersChanged =
       nextSearch !== search ||
       nextFilters.projectId !== projectId ||

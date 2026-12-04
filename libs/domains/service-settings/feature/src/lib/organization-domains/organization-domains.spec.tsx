@@ -586,3 +586,11 @@ it('shows the search of the URL after a browser history change', async () => {
   expect(mockSearch).toEqual({ search: 'api' })
   expect(mockNavigate).not.toHaveBeenCalled()
 })
+
+it('pages within the current search while a new one is typed, then starts the typed search from the first page', async () => {
+  const { userEvent } = renderWithProviders(<OrganizationDomainsContent />)
+  await userEvent.type(screen.getByRole('textbox', { name: 'Search domains' }), 'app')
+  await userEvent.click(screen.getByTestId('button-next-page'))
+  expect(mockSearch).toEqual({ page: 2 })
+  await waitFor(() => expect(mockSearch).toEqual({ page: 1, search: 'app' }))
+})
