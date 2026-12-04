@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { type OrganizationCustomDomainFilters } from '@qovery/domains/custom-domains/data-access'
 import { queries } from '@qovery/state/util-queries'
-import { getDomainSelectionKey } from '../utils/organization-domain-targets'
-import { type DomainDnsStatusResult, getDomainDnsStatus } from '../utils/summarize-domain-dns-checks'
+import { getDomainSelectionKey } from '../../utils/organization-domain-targets'
+import { type DomainDnsStatusResult, getDomainDnsStatus } from '../../utils/summarize-domain-dns-checks'
 
 const DNS_CHECK_STALE_TIME = 5 * 60_000
 

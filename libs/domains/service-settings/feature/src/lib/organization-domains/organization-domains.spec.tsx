@@ -45,7 +45,7 @@ let mockIsCheckingDns = false
 let mockDnsRefreshFailed = false
 let mockDnsStatuses = new Map<string, { status: string; details: string[] }>()
 const mockDnsStatusesOptions = jest.fn()
-jest.mock('./use-organization-domain-dns-statuses', () => ({
+jest.mock('../hooks/use-organization-domain-dns-statuses/use-organization-domain-dns-statuses', () => ({
   useOrganizationDomainDnsStatuses: (_filters: unknown, options: unknown) => {
     mockDnsStatusesOptions(options)
     return {

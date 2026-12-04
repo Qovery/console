@@ -33,6 +33,7 @@ import {
 } from '@qovery/shared/ui'
 import { useDebounce, useDocumentTitle } from '@qovery/shared/util-hooks'
 import { queries } from '@qovery/state/util-queries'
+import { useOrganizationDomainDnsStatuses } from '../hooks/use-organization-domain-dns-statuses/use-organization-domain-dns-statuses'
 import { getDomainSelectionKey, getDomainTargets } from '../utils/organization-domain-targets'
 import { DOMAIN_DNS_STATUSES, type DomainDnsStatus } from '../utils/summarize-domain-dns-checks'
 import { OrganizationDomainActionBar } from './organization-domain-action-bar'
@@ -40,7 +41,6 @@ import { OrganizationDomainCreateModal } from './organization-domain-create-moda
 import { OrganizationDomainRow } from './organization-domain-row'
 import { OrganizationDomainStatusSummary } from './organization-domain-status'
 import { DOMAIN_DNS_STATUS_DISPLAY } from './organization-domain-status-badge'
-import { useOrganizationDomainDnsStatuses } from './use-organization-domain-dns-statuses'
 
 const { Table } = TablePrimitives
 
