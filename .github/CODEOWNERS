@@ -1,0 +1,8 @@
+# Default owners for the console. The last matching pattern wins.
+# Once "Require review from Code Owners" is on, any one owner on the
+# matching line can approve.
+* @RemiBonnet @rmnbrd
+
+# Billing changes also include the CEO. Another owner on this line
+# can approve without him.
+/libs/shared/billing/ @RemiBonnet @rmnbrd @evoxmusic
