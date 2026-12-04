@@ -26,11 +26,14 @@ export function OrganizationDomainRouteItem({
     <li className="border-b border-neutral px-4 py-3 text-ssm last:border-b-0">
       <div className="flex items-center justify-between gap-3">
         <div className={twMerge('min-w-0', removed && 'opacity-50')}>
-          <p className={twMerge('truncate font-medium text-neutral', removed && 'line-through')}>{paths.join(', ')}</p>
-          <p className="mt-1 flex gap-2 text-neutral-subtle">
-            <span className="truncate">Service: {service}</span>
+          {/* Every path stays readable before the domain is removed from the service: long lists wrap. */}
+          <p className={twMerge('break-words font-medium text-neutral', removed && 'line-through')}>
+            {paths.join(', ')}
+          </p>
+          <p className="mt-1 flex flex-wrap gap-x-2 text-neutral-subtle">
+            <span className="min-w-0 truncate">Service: {service}</span>
             {uniquePorts ? (
-              <span className="shrink-0">
+              <span className="break-words">
                 {uniquePorts.length > 1
                   ? // Paths on different ports: say which path goes to which port.
                     `Ports: ${paths.map((path, index) => `${path} → ${ports?.[index] ?? 'none'}`).join(', ')}`
