@@ -292,7 +292,7 @@ function ServiceOverviewContent({ environment, terraformResourcesSection, jobSta
 
 export function ServiceOverview(props: ServiceOverviewProps) {
   return (
-    <Suspense fallback={<ServiceOverviewSkeleton {...props} />}>
+    <Suspense fallback={<ServiceOverviewSkeleton />}>
       <ServiceOverviewContent {...props} />
     </Suspense>
   )

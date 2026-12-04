@@ -1,11 +1,6 @@
-import { type Environment } from 'qovery-typescript-axios'
 import { Heading, Section, Skeleton } from '@qovery/shared/ui'
 import { InstanceMetricsSkeleton } from './instance-metrics/instance-metrics-skeleton'
 import { ServiceLastDeploymentSkeleton } from './service-last-deployment/service-last-deployment'
-
-export interface ServiceOverviewSkeletonProps {
-  environment?: Environment
-}
 
 export function ServiceOverviewSkeleton() {
   return (
