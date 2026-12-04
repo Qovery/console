@@ -1,7 +1,5 @@
-import { act } from '@testing-library/react'
-import { type ReactNode } from 'react'
-import { renderWithProviders, screen } from '@qovery/shared/util-tests'
-import { Route } from './domains'
+import { act, renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { OrganizationDomainsPage } from './organization-domains-page'
 
 let mockFlagEnabled: boolean | undefined
 let mockHasLoadedFlags = false
@@ -11,10 +9,7 @@ const mockReloadFeatureFlags = jest.fn()
 
 jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
-  createFileRoute: () => (options: { component: unknown }) => ({
-    options,
-    useParams: () => ({ organizationId: 'org-123' }),
-  }),
+  useParams: () => ({ organizationId: 'org-123' }),
   Navigate: ({ to }: { to: string }) => <div data-testid="navigate">{to}</div>,
 }))
 
@@ -36,14 +31,11 @@ const mockPostHog = {
   },
 }
 
-jest.mock('@qovery/domains/service-settings/feature', () => ({
-  DOMAIN_DNS_STATUSES: ['failing', 'unknown', 'valid'],
+jest.mock('./organization-domains', () => ({
   OrganizationDomains: () => <div>Organization domains</div>,
 }))
 
-const RouteComponent = Route.options.component as () => ReactNode
-
-describe('Organization domains route', () => {
+describe('OrganizationDomainsPage', () => {
   beforeEach(() => {
     mockFlagEnabled = undefined
     mockHasLoadedFlags = false
@@ -51,25 +43,25 @@ describe('Organization domains route', () => {
   })
 
   it('waits for the flags before redirecting', () => {
-    renderWithProviders(<RouteComponent />)
+    renderWithProviders(<OrganizationDomainsPage />)
     expect(screen.queryByTestId('navigate')).not.toBeInTheDocument()
     expect(screen.queryByText('Organization domains')).not.toBeInTheDocument()
   })
 
   it('redirects to the overview when the flags load without the domains flag', () => {
-    renderWithProviders(<RouteComponent />)
+    renderWithProviders(<OrganizationDomainsPage />)
     act(() => mockFlagsListeners.forEach((listener) => listener([], {})))
     expect(screen.getByTestId('navigate')).toHaveTextContent('/organization/$organizationId/overview')
   })
 
   it('redirects right away when the flags were already loaded without the domains flag', () => {
     mockHasLoadedFlags = true
-    renderWithProviders(<RouteComponent />)
+    renderWithProviders(<OrganizationDomainsPage />)
     expect(screen.getByTestId('navigate')).toBeInTheDocument()
   })
 
   it('offers to load the flags again when they fail to load, instead of redirecting', async () => {
-    const { userEvent } = renderWithProviders(<RouteComponent />)
+    const { userEvent } = renderWithProviders(<OrganizationDomainsPage />)
     act(() => mockFlagsListeners.forEach((listener) => listener([], {}, { errorsLoading: true })))
     expect(screen.queryByTestId('navigate')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
@@ -78,7 +70,7 @@ describe('Organization domains route', () => {
 
   it('shows the domains when the flag is enabled', () => {
     mockFlagEnabled = true
-    renderWithProviders(<RouteComponent />)
+    renderWithProviders(<OrganizationDomainsPage />)
     expect(screen.getByText('Organization domains')).toBeInTheDocument()
   })
 })
