@@ -181,7 +181,7 @@ describe('handleGitApplicationSubmit', () => {
     })
 
     describe('isImageSourceEdited', () => {
-      const initialValues = getServiceGeneralDefaultValues(application)
+      const initialValues = getServiceGeneralDefaultValues(application) as Partial<ApplicationGeneralData>
 
       it('should be false when the registry, image and tag are the ones the form opened with', () => {
         expect(isImageSourceEdited(imageData, initialValues)).toBe(false)

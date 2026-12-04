@@ -1,5 +1,6 @@
 import { wrapWithReactHookForm } from '__tests__/utils/wrap-with-react-hook-form'
 import selectEvent from 'react-select-event'
+import { ServiceTypeEnum } from '@qovery/shared/enums'
 import { organizationFactoryMock } from '@qovery/shared/factories'
 import { type JobGeneralData } from '@qovery/shared/interfaces'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
@@ -16,7 +17,7 @@ describe('JobGeneralSettings', () => {
     renderWithProviders(
       wrapWithReactHookForm(
         <JobGeneralSettings
-          jobType="CRON_JOB"
+          jobType={ServiceTypeEnum.CRON_JOB}
           organization={organization}
           isEdition={false}
           renderGitRepositorySettings={() => <div>Git repository settings</div>}
