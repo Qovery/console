@@ -25,6 +25,11 @@ import {
 } from '@qovery/shared/ui'
 import { twMerge } from '@qovery/shared/util-js'
 import { ClusterCardFeature } from '../../cluster-card-feature/cluster-card-feature'
+import {
+  effectiveZonesCount,
+  isZonesCountProvider,
+  useIsZonesCountFeatureEnabled,
+} from '../../cluster-zones-count-setting/cluster-zones-count-setting'
 import { GcpStaticIp } from '../../gcp-static-ip/gcp-static-ip'
 import { ScalewayStaticIp } from '../../scaleway-static-ip/scaleway-static-ip'
 import { steps, useClusterContainerCreateContext } from '../cluster-creation-flow'
@@ -53,6 +58,8 @@ interface StepFeaturesFormProps {
   onSubmit: FormEventHandler<HTMLFormElement>
   isKarpenter?: boolean
   isProduction?: boolean
+  // Number of zones (and so of NAT gateways and egress IPs) the cluster gets, when the zones count setting is enabled
+  zonesCount?: number
 }
 
 function StepFeaturesForm({
@@ -62,6 +69,7 @@ function StepFeaturesForm({
   onSubmit,
   isKarpenter,
   isProduction,
+  zonesCount,
 }: StepFeaturesFormProps) {
   const { formState, setValue, control, watch } = useFormContext<ClusterFeaturesData>()
   const clusterCardFeatureFormBindings: ClusterCardFeatureFormBindings = {
@@ -70,6 +78,7 @@ function StepFeaturesForm({
     setValue: setValue as unknown as UseFormSetValue<FieldValues>,
   }
   const watchVpcMode = watch('vpc_mode')
+  const watchStaticIp = watch('features.STATIC_IP.value')
   const canSubmit = cloudProvider === 'SCW' ? formState.isValid : formState.isValid && !!watchVpcMode
 
   const backTo = match(cloudProvider)
@@ -174,6 +183,15 @@ function StepFeaturesForm({
                           watch={clusterCardFeatureFormBindings.watch}
                           setValue={clusterCardFeatureFormBindings.setValue}
                         >
+                          {feature.id === 'STATIC_IP' && zonesCount && watchStaticIp && (
+                            <p className="mt-4 text-sm text-neutral-subtle" data-testid="static-ip-zones-count">
+                              {zonesCount === 1
+                                ? 'This cluster will have 1 egress IP, through 1 NAT gateway.'
+                                : `This cluster will have ${zonesCount} egress IPs, one per availability zone, through ${zonesCount} NAT gateways.`}{' '}
+                              AWS bills each NAT gateway by the hour (from about $33 per month, depending on the region)
+                              plus data processing. If a third party allowlists your IPs, give them all of them.
+                            </p>
+                          )}
                           {feature.id === 'STATIC_IP' && (
                             <Callout.Root color="yellow" className="mt-4">
                               <Callout.Icon>
@@ -295,6 +313,7 @@ function StepFeaturesForm({
 export function StepFeatures({ organizationId, onSubmit }: StepFeaturesProps) {
   const { setFeaturesData, generalData, featuresData, resourcesData, setCurrentStep } =
     useClusterContainerCreateContext()
+  const isZonesCountFeatureEnabled = useIsZonesCountFeatureEnabled()
   const { data: features } = useCloudProviderFeatures({
     cloudProvider: generalData?.cloud_provider ?? 'AWS',
   })
@@ -413,6 +432,16 @@ export function StepFeatures({ organizationId, onSubmit }: StepFeaturesProps) {
           onSubmit={handleSubmit}
           isKarpenter={resourcesData?.karpenter?.enabled}
           isProduction={generalData?.production}
+          zonesCount={
+            isZonesCountFeatureEnabled && isZonesCountProvider(generalData?.cloud_provider)
+              ? effectiveZonesCount({
+                  zonesCount: resourcesData?.zones_count,
+                  cloudProvider: generalData?.cloud_provider,
+                  isProduction: generalData?.production,
+                  isKarpenterEnabled: resourcesData?.karpenter?.enabled,
+                })
+              : undefined
+          }
         />
       </FormProvider>
     </FunnelFlowBody>

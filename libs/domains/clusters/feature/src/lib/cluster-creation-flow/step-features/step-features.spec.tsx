@@ -1,3 +1,4 @@
+import { useFeatureFlagEnabled } from 'posthog-js/react'
 import { CloudProviderEnum } from 'qovery-typescript-axios'
 import { type PropsWithChildren } from 'react'
 import * as cloudProvidersDomain from '@qovery/domains/cloud-providers/feature'
@@ -72,6 +73,10 @@ jest.mock('@tanstack/react-router', () => {
   }
 })
 
+jest.mock('posthog-js/react', () => ({
+  useFeatureFlagEnabled: jest.fn(() => false),
+}))
+
 const useCloudProviderFeaturesMockSpy = jest.spyOn(cloudProvidersDomain, 'useCloudProviderFeatures') as jest.Mock
 
 const defaultProps: StepFeaturesProps = {
@@ -100,6 +105,38 @@ describe('StepFeatures', () => {
       expect(screen.getByText('Network configuration')).toBeInTheDocument()
       expect(screen.getByTestId('button-submit')).toBeInTheDocument()
     })
+  })
+
+  it('should show how many egress IPs and NAT gateways static IPs give, with the zones count setting', async () => {
+    ;(useFeatureFlagEnabled as jest.Mock).mockReturnValue(true)
+    renderWithProviders(<StepFeatures {...defaultProps} />, {
+      wrapper: getWrapper({
+        ...mockContextValue,
+        resourcesData: {
+          ...defaultResourcesData,
+          zones_count: '2',
+          karpenter: {
+            ...(defaultResourcesData.karpenter as NonNullable<typeof defaultResourcesData.karpenter>),
+            enabled: true,
+          },
+        },
+        featuresData: { vpc_mode: 'DEFAULT', features: {} },
+      }),
+    })
+
+    expect(await screen.findByTestId('static-ip-zones-count')).toHaveTextContent(
+      'This cluster will have 2 egress IPs, one per availability zone, through 2 NAT gateways.'
+    )
+    ;(useFeatureFlagEnabled as jest.Mock).mockReturnValue(false)
+  })
+
+  it('should not mention zones without the zones count setting', async () => {
+    renderWithProviders(<StepFeatures {...defaultProps} />, {
+      wrapper: getWrapper({ ...mockContextValue, featuresData: { vpc_mode: 'DEFAULT', features: {} } }),
+    })
+
+    await screen.findByText('Network configuration')
+    expect(screen.queryByTestId('static-ip-zones-count')).not.toBeInTheDocument()
   })
 
   it('should set current step on mount', async () => {

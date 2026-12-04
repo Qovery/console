@@ -6,6 +6,7 @@ import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import {
   CLUSTER_ZONES_COUNT_FEATURE_FLAG,
   ClusterZonesCountSetting,
+  effectiveZonesCount,
   supportsFewerZones,
   zonesCountToApply,
 } from './cluster-zones-count-setting'
@@ -53,17 +54,41 @@ describe('ClusterZonesCountSetting', () => {
     expect(screen.queryByText('Availability zones')).not.toBeInTheDocument()
   })
 
-  it('should not render on a production cluster', () => {
-    renderWithProviders(<Form cloudProvider="SCW" isProduction />)
-    expect(screen.queryByText('Availability zones')).not.toBeInTheDocument()
+  it('should preselect 2 zones on a non-production cluster', () => {
+    renderWithProviders(<Form cloudProvider="AZURE" />)
+    expect(screen.getByRole('radio', { name: /2 zones/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /1 zone/ })).toBeEnabled()
+    expect(screen.getByText(/can't become a production cluster/)).toBeInTheDocument()
   })
 
-  it('should only render on AWS when Karpenter is enabled', () => {
+  it('should let the user pick another number of zones', async () => {
+    const { userEvent } = renderWithProviders(<Form cloudProvider="SCW" />)
+    await userEvent.click(screen.getByRole('radio', { name: /1 zone/ }))
+    expect(screen.getByRole('radio', { name: /1 zone/ })).toBeChecked()
+    expect(screen.getByText(/cluster with 1 zone can't become a production cluster/)).toBeInTheDocument()
+  })
+
+  it('should show 3 zones, disabled, on a production cluster', () => {
+    renderWithProviders(<Form cloudProvider="SCW" isProduction />)
+    expect(screen.getByRole('radio', { name: /3 zones/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /1 zone/ })).toBeDisabled()
+    expect(screen.getByText('Production clusters always run in 3 zones.')).toBeInTheDocument()
+  })
+
+  it('should show 3 zones, disabled, on AWS without Karpenter', () => {
     const { unmount } = renderWithProviders(<Form cloudProvider="AWS" />)
-    expect(screen.queryByText('Availability zones')).not.toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /3 zones/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /2 zones/ })).toBeDisabled()
+    expect(screen.getByText(/Fewer zones require Karpenter/)).toBeInTheDocument()
     unmount()
     renderWithProviders(<Form cloudProvider="AWS" karpenterEnabled />)
-    expect(screen.getByText('Availability zones')).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /2 zones/ })).toBeChecked()
+    expect(screen.getByText(/With static IPs \(next step\)/)).toBeInTheDocument()
+  })
+
+  it('should not render on providers without the setting', () => {
+    renderWithProviders(<Form cloudProvider="GCP" />)
+    expect(screen.queryByText('Availability zones')).not.toBeInTheDocument()
   })
 })
 
@@ -84,5 +109,11 @@ describe('supportsFewerZones', () => {
     expect(zonesCountToApply({ zonesCount: '2', cloudProvider: 'SCW', isProduction: true })).toBeUndefined()
     expect(zonesCountToApply({ zonesCount: '2', cloudProvider: 'AWS', isKarpenterEnabled: false })).toBeUndefined()
     expect(zonesCountToApply({ zonesCount: '2', cloudProvider: 'GCP' })).toBeUndefined()
+  })
+
+  it('should fall back to the API default of 3 zones', () => {
+    expect(effectiveZonesCount({ zonesCount: '2', cloudProvider: 'AZURE' })).toBe(2)
+    expect(effectiveZonesCount({ zonesCount: '2', cloudProvider: 'AZURE', isProduction: true })).toBe(3)
+    expect(effectiveZonesCount({ zonesCount: undefined, cloudProvider: 'AZURE' })).toBe(3)
   })
 })

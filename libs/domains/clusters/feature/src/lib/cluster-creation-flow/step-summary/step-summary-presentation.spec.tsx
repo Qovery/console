@@ -236,4 +236,57 @@ describe('StepSummaryPresentation', () => {
     expect(screen.getByText('Private nodes:')).toBeInTheDocument()
     expect(screen.getByText('true')).toBeInTheDocument()
   })
+
+  it('should show the availability zones, NAT gateways and egress IPs on AWS with static IPs', () => {
+    renderWithProviders(
+      <StepSummaryPresentation
+        {...defaultProps}
+        showZonesCount
+        resourcesData={{
+          ...defaultProps.resourcesData,
+          zones_count: '2',
+          karpenter: {
+            ...(defaultResourcesData.karpenter as NonNullable<typeof defaultResourcesData.karpenter>),
+            enabled: true,
+          },
+        }}
+        featuresData={{
+          vpc_mode: 'DEFAULT',
+          features: { STATIC_IP: { id: 'STATIC_IP', title: 'Static IP', value: true } },
+        }}
+      />
+    )
+
+    const row = screen.getByTestId('summary-zones-count')
+    expect(row).toHaveTextContent('Availability zones: 2 (2 NAT gateways, 2 egress IPs)')
+    expect(row).toHaveTextContent("the cluster can't become a production cluster")
+  })
+
+  it('should show 3 availability zones for a production cluster', () => {
+    renderWithProviders(
+      <StepSummaryPresentation
+        {...defaultProps}
+        showZonesCount
+        generalData={{ ...defaultProps.generalData, production: true }}
+        resourcesData={{
+          ...defaultProps.resourcesData,
+          zones_count: '2',
+          karpenter: {
+            ...(defaultResourcesData.karpenter as NonNullable<typeof defaultResourcesData.karpenter>),
+            enabled: true,
+          },
+        }}
+      />
+    )
+
+    const row = screen.getByTestId('summary-zones-count')
+    expect(row).toHaveTextContent('Availability zones: 3')
+    expect(row).not.toHaveTextContent('NAT gateway')
+    expect(row).not.toHaveTextContent('production cluster')
+  })
+
+  it('should hide the availability zones without the zones count setting', () => {
+    renderWithProviders(<StepSummaryPresentation {...defaultProps} />)
+    expect(screen.queryByTestId('summary-zones-count')).not.toBeInTheDocument()
+  })
 })
