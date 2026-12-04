@@ -1,6 +1,7 @@
 import {
   ApplicationBuildAnalysisApi,
   ApplicationDeploymentRestrictionApi,
+  ContainerMainCallsApi,
   DatabaseTypeEnum,
   DeploymentRestrictionModeEnum,
   DeploymentRestrictionTypeEnum,
@@ -195,5 +196,25 @@ describe('deployment restrictions', () => {
       services.deploymentRestrictions({ serviceId: 'application-1', serviceType: 'APPLICATION' }).queryFn({} as never)
     ).resolves.toEqual([restriction])
     expect(listRestrictions).toHaveBeenCalledWith('application-1')
+  })
+})
+
+describe('commit list', () => {
+  const response = <T>(data: T) => Promise.resolve({ data }) as never
+
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  it('reads the commits of a container from the container endpoint', async () => {
+    const commits = [{ git_commit_id: 'a'.repeat(40) }]
+    const listCommits = jest
+      .spyOn(ContainerMainCallsApi.prototype, 'listContainerCommit')
+      .mockReturnValue(response({ results: commits }))
+
+    await expect(
+      services.listCommits({ serviceId: 'container-1', serviceType: 'CONTAINER' }).queryFn({} as never)
+    ).resolves.toEqual(commits)
+    expect(listCommits).toHaveBeenCalledWith('container-1')
   })
 })
