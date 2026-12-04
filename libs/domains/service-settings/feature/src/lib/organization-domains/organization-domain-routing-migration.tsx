@@ -16,16 +16,10 @@ export function getRoutingMigrationBlockerMessage(blocker: RoutingModeMigrationB
     .with('CLUSTER_NOT_READY', () => "The environment's cluster is not ready for a deployment.")
     .with('ENVIRONMENT_STOPPED', () => 'The environment is stopped. Start it first.')
     .with('DEPLOYMENT_IN_PROGRESS', () => 'A deployment is queued or running. Wait for it to finish.')
-    .with(
-      'PUBLIC_REGEX_HTTP_PATH',
-      () => 'A public HTTP port uses a regex path. The environment router only matches path prefixes.'
-    )
+    .with('PUBLIC_REGEX_HTTP_PATH', () => 'A public HTTP port uses a regex path.')
     .with('SEVERAL_PUBLIC_PORTS_NOT_SUPPORTED_YET', () => 'A service has more than one public port.')
     .with('EXPOSED_HELM_NOT_SUPPORTED_YET', () => 'A Helm service has a public port.')
-    .with(
-      'PUBLIC_PORT_NOT_DEFAULT_NOT_SUPPORTED_YET',
-      () => 'A service with a public port has a private port as its default port. Make the public port the default.'
-    )
+    .with('PUBLIC_PORT_NOT_DEFAULT_NOT_SUPPORTED_YET', () => "A service's default port is not its public port.")
     .otherwise((value) => `The migration is blocked (${value}).`)
 }
 
@@ -63,8 +57,8 @@ export function OrganizationDomainRoutingMigrationCallout({ environmentId, disab
         <Callout.TextHeading>Only one service can use this domain</Callout.TextHeading>
         <Callout.TextDescription>
           {betaDisabled
-            ? 'This environment has one router per service. Moving it to one router per environment is in beta: contact us to enable it.'
-            : 'This environment has one router per service. Migrate it to one router per environment to route several services under this domain.'}
+            ? 'Sharing a domain between services is in beta. Contact us to enable it.'
+            : 'Migrate the environment to share this domain between services.'}
         </Callout.TextDescription>
       </Callout.Text>
       {betaDisabled ? (
@@ -142,10 +136,7 @@ export function OrganizationDomainRoutingMigration({ project, environment, onCan
         <Heading level={2} weight="bold" className="text-2xl">
           Migrate environment routing
         </Heading>
-        <p className="text-sm text-neutral-subtle">
-          {environment.name} moves from one router per service to one router for the environment, so several services
-          can share a domain by path.
-        </p>
+        <p className="text-sm text-neutral-subtle">{environment.name} will use one router for all its services.</p>
       </div>
       {isLoading ? (
         <div className="flex justify-center py-6">
@@ -198,17 +189,13 @@ export function OrganizationDomainRoutingMigration({ project, environment, onCan
                   </li>
                 ))}
               </ul>
-              <p className="text-sm text-neutral-subtle">
-                HOST_EXTERNAL and HOSTS_EXTERNAL point to the new hostnames. The current hostnames keep working until
-                the service is deleted, except those of ports renamed since the last deployment.
-              </p>
+              <p className="text-sm text-neutral-subtle">HOST_EXTERNAL and HOSTS_EXTERNAL will use these hostnames.</p>
             </Section>
           ) : null}
           {plan.unrouted_services.length ? (
             <p className="text-sm text-neutral-subtle">
-              Without a public port,{' '}
               {plan.unrouted_services.map(({ service_id }) => serviceName(service_id)).join(', ')}{' '}
-              {plan.unrouted_services.length > 1 ? 'lose their' : 'loses its'} host variables.
+              {plan.unrouted_services.length > 1 ? 'lose their' : 'loses its'} host variables (no public port).
             </p>
           ) : null}
           <Callout.Root color="yellow">
@@ -216,14 +203,14 @@ export function OrganizationDomainRoutingMigration({ project, environment, onCan
               <Icon iconName="triangle-exclamation" iconStyle="regular" />
             </Callout.Icon>
             <Callout.Text>
-              <Callout.TextHeading>The whole environment is redeployed</Callout.TextHeading>
+              <Callout.TextHeading>Redeploys the whole environment</Callout.TextHeading>
               <Callout.TextDescription>
                 {plan.services_with_pending_changes.length
-                  ? `This also deploys the pending changes of ${plan.services_with_pending_changes.length} service${
+                  ? `Includes pending changes of ${plan.services_with_pending_changes.length} service${
                       plan.services_with_pending_changes.length > 1 ? 's' : ''
                     }. `
                   : ''}
-                The migration can't be undone.
+                Can't be undone.
               </Callout.TextDescription>
             </Callout.Text>
           </Callout.Root>
