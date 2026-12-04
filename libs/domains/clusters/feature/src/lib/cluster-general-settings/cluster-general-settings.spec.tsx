@@ -1,4 +1,5 @@
 import { wrapWithReactHookForm } from '__tests__/utils/wrap-with-react-hook-form'
+import { useFeatureFlagEnabled } from 'posthog-js/react'
 import { type ClusterGeneralData } from '@qovery/shared/interfaces'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import ClusterGeneralSettings, { type ClusterGeneralSettingsProps } from './cluster-general-settings'
@@ -11,6 +12,10 @@ jest.mock('@qovery/shared/iam/feature', () => ({
     loading: false,
     roles: [],
   }),
+}))
+
+jest.mock('posthog-js/react', () => ({
+  useFeatureFlagEnabled: jest.fn(),
 }))
 
 describe('ClusterGeneralSettings', () => {
@@ -60,5 +65,26 @@ describe('ClusterGeneralSettings', () => {
       )
       expect(screen.queryByText('GKE KMS key')).not.toBeInTheDocument()
     })
+  })
+
+  it('should say production clusters need 3 zones when the zones count setting is on', () => {
+    ;(useFeatureFlagEnabled as jest.Mock).mockReturnValue(true)
+    renderWithProviders(
+      wrapWithReactHookForm<ClusterGeneralData>(<ClusterGeneralSettings {...props} />, {
+        defaultValues: { name: 'test', production: false, cloud_provider: 'AZURE' } as ClusterGeneralData,
+      })
+    )
+    expect(screen.getByText(/Production clusters always run in 3 availability zones/)).toBeInTheDocument()
+  })
+
+  it('should keep the original production description when the zones count setting is off', () => {
+    ;(useFeatureFlagEnabled as jest.Mock).mockReturnValue(false)
+    renderWithProviders(
+      wrapWithReactHookForm<ClusterGeneralData>(<ClusterGeneralSettings {...props} />, {
+        defaultValues: { name: 'test', production: false, cloud_provider: 'AZURE' } as ClusterGeneralData,
+      })
+    )
+    expect(screen.getByText('Actions on productions clusters will be more restricted')).toBeInTheDocument()
+    expect(screen.queryByText(/3 availability zones/)).not.toBeInTheDocument()
   })
 })

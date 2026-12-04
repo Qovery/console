@@ -15,6 +15,7 @@ import { SCW_CONTROL_PLANE_FEATURE_ID, useCloudProviderInstanceTypes } from '@qo
 import { FunnelFlowBody } from '@qovery/shared/ui'
 import { getWidePermissionsRequest } from '../../cluster-credentials-settings/save-cluster-credentials'
 import {
+  effectiveZonesCount,
   isZonesCountProvider,
   useIsZonesCountFeatureEnabled,
   zonesCountToApply,
@@ -462,21 +463,13 @@ export function StepSummary({ organizationId }: StepSummaryProps) {
         cloudProviderInfoRequest: cloudProviderCredentials,
       })
       // A value picked while the flag was on is ignored once the flag is off: the API default (3 zones) applies
-      const zonesCount = isZonesCountFeatureEnabled
-        ? zonesCountToApply({
-            zonesCount: resourcesData.zones_count,
-            cloudProvider: generalData.cloud_provider,
-            isProduction: generalData.production,
-            isKarpenterEnabled: resourcesData.karpenter?.enabled,
-          })
-        : undefined
-      if (isZonesCountFeatureEnabled && isZonesCountProvider(generalData.cloud_provider)) {
-        posthog.capture('cluster-zones-count', {
-          cloud_provider: generalData.cloud_provider,
-          production: generalData.production,
-          zones_count: zonesCount ?? 3,
-        })
+      const zonesCountParams = {
+        zonesCount: resourcesData.zones_count,
+        cloudProvider: generalData.cloud_provider,
+        isProduction: generalData.production,
+        isKarpenterEnabled: resourcesData.karpenter?.enabled,
       }
+      const zonesCount = isZonesCountFeatureEnabled ? zonesCountToApply(zonesCountParams) : undefined
       if (zonesCount) {
         try {
           await setClusterZonesCount({ organizationId, clusterId: cluster.id, zonesCount })
@@ -487,6 +480,14 @@ export function StepSummary({ organizationId }: StepSummaryProps) {
           navigate({ to: `/organization/${organizationId}/clusters` })
           return
         }
+      }
+      // Recorded once the zones count is saved, so the event matches the cluster that was created
+      if (isZonesCountFeatureEnabled && isZonesCountProvider(generalData.cloud_provider)) {
+        posthog.capture('cluster-zones-count', {
+          cloud_provider: generalData.cloud_provider,
+          production: generalData.production,
+          zones_count: effectiveZonesCount(zonesCountParams),
+        })
       }
       if (withDeploy) {
         await deployCluster({ clusterId: cluster.id, organizationId })

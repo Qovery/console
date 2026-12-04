@@ -86,6 +86,11 @@ describe('ClusterZonesCountSetting', () => {
     expect(screen.getByText(/With static IPs on a VPC managed by Qovery/)).toBeInTheDocument()
   })
 
+  it('should keep the Azure NAT note on a production cluster', () => {
+    renderWithProviders(<Form cloudProvider="AZURE" isProduction />)
+    expect(screen.getByText('Each zone gets its own NAT gateway and egress IP.')).toBeInTheDocument()
+  })
+
   it('should not render on providers without the setting', () => {
     renderWithProviders(<Form cloudProvider="GCP" />)
     expect(screen.queryByText('Availability zones')).not.toBeInTheDocument()
