@@ -7,11 +7,15 @@ import { BlockContent, Callout, Icon, RadioGroup } from '@qovery/shared/ui'
 
 export const CLUSTER_ZONES_COUNT_FEATURE_FLAG = 'cluster-zones-count'
 
+type ZonesCount = '1' | '2' | '3'
+
 // Non-production clusters start on 2 zones: cheaper than 3, and still running if one zone fails
 export const DEFAULT_NON_PRODUCTION_ZONES_COUNT = '2'
-const PRODUCTION_ZONES_COUNT = '3'
+// Production clusters start on 3 zones and can go down to 2, never 1: a zone outage would stop them
+export const DEFAULT_PRODUCTION_ZONES_COUNT = '3'
+const MAX_ZONES_COUNT = '3'
 
-const ZONES_COUNT_OPTIONS: { value: '1' | '2' | '3'; label: string; description: string }[] = [
+const ZONES_COUNT_OPTIONS: { value: ZonesCount; label: string; description: string }[] = [
   {
     value: '1',
     label: '1 zone',
@@ -25,7 +29,7 @@ const ZONES_COUNT_OPTIONS: { value: '1' | '2' | '3'; label: string; description:
   {
     value: '3',
     label: '3 zones',
-    description: 'Keeps running if a zone fails, with two thirds of its capacity. Same as production clusters.',
+    description: 'Keeps running if a zone fails, with two thirds of its capacity.',
   },
 ]
 
@@ -42,8 +46,17 @@ export function supportsFewerZones(
 }
 
 /**
- * Zones count to send for a new cluster, or undefined when the default (3) applies: the value is only honoured on a
- * non-production cluster of a provider that supports fewer zones.
+ * Number of zones picked in the form, or the default when nothing was picked: 3 on a production cluster, 2 otherwise.
+ * A production cluster can't run in a single zone, so a 1 kept from before the production toggle falls back to 3.
+ */
+export function resolveZonesCount(zonesCount: ZonesCount | undefined, isProduction: boolean | undefined): ZonesCount {
+  const value = zonesCount ?? (isProduction ? DEFAULT_PRODUCTION_ZONES_COUNT : DEFAULT_NON_PRODUCTION_ZONES_COUNT)
+  return isProduction && value === '1' ? DEFAULT_PRODUCTION_ZONES_COUNT : value
+}
+
+/**
+ * Zones count to send for a new cluster, or undefined when the API default (3) applies: fewer zones are only honoured
+ * on a provider that supports them.
  */
 export function zonesCountToApply({
   zonesCount,
@@ -51,20 +64,21 @@ export function zonesCountToApply({
   isProduction,
   isKarpenterEnabled,
 }: {
-  zonesCount?: string
+  zonesCount?: ZonesCount
   cloudProvider?: CloudProviderEnum
   isProduction?: boolean
   isKarpenterEnabled?: boolean
 }): number | undefined {
-  if (!zonesCount || zonesCount === '3' || isProduction || !supportsFewerZones(cloudProvider, isKarpenterEnabled)) {
+  if (!supportsFewerZones(cloudProvider, isKarpenterEnabled)) {
     return undefined
   }
-  return Number(zonesCount)
+  const resolved = resolveZonesCount(zonesCount, isProduction)
+  return resolved === MAX_ZONES_COUNT ? undefined : Number(resolved)
 }
 
 /** Number of zones the cluster will run in once created: the applied value, or the API default of 3. */
 export function effectiveZonesCount(params: Parameters<typeof zonesCountToApply>[0]): number {
-  return zonesCountToApply(params) ?? Number(PRODUCTION_ZONES_COUNT)
+  return zonesCountToApply(params) ?? Number(MAX_ZONES_COUNT)
 }
 
 export function useIsZonesCountFeatureEnabled(): boolean {
@@ -78,8 +92,8 @@ export interface ClusterZonesCountSettingProps {
 
 /**
  * Number of availability zones the cluster nodes run in (`cluster.zones_count`). Hidden behind a PostHog feature flag
- * while the setting is tested. Production clusters always run in 3 zones; when fewer zones are not possible, the
- * choice stays visible but disabled, with the reason.
+ * while the setting is tested. Production clusters run in 2 or 3 zones (1 zone is disabled, with the reason); when
+ * fewer zones are not possible at all, the choice stays visible but disabled, with the reason.
  */
 export function ClusterZonesCountSetting({ cloudProvider, isProduction }: ClusterZonesCountSettingProps) {
   const isFeatureFlagEnabled = useIsZonesCountFeatureEnabled()
@@ -92,20 +106,19 @@ export function ClusterZonesCountSetting({ cloudProvider, isProduction }: Cluste
     return null
   }
 
-  const lockedReason = isProduction
-    ? 'Production clusters always run in 3 zones.'
-    : !supportsFewerZones(cloudProvider, isKarpenterEnabled)
-      ? 'Fewer zones require Karpenter. Enable it above to choose another number of zones.'
-      : undefined
+  const lockedReason = !supportsFewerZones(cloudProvider, isKarpenterEnabled)
+    ? 'Fewer zones require Karpenter. Enable it above to choose another number of zones.'
+    : undefined
+  const reason = lockedReason ?? (isProduction ? 'Production clusters run in at least 2 zones.' : undefined)
 
   return (
     <BlockContent title="Availability zones" className="mb-0">
       <Controller
         name="zones_count"
         control={control}
-        defaultValue={DEFAULT_NON_PRODUCTION_ZONES_COUNT}
         render={({ field }) => {
-          const selected = field.value ?? DEFAULT_NON_PRODUCTION_ZONES_COUNT
+          // Nothing is stored until the user picks: the default follows the production toggle of the first step
+          const selected = resolveZonesCount(field.value, isProduction)
           return (
             <div className="flex flex-col gap-3">
               <p id={titleId} className="text-sm text-neutral-subtle">
@@ -113,28 +126,31 @@ export function ClusterZonesCountSetting({ cloudProvider, isProduction }: Cluste
               </p>
               <RadioGroup.Root
                 aria-labelledby={titleId}
-                aria-describedby={lockedReason ? reasonId : undefined}
-                value={lockedReason ? PRODUCTION_ZONES_COUNT : selected}
+                aria-describedby={reason ? reasonId : undefined}
+                value={lockedReason ? MAX_ZONES_COUNT : selected}
                 onValueChange={field.onChange}
                 disabled={Boolean(lockedReason)}
                 className="flex flex-col gap-3"
               >
-                {ZONES_COUNT_OPTIONS.map((option) => (
-                  <label
-                    key={option.value}
-                    className={`flex items-start gap-3 ${lockedReason ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}
-                  >
-                    <RadioGroup.Item value={option.value} className="mt-0.5 shrink-0" />
-                    <span className="flex flex-col gap-0.5 text-sm">
-                      <span className="font-medium text-neutral">{option.label}</span>
-                      <span className="text-neutral-subtle">{option.description}</span>
-                    </span>
-                  </label>
-                ))}
+                {ZONES_COUNT_OPTIONS.map((option) => {
+                  const isOptionDisabled = Boolean(lockedReason) || (isProduction && option.value === '1')
+                  return (
+                    <label
+                      key={option.value}
+                      className={`flex items-start gap-3 ${isOptionDisabled ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}
+                    >
+                      <RadioGroup.Item value={option.value} disabled={isOptionDisabled} className="mt-0.5 shrink-0" />
+                      <span className="flex flex-col gap-0.5 text-sm">
+                        <span className="font-medium text-neutral">{option.label}</span>
+                        <span className="text-neutral-subtle">{option.description}</span>
+                      </span>
+                    </label>
+                  )
+                })}
               </RadioGroup.Root>
-              {lockedReason && (
+              {reason && (
                 <p id={reasonId} className="text-sm text-neutral-subtle">
-                  {lockedReason}
+                  {reason}
                 </p>
               )}
               {(cloudProvider === 'AZURE' || (cloudProvider === 'AWS' && !lockedReason)) && (
@@ -151,9 +167,9 @@ export function ClusterZonesCountSetting({ cloudProvider, isProduction }: Cluste
                   </Callout.Icon>
                   <Callout.Text>
                     <Callout.TextDescription>
-                      {selected === PRODUCTION_ZONES_COUNT
-                        ? "You can't change the number of zones after the cluster is created."
-                        : `You can't change the number of zones after the cluster is created, and a cluster with ${selected === '1' ? '1 zone' : `${selected} zones`} can't become a production cluster. Either change means creating a new cluster.`}
+                      {selected === '1'
+                        ? "You can't change the number of zones after the cluster is created, and a cluster with 1 zone can't become a production cluster. Either change means creating a new cluster."
+                        : "You can't change the number of zones after the cluster is created. Changing it means creating a new cluster."}
                     </Callout.TextDescription>
                   </Callout.Text>
                 </Callout.Root>

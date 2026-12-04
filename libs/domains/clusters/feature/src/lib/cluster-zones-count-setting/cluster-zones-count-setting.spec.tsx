@@ -7,6 +7,7 @@ import {
   CLUSTER_ZONES_COUNT_FEATURE_FLAG,
   ClusterZonesCountSetting,
   effectiveZonesCount,
+  resolveZonesCount,
   supportsFewerZones,
   zonesCountToApply,
 } from './cluster-zones-count-setting'
@@ -58,7 +59,8 @@ describe('ClusterZonesCountSetting', () => {
     renderWithProviders(<Form cloudProvider="AZURE" />)
     expect(screen.getByRole('radio', { name: /2 zones/ })).toBeChecked()
     expect(screen.getByRole('radio', { name: /1 zone/ })).toBeEnabled()
-    expect(screen.getByText(/can't become a production cluster/)).toBeInTheDocument()
+    expect(screen.getByText(/Changing it means creating a new cluster/)).toBeInTheDocument()
+    expect(screen.queryByText(/can't become a production cluster/)).not.toBeInTheDocument()
   })
 
   it('should let the user pick another number of zones', async () => {
@@ -68,11 +70,14 @@ describe('ClusterZonesCountSetting', () => {
     expect(screen.getByText(/cluster with 1 zone can't become a production cluster/)).toBeInTheDocument()
   })
 
-  it('should show 3 zones, disabled, on a production cluster', () => {
-    renderWithProviders(<Form cloudProvider="SCW" isProduction />)
+  it('should preselect 3 zones on a production cluster and let the user pick 2, not 1', async () => {
+    const { userEvent } = renderWithProviders(<Form cloudProvider="SCW" isProduction />)
     expect(screen.getByRole('radio', { name: /3 zones/ })).toBeChecked()
     expect(screen.getByRole('radio', { name: /1 zone/ })).toBeDisabled()
-    expect(screen.getByText('Production clusters always run in 3 zones.')).toBeInTheDocument()
+    expect(screen.getByText('Production clusters run in at least 2 zones.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('radio', { name: /2 zones/ }))
+    expect(screen.getByRole('radio', { name: /2 zones/ })).toBeChecked()
+    expect(screen.queryByText(/can't become a production cluster/)).not.toBeInTheDocument()
   })
 
   it('should show 3 zones, disabled, on AWS without Karpenter', () => {
@@ -110,15 +115,27 @@ describe('supportsFewerZones', () => {
     expect(zonesCountToApply({ zonesCount: '2', cloudProvider: 'AZURE' })).toBe(2)
     expect(zonesCountToApply({ zonesCount: '1', cloudProvider: 'AWS', isKarpenterEnabled: true })).toBe(1)
     expect(zonesCountToApply({ zonesCount: '3', cloudProvider: 'SCW' })).toBeUndefined()
-    expect(zonesCountToApply({ zonesCount: undefined, cloudProvider: 'SCW' })).toBeUndefined()
-    expect(zonesCountToApply({ zonesCount: '2', cloudProvider: 'SCW', isProduction: true })).toBeUndefined()
+    expect(zonesCountToApply({ zonesCount: undefined, cloudProvider: 'SCW' })).toBe(2)
+    expect(zonesCountToApply({ zonesCount: undefined, cloudProvider: 'SCW', isProduction: true })).toBeUndefined()
+    expect(zonesCountToApply({ zonesCount: '2', cloudProvider: 'SCW', isProduction: true })).toBe(2)
+    expect(zonesCountToApply({ zonesCount: '1', cloudProvider: 'SCW', isProduction: true })).toBeUndefined()
     expect(zonesCountToApply({ zonesCount: '2', cloudProvider: 'AWS', isKarpenterEnabled: false })).toBeUndefined()
     expect(zonesCountToApply({ zonesCount: '2', cloudProvider: 'GCP' })).toBeUndefined()
   })
 
   it('should fall back to the API default of 3 zones', () => {
     expect(effectiveZonesCount({ zonesCount: '2', cloudProvider: 'AZURE' })).toBe(2)
-    expect(effectiveZonesCount({ zonesCount: '2', cloudProvider: 'AZURE', isProduction: true })).toBe(3)
-    expect(effectiveZonesCount({ zonesCount: undefined, cloudProvider: 'AZURE' })).toBe(3)
+    expect(effectiveZonesCount({ zonesCount: '1', cloudProvider: 'AZURE', isProduction: true })).toBe(3)
+    expect(effectiveZonesCount({ zonesCount: undefined, cloudProvider: 'AZURE' })).toBe(2)
+    expect(effectiveZonesCount({ zonesCount: undefined, cloudProvider: 'AZURE', isProduction: true })).toBe(3)
+    expect(effectiveZonesCount({ zonesCount: '1', cloudProvider: 'AWS', isKarpenterEnabled: false })).toBe(3)
+  })
+
+  it('should default to 3 zones on production and 2 elsewhere', () => {
+    expect(resolveZonesCount(undefined, true)).toBe('3')
+    expect(resolveZonesCount(undefined, false)).toBe('2')
+    expect(resolveZonesCount('1', true)).toBe('3')
+    expect(resolveZonesCount('2', true)).toBe('2')
+    expect(resolveZonesCount('1', false)).toBe('1')
   })
 })

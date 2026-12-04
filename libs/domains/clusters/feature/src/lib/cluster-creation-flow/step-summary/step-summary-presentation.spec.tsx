@@ -259,10 +259,25 @@ describe('StepSummaryPresentation', () => {
 
     const row = screen.getByTestId('summary-zones-count')
     expect(row).toHaveTextContent('Availability zones: 2 (2 NAT gateways, 2 egress IPs)')
+    expect(row).not.toHaveTextContent('production cluster')
+  })
+
+  it('should say a single zone cluster can not become a production cluster', () => {
+    renderWithProviders(
+      <StepSummaryPresentation
+        {...defaultProps}
+        showZonesCount
+        resourcesData={{ ...defaultProps.resourcesData, zones_count: '1' }}
+        generalData={{ ...defaultProps.generalData, cloud_provider: CloudProviderEnum.SCW }}
+      />
+    )
+
+    const row = screen.getByTestId('summary-zones-count')
+    expect(row).toHaveTextContent('Availability zones: 1')
     expect(row).toHaveTextContent("the cluster can't become a production cluster")
   })
 
-  it('should show 3 availability zones for a production cluster', () => {
+  it('should keep 2 availability zones on a production cluster', () => {
     renderWithProviders(
       <StepSummaryPresentation
         {...defaultProps}
@@ -280,7 +295,7 @@ describe('StepSummaryPresentation', () => {
     )
 
     const row = screen.getByTestId('summary-zones-count')
-    expect(row).toHaveTextContent('Availability zones: 3')
+    expect(row).toHaveTextContent('Availability zones: 2')
     expect(row).not.toHaveTextContent('NAT gateway')
     expect(row).not.toHaveTextContent('production cluster')
   })

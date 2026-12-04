@@ -67,14 +67,14 @@ describe('ClusterGeneralSettings', () => {
     })
   })
 
-  it('should say production clusters need 3 zones when the zones count setting is on', () => {
+  it('should say production clusters need at least 2 zones when the zones count setting is on', () => {
     ;(useFeatureFlagEnabled as jest.Mock).mockReturnValue(true)
     renderWithProviders(
       wrapWithReactHookForm<ClusterGeneralData>(<ClusterGeneralSettings {...props} />, {
         defaultValues: { name: 'test', production: false, cloud_provider: 'AZURE' } as ClusterGeneralData,
       })
     )
-    expect(screen.getByText(/Production clusters always run in 3 availability zones/)).toBeInTheDocument()
+    expect(screen.getByText(/Production clusters run in at least 2 availability zones/)).toBeInTheDocument()
   })
 
   it('should keep the original production description when the zones count setting is off', () => {
@@ -85,6 +85,6 @@ describe('ClusterGeneralSettings', () => {
       })
     )
     expect(screen.getByText('Actions on productions clusters will be more restricted')).toBeInTheDocument()
-    expect(screen.queryByText(/3 availability zones/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/availability zones/)).not.toBeInTheDocument()
   })
 })

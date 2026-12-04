@@ -79,7 +79,7 @@ export function ClusterGeneralSettings(props: ClusterGeneralSettingsProps) {
               title="Production cluster"
               description={
                 showZonesCountHint
-                  ? "Actions on productions clusters will be more restricted. Production clusters always run in 3 availability zones: a cluster created with fewer zones can't be switched to production later."
+                  ? "Actions on productions clusters will be more restricted. Production clusters run in at least 2 availability zones: a cluster created with a single zone can't be switched to production later."
                   : 'Actions on productions clusters will be more restricted'
               }
               align="top"

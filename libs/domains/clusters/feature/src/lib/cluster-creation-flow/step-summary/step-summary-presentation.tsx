@@ -284,7 +284,7 @@ export function StepSummaryPresentation(props: StepSummaryPresentationProps) {
                         {hasNatGatewayPerZone &&
                           ` (${zonesCount} ${pluralize(zonesCount, 'NAT gateway')}, ${zonesCount} ${pluralize(zonesCount, 'egress IP')})`}
                         <span className="block text-neutral-subtle">
-                          {zonesCount < 3
+                          {zonesCount === 1
                             ? "Can't be changed after the cluster is created, and the cluster can't become a production cluster."
                             : "Can't be changed after the cluster is created."}
                         </span>
