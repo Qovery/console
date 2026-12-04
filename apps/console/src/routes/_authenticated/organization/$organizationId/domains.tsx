@@ -1,5 +1,6 @@
 import { Navigate, createFileRoute } from '@tanstack/react-router'
-import { useFeatureFlagEnabled } from 'posthog-js/react'
+import { useFeatureFlagEnabled, usePostHog } from 'posthog-js/react'
+import { useEffect, useState } from 'react'
 import { z } from 'zod'
 import { OrganizationDomains } from '@qovery/domains/service-settings/feature'
 import { LoaderSpinner } from '@qovery/shared/ui'
@@ -18,9 +19,13 @@ export const Route = createFileRoute('/_authenticated/organization/$organization
 
 function RouteComponent() {
   const params = Route.useParams()
-  // `undefined` until PostHog has loaded the flags: wait instead of redirecting a user who has the flag.
+  const posthog = usePostHog()
   const enabled = useFeatureFlagEnabled('organization-domains')
-  if (enabled === undefined)
+  // The flag is `undefined` until PostHog has loaded the flags, and stays `undefined` after for a user without it:
+  // wait for the flags instead of redirecting a user who has the flag, then redirect if it is still not enabled.
+  const [flagsLoaded, setFlagsLoaded] = useState(() => Boolean(posthog.featureFlags?.hasLoadedFlags))
+  useEffect(() => posthog.onFeatureFlags(() => setFlagsLoaded(true)), [posthog])
+  if (enabled === undefined && !flagsLoaded)
     return (
       <div className="container mx-auto mt-6 flex justify-center py-12">
         <LoaderSpinner />
