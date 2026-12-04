@@ -391,7 +391,7 @@ export function OrganizationDomainsContent() {
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <TableFilterSearch
                   aria-label="Search domains"
-                  placeholder="Search..."
+                  placeholder="Search…"
                   className="h-8"
                   value={filters.search}
                   onChange={(event) => setFilters({ ...filters, search: event.target.value, page: 1 })}

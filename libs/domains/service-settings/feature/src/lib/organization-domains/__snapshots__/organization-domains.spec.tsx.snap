@@ -75,7 +75,7 @@ exports[`renders the domains list 1`] = `
                   <input
                     aria-label="Search domains"
                     class="w-36 rounded-md border border-neutral bg-background py-1.5 pl-7 text-sm outline-0 transition-colors placeholder:text-neutral-subtle hover:border-neutral-component focus:outline-none h-8"
-                    placeholder="Search..."
+                    placeholder="Search…"
                     value=""
                   />
                 </span>
