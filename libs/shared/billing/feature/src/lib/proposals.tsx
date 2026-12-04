@@ -257,7 +257,7 @@ export function ProposalHost({
   onReview: (p: PlanProposal) => void
   variant?: 'card' | 'bar'
 }) {
-  const pr = useProposal(organizationId, client)
+  const pr = useProposal(organizationId, client, true, variant)
   const loadError = pr.loadError && <ProposalLoadError retry={pr.retry} />
   if (!pr.proposal) return loadError
   if (variant === 'bar')
