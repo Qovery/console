@@ -4,15 +4,17 @@
  * says what is offered, until when and what happens after. A refused code is said in plain words:
  * pricing-api's message names the rule that failed.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import {
   BillingError,
   type BillingUsageWithPromotion,
   type PricingClient,
   type Promotion,
+  billing,
 } from '@qovery/shared/billing/data-access'
-import { Button, Icon, InputText } from '@qovery/shared/ui'
-import { CardSkeleton, SectionCard, notifySuccess } from './parts'
+import { Button, Callout, Icon, InputText } from '@qovery/shared/ui'
+import { CardSkeleton, SectionCard, errorText, notifySuccess } from './parts'
 import { Fact } from './plan-change'
 import { localDate } from './utils/format'
 import { grantText, promoCodeReady, promoErrorText, promotionLine } from './utils/promo-rules'
@@ -105,7 +107,7 @@ function RedeemCode({
       <Button size="md" variant="plain" color="neutral" disabled={busy} onClick={() => setPreview(undefined)}>
         Cancel
       </Button>
-      <Button size="md" loading={busy} onClick={() => void redeem()}>
+      <Button size="md" loading={busy} disabled={busy} onClick={() => void redeem()}>
         Redeem
       </Button>
     </>
@@ -116,7 +118,7 @@ function RedeemCode({
       color="neutral"
       type="submit"
       form="promo-code-form"
-      disabled={!promoCodeReady(code)}
+      disabled={busy || !promoCodeReady(code)}
       loading={busy}
     >
       Check code
@@ -142,6 +144,7 @@ function RedeemCode({
           value={code}
           className="sm:max-w-sm"
           autoComplete="off"
+          disabled={busy}
           hint={error ? undefined : 'Case and dashes do not matter.'}
           error={error || undefined}
           onChange={(e) => {
@@ -156,17 +159,43 @@ function RedeemCode({
   )
 }
 
-/** The running offer, or the field to redeem a code. The settings page shows it to billing roles only. */
+/**
+ * The running offer, or the field to redeem a code. The settings page shows it to billing roles only.
+ * It reads the same billingUsage query as useAccess, so the page fetches it once.
+ */
 export function PromotionCard({ organizationId, client }: { organizationId: string; client: PricingClient }) {
-  const [promotion, setPromotion] = useState<Promotion | null>()
-  const load = useCallback(() => {
-    client
-      .billingUsage(organizationId)
-      .then((u) => setPromotion((u as BillingUsageWithPromotion).promotion ?? null))
-      .catch(() => setPromotion(null))
-  }, [client, organizationId])
-  useEffect(load, [load])
-  if (!client.previewPromoCode || !client.redeemPromoCode) return null
+  const queryClient = useQueryClient()
+  const canRedeem = Boolean(client.previewPromoCode && client.redeemPromoCode)
+  const usage = useQuery({
+    ...billing.usage({ client, organizationId }),
+    enabled: canRedeem && Boolean(organizationId),
+    retry: false,
+    refetchOnWindowFocus: false,
+    // useAccess has just read it: take that answer instead of asking again.
+    refetchOnMount: false,
+  })
+  if (!canRedeem) return null
+  const promotion = usage.data ? (usage.data as BillingUsageWithPromotion).promotion ?? null : undefined
+  // Once redeemed, the plan and the offer change: show the offer now, then read the usage again.
+  const onRedeemed = (p: Promotion) => {
+    const { queryKey } = billing.usage({ client, organizationId })
+    queryClient.setQueryData(queryKey, (u?: BillingUsageWithPromotion) => (u ? { ...u, promotion: p } : u))
+    void queryClient.invalidateQueries({ queryKey })
+  }
+  if (usage.isError && promotion === undefined)
+    return (
+      <SectionCard title="Promo code">
+        <Callout.Root color="red" role="alert">
+          <Callout.Text>
+            <Callout.TextHeading>Your promotion could not be loaded</Callout.TextHeading>
+            {errorText(usage.error)}
+          </Callout.Text>
+          <Button size="sm" variant="outline" color="neutral" onClick={() => void usage.refetch()}>
+            Retry
+          </Button>
+        </Callout.Root>
+      </SectionCard>
+    )
   if (promotion === undefined)
     return (
       <SectionCard title="Promo code">
@@ -182,5 +211,5 @@ export function PromotionCard({ organizationId, client }: { organizationId: stri
         <ActivePromotion promotion={promotion} />
       </SectionCard>
     )
-  return <RedeemCode organizationId={organizationId} client={client} onRedeemed={setPromotion} />
+  return <RedeemCode organizationId={organizationId} client={client} onRedeemed={onRedeemed} />
 }

@@ -186,6 +186,19 @@ describe('BillingSettingsPage', () => {
     expect(await screen.findByDisplayValue('Northwind')).toBeInTheDocument()
   })
 
+  it('should read the usage once for the access and the promo code card', async () => {
+    const billingUsage = jest.fn().mockResolvedValue({ access: 'billing' })
+    const promo = client({
+      billingUsage,
+      previewPromoCode: jest.fn(),
+      redeemPromoCode: jest.fn(),
+    })
+    renderWithProviders(<BillingSettingsPage organizationId="org-1" client={promo} alerts={false} />)
+
+    expect(await screen.findByText('Redeem a code')).toBeInTheDocument()
+    expect(billingUsage).toHaveBeenCalledTimes(1)
+  })
+
   it('should say an internal organization has nothing to manage', async () => {
     const internal = client({
       awsMarketplace: jest.fn().mockResolvedValue({ ...aws, billing_channel: 'internal' }),

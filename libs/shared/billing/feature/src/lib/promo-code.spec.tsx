@@ -1,6 +1,7 @@
 import { BillingError, type PricingClient, type Promotion } from '@qovery/shared/billing/data-access'
 import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { PromotionCard } from './promo-code'
+import { localDate } from './utils/format'
 
 const promotion: Promotion = {
   code: 'ALANHACK2026',
@@ -20,12 +21,17 @@ const promotion: Promotion = {
   },
 }
 
+// billingUsage carries the promotion once a code is redeemed, like pricing-api.
 function client(running: Promotion | null, preview?: () => Promise<{ eligible: boolean; promotion: Promotion }>) {
+  let current = running
   return {
     mode: 'preview',
-    billingUsage: jest.fn(async () => ({ access: 'billing', promotion: running ?? undefined })),
+    billingUsage: jest.fn(async () => ({ access: 'billing', promotion: current ?? undefined })),
     previewPromoCode: jest.fn(preview ?? (async () => ({ eligible: true, promotion }))),
-    redeemPromoCode: jest.fn(async () => ({ redeemed: true, promotion })),
+    redeemPromoCode: jest.fn(async (): Promise<{ redeemed: boolean; promotion: Promotion }> => {
+      current = promotion
+      return { redeemed: true, promotion }
+    }),
   }
 }
 
@@ -44,7 +50,8 @@ describe('PromotionCard', () => {
 
     expect(c.previewPromoCode).toHaveBeenCalledWith('org-1', 'alan-hack-2026')
     expect(await screen.findByText('3 months of Starter free')).toBeInTheDocument()
-    expect(screen.getByText(/If you redeem it now, it runs until Mar 2, 2027/)).toBeInTheDocument()
+    // Dates render in the reader's locale (in UTC), so the expected text comes from the same formatter.
+    expect(screen.getByText(`If you redeem it now, it runs until ${localDate(promotion.ends_at)}.`)).toBeInTheDocument()
     expect(
       screen.getByText('Then your organization moves to the Free plan; nothing running is removed.')
     ).toBeInTheDocument()
@@ -54,7 +61,11 @@ describe('PromotionCard', () => {
 
     expect(c.redeemPromoCode).toHaveBeenCalledWith('org-1', 'alan-hack-2026')
     expect(await screen.findByText('Active promotion')).toBeInTheDocument()
-    expect(screen.getByText(/Code ALANHACK2026, from Dec 2, 2026 until Mar 2, 2027/)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        `Code ALANHACK2026, from ${localDate(promotion.starts_at)} until ${localDate(promotion.ends_at)}.`
+      )
+    ).toBeInTheDocument()
     expect(screen.queryByLabelText('Promo code')).not.toBeInTheDocument()
   })
 
@@ -84,13 +95,58 @@ describe('PromotionCard', () => {
     expect(screen.queryByLabelText('Promo code')).not.toBeInTheDocument()
   })
 
-  it('shows nothing when the client cannot redeem codes', async () => {
+  it('keeps the code field disabled while a code is checked, and the Redeem button while it is redeemed', async () => {
+    let answerPreview: (v: { eligible: boolean; promotion: Promotion }) => void = () => undefined
+    const c = client(
+      null,
+      () =>
+        new Promise((resolve) => {
+          answerPreview = resolve
+        })
+    )
+    let answerRedeem: (v: { redeemed: boolean; promotion: Promotion }) => void = () => undefined
+    c.redeemPromoCode.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answerRedeem = resolve
+        })
+    )
+    const { userEvent } = card(c)
+    const field = await screen.findByLabelText('Promo code')
+    await userEvent.type(field, 'ALANHACK2026')
+    await userEvent.click(screen.getByRole('button', { name: 'Check code' }))
+
+    expect(field).toBeDisabled()
+    answerPreview({ eligible: true, promotion })
+    await waitFor(() => expect(field).toBeEnabled())
+
+    await userEvent.click(screen.getByRole('button', { name: 'Redeem' }))
+    expect(screen.getByRole('button', { name: 'Redeem' })).toBeDisabled()
+    expect(c.redeemPromoCode).toHaveBeenCalledTimes(1)
+    c.billingUsage.mockResolvedValue({ access: 'billing', promotion })
+    answerRedeem({ redeemed: true, promotion })
+    expect(await screen.findByText('Active promotion')).toBeInTheDocument()
+  })
+
+  it('says the promotion could not be loaded, and loads it again on Retry', async () => {
+    const c = client(promotion)
+    c.billingUsage.mockRejectedValueOnce(new BillingError(503, 'BILLING_UNAVAILABLE', 'down'))
+    const { userEvent } = card(c)
+
+    expect(await screen.findByText('Your promotion could not be loaded')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Promo code')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('Active promotion')).toBeInTheDocument()
+  })
+
+  it('shows nothing, and reads nothing, when the client cannot redeem codes', () => {
     const c = client(null) as Partial<ReturnType<typeof client>>
     delete c.previewPromoCode
     const { container } = renderWithProviders(
       <PromotionCard organizationId="org-1" client={c as unknown as PricingClient} />
     )
-    await waitFor(() => expect(c.billingUsage).toHaveBeenCalled())
     expect(container).toBeEmptyDOMElement()
+    expect(c.billingUsage).not.toHaveBeenCalled()
   })
 })

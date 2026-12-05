@@ -24,7 +24,13 @@ describe('createPricingClient promo codes', () => {
       { code: 'ALANHACK2026' },
       { headers: { 'Content-Type': 'application/json', Authorization: 'Bearer token-1' } }
     )
-    expect(post.mock.calls[1][0]).toBe('/organization/org-1/promoCode/redeem')
+    expect(post).toHaveBeenNthCalledWith(
+      2,
+      '/organization/org-1/promoCode/redeem',
+      { code: 'ALANHACK2026' },
+      { headers: { 'Content-Type': 'application/json', Authorization: 'Bearer token-1' } }
+    )
+    expect(post).toHaveBeenCalledTimes(2)
   })
 
   it('turns a refused code into a BillingError with its code, message and wait', async () => {

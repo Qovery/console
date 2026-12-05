@@ -13,6 +13,8 @@ describe('promo-rules', () => {
     )
     expect(promoErrorText('PROMO_CODE_NOT_ELIGIBLE', ' ')).toBe('This code cannot be used.')
     expect(promoErrorText('PROMO_CODE_RATE_LIMITED', '', 900)).toMatch(/15 minutes/)
+    expect(promoErrorText('PROMO_CODE_RATE_LIMITED', '', 89)).toMatch(/in 2 minutes/)
+    expect(promoErrorText('PROMO_CODE_RATE_LIMITED', '', 20)).toMatch(/in 1 minutes/)
     expect(promoErrorText('BILLING_ROLE_REQUIRED', 'only Owner')).toMatch(/Owner, Admin or Billing Manager/)
     expect(promoErrorText('PAYMENT_ACTIONS_UNAVAILABLE', '')).toMatch(/Contact us/)
   })
