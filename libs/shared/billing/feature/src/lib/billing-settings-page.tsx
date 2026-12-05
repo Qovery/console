@@ -5,6 +5,7 @@
  *    never reaches Qovery), and paying through AWS Marketplace as the alternative.
  *  - Billing information: what invoices carry and where they are sent.
  *  - Billing contacts: who else receives the invoices, when Chargebee has some.
+ *  - Promo code: the offer running, or the field to redeem a code (promo-code.tsx).
  *
  *   <BillingSettingsPage organizationId={id} client={client} />
  */
@@ -27,6 +28,7 @@ import {
   openExternal,
   useAccess,
 } from './parts'
+import { PromotionCard } from './promo-code'
 import {
   cardState,
   emptyBillingInfo,
@@ -109,6 +111,7 @@ function BillingSettings({ organizationId, client, access, returnUrl, alerts, on
           paymentMethods={{ data: pm }}
         />
       )}
+      <PromotionCard organizationId={organizationId} client={client} />
       <PaymentMethodCard
         {...{ organizationId, client, onAws, returnUrl, pm, paymentError, setPaymentError, loadPaymentMethods }}
       />
