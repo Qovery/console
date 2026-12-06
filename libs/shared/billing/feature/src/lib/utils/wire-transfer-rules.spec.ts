@@ -25,6 +25,13 @@ describe('wireCardState', () => {
     expect(wireCardState(view({ request: request('open') }))).toBe('requested')
     expect(wireCardState(view({ request: request('declined') }))).toBe('declined')
     expect(wireCardState(view({ request: request('ended') }))).toBe('ask')
+    expect(
+      wireCardState(view({ available: { available: false, code: 'REQUEST_OPEN' }, request: request('open') }))
+    ).toBe('requested')
+  })
+
+  it('should hide the card when pricing-api says a request cannot be sent', () => {
+    expect(wireCardState(view({ available: { available: false, code: 'BILLING_NOT_LINKED' } }))).toBe('hidden')
   })
 
   it('should show the bank details once the organization pays by transfer', () => {
@@ -56,5 +63,10 @@ describe('wireErrorText', () => {
       wireErrorText(new BillingError(409, 'AWS_MARKETPLACE', 'this organization pays through AWS Marketplace'))
     ).toBe('this organization pays through AWS Marketplace')
     expect(wireErrorText(new Error('Network Error'))).toBe('Network Error')
+    expect(wireErrorText(new BillingError(409, 'BILLING_NOT_LINKED', 'x'))).toBe(
+      'Billing is not set up for this organization yet. Contact us.'
+    )
+    expect(wireErrorText(new BillingError(500, 'INTERNAL', ' '))).toBe('The request failed (HTTP 500).')
+    expect(wireErrorText('boom')).toBe('boom')
   })
 })

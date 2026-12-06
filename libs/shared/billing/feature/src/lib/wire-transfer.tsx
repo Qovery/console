@@ -86,7 +86,7 @@ export function WireTransferCard({ organizationId, client }: WireTransferCardPro
   const [editing, setEditing] = useState(false)
   const view = query.data
   const state = wireCardState(view)
-  if (query.isSuccess && state === 'hidden') return null
+  if (query.data !== undefined && state === 'hidden') return null
 
   const accepted = state === 'accepted'
   const footer =
@@ -166,7 +166,7 @@ function BankDetails({ view }: { view: WireTransfer }) {
           <div key={row.label} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
             <dt className="w-48 shrink-0 text-neutral-subtle">{row.label}</dt>
             <dd className="min-w-0 flex-1 break-words font-medium text-neutral">{row.value}</dd>
-            <CopyButton content={row.value} size="xs" iconOnly />
+            <CopyButton content={row.value} size="xs" iconOnly label={`Copy ${row.label}`} />
           </div>
         ))}
       </dl>

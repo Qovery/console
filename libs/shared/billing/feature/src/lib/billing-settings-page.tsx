@@ -98,7 +98,12 @@ function BillingSettings({ organizationId, client, access, returnUrl, alerts, on
     retry: false,
     refetchOnWindowFocus: false,
   })
-  const onWireTransfer = wire.data?.payment_mode === 'wire_transfer'
+  // Unknown while the status loads or when it failed: the payment method card then says nothing either way.
+  const onWireTransfer = !client.wireTransfer
+    ? false
+    : wire.isSuccess
+      ? wire.data?.payment_mode === 'wire_transfer'
+      : undefined
   // One of Qovery's own organizations: no card, no billing information, nothing to pay.
   if (aws?.billing_channel === 'internal')
     return (
@@ -171,7 +176,7 @@ function PaymentMethodCard({
   organizationId,
   client,
   onAws,
-  onWireTransfer = false,
+  onWireTransfer,
   returnUrl,
   pm,
   paymentError: error,
@@ -181,7 +186,7 @@ function PaymentMethodCard({
   organizationId: string
   client: PricingClient
   onAws: boolean
-  /** Pays by bank transfer: Chargebee charges no card for the invoices. */
+  /** Pays by bank transfer: Chargebee charges no card for the invoices. Undefined while it is not known. */
   onWireTransfer?: boolean
   returnUrl?: string
 } & ReturnType<typeof usePaymentMethods>) {
@@ -233,7 +238,9 @@ function PaymentMethodCard({
       description={
         onWireTransfer
           ? "You pay by bank transfer, so this card is not charged for your invoices. You change it on Chargebee's secure page: card details never reach Qovery."
-          : "The card Chargebee charges for your invoices. You change it on Chargebee's secure page: card details never reach Qovery."
+          : onWireTransfer === false
+            ? "The card Chargebee charges for your invoices. You change it on Chargebee's secure page: card details never reach Qovery."
+            : "Your card on file with Chargebee. You change it on Chargebee's secure page: card details never reach Qovery."
       }
       footer={
         <>
@@ -258,7 +265,11 @@ function PaymentMethodCard({
               disabled={!pm || !actions}
               onClick={update}
             >
-              {pm && pm.payment_methods.length === 0 ? 'Add a payment method' : 'Update payment method'}
+              {pm && pm.payment_methods.length === 0
+                ? onWireTransfer
+                  ? 'Add a card (optional)'
+                  : 'Add a payment method'
+                : 'Update payment method'}
             </Button>
           </DisabledActionTooltip>
         </>
@@ -274,7 +285,9 @@ function PaymentMethodCard({
         <p className="text-sm text-neutral-subtle">
           {onWireTransfer
             ? 'No card on file. None is needed while you pay by bank transfer.'
-            : 'No payment method on file. Add a card so invoices are paid automatically.'}
+            : onWireTransfer === false
+              ? 'No payment method on file. Add a card so invoices are paid automatically.'
+              : 'No payment method on file.'}
         </p>
       )}
       {pm && pm.payment_methods.length > 0 && (

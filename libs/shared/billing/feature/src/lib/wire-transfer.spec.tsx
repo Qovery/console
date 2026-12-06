@@ -98,8 +98,34 @@ describe('WireTransferCard', () => {
     expect(await screen.findByText('FR76 3000 6000 0112 3456 7890 189')).toBeInTheDocument()
     expect(screen.getByText('The invoice number, then Northwind')).toBeInTheDocument()
     expect(screen.getByText(/Each invoice is due 30 days after its date\. Pay them in EUR/)).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Copy' })).toHaveLength(3)
+    expect(screen.getByRole('button', { name: 'Copy IBAN' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy Reference' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Pay by bank transfer instead' })).not.toBeInTheDocument()
+  })
+
+  it('should show a request already waiting for Qovery when the page loads', async () => {
+    const c = client({
+      wireTransfer: jest
+        .fn()
+        .mockResolvedValue(view({ available: { available: false, code: 'REQUEST_OPEN' }, request: request() })),
+    })
+    renderWithProviders(<WireTransferCard organizationId="org-1" client={c} />)
+
+    expect(await screen.findByText(/Requested on Dec 6, 2026 by owner@northwind.example/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pay by bank transfer instead' })).not.toBeInTheDocument()
+  })
+
+  it('should say when the status could not be loaded and read it again on Retry', async () => {
+    const wireTransfer = jest.fn().mockRejectedValueOnce(new Error('Network Error')).mockResolvedValue(view())
+    const { userEvent } = renderWithProviders(
+      <WireTransferCard organizationId="org-1" client={client({ wireTransfer })} />
+    )
+
+    expect(await screen.findByText('Bank transfer status could not be loaded')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByRole('button', { name: 'Pay by bank transfer instead' })).toBeInTheDocument()
+    expect(wireTransfer).toHaveBeenCalledTimes(2)
   })
 
   it('should stay hidden for an organization that pays another way', async () => {

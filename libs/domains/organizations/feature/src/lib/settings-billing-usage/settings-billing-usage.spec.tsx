@@ -430,25 +430,34 @@ describe('SettingsBillingUsage', () => {
     expect(bodyOf(adapter, '/planChange')).toEqual([expect.objectContaining({ plan: 'scale', dry_run: true })])
   })
 
+  const wireOpen = {
+    payment_mode: 'card',
+    available: { available: false, code: 'REQUEST_OPEN' },
+    request: {
+      id: 7,
+      status: 'open',
+      message: 'Yearly, by wire',
+      requested_by: 'owner@northwind.example',
+      requested_at: '2026-12-06T09:00:00Z',
+      decided_at: null,
+      note: '',
+    },
+    bank_details: null,
+  }
+
   it('should offer to pay by bank transfer when a plan change asks for a card, and send the request', async () => {
     const adapter = mockUsage(baseUsage, {
       ...journeyRoutes(),
       '/planOptions': () => jsonResponse(200, { ...planOptions(), payment_method_on_file: false }),
-      '/wireTransferRequest': () =>
-        jsonResponse(201, {
-          payment_mode: 'card',
-          available: { available: false, code: 'REQUEST_OPEN' },
-          request: {
-            id: 7,
-            status: 'open',
-            message: 'Yearly, by wire',
-            requested_by: 'owner@northwind.example',
-            requested_at: '2026-12-06T09:00:00Z',
-            decided_at: null,
-            note: '',
-          },
-          bank_details: null,
-        }),
+      '/wireTransferRequest': (config) =>
+        config.method === 'post'
+          ? jsonResponse(201, wireOpen)
+          : jsonResponse(200, {
+              payment_mode: 'card',
+              available: { available: true },
+              request: null,
+              bank_details: null,
+            }),
     })
     const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
 
@@ -462,6 +471,22 @@ describe('SettingsBillingUsage', () => {
     expect(await screen.findByText('Request sent')).toBeInTheDocument()
     expect(bodyOf(adapter, '/wireTransferRequest')).toEqual([{ message: 'Yearly, by wire' }])
     expect(bodyOf(adapter, '/planChange')).toEqual([expect.objectContaining({ dry_run: true })])
+  })
+
+  it('should not offer a second bank transfer request when one is already waiting', async () => {
+    mockUsage(baseUsage, {
+      ...journeyRoutes(),
+      '/planOptions': () => jsonResponse(200, { ...planOptions(), payment_method_on_file: false }),
+      '/wireTransferRequest': () => jsonResponse(200, wireOpen),
+    })
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Change plan' }))
+    await userEvent.click(await screen.findByRole('radio', { name: /scale/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Review' }))
+
+    expect(await screen.findByText('Request sent')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pay by bank transfer instead' })).not.toBeInTheDocument()
   })
 
   it('should open the support chat when a change or a cancellation needs sales', async () => {

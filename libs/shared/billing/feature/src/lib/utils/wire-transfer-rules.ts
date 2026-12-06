@@ -10,6 +10,8 @@ export function wireCardState(view?: WireTransfer | null): WireCardState {
   if (view.payment_mode === 'wire_transfer') return 'accepted'
   if (view.payment_mode !== 'card') return 'hidden'
   if (view.request?.status === 'open') return 'requested'
+  // Nothing to ask for when pricing-api says a request cannot be sent (billing not linked yet).
+  if (!view.available.available) return 'hidden'
   if (view.request?.status === 'declined') return 'declined'
   return 'ask'
 }

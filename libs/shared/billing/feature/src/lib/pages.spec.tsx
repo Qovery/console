@@ -186,6 +186,36 @@ describe('BillingSettingsPage', () => {
     expect(await screen.findByDisplayValue('Northwind')).toBeInTheDocument()
   })
 
+  it('should say no card is needed for an organization paying by bank transfer', async () => {
+    const wire = client({
+      paymentMethods: jest.fn().mockResolvedValue({ ...paymentMethods, payment_methods: [] }),
+      wireTransfer: jest.fn().mockResolvedValue({
+        payment_mode: 'wire_transfer',
+        available: { available: false, code: 'ALREADY_WIRE_TRANSFER' },
+        request: null,
+        bank_details: null,
+      }),
+    })
+    renderWithProviders(<BillingSettingsPage organizationId="org-1" client={wire} access="billing" alerts={false} />)
+
+    expect(
+      await screen.findByText('No card on file. None is needed while you pay by bank transfer.')
+    ).toBeInTheDocument()
+    expect(screen.getByText(/You pay by bank transfer, so this card is not charged/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add a card (optional)' })).toBeInTheDocument()
+  })
+
+  it('should not ask for a card while the bank transfer status is unknown', async () => {
+    const wire = client({
+      paymentMethods: jest.fn().mockResolvedValue({ ...paymentMethods, payment_methods: [] }),
+      wireTransfer: jest.fn().mockRejectedValue(new Error('Network Error')),
+    })
+    renderWithProviders(<BillingSettingsPage organizationId="org-1" client={wire} access="billing" alerts={false} />)
+
+    expect(await screen.findByText('No payment method on file.')).toBeInTheDocument()
+    expect(screen.queryByText(/Add a card so invoices are paid automatically/)).not.toBeInTheDocument()
+  })
+
   it('should say an internal organization has nothing to manage', async () => {
     const internal = client({
       awsMarketplace: jest.fn().mockResolvedValue({ ...aws, billing_channel: 'internal' }),
