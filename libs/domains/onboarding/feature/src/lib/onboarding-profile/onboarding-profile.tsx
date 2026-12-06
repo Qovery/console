@@ -26,22 +26,22 @@ import {
 } from '../utils/pending-onboarding'
 import { isPersonalEmail } from '../utils/personal-email-domains'
 
-// Same shape as the work email rule, used only to classify the token email for analytics.
+// Shared by the email field validation and the analytics email class.
 const EMAIL_PATTERN = /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i
 
 // Visual order of the fields: the first invalid one gets the focus on submit.
 const FIELD_ORDER = ['full_name', 'user_email', 'company_name', 'organization_name', 'phone'] as const
 
 const ERROR_CODES: Partial<Record<keyof ProfileFormValues, Record<string, string>>> = {
-  user_email: { validate: 'personal_email', pattern: 'invalid_email' },
+  user_email: { pattern: 'invalid_email' },
   organization_name: { validate: 'required', pattern: 'reserved_name' },
   phone: { pattern: 'invalid_phone' },
 }
 
+// Personal emails are accepted; the class only keeps the funnel segmentable.
 function emailClass(email: string) {
-  if (!email) return 'missing'
-  if (!EMAIL_PATTERN.test(email)) return 'invalid'
-  return isPersonalEmail(email) ? 'personal' : 'work'
+  if (!EMAIL_PATTERN.test(email)) return 'unknown'
+  return isPersonalEmail(email) ? 'personal' : 'company'
 }
 
 function referrerDomain() {
@@ -119,7 +119,8 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
   })
 
   const syncOrganizationName = (companyName: string, email: string) => {
-    if (organizationNameEdited.current) return
+    // Once an organization exists, its name changes only when the user edits it.
+    if (organizationNameEdited.current || pending) return
     const organizationName = suggestedOrganizationName(companyName, email)
     if (organizationName === methods.getValues('organization_name')) return
     methods.setValue('organization_name', organizationName, { shouldDirty: true, shouldValidate: true })
@@ -342,10 +343,9 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
           name="user_email"
           control={methods.control}
           rules={{
-            required: 'Please enter your work email.',
-            validate: (value) => !isPersonalEmail(value.trim()) || 'Please enter your professional email address.',
+            required: 'Please enter your email.',
             pattern: {
-              value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
+              value: EMAIL_PATTERN,
               message: 'Please enter a valid email address.',
             },
           }}
@@ -358,11 +358,9 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
                 field.onChange(event)
               }}
               type="email"
-              label="Work email"
+              label="Email"
               autoComplete="email"
-              error={
-                isPersonalEmail(field.value.trim()) ? 'Please enter your professional email address.' : error?.message
-              }
+              error={error?.message}
             />
           )}
         />
