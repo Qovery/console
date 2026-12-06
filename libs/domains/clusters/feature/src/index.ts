@@ -18,6 +18,7 @@ export * from './lib/cluster-running-status-indicator/cluster-running-status-ind
 export * from './lib/cluster-quota-warning/cluster-quota-warning'
 export * from './lib/cluster-quota-warning/cluster-quota-warning-callout'
 export * from './lib/cluster-credentials-modal/cluster-credentials-modal'
+export * from './lib/container-registry-form/container-registry-form'
 export * from './lib/credentials-list-clusters-modal/credentials-list-clusters-modal'
 export * from './lib/nodepools-resources-settings/nodepools-resources-settings'
 export * from './lib/kubeconfig-preview/kubeconfig-preview'
@@ -109,3 +110,4 @@ export * from './lib/hooks/use-cluster-operator-status/use-cluster-operator-stat
 export * from './lib/hooks/use-update-platform-configuration/use-update-platform-configuration'
 export * from './lib/hooks/use-cluster-operator-bootstrap/use-cluster-operator-bootstrap'
 export * from './lib/hooks/use-update-cluster-operator/use-update-cluster-operator'
+export * from './lib/hooks/use-cluster-creation-restriction/use-cluster-creation-restriction'

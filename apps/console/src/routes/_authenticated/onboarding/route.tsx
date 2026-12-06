@@ -17,7 +17,7 @@ function OnboardingLayout() {
     .otherwise(() => 2 as const)
   const logo = <LogoBrandedIcon className="h-6 w-auto text-neutral" role="img" aria-label="Qovery" />
   return (
-    <div data-onboarding-profile className="fixed inset-0 z-10 flex flex-col overflow-y-auto bg-background-secondary">
+    <div className="fixed inset-0 z-10 flex flex-col overflow-y-auto bg-background-secondary">
       <header className="absolute inset-x-0 top-0 flex items-center justify-between px-4 py-4 sm:px-8">
         {/* Home redirects back to the profile until an organization exists, so the logo is not a link there. */}
         {isProfile ? (

@@ -1,6 +1,19 @@
 import { useSyncExternalStore } from 'react'
 
 const mapping = {
+  '/organization/:organizationId/agents/automations': [
+    { link: 'https://www.qovery.com/docs/configuration/agent-tasks/overview', label: 'Agent Tasks docs' },
+  ],
+  '/organization/:organizationId/agents/policy-tokens': [
+    {
+      link: 'https://www.qovery.com/docs/configuration/organization/api-policy-token',
+      label: 'How policy tokens work',
+    },
+  ],
+  '/organization/:organizationId/agents/copilot': [
+    { link: 'https://www.qovery.com/docs/copilot/overview', label: 'What the Copilot does' },
+    { link: 'https://www.qovery.com/docs/copilot/console', label: 'Use the Copilot in the Console' },
+  ],
   '/organization/:organizationId/settings/general': [
     {
       link: 'https://www.qovery.com/docs/configuration/organization#general-information',
@@ -20,14 +33,14 @@ const mapping = {
         'Control the access to your cluster and environment resources by defining and assigning roles to your users',
     },
   ],
-  '/organization/:organizationId/settings/billing-summary': [
+  '/organization/:organizationId/settings/usage': [
     {
       link: 'https://www.qovery.com/docs/configuration/organization#billing',
       label: 'Retrieve your invoices and manage your plan',
     },
     { link: 'https://www.qovery.com/pricing/', label: 'Check pricing and compare plans' },
   ],
-  '/organization/:organizationId/settings/billing-detail': [
+  '/organization/:organizationId/settings/billing': [
     {
       link: 'https://www.qovery.com/docs/configuration/organization#billing',
       label: 'Manage the credit card used for the payments',
@@ -682,12 +695,16 @@ const tanstackRouteAliases: Array<{ pattern: string; target: MappingPath }> = [
     target: '/organization/:organizationId/settings/roles',
   },
   {
-    pattern: '/organization/:organizationId/settings/billing-summary',
-    target: '/organization/:organizationId/settings/billing-summary',
+    pattern: '/organization/:organizationId/settings/invoices',
+    target: '/organization/:organizationId/settings/usage',
   },
   {
-    pattern: '/organization/:organizationId/settings/billing-details',
-    target: '/organization/:organizationId/settings/billing-detail',
+    pattern: '/organization/:organizationId/settings/usage',
+    target: '/organization/:organizationId/settings/usage',
+  },
+  {
+    pattern: '/organization/:organizationId/settings/billing',
+    target: '/organization/:organizationId/settings/billing',
   },
   {
     pattern: '/organization/:organizationId/settings/container-registries',

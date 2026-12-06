@@ -1,5 +1,6 @@
 import { act } from '@testing-library/react'
 import { type ReactNode } from 'react'
+import { containerFactoryMock, gitContainerFactoryMock } from '@qovery/shared/factories'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { ServiceLastDeployment } from './service-last-deployment'
 
@@ -237,6 +238,65 @@ describe('ServiceLastDeployment', () => {
     expect(screen.getByText('mocked-time ago')).toBeInTheDocument()
     expect(screen.queryByText(/Running since/i)).not.toBeInTheDocument()
     expect(mockLastCommit).toHaveBeenCalledWith(expect.objectContaining({ showDeployFromAnotherVersionButton: false }))
+  })
+
+  it('renders the image tag of the last deployment for an image container', () => {
+    mockUseDeploymentHistory.mockReturnValue({
+      data: [baseDeployment],
+      isFetched: true,
+    })
+
+    renderWithProviders(
+      <ServiceLastDeployment serviceId="service-123" serviceType="CONTAINER" service={containerFactoryMock(1)[0]} />
+    )
+
+    expect(screen.getByRole('button', { name: 'v1.2.3' })).toBeInTheDocument()
+    expect(mockLastCommit).not.toHaveBeenCalled()
+  })
+
+  it('renders the commit and author of a Git container like a Git application', () => {
+    mockUseDeploymentHistory.mockReturnValue({
+      data: [baseDeployment],
+      isFetched: true,
+    })
+    const container = gitContainerFactoryMock(1)[0]
+
+    renderWithProviders(<ServiceLastDeployment serviceId="service-123" serviceType="CONTAINER" service={container} />)
+
+    expect(screen.getByText('mock-last-commit')).toBeInTheDocument()
+    expect(screen.getByText('mock-last-commit-author')).toBeInTheDocument()
+    expect(mockLastCommit).toHaveBeenCalledWith(
+      expect.objectContaining({ service: container, showDeployFromAnotherVersionButton: false })
+    )
+  })
+
+  it('renders the last deployment version of a Git container that has no deployed commit yet', () => {
+    mockUseDeploymentHistory.mockReturnValue({
+      data: [baseDeployment],
+      isFetched: true,
+    })
+    const notYetBuiltContainer = {
+      ...gitContainerFactoryMock(1)[0],
+      source: {
+        git_repository: {
+          provider: 'GITHUB' as const,
+          owner: 'qovery',
+          name: 'qovery/console',
+          url: 'https://github.com/qovery/console.git',
+          branch: 'main',
+          root_path: '/',
+          dockerfile_path: 'Dockerfile',
+        },
+      },
+    }
+
+    renderWithProviders(
+      <ServiceLastDeployment serviceId="service-123" serviceType="CONTAINER" service={notYetBuiltContainer} />
+    )
+
+    expect(screen.getByRole('button', { name: 'v1.2.3' })).toBeInTheDocument()
+    expect(screen.queryByText('mocked-time ago')).not.toBeInTheDocument()
+    expect(mockLastCommit).not.toHaveBeenCalled()
   })
 
   it('prevents the deployment link navigation when clicking the last commit button', () => {

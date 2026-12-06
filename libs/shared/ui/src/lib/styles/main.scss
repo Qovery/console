@@ -56,21 +56,43 @@
 @include meta.load-css('components/select');
 @include meta.load-css('components/date-picker');
 
+@media (pointer: coarse) {
+  // The fallback must yield to caller positioning, including responsive utilities.
+  :where(.touch-target) {
+    position: relative;
+  }
+}
+
 body {
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizelegibility;
   min-height: 100vh;
-  min-width: 44.5rem;
-
-  // Let the profile fit mobile screens instead of inheriting the console's desktop minimum width.
-  &:has([data-onboarding-profile]) {
-    min-width: 0;
-  }
 
   main:not(.h-screen, .layout-onboarding) {
     height: calc(100vh - theme('spacing.16'));
+
+    @media (max-width: 767.98px) {
+      height: calc(100dvh - theme('spacing.16'));
+    }
+  }
+
+  @media (max-width: 767.98px) and (pointer: coarse) {
+    button,
+    a,
+    [role='button'] {
+      touch-action: manipulation;
+    }
+  }
+
+  @media (pointer: coarse) {
+    // iOS Safari zooms into fields below 16px, including in landscape.
+    input:not([type='checkbox'], [type='radio'], [type='range']),
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
   }
 
   button,
@@ -116,80 +138,6 @@ svg:focus,
     -ms-overflow-style: none;
     scrollbar-width: none;
   }
-}
-
-/* Chargebee styles */
-/* Individual field wrappers matching InputText design */
-.chargebee-field-wrapper {
-  position: relative;
-  min-height: 52px;
-  cursor: pointer;
-  border-radius: 0.25rem;
-  border: 1px solid var(--neutral-6);
-  background-color: var(--neutral-1);
-  padding: 0.5rem 0.75rem;
-  transition:
-    all 120ms cubic-bezier(0.4, 0, 0.2, 1),
-    0s outline;
-  margin-bottom: 1rem;
-}
-
-/* Hover state */
-.chargebee-field-wrapper:hover {
-  border-color: var(--brand-9);
-}
-
-/* Focus state */
-.chargebee-field-wrapper.chargebee-field-focus {
-  border-color: var(--brand-9);
-  outline: 2px solid var(--brand-4);
-}
-
-/* Label styling */
-.chargebee-field-label {
-  display: block;
-  font-size: 0.75rem;
-  line-height: 1rem;
-  letter-spacing: 0.002em;
-  color: var(--color-neutral-subtle);
-  font-family: Roboto, Helvetica, sans-serif;
-  font-weight: 400;
-  margin-bottom: 0.25rem;
-}
-
-/* Expiry and CVV row */
-.chargebee-fields-row {
-  display: flex;
-  gap: 1rem;
-}
-
-.chargebee-fields-row > div {
-  flex: 1;
-}
-
-/* Hide Chargebee default container styles */
-.chargebee-field-wrapper > div {
-  border: none !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-}
-
-/* Iframe styling */
-.chargebee-field-wrapper iframe {
-  border: none !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  display: block !important;
-  width: 100% !important;
-  min-height: 20px !important;
-}
-
-:root[data-theme='dark'] .chargebee-field-wrapper iframe,
-:root.dark .chargebee-field-wrapper iframe,
-[data-theme='dark'] .chargebee-field-wrapper iframe {
-  filter: invert(0.93) hue-rotate(180deg);
 }
 
 /* Scroll shadow */

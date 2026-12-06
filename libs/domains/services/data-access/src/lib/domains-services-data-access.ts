@@ -31,6 +31,8 @@ import {
   ContainerDeploymentHistoryApi,
   ContainerMainCallsApi,
   type ContainerRequest,
+  type ContainerSourceResponseOneOf,
+  type ContainerSourceResponseOneOf1,
   ContainersApi,
   type CustomDomainRequest,
   DatabaseActionsApi,
@@ -69,6 +71,7 @@ import {
   type JobRequest,
   JobsApi,
   type RebootServicesRequest,
+  type ServiceDeploymentRestrictionRequest,
   ServiceMainCallsApi,
   type Status,
   TerraformActionsApi,
@@ -98,7 +101,12 @@ import {
   type TerraformStatusDto,
 } from 'qovery-ws-typescript-axios'
 import { match } from 'ts-pattern'
-import { type ServiceTypeEnum, isHelmGitSource } from '@qovery/shared/enums'
+import {
+  type ServiceTypeEnum,
+  isContainerGitSource,
+  isContainerImageSource,
+  isHelmGitSource,
+} from '@qovery/shared/enums'
 
 const environmentApi = new EnvironmentMainCallsApi()
 const environmentActionApi = new EnvironmentActionsApi()
@@ -213,6 +221,7 @@ export type AgenticWorkflow = _AgenticWorkflow & {
   serviceType: AgenticWorkflowType
   icon_uri: string
 }
+export type ApplicationWithImageSource = Application & { source: ContainerSourceResponseOneOf }
 export type AnyService = Application | Database | Container | Job | Helm | Terraform | ArgoCd | AgenticWorkflow
 export type BlueprintService = AnyService & {
   blueprint_id: string
@@ -238,6 +247,14 @@ export function isApplication(service: AnyService): service is Application {
 
 export function isContainer(service: AnyService): service is Container {
   return service.service_type === 'CONTAINER'
+}
+
+export function isGitContainer(service: AnyService): service is Container & { source: ContainerSourceResponseOneOf1 } {
+  return isContainer(service) && isContainerGitSource(service.source)
+}
+
+export function isApplicationWithImageSource(service: AnyService): service is ApplicationWithImageSource {
+  return isApplication(service) && isContainerImageSource(service.source)
 }
 
 export function isDatabase(service: AnyService): service is Database {
@@ -503,6 +520,7 @@ export const services = createQueryKeys('services', {
             applicationDeploymentRestrictionApi
           )
         )
+        .with('CONTAINER', () => serviceMainCallsApi.listServiceDeploymentRestrictions.bind(serviceMainCallsApi))
         .with('JOB', 'CRON_JOB', 'LIFECYCLE_JOB', () =>
           jobDeploymentRestrictionApi.getJobDeploymentRestrictions.bind(jobDeploymentRestrictionApi)
         )
@@ -512,7 +530,7 @@ export const services = createQueryKeys('services', {
         .with('TERRAFORM', () =>
           terraformDeploymentRestrictionApi.getTerraformDeploymentRestrictions.bind(terraformDeploymentRestrictionApi)
         )
-        .with('CONTAINER', 'DATABASE', () => null)
+        .with('DATABASE', () => null)
         .with(
           'AGENTIC_WORKFLOW',
           () => () =>
@@ -574,7 +592,10 @@ export const services = createQueryKeys('services', {
     props:
       | {
           serviceId: string
-          serviceType: Extract<ServiceType, 'APPLICATION' | 'JOB' | 'CRON_JOB' | 'LIFECYCLE_JOB' | 'TERRAFORM'>
+          serviceType: Extract<
+            ServiceType,
+            'APPLICATION' | 'CONTAINER' | 'JOB' | 'CRON_JOB' | 'LIFECYCLE_JOB' | 'TERRAFORM'
+          >
         }
       | {
           serviceId: string
@@ -593,6 +614,7 @@ export const services = createQueryKeys('services', {
             'APPLICATION',
             async () => (await applicationMainCallsApi.listApplicationCommit(serviceId)).data.results
           )
+          .with('CONTAINER', async () => (await containerMainCallsApi.listContainerCommit(serviceId)).data.results)
           .with(
             'JOB',
             'CRON_JOB',
@@ -859,6 +881,12 @@ type DeploymentRestrictionRequest =
     }
   | {
       serviceId: string
+      serviceType: ContainerType
+      deploymentRestrictionId: string
+      payload: ServiceDeploymentRestrictionRequest
+    }
+  | {
+      serviceId: string
       serviceType: JobType
       deploymentRestrictionId: string
       payload: JobDeploymentRestrictionRequest
@@ -1062,6 +1090,10 @@ export const mutations = {
         ),
         serviceType,
       }))
+      .with('CONTAINER', (serviceType) => ({
+        mutation: serviceMainCallsApi.editServiceDeploymentRestriction.bind(serviceMainCallsApi),
+        serviceType,
+      }))
       .with('JOB', (serviceType) => ({
         mutation: jobDeploymentRestrictionApi.editJobDeploymentRestriction.bind(jobDeploymentRestrictionApi),
         serviceType,
@@ -1092,6 +1124,10 @@ export const mutations = {
         ),
         serviceType,
       }))
+      .with('CONTAINER', (serviceType) => ({
+        mutation: serviceMainCallsApi.createServiceDeploymentRestriction.bind(serviceMainCallsApi),
+        serviceType,
+      }))
       .with('JOB', (serviceType) => ({
         mutation: jobDeploymentRestrictionApi.createJobDeploymentRestriction.bind(jobDeploymentRestrictionApi),
         serviceType,
@@ -1120,6 +1156,10 @@ export const mutations = {
         mutation: applicationDeploymentRestrictionApi.deleteApplicationDeploymentRestriction.bind(
           applicationDeploymentRestrictionApi
         ),
+        serviceType,
+      }))
+      .with('CONTAINER', (serviceType) => ({
+        mutation: serviceMainCallsApi.deleteServiceDeploymentRestriction.bind(serviceMainCallsApi),
         serviceType,
       }))
       .with('JOB', (serviceType) => ({

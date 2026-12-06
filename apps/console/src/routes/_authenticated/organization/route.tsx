@@ -80,6 +80,13 @@ const ORGANIZATION_TABS: NavigationTab[] = [
     routeId: '/_authenticated/organization/$organizationId/audit-logs',
   },
   {
+    id: 'agents',
+    label: 'Agents',
+    isNew: true,
+    iconName: 'robot',
+    routeId: '/_authenticated/organization/$organizationId/agents',
+  },
+  {
     id: 'alerts',
     label: 'Alerts',
     iconName: 'light-emergency',
@@ -552,6 +559,7 @@ function NavigationBar({ context }: { context: NavigationContext }) {
 
 const fullWidthRouteIds: FileRouteTypes['id'][] = [
   '/_authenticated/organization/$organizationId/alerts',
+  '/_authenticated/organization/$organizationId/agents',
   '/_authenticated/organization/$organizationId/cluster/$clusterId/cluster-logs',
   '/_authenticated/organization/$organizationId/cluster/$clusterId/deployments/logs/$deploymentId',
   '/_authenticated/organization/$organizationId/cluster/$clusterId/cloud-shell',
@@ -782,7 +790,7 @@ function OrganizationRoute() {
 
               <Suspense fallback={<MainLoader />}>
                 <>
-                  <div className="sticky top-0 z-header border-b border-neutral bg-background-secondary px-4">
+                  <div className="sticky top-0 z-header border-b border-neutral bg-background-secondary pl-4 md:px-4">
                     <Navbar.Root activeId={activeTabId} className="container relative mx-0 -mb-px">
                       {navigationContext && <NavigationBar context={navigationContext} />}
                     </Navbar.Root>

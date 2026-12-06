@@ -52,21 +52,25 @@ export function ClusterOverviewBanners({ deploymentStatus, onDeploy }: ClusterOv
 
   return (
     <Banner
-      className={twMerge('relative left-1/2 w-screen -translate-x-1/2', hasMultiple && 'pl-4 pr-28 sm:px-28')}
+      className={twMerge('relative left-1/2 w-screen -translate-x-1/2', hasMultiple && 'md:px-28')}
       color="yellow"
       buttonIconRight={banner.buttonIconRight}
       buttonLabel={banner.buttonLabel}
       onClickButton={banner.onClickButton}
+      navigation={
+        hasMultiple && (
+          <BannerNavigation
+            currentIndex={currentIndex}
+            count={banners.length}
+            onPrevious={() => setSelectedBannerId(banners[(currentIndex - 1 + banners.length) % banners.length].id)}
+            onNext={() => setSelectedBannerId(banners[(currentIndex + 1) % banners.length].id)}
+          />
+        )
+      }
     >
-      <span className="min-w-0 truncate text-center" title={banner.message}>
+      <span className="min-w-0 text-center md:truncate" title={banner.message}>
         {banner.message}
       </span>
-      <BannerNavigation
-        currentIndex={currentIndex}
-        count={banners.length}
-        onPrevious={() => setSelectedBannerId(banners[(currentIndex - 1 + banners.length) % banners.length].id)}
-        onNext={() => setSelectedBannerId(banners[(currentIndex + 1) % banners.length].id)}
-      />
     </Banner>
   )
 }

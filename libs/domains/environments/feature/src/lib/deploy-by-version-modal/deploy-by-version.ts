@@ -3,12 +3,19 @@ import { match } from 'ts-pattern'
 import {
   type AnyService,
   isApplication,
+  isApplicationWithImageSource,
   isBlueprintService,
   isContainer,
   isHelm,
   isJob,
 } from '@qovery/domains/services/data-access'
-import { isHelmGitSource, isHelmRepositorySource, isJobContainerSource, isJobGitSource } from '@qovery/shared/enums'
+import {
+  isContainerGitSource,
+  isHelmGitSource,
+  isHelmRepositorySource,
+  isJobContainerSource,
+  isJobGitSource,
+} from '@qovery/shared/enums'
 
 interface VersionedServiceBase {
   id: string
@@ -25,7 +32,7 @@ export type GitVersionedService = VersionedServiceBase & {
 
 export type ContainerVersionedService = VersionedServiceBase & {
   sourceType: 'container'
-  serviceType: 'CONTAINER' | 'JOB'
+  serviceType: 'APPLICATION' | 'CONTAINER' | 'JOB'
   containerRegistryId: string
   imageName: string
 }
@@ -73,6 +80,20 @@ export function toVersionedService(service: AnyService): VersionedService | unde
   // Blueprint-backed services are deployed through their blueprint flow.
   if (isBlueprintService(service)) return undefined
 
+  if (isApplicationWithImageSource(service)) {
+    const { image } = service.source
+    if (!image.registry.id) return undefined
+
+    return {
+      ...baseService(service),
+      sourceType: 'container',
+      serviceType: 'APPLICATION',
+      currentVersion: image.tag,
+      containerRegistryId: image.registry.id,
+      imageName: image.image_name,
+    }
+  }
+
   if (isApplication(service)) {
     if (!service.git_repository) return undefined
 
@@ -85,6 +106,9 @@ export function toVersionedService(service: AnyService): VersionedService | unde
   }
 
   if (isContainer(service)) {
+    // Deploy-all cannot target a commit, and the image tag of a Git container comes from its own build
+    if (isContainerGitSource(service.source)) return undefined
+
     const containerRegistryId = service.registry.id
     if (!containerRegistryId) return undefined
 
@@ -236,6 +260,10 @@ export function buildDeployByVersionPayload(
       .with({ serviceType: 'APPLICATION', sourceType: 'git' }, ({ id }) => ({
         ...payload,
         applications: [...(payload.applications ?? []), { application_id: id, git_commit_id: selection.version }],
+      }))
+      .with({ serviceType: 'APPLICATION', sourceType: 'container' }, ({ id }) => ({
+        ...payload,
+        applications: [...(payload.applications ?? []), { application_id: id, image_tag: selection.version }],
       }))
       .with({ serviceType: 'CONTAINER', sourceType: 'container' }, ({ id }) => ({
         ...payload,

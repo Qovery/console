@@ -169,6 +169,27 @@ describe('StepGeneral', () => {
     )
   })
 
+  it('should keep the zones count chosen earlier when going back to general settings', async () => {
+    mockContextValue.generalData = {
+      name: 'test-cluster',
+      credentials: '1',
+      credentials_name: 'creds',
+      cloud_provider: CloudProviderEnum.AWS,
+      installation_type: 'MANAGED',
+      region: 'us-east-1',
+    }
+
+    const { userEvent } = renderWithProviders(<StepGeneral {...defaultProps} />, { wrapper: Wrapper })
+
+    await userEvent.click(screen.getByTestId('button-submit'))
+
+    await waitFor(() => expect(mockContextValue.setResourcesData).toHaveBeenCalled())
+    const updateResources = (mockContextValue.setResourcesData as jest.Mock).mock.calls[0][0]
+    expect(updateResources({ ...defaultResourcesData, zones_count: '1' })).toEqual(
+      expect.objectContaining({ zones_count: '1', karpenter: expect.objectContaining({ enabled: true }) })
+    )
+  })
+
   it('should keep the EKS Anywhere credential flow when the feature flag is enabled', async () => {
     mockUseFeatureFlagEnabled.mockReturnValue(true)
     useCloudProviderCredentialsMockSpy.mockReturnValue({

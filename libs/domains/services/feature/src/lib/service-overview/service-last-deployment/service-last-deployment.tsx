@@ -3,9 +3,14 @@ import posthog from 'posthog-js'
 import { type ApplicationGitRepository } from 'qovery-typescript-axios'
 import { type MouseEvent, Suspense, useContext } from 'react'
 import { P, match } from 'ts-pattern'
-import { type AnyService, getDeployableServiceType, isAgenticWorkflow } from '@qovery/domains/services/data-access'
+import {
+  type AnyService,
+  getDeployableServiceType,
+  isAgenticWorkflow,
+  isGitContainer,
+} from '@qovery/domains/services/data-access'
 import { DevopsCopilotContext } from '@qovery/shared/devops-copilot/context'
-import { isHelmGitSource, isJobGitSource } from '@qovery/shared/enums'
+import { isContainerGitSource, isHelmGitSource, isJobGitSource } from '@qovery/shared/enums'
 import {
   Button,
   CopyToClipboard,
@@ -44,6 +49,7 @@ const DotSeparator = () => (
 function getGitRepository(service: AnyService): ApplicationGitRepository | undefined {
   return match(service)
     .with({ serviceType: 'APPLICATION' }, ({ git_repository }) => git_repository)
+    .with({ serviceType: 'CONTAINER', source: P.when(isContainerGitSource) }, ({ source }) => source.git_repository)
     .with({ serviceType: 'JOB', source: P.when(isJobGitSource) }, ({ source }) => source.docker?.git_repository)
     .with({ serviceType: 'HELM', source: P.when(isHelmGitSource) }, ({ source }) => source.git?.git_repository)
     .with({ serviceType: 'TERRAFORM' }, ({ terraform_files_source }) => terraform_files_source?.git?.git_repository)
@@ -86,8 +92,11 @@ function ServiceLastDeploymentContent({ serviceId, serviceType, service }: Servi
 
   const lastDeployment = deploymentHistory[0]
   const gitRepository = service ? getGitRepository(service) : undefined
+  // After an image-to-Git switch, a container has deployment history but no deployed commit yet
+  const isGitContainerService = Boolean(service && isGitContainer(service))
   const showGitCommit =
     Boolean(gitRepository) &&
+    (!isGitContainerService || Boolean(gitRepository?.deployed_commit_id)) &&
     Boolean(service?.id && service?.name && service?.serviceType && 'environment' in service && service.environment)
 
   const isOngoing = match(lastDeployment?.status_details?.status)

@@ -1,20 +1,23 @@
 import { type IconName } from '@fortawesome/fontawesome-common-types'
 import { type VariantProps, cva } from 'class-variance-authority'
-import { type ComponentPropsWithoutRef, type PropsWithChildren, forwardRef } from 'react'
+import { type ComponentPropsWithoutRef, type PropsWithChildren, type ReactNode, forwardRef } from 'react'
 import { twMerge } from '@qovery/shared/util-js'
 import Button from '../button/button'
 import Icon from '../icon/icon'
 
-const bannerVariants = cva('flex h-10 items-center justify-center text-sm font-medium', {
-  variants: {
-    color: {
-      brand: ['bg-surface-brand-component', 'text-brand'],
-      yellow: ['bg-surface-warning-component', 'text-warning'],
-      purple: ['bg-surface-accent1-component', 'text-accent1'],
-      red: ['bg-surface-negative-component', 'text-negative'],
+const bannerVariants = cva(
+  'flex h-10 items-center justify-center text-sm font-medium max-md:h-auto max-md:min-h-10 max-md:px-4 max-md:py-2',
+  {
+    variants: {
+      color: {
+        brand: ['bg-surface-brand-component', 'text-brand'],
+        yellow: ['bg-surface-warning-component', 'text-warning'],
+        purple: ['bg-surface-accent1-component', 'text-accent1'],
+        red: ['bg-surface-negative-component', 'text-negative'],
+      },
     },
-  },
-})
+  }
+)
 type BannerDivProps = Omit<ComponentPropsWithoutRef<'div'>, 'color'>
 
 export type BannerColor = NonNullable<VariantProps<typeof bannerVariants>['color']>
@@ -28,6 +31,8 @@ const BANNER_TO_BUTTON_COLOR: Record<BannerColor, 'brand' | 'yellow' | 'red'> = 
 }
 
 export interface BannerProps extends BannerDivProps, VariantProps<typeof bannerVariants> {
+  navigation?: ReactNode
+  stackOnMobile?: boolean
   buttonLabel?: string
   buttonIconRight?: IconName
   onClickButton?: () => void
@@ -56,7 +61,7 @@ export function BannerNavigation({
   const buttonColor = BANNER_TO_BUTTON_COLOR[color]
 
   return (
-    <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center">
+    <div className="flex items-center md:absolute md:right-2 md:top-1/2 md:-translate-y-1/2">
       <Button
         type="button"
         className="flex h-7 w-7 items-center justify-center p-0"
@@ -88,6 +93,8 @@ export function BannerNavigation({
 export const Banner = forwardRef<HTMLDivElement, PropsWithChildren<BannerProps>>(function Banner(
   {
     children,
+    navigation,
+    stackOnMobile = Boolean(navigation),
     buttonLabel,
     buttonIconRight,
     onClickButton,
@@ -102,18 +109,39 @@ export const Banner = forwardRef<HTMLDivElement, PropsWithChildren<BannerProps>>
   const buttonColor = color ? BANNER_TO_BUTTON_COLOR[color] : 'brand'
 
   return (
-    <div className={twMerge(bannerVariants({ color }), 'relative', className)} ref={forwardedRef} {...props}>
-      {children}
+    <div
+      className={twMerge(
+        bannerVariants({ color }),
+        'relative',
+        stackOnMobile && 'max-md:flex-wrap max-md:gap-2',
+        dismissible && 'max-md:pr-12',
+        className
+      )}
+      ref={forwardedRef}
+      {...props}
+    >
+      {stackOnMobile ? <div className="min-w-0 basis-full text-center md:contents">{children}</div> : children}
       {buttonLabel && (
-        <Button type="button" className="ml-4" variant="solid" color={buttonColor} onClick={onClickButton}>
+        <Button
+          type="button"
+          className={stackOnMobile ? 'md:ml-4' : 'ml-4'}
+          variant="solid"
+          color={buttonColor}
+          onClick={onClickButton}
+        >
           {buttonLabel}
           {buttonIconRight && <Icon iconName={buttonIconRight} />}
         </Button>
       )}
+      {navigation}
       {dismissible && (
         <Button
           type="button"
-          className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center p-0"
+          className={twMerge(
+            'absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center p-0',
+            stackOnMobile && 'max-md:top-2 max-md:translate-y-0'
+          )}
+          variant={stackOnMobile ? 'plain' : undefined}
           color={buttonColor}
           onClick={onDismiss}
           aria-label="Dismiss"
