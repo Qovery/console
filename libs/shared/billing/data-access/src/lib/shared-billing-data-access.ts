@@ -61,6 +61,29 @@ import {
 } from 'qovery-pricing-typescript-axios'
 import { z } from 'zod'
 
+/** How the organization pays today (pricing-api docs/INTEGRATION.md 3.4n). */
+export type WirePaymentMode = 'card' | 'wire_transfer' | 'invoice' | 'aws_marketplace' | 'internal' | 'unknown'
+
+/** Paying by bank transfer instead of by card: how the organization pays, its request, and the bank details
+ * once Qovery accepted it. Declared here until qovery-pricing-typescript-axios publishes it. */
+export interface WireTransfer {
+  payment_mode: WirePaymentMode
+  /** Whether a billing role can ask now; code says why not (REQUEST_OPEN, ALREADY_WIRE_TRANSFER, ...). */
+  available: { available: boolean; code?: string; detail?: string }
+  request: {
+    id: number
+    status: 'open' | 'accepted' | 'declined' | 'ended'
+    message: string
+    requested_by: string
+    requested_at: string
+    decided_at: string | null
+    /** What Qovery wrote back: why it was declined, or a word on accepting. */
+    note: string
+  } | null
+  /** Where to send transfers, once accepted: the rows end with the reference to put on each transfer. */
+  bank_details: { currency: string; net_term_days: number; rows: { label: string; value: string }[] } | null
+}
+
 export class BillingError extends Error {
   constructor(
     public status: number,
@@ -222,6 +245,10 @@ export interface PricingClient {
   saveBillingInfo?(organizationId: string, info: BillingInfo): Promise<BillingInfoView>
   awsMarketplace?(organizationId: string): Promise<AwsMarketplace>
   requestAwsOffer?(organizationId: string, req: RequestAwsOfferRequest): Promise<AwsMarketplace>
+  // Optional: paying by bank transfer instead of by card (billing roles). Qovery accepts or declines the request.
+  wireTransfer?(organizationId: string): Promise<WireTransfer>
+  /** One open request per organization: asking again returns it. */
+  requestWireTransfer?(organizationId: string, message?: string): Promise<WireTransfer>
   // Optional: discounts in exchange for counterparts (billing roles). A request is reviewed by
   // Qovery; nothing changes on the subscription until it is approved.
   discounts?(organizationId: string): Promise<Discounts>
@@ -280,7 +307,14 @@ async function billingData<T>(request: Promise<AxiosResponse<T>>): Promise<T> {
 export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOptions): PricingClient {
   const basePath = pricingApiUrl.replace(/\/$/, '')
   const configuration = new Configuration({ basePath, accessToken: getToken ? async () => getToken() : undefined })
-  const api = new BillingApi(configuration, basePath, axios.create({ baseURL: basePath, validateStatus: () => true }))
+  const http = axios.create({ baseURL: basePath, validateStatus: () => true })
+  const api = new BillingApi(configuration, basePath, http)
+  // For the calls the published SDK does not have yet (wireTransfer, requestWireTransfer).
+  const authHeaders = async (): Promise<Record<string, string>> => {
+    const token = getToken ? await getToken() : ''
+    return token ? { Authorization: `Bearer ${token}` } : {}
+  }
+  const wirePath = (org: string) => `/organization/${encodeURIComponent(org)}/wireTransferRequest`
   return {
     mode: 'live',
     publicPlans: () => billingData(api.publicPlans()),
@@ -376,6 +410,13 @@ export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOp
     awsMarketplace: (org) => billingData(api.awsMarketplace({ organizationId: org })),
     requestAwsOffer: (org, request) =>
       billingData(api.requestAwsOffer({ organizationId: org, requestAwsOfferRequest: request })),
+    wireTransfer: async (org) => billingData(http.get<WireTransfer>(wirePath(org), { headers: await authHeaders() })),
+    requestWireTransfer: async (org, message) =>
+      billingData(
+        http.post<WireTransfer>(wirePath(org), message ? { message } : {}, {
+          headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
+        })
+      ),
     discounts: (org) => billingData(api.discounts({ organizationId: org })),
     quoteDiscounts: (org, ids) =>
       billingData(api.quoteDiscounts({ organizationId: org, quoteDiscountsRequest: { ids, dry_run: true } })),
@@ -454,6 +495,10 @@ export const billing = createQueryKeys('billing', {
       if (proposalId !== undefined) await client.viewProposal?.(organizationId, proposalId)
       return true
     },
+  }),
+  wireTransfer: ({ client, organizationId }: BillingRead) => ({
+    queryKey: [billingClientId(client), organizationId],
+    queryFn: async () => (await client.wireTransfer?.(organizationId)) ?? null,
   }),
   invoice: ({ client, organizationId, invoiceId }: BillingRead & { invoiceId: string }) => ({
     queryKey: [billingClientId(client), organizationId, invoiceId],

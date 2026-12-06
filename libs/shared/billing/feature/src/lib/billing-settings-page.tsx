@@ -2,15 +2,16 @@
  * The console's billing settings, from pricing-api's customer API (billing roles only), one card
  * per subject with its own action, like Vercel's billing settings:
  *  - Payment method: the card on file, "Update payment method" (Chargebee's own page: the card
- *    never reaches Qovery), and paying through AWS Marketplace as the alternative.
+ *    never reaches Qovery), and paying through AWS Marketplace or by bank transfer as the alternatives.
  *  - Billing information: what invoices carry and where they are sent.
  *  - Billing contacts: who else receives the invoices, when Chargebee has some.
  *
  *   <BillingSettingsPage organizationId={id} client={client} />
  */
+import { useQuery } from '@tanstack/react-query'
 import type { AwsMarketplace, BillingInfo, BillingInfoView, PaymentMethods } from 'qovery-pricing-typescript-axios'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BillingError, type PricingClient } from '@qovery/shared/billing/data-access'
+import { BillingError, type PricingClient, billing } from '@qovery/shared/billing/data-access'
 import { Badge, Button, Callout, Icon, InputText, InputTextArea } from '@qovery/shared/ui'
 import { BillingAlerts } from './billing-alerts'
 import { EmptyState } from './invoices-page'
@@ -38,6 +39,7 @@ import {
 } from './utils/billing-settings-rules'
 import { localDate } from './utils/format'
 import { INTERNAL_NOTHING_BILLED } from './utils/subscription-rules'
+import { WireTransferCard } from './wire-transfer'
 
 export interface BillingSettingsPageProps {
   organizationId: string
@@ -90,6 +92,13 @@ function BillingSettings({ organizationId, client, access, returnUrl, alerts, on
   }, [client, organizationId])
   useEffect(loadAws, [loadAws])
   const onAws = aws?.billing_channel === 'aws_marketplace' || aws?.request?.status === 'accepted'
+  const wire = useQuery({
+    ...billing.wireTransfer({ client, organizationId }),
+    enabled: Boolean(client.wireTransfer),
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
+  const onWireTransfer = wire.data?.payment_mode === 'wire_transfer'
   // One of Qovery's own organizations: no card, no billing information, nothing to pay.
   if (aws?.billing_channel === 'internal')
     return (
@@ -110,13 +119,24 @@ function BillingSettings({ organizationId, client, access, returnUrl, alerts, on
         />
       )}
       <PaymentMethodCard
-        {...{ organizationId, client, onAws, returnUrl, pm, paymentError, setPaymentError, loadPaymentMethods }}
+        {...{
+          organizationId,
+          client,
+          onAws,
+          onWireTransfer,
+          returnUrl,
+          pm,
+          paymentError,
+          setPaymentError,
+          loadPaymentMethods,
+        }}
       />
       {client.awsMarketplace && (
         <AwsMarketplaceCard
           {...{ organizationId, client, aws, onChange: setAws, onAws, loadError: awsError, onRetry: loadAws }}
         />
       )}
+      {client.wireTransfer && !onAws && <WireTransferCard organizationId={organizationId} client={client} />}
       {client.billingInfo && <BillingInfoCard organizationId={organizationId} client={client} />}
     </div>
   )
@@ -151,6 +171,7 @@ function PaymentMethodCard({
   organizationId,
   client,
   onAws,
+  onWireTransfer = false,
   returnUrl,
   pm,
   paymentError: error,
@@ -160,6 +181,8 @@ function PaymentMethodCard({
   organizationId: string
   client: PricingClient
   onAws: boolean
+  /** Pays by bank transfer: Chargebee charges no card for the invoices. */
+  onWireTransfer?: boolean
   returnUrl?: string
 } & ReturnType<typeof usePaymentMethods>) {
   const [busy, setBusy] = useState(false)
@@ -207,7 +230,11 @@ function PaymentMethodCard({
   return (
     <SectionCard
       title="Payment method"
-      description="The card Chargebee charges for your invoices. You change it on Chargebee's secure page: card details never reach Qovery."
+      description={
+        onWireTransfer
+          ? "You pay by bank transfer, so this card is not charged for your invoices. You change it on Chargebee's secure page: card details never reach Qovery."
+          : "The card Chargebee charges for your invoices. You change it on Chargebee's secure page: card details never reach Qovery."
+      }
       footer={
         <>
           {link && (
@@ -245,7 +272,9 @@ function PaymentMethodCard({
       )}
       {pm && pm.payment_methods.length === 0 && (
         <p className="text-sm text-neutral-subtle">
-          No payment method on file. Add a card so invoices are paid automatically.
+          {onWireTransfer
+            ? 'No card on file. None is needed while you pay by bank transfer.'
+            : 'No payment method on file. Add a card so invoices are paid automatically.'}
         </p>
       )}
       {pm && pm.payment_methods.length > 0 && (

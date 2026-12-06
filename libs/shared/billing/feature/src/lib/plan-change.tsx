@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 /*
  * Change plan: pick a plan (monthly or yearly, the current one marked), review what changes and
  * what it costs today and on the next invoice, then confirm. A paid plan without a card on file
- * asks for one first (Chargebee's page) and comes back. When this organization cannot change its
+ * asks for one first (Chargebee's page) and comes back, or asks Qovery to pay by bank transfer instead. When this organization cannot change its
  * plan from the console (read-only billing, an account not handed over yet, a contract, AWS
  * Marketplace, a cancellation scheduled), the flow still compares and quotes, and says what to
  * do instead of confirming. Upgrades apply now; downgrades wait for the end of the term.
@@ -31,6 +31,7 @@ import { ProposalNote } from './proposals'
 import { date, money, monthly, valueText } from './utils/format'
 import { isProposalChange } from './utils/proposal-rules'
 import { changeBlockedText, changeKind, newIdempotencyKey } from './utils/subscription-rules'
+import { WireTransferRequestForm } from './wire-transfer'
 
 /** A labelled figure in a review (what changes, today, the next invoice). */
 export function Fact({ label, children, hint }: { label: string; children: React.ReactNode; hint?: React.ReactNode }) {
@@ -71,6 +72,8 @@ export function PlanChangeFlow({
   const [period, setPeriod] = useState<Period>(proposal?.period ?? prePeriod ?? usage.billing.period)
   const [pick, setPick] = useState<string | undefined>(proposal?.plan.code ?? preselect)
   const [step, setStep] = useState<'choose' | 'card' | 'review' | 'done'>('choose')
+  // The card step's alternative: none, the bank transfer request form, or the request sent (its status).
+  const [wire, setWire] = useState<'none' | 'form' | 'open' | 'accepted'>('none')
   const [result, setResult] = useState<PlanChangeResult>()
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
@@ -394,9 +397,43 @@ export function PlanChangeFlow({
                   Add a payment method
                 </Button>
                 <Button size="md" variant="outline" color="neutral" loading={busy} onClick={cardAdded}>
-                  I added it, continue
+                  {wire === 'accepted' ? 'Continue' : 'I added it, continue'}
                 </Button>
               </div>
+              {client.requestWireTransfer && wire === 'none' && (
+                <div>
+                  <Button size="md" variant="plain" color="neutral" onClick={() => setWire('form')}>
+                    <Icon iconName="building-columns" iconStyle="regular" />
+                    Pay by bank transfer instead
+                  </Button>
+                </div>
+              )}
+              {wire === 'form' && (
+                <div className="flex flex-col gap-3 rounded border border-neutral p-4">
+                  <p className="text-neutral-subtle">
+                    Ask Qovery to invoice you and let you pay by bank transfer. Once accepted, you can confirm this
+                    change without a card.
+                  </p>
+                  <WireTransferRequestForm
+                    organizationId={organizationId}
+                    client={client}
+                    onSent={(v) => setWire(v.payment_mode === 'wire_transfer' ? 'accepted' : 'open')}
+                    onCancel={() => setWire('none')}
+                  />
+                </div>
+              )}
+              {wire === 'open' && (
+                <Callout.Root color="sky">
+                  <Callout.Text>
+                    <Callout.TextHeading>Request sent</Callout.TextHeading>
+                    Qovery reviews it and emails your billing contacts the bank details. Once it is accepted, come back
+                    to confirm this change without a card.
+                  </Callout.Text>
+                </Callout.Root>
+              )}
+              {wire === 'accepted' && (
+                <p className="text-neutral-subtle">You pay by bank transfer already: continue to confirm the change.</p>
+              )}
             </div>
           )}
 

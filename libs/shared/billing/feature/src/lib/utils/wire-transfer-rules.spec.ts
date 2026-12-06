@@ -1,0 +1,60 @@
+import { BillingError, type WireTransfer } from '@qovery/shared/billing/data-access'
+import { wireCardState, wireErrorText, wireTermsText } from './wire-transfer-rules'
+
+const view = (over: Partial<WireTransfer>): WireTransfer => ({
+  payment_mode: 'card',
+  available: { available: true },
+  request: null,
+  bank_details: null,
+  ...over,
+})
+
+const request = (status: NonNullable<WireTransfer['request']>['status']): WireTransfer['request'] => ({
+  id: 1,
+  status,
+  message: '',
+  requested_by: 'owner@example.com',
+  requested_at: '2026-12-06T09:00:00Z',
+  decided_at: null,
+  note: '',
+})
+
+describe('wireCardState', () => {
+  it('should follow the request of an organization paying by card', () => {
+    expect(wireCardState(view({}))).toBe('ask')
+    expect(wireCardState(view({ request: request('open') }))).toBe('requested')
+    expect(wireCardState(view({ request: request('declined') }))).toBe('declined')
+    expect(wireCardState(view({ request: request('ended') }))).toBe('ask')
+  })
+
+  it('should show the bank details once the organization pays by transfer', () => {
+    expect(wireCardState(view({ payment_mode: 'wire_transfer', request: request('accepted') }))).toBe('accepted')
+  })
+
+  it('should hide the card when the organization pays another way', () => {
+    for (const mode of ['invoice', 'aws_marketplace', 'internal', 'unknown'] as const) {
+      expect(wireCardState(view({ payment_mode: mode }))).toBe('hidden')
+    }
+    expect(wireCardState(undefined)).toBe('hidden')
+    expect(wireCardState(null)).toBe('hidden')
+  })
+})
+
+describe('wireTermsText', () => {
+  it('should say when an invoice is due', () => {
+    expect(wireTermsText(30)).toBe('Each invoice is due 30 days after its date.')
+    expect(wireTermsText(0)).toBe('Each invoice is due by the date written on it.')
+  })
+})
+
+describe('wireErrorText', () => {
+  it('should explain a refused request', () => {
+    expect(wireErrorText(new BillingError(400, 'MESSAGE_TOO_LONG', 'message is 1000 characters at most'))).toBe(
+      '1000 characters at most.'
+    )
+    expect(
+      wireErrorText(new BillingError(409, 'AWS_MARKETPLACE', 'this organization pays through AWS Marketplace'))
+    ).toBe('this organization pays through AWS Marketplace')
+    expect(wireErrorText(new Error('Network Error'))).toBe('Network Error')
+  })
+})

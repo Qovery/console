@@ -430,6 +430,40 @@ describe('SettingsBillingUsage', () => {
     expect(bodyOf(adapter, '/planChange')).toEqual([expect.objectContaining({ plan: 'scale', dry_run: true })])
   })
 
+  it('should offer to pay by bank transfer when a plan change asks for a card, and send the request', async () => {
+    const adapter = mockUsage(baseUsage, {
+      ...journeyRoutes(),
+      '/planOptions': () => jsonResponse(200, { ...planOptions(), payment_method_on_file: false }),
+      '/wireTransferRequest': () =>
+        jsonResponse(201, {
+          payment_mode: 'card',
+          available: { available: false, code: 'REQUEST_OPEN' },
+          request: {
+            id: 7,
+            status: 'open',
+            message: 'Yearly, by wire',
+            requested_by: 'owner@northwind.example',
+            requested_at: '2026-12-06T09:00:00Z',
+            decided_at: null,
+            note: '',
+          },
+          bank_details: null,
+        }),
+    })
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Change plan' }))
+    await userEvent.click(await screen.findByRole('radio', { name: /scale/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Review' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Pay by bank transfer instead' }))
+    await userEvent.type(screen.getByLabelText('Message (optional)'), 'Yearly, by wire')
+    await userEvent.click(screen.getByRole('button', { name: 'Send request' }))
+
+    expect(await screen.findByText('Request sent')).toBeInTheDocument()
+    expect(bodyOf(adapter, '/wireTransferRequest')).toEqual([{ message: 'Yearly, by wire' }])
+    expect(bodyOf(adapter, '/planChange')).toEqual([expect.objectContaining({ dry_run: true })])
+  })
+
   it('should open the support chat when a change or a cancellation needs sales', async () => {
     mockShowChat.mockClear()
     mockUsage(
@@ -820,7 +854,7 @@ describe('SettingsBillingUsage', () => {
 })
 
 describe('pickConsoleCalls', () => {
-  it('should mount plan changes, cancellation, reactivation, prepaid credits, usage history, build usage, invoice details, discounts, paywalls, plan proposals and email preferences, and leave offers out', () => {
+  it('should mount plan changes, cancellation, reactivation, prepaid credits, usage history, build usage, invoice details, discounts, paywalls, plan proposals, email preferences and bank transfer requests, and leave offers out', () => {
     const calls = pickConsoleCalls(
       createPricingClient({
         pricingApiUrl: 'https://billing-api.qovery.com',
@@ -866,6 +900,8 @@ describe('pickConsoleCalls', () => {
       'acceptProposal',
       'emailPreferences',
       'setEmailPreference',
+      'wireTransfer',
+      'requestWireTransfer',
     ] as const) {
       expect(calls[name]).toEqual(expect.any(Function))
     }
