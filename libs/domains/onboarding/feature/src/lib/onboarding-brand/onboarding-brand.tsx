@@ -18,7 +18,7 @@ export function OnboardingBrand({ linkHome }: { linkHome: boolean }) {
     <Link
       to="/"
       aria-label="Qovery home"
-      className="focus-visible:ring-brand rounded focus-visible:ring-2 focus-visible:ring-offset-4 focus-visible:ring-offset-background-secondary"
+      className="focus-visible:ring-brand cursor-pointer rounded focus-visible:ring-2 focus-visible:ring-offset-4 focus-visible:ring-offset-background-secondary"
     >
       {logo}
     </Link>

@@ -85,6 +85,13 @@ function renderProfile() {
   )
 }
 
+function expectErrorUnderField(label: string, message: string) {
+  const input = screen.getByLabelText(label)
+  const wrapper = input.closest('[data-testid="input-text-wrapper"]')
+  expect(wrapper).not.toBeNull()
+  expect(within(wrapper as HTMLElement).getByText(message)).toBeInTheDocument()
+}
+
 async function renderFilledProfile(values: Record<string, string> = {}) {
   const result = renderProfile()
   const fields = {
@@ -136,7 +143,7 @@ describe('OnboardingProfile', () => {
     expect(continueButton).toBeEnabled()
 
     await userEvent.click(continueButton)
-    expect(await screen.findByText(message)).toBeInTheDocument()
+    await waitFor(() => expectErrorUnderField(label, message))
     expect(createOrganization).not.toHaveBeenCalled()
 
     await userEvent.clear(screen.getByLabelText(label))
@@ -164,7 +171,7 @@ describe('OnboardingProfile', () => {
     const continueButton = screen.getByRole('button', { name: 'Continue' })
     expect(continueButton).toBeEnabled()
     await userEvent.click(continueButton)
-    expect(await screen.findByText('Please enter your first and last name.')).toBeInTheDocument()
+    await waitFor(() => expectErrorUnderField('Full name', 'Please enter your first and last name.'))
     expect(createOrganization).not.toHaveBeenCalled()
 
     await userEvent.type(screen.getByLabelText('Full name'), ' van Doe')
@@ -1170,9 +1177,11 @@ describe('OnboardingProfile', () => {
     await userEvent.type(screen.getByLabelText('Organization name'), 'test')
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
 
-    expect(await screen.findByText('Please enter your first and last name.')).toBeInTheDocument()
-    expect(screen.getByText('Please enter your professional email address.')).toBeInTheDocument()
-    expect(screen.getByText('Please choose an organization name other than "test".')).toBeInTheDocument()
+    await waitFor(() => {
+      expectErrorUnderField('Full name', 'Please enter your first and last name.')
+      expectErrorUnderField('Work email', 'Please enter your professional email address.')
+      expectErrorUnderField('Organization name', 'Please choose an organization name other than "test".')
+    })
     expect(createOrganization).not.toHaveBeenCalled()
     expect(posthog.capture).toHaveBeenCalledWith('onboarding_profile_viewed', {
       auth_provider: 'google',
@@ -1215,5 +1224,51 @@ describe('OnboardingProfile', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(authLogout).toHaveBeenCalledTimes(1)
     expect(createOrganization).not.toHaveBeenCalled()
+  })
+
+  it('logs a failed sign out and stays on the profile step', async () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    authLogout.mockRejectedValueOnce(new Error('Sign out failed'))
+    const { userEvent } = renderProfile()
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    await waitFor(() =>
+      expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ message: 'Sign out failed' }))
+    )
+    expect(screen.getByRole('heading', { name: 'Create your organization' })).toBeInTheDocument()
+    expect(createOrganization).not.toHaveBeenCalled()
+  })
+
+  it('waits for a saved email before classifying the profile view', async () => {
+    jest.mocked(useAuth).mockReturnValue({
+      getAccessTokenSilently: refreshToken,
+      authLogout,
+      user: { sub: 'user-1', name: 'Jane Doe' },
+    } as ReturnType<typeof useAuth>)
+    jest.mocked(useUserSignUp).mockReturnValue({
+      data: undefined,
+      isFetched: false,
+      refetch: refetchUserSignUp,
+    } as unknown as ReturnType<typeof useUserSignUp>)
+    const view = renderProfile()
+    expect(posthog.capture).not.toHaveBeenCalledWith('onboarding_profile_viewed', expect.anything())
+
+    jest.mocked(useUserSignUp).mockReturnValue({
+      data: { user_email: 'jane@gmail.com' },
+      isFetched: true,
+      refetch: refetchUserSignUp,
+    } as unknown as ReturnType<typeof useUserSignUp>)
+    view.rerender(
+      <OnboardingCard step={1}>
+        <OnboardingProfile />
+      </OnboardingCard>
+    )
+
+    await waitFor(() =>
+      expect(posthog.capture).toHaveBeenCalledWith('onboarding_profile_viewed', {
+        auth_provider: 'unknown',
+        email_class: 'personal',
+        entry_referrer_domain: null,
+      })
+    )
   })
 })

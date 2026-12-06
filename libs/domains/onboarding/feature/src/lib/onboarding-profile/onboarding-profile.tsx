@@ -65,10 +65,11 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
     enabled: false,
   })
   const { refetch: refetchOrganizations } = useOrganizations({ enabled: false })
-  const { data: userSignUp, refetch: refetchUserSignUp } = useUserSignUp()
+  const { data: userSignUp, refetch: refetchUserSignUp, isFetched: isUserSignUpFetched } = useUserSignUp()
   const { mutateAsync: createUserSignUp } = useCreateUserSignUp()
 
-  const defaultEmail = user?.email?.trim() || userSignUp?.user_email?.trim() || ''
+  const tokenEmail = user?.email?.trim() || ''
+  const defaultEmail = tokenEmail || userSignUp?.user_email?.trim() || ''
   const defaultFullName =
     user?.name?.trim() || [userSignUp?.first_name, userSignUp?.last_name].filter(Boolean).join(' ')
   const defaultCompanyName = userSignUp?.company_name ?? ''
@@ -78,13 +79,15 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
 
   useEffect(() => {
     if (profileViewTracked.current) return
+    // A saved signup email can arrive after the first paint. Wait for it when the token has none.
+    if (!tokenEmail && !isUserSignUpFetched) return
     profileViewTracked.current = true
     trackOnboardingProfileViewed({
       auth_provider: authProviderFromSubject(user?.sub),
       email_class: emailClass(defaultEmail),
       entry_referrer_domain: entryReferrerDomain(),
     })
-  }, [defaultEmail, user?.sub])
+  }, [defaultEmail, isUserSignUpFetched, tokenEmail, user?.sub])
 
   const methods = useForm<ProfileFormValues>({
     mode: 'onSubmit',
@@ -281,7 +284,7 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
   }, reportInvalid)
 
   const signOut = () => {
-    void authLogout()
+    void Promise.resolve(authLogout()).catch((error: unknown) => console.error(error))
   }
 
   if (joiningTeam) {
