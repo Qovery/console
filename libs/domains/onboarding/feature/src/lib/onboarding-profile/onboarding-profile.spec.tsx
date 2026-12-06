@@ -1161,6 +1161,14 @@ describe('OnboardingProfile', () => {
       expect(organization).toHaveValue('globex')
     })
 
+    it('does not show an organization name error before submit when the suggestion empties', async () => {
+      const { userEvent } = renderProfile()
+      await userEvent.clear(screen.getByLabelText('Email'))
+      await userEvent.type(screen.getByLabelText('Email'), 'john@gmail.com')
+      expect(screen.getByLabelText('Organization name')).toHaveValue('')
+      expect(screen.queryByText('Please enter your organization name.')).not.toBeInTheDocument()
+    })
+
     it('stops deriving the organization name once the user edits it', async () => {
       const { userEvent } = renderProfile()
       const organization = screen.getByLabelText('Organization name')
@@ -1218,11 +1226,13 @@ describe('OnboardingProfile', () => {
       const { userEvent } = renderProfile()
       const joinTeam = screen.getByRole('button', { name: 'Joining an existing team?' })
       expect(joinTeam).toHaveAttribute('aria-expanded', 'false')
+      expect(joinTeam).not.toHaveAttribute('aria-controls')
       expect(screen.queryByText(/Ask an admin of your organization to invite you/)).not.toBeInTheDocument()
 
       await userEvent.click(joinTeam)
 
       expect(joinTeam).toHaveAttribute('aria-expanded', 'true')
+      expect(joinTeam).toHaveAttribute('aria-controls', 'onboarding-join-team')
       expect(
         screen.getByText(
           "Your team is already on Qovery? Ask an admin of your organization to invite you, then open the invite link from your inbox. Check your spam folder if you can't find it."

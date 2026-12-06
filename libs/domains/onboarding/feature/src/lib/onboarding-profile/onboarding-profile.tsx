@@ -123,7 +123,11 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
     if (organizationNameEdited.current || pending) return
     const organizationName = suggestedOrganizationName(companyName, email)
     if (organizationName === methods.getValues('organization_name')) return
-    methods.setValue('organization_name', organizationName, { shouldDirty: true, shouldValidate: true })
+    // Revalidate only to refresh an error already shown, never to show a new one before submit.
+    methods.setValue('organization_name', organizationName, {
+      shouldDirty: true,
+      shouldValidate: Boolean(methods.getFieldState('organization_name').error),
+    })
   }
 
   const onInvalid = (errors: FieldErrors<ProfileFormValues>) => {
@@ -306,7 +310,7 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
               type="button"
               onClick={toggleJoinTeam}
               aria-expanded={showJoinTeam}
-              aria-controls="onboarding-join-team"
+              aria-controls={showJoinTeam ? 'onboarding-join-team' : undefined}
               className="focus-visible:ring-brand rounded font-medium text-neutral-subtle underline-offset-2 hover:text-neutral hover:underline focus-visible:outline-none focus-visible:ring-2"
             >
               Joining an existing team?

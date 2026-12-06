@@ -9,18 +9,27 @@ describe('organizationNameFromEmail', () => {
     ['john@acme.ne.jp', 'acme'],
     ['john@acme.gob.ar', 'acme'],
     ['john@acme.ltd.uk', 'acme'],
+    ['john@google.com', 'google'],
+    ['john@orange.com', 'orange'],
     ['john@eu.acme.com', 'acme'],
     [' john@acme.dev ', 'acme'],
   ])('derives %j as %j', (email, name) => {
     expect(organizationNameFromEmail(email)).toBe(name)
   })
 
-  it.each(['', 'john', 'john@', 'john@acme', 'john@gmail.com', 'john@proton.me', 'john@co.uk'])(
-    'does not suggest a name for %j',
-    (email) => {
-      expect(organizationNameFromEmail(email)).toBe('')
-    }
-  )
+  it.each([
+    '',
+    'john',
+    'john@',
+    'john@acme',
+    'john@gmail.com',
+    'john@proton.me',
+    'john@co.uk',
+    'john@aol.co.uk',
+    'john@hotmail.fr',
+  ])('does not suggest a name for %j', (email) => {
+    expect(organizationNameFromEmail(email)).toBe('')
+  })
 })
 
 describe('suggestedOrganizationName', () => {
