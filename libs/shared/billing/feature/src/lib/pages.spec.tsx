@@ -205,7 +205,7 @@ describe('BillingSettingsPage', () => {
     expect(screen.getByRole('button', { name: 'Add a card (optional)' })).toBeInTheDocument()
   })
 
-  it('should not ask for a card while the bank transfer status is unknown', async () => {
+  it('should not say a card is needed while the bank transfer status is unknown', async () => {
     const wire = client({
       paymentMethods: jest.fn().mockResolvedValue({ ...paymentMethods, payment_methods: [] }),
       wireTransfer: jest.fn().mockRejectedValue(new Error('Network Error')),
@@ -214,6 +214,7 @@ describe('BillingSettingsPage', () => {
 
     expect(await screen.findByText('No payment method on file.')).toBeInTheDocument()
     expect(screen.queryByText(/Add a card so invoices are paid automatically/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add a payment method' })).toBeInTheDocument()
   })
 
   it('should say an internal organization has nothing to manage', async () => {

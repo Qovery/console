@@ -1,6 +1,9 @@
 import { BillingError, type WireTransfer } from '@qovery/shared/billing/data-access'
 
-/** What the "Pay by bank transfer" card shows. hidden: the organization does not pay by card or wire transfer. */
+/**
+ * What the "Pay by bank transfer" card shows. hidden: the organization does not pay by card or wire transfer,
+ * or pays by card but cannot send a request (pricing-api's `available` is false, e.g. BILLING_NOT_LINKED).
+ */
 export type WireCardState = 'hidden' | 'ask' | 'requested' | 'declined' | 'accepted'
 
 export const WIRE_MESSAGE_MAX = 1000
