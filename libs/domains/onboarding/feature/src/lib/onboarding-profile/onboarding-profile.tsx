@@ -1,8 +1,8 @@
 import { useNavigate } from '@tanstack/react-router'
 import posthog from 'posthog-js'
 import { TypeOfUseEnum } from 'qovery-typescript-axios'
-import { useRef, useState } from 'react'
-import { Controller, FormProvider, useForm } from 'react-hook-form'
+import { useEffect, useRef, useState } from 'react'
+import { Controller, type FieldErrors, FormProvider, useForm } from 'react-hook-form'
 import {
   DEFAULT_PLAN,
   useCreateOrganization,
@@ -13,7 +13,7 @@ import {
 import { useCreateProject } from '@qovery/domains/projects/feature'
 import { useCreateUserSignUp, useUserSignUp } from '@qovery/domains/users-sign-up/feature'
 import { useAuth } from '@qovery/shared/auth'
-import { InputText, toast, toastError } from '@qovery/shared/ui'
+import { Button, InputText, toast, toastError } from '@qovery/shared/ui'
 import { getStoredUtmParams, useDocumentTitle } from '@qovery/shared/util-hooks'
 import { OnboardingForm } from '../onboarding-form/onboarding-form'
 import { pushToDataLayer } from '../utils/data-layer'
@@ -24,6 +24,18 @@ import {
   savePendingOnboarding,
 } from '../utils/pending-onboarding'
 import { isPersonalEmail } from '../utils/personal-email-domains'
+import { organizationNameForCompany, suggestedOrganizationName } from '../utils/suggested-organization-name'
+import {
+  authProviderFromSubject,
+  emailClass,
+  entryReferrerDomain,
+  profileErrorFields,
+  profileFieldErrorCode,
+  trackOnboardingProfileFieldError,
+  trackOnboardingProfileJoinTeamClicked,
+  trackOnboardingProfileSubmitAttempted,
+  trackOnboardingProfileViewed,
+} from './onboarding-profile-tracking'
 
 export function OnboardingProfile() {
   const auth = useAuth()
@@ -33,10 +45,11 @@ export function OnboardingProfile() {
 function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
   useDocumentTitle('Onboarding Profile - Qovery')
   const navigate = useNavigate()
-  const { user, getAccessTokenSilently } = auth
+  const { user, getAccessTokenSilently, authLogout } = auth
 
   const submissionInFlight = useRef(false)
   const [submitting, setSubmitting] = useState(false)
+  const [joiningTeam, setJoiningTeam] = useState(false)
   // Keep restored defaults stable: saving progress must not reset a running submission.
   const [initialPending] = useState(() => readPendingOnboarding(user?.sub))
   const [pending, setPending] = useState(initialPending)
@@ -56,9 +69,26 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
   const { mutateAsync: createUserSignUp } = useCreateUserSignUp()
 
   const defaultEmail = user?.email?.trim() || userSignUp?.user_email?.trim() || ''
+  const defaultFullName =
+    user?.name?.trim() || [userSignUp?.first_name, userSignUp?.last_name].filter(Boolean).join(' ')
+  const defaultCompanyName = userSignUp?.company_name ?? ''
+  const profileViewTracked = useRef(false)
+  // Follow the company name until the user edits the organization name, including after they edit it back.
+  const organizationNameCustomized = useRef(Boolean(initialPending))
+
+  useEffect(() => {
+    if (profileViewTracked.current) return
+    profileViewTracked.current = true
+    trackOnboardingProfileViewed({
+      auth_provider: authProviderFromSubject(user?.sub),
+      email_class: emailClass(defaultEmail),
+      entry_referrer_domain: entryReferrerDomain(),
+    })
+  }, [defaultEmail, user?.sub])
 
   const methods = useForm<ProfileFormValues>({
-    mode: 'onChange',
+    mode: 'onSubmit',
+    reValidateMode: 'onChange',
     resetOptions: { keepDirtyValues: true },
     defaultValues: initialPending
       ? { ...initialPending.profile, user_email: initialPending.profile.user_email || defaultEmail }
@@ -66,18 +96,50 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
     values: initialPending
       ? undefined
       : {
-          full_name: user?.name?.trim() || [userSignUp?.first_name, userSignUp?.last_name].filter(Boolean).join(' '),
+          full_name: defaultFullName,
           user_email: defaultEmail,
-          organization_name: userSignUp?.company_name || '',
-          company_name: userSignUp?.company_name ?? '',
+          organization_name: defaultCompanyName.trim()
+            ? defaultCompanyName
+            : suggestedOrganizationName({ fullName: defaultFullName, email: defaultEmail }),
+          company_name: defaultCompanyName,
           phone: '',
         },
   })
+
+  const syncOrganizationName = ({
+    companyName = methods.getValues('company_name'),
+    fullName = methods.getValues('full_name'),
+    email = methods.getValues('user_email'),
+  }: {
+    companyName?: string
+    fullName?: string
+    email?: string
+  } = {}) => {
+    if (organizationNameCustomized.current || pending) return
+    const next = organizationNameForCompany({ companyName, fullName, email })
+    if (methods.getValues('organization_name') === next) return
+    methods.setValue('organization_name', next, {
+      shouldDirty: true,
+      shouldValidate: methods.formState.isSubmitted,
+    })
+  }
+
+  const reportInvalid = (errors: FieldErrors<ProfileFormValues>) => {
+    const errorFields = profileErrorFields(errors)
+    trackOnboardingProfileSubmitAttempted({ valid: false, error_fields: errorFields })
+    for (const field of errorFields) {
+      trackOnboardingProfileFieldError({
+        field,
+        code: profileFieldErrorCode(errors[field]?.message),
+      })
+    }
+  }
 
   const onSubmit = methods.handleSubmit(async (data) => {
     const userEmail = data.user_email.trim()
     if (!userEmail || submissionInFlight.current) return
 
+    trackOnboardingProfileSubmitAttempted({ valid: true, error_fields: [] })
     submissionInFlight.current = true
     setSubmitting(true)
 
@@ -193,7 +255,6 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
           last_name: lastName.join(' '),
           company_name: data.company_name.trim(),
           phone: data.phone,
-          use_cases: userSignUp?.user_questions ? userSignUp.user_questions.split(',') : [],
         })
         posthog.capture('user-signed-up', {
           email: userEmail,
@@ -217,7 +278,46 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
       submissionInFlight.current = false
       setSubmitting(false)
     }
-  })
+  }, reportInvalid)
+
+  const signOut = () => {
+    void authLogout()
+  }
+
+  if (joiningTeam) {
+    return (
+      <OnboardingForm
+        title="Joining an existing team?"
+        description="Your admin needs to invite you. Check your inbox for the invite email. This page does not create an organization."
+        onSubmit={() => undefined}
+        hideSubmit
+        footer={
+          <div className="flex flex-col gap-2">
+            <Button
+              type="button"
+              size="lg"
+              color="neutral"
+              variant="outline"
+              className="w-full justify-center text-base font-medium"
+              onClick={() => setJoiningTeam(false)}
+            >
+              Create an organization instead
+            </Button>
+            <Button
+              type="button"
+              variant="plain"
+              color="neutral"
+              size="md"
+              className="w-full justify-center"
+              onClick={signOut}
+            >
+              Sign out
+            </Button>
+          </div>
+        }
+      />
+    )
+  }
 
   return (
     <FormProvider {...methods}>
@@ -226,7 +326,34 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
         description="Tell us more about yourself"
         onSubmit={onSubmit}
         loading={submitting || methods.formState.isSubmitting}
-        disabled={!methods.formState.isValid}
+        footer={
+          <div className="flex flex-col gap-1">
+            <Button
+              type="button"
+              variant="plain"
+              color="brand"
+              size="md"
+              className="w-full justify-center"
+              disabled={submitting}
+              onClick={() => {
+                trackOnboardingProfileJoinTeamClicked()
+                setJoiningTeam(true)
+              }}
+            >
+              Joining an existing team?
+            </Button>
+            <Button
+              type="button"
+              variant="plain"
+              color="neutral"
+              size="md"
+              className="w-full justify-center"
+              onClick={signOut}
+            >
+              Sign out
+            </Button>
+          </div>
+        }
       >
         <Controller
           name="full_name"
@@ -235,7 +362,17 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
             validate: (value) => value.trim().split(/\s+/).length >= 2 || 'Please enter your first and last name.',
           }}
           render={({ field, fieldState: { error } }) => (
-            <InputText {...field} readOnly={submitting} label="Full name" autoComplete="name" error={error?.message} />
+            <InputText
+              {...field}
+              readOnly={submitting}
+              label="Full name"
+              autoComplete="name"
+              error={error?.message}
+              onChange={(event) => {
+                field.onChange(event)
+                syncOrganizationName({ fullName: event.target.value })
+              }}
+            />
           )}
         />
         <Controller
@@ -256,28 +393,26 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
               type="email"
               label="Work email"
               autoComplete="email"
-              error={
-                isPersonalEmail(field.value.trim()) ? 'Please enter your professional email address.' : error?.message
-              }
+              error={error?.message}
+              onChange={(event) => {
+                field.onChange(event)
+                syncOrganizationName({ email: event.target.value })
+              }}
             />
           )}
         />
         <Controller
           name="company_name"
           control={methods.control}
-          rules={{ validate: (value) => !!value.trim() || 'Please enter your company name.' }}
           render={({ field, fieldState: { error } }) => (
             <InputText
               {...field}
               readOnly={submitting}
               onChange={(event) => {
-                const organizationName = methods.getValues('organization_name')
-                if (!pending && (!organizationName || organizationName === field.value)) {
-                  methods.setValue('organization_name', event.target.value, { shouldDirty: true, shouldValidate: true })
-                }
                 field.onChange(event)
+                syncOrganizationName({ companyName: event.target.value })
               }}
-              label="Company name"
+              label="Company name (optional)"
               autoComplete="organization"
               error={error?.message}
             />
@@ -317,11 +452,11 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
               {...field}
               readOnly={submitting}
               label="Organization name"
-              error={
-                field.value.trim().toLowerCase() === 'test'
-                  ? 'Please choose an organization name other than "test".'
-                  : error?.message
-              }
+              error={error?.message}
+              onChange={(event) => {
+                organizationNameCustomized.current = true
+                field.onChange(event)
+              }}
             />
           )}
         />
