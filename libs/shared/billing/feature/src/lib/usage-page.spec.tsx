@@ -169,3 +169,60 @@ it('keeps usage insights available when the optional usage endpoints are absent'
   expect(await screen.findByText('Deployment minutes per month')).toBeInTheDocument()
   expect(screen.getByText('Organization', { exact: true })).toBeInTheDocument()
 })
+
+describe('yearly billing', () => {
+  const monthly = {
+    plan: { code: 'BUSINESS_2025', name: 'Business 2025', version: 1, legacy: true },
+    billing: { ...usage.billing, period: 'month' as const, cadence: 'monthly' as const },
+  }
+  const offer = {
+    kind: 'upgrade',
+    plan: 'BUSINESS_2025',
+    plan_name: 'Business 2025',
+    to_plan: 'SCALE_2026',
+    to_plan_name: 'Scale',
+    currency: 'USD',
+    today_year: 2518800,
+    yearly: 3598800,
+    first_year: 2879040,
+    percent: 20,
+    discount: true,
+    discount_until: '2027-01-05',
+    gains: [],
+    changes: [],
+  }
+  const changeClient = (overrides: Record<string, unknown>) => ({
+    ...readOnlyClient(overrides as Partial<BillingUsage>),
+    publicPlans: jest.fn().mockResolvedValue({ plans: [] }),
+    planOptions: jest
+      .fn()
+      .mockResolvedValue({ results: [], change: { available: true }, period: 'month', currency: 'USD' }),
+    quotePlanChange: jest.fn().mockReturnValue(new Promise(() => undefined)),
+  })
+
+  it('should offer a legacy plan the move to its successor and open its review in one step', async () => {
+    const client = changeClient({ ...monthly, yearly_offer: offer })
+    const { userEvent } = renderWithProviders(<UsagePage organizationId="org-arcadia" client={client} offers="none" />)
+    expect(await screen.findByText('Move to Scale, billed yearly: 20% off your first year')).toBeInTheDocument()
+    expect(screen.queryByText('Save with yearly billing')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Review the move to Scale' }))
+    await screen.findByRole('dialog')
+    expect(client.quotePlanChange).toHaveBeenCalledWith('org-arcadia', 'SCALE_2026', 'year')
+  })
+
+  it('should open the review from the email link', async () => {
+    const client = changeClient({ ...monthly, yearly_offer: offer })
+    renderWithProviders(
+      <UsagePage organizationId="org-arcadia" client={client} offers="none" open={{ modal: 'upgrade', yearly: true }} />
+    )
+    await screen.findByRole('dialog')
+    await new Promise((r) => setTimeout(r, 0))
+    expect(client.quotePlanChange).toHaveBeenCalledWith('org-arcadia', 'SCALE_2026', 'year')
+  })
+
+  it('should show no yearly card when pricing-api offers none (a legacy plan without a successor)', async () => {
+    renderWithProviders(<UsagePage organizationId="org-arcadia" client={changeClient(monthly)} offers="none" />)
+    expect(await screen.findByText('Business 2025')).toBeInTheDocument()
+    expect(screen.queryByText(/billed yearly|Save with yearly billing/)).not.toBeInTheDocument()
+  })
+})

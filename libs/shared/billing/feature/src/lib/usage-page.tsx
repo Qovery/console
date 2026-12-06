@@ -44,6 +44,7 @@ import { UsageInsights } from './usage-insights'
 import { date, money, num, valueText } from './utils/format'
 import { estimateLineLabel } from './utils/format'
 import { INTERNAL_NOTHING_BILLED, changeBlockedText, signupTrialText } from './utils/subscription-rules'
+import { type YearlyOffer, yearlyOfferCopy, yearlyOfferOf } from './utils/yearly-offer-rules'
 
 export interface UsagePageProps {
   organizationId: string
@@ -56,8 +57,9 @@ export interface UsagePageProps {
   /** all: offer cards and the sign-in popup (default); cards: the console's layout shows the popup. */
   offers?: 'all' | 'cards' | 'none'
   /** Opens a journey on load: the plan comparison, or the plan change (on `plan` when given). For deep links.
-   * `proposal`: the plan proposal of that id, opened on its review (the email's "Review the plan"). */
-  open?: { modal: 'compare' | 'upgrade'; plan?: string; period?: Period; proposal?: number }
+   * `proposal`: the plan proposal of that id, opened on its review (the email's "Review the plan");
+   * `yearly`: the yearly billing offer, opened on its review once the usage is read (the email's button). */
+  open?: { modal: 'compare' | 'upgrade'; plan?: string; period?: Period; proposal?: number; yearly?: boolean }
   /** Shows <BillingAlerts> under the page heading (default). Hosts that place alerts themselves pass false. */
   alerts?: boolean
   /** Where the alerts' buttons go: the invoices page or the billing settings page. */
@@ -207,7 +209,7 @@ export function UsagePage({
   const [error, setError] = useState('')
   // A proposal deep link waits for the proposal before opening the plan change.
   const [modal, setModal] = useState<'compare' | 'upgrade' | 'cancel' | 'reactivate' | null>(
-    open?.proposal ? null : open?.modal ?? null
+    open?.proposal || open?.yearly ? null : open?.modal ?? null
   )
   const [proposal, setProposal] = useState<PlanProposal>()
   const [usageView, setUsageView] = useState('organization')
@@ -215,6 +217,8 @@ export function UsagePage({
   const [comparePeriod, setComparePeriod] = useState<Period | undefined>(open?.period)
   const [round, setRound] = useState(0)
   const [preselect, setPreselect] = useState<string | undefined>(open?.plan)
+  // The yearly offer opens the plan change straight on its review: one confirmation.
+  const [direct, setDirect] = useState(false)
   const load = useCallback(
     (usage?: BillingUsage) => {
       const request = usage ? Promise.resolve(usage) : client.billingUsage(organizationId)
@@ -270,6 +274,19 @@ export function UsagePage({
     setProposal(linkedProposal)
     setModal('upgrade')
   }, [canReviewProposal, linkedProposal, open?.proposal])
+  // ?offer=yearly: once the usage is read, the offer's review, when the organization has one.
+  const openedYearly = useRef(false)
+  useEffect(() => {
+    if (!open?.yearly || openedYearly.current || !u) return
+    openedYearly.current = true
+    const o = yearlyOfferOf(u)
+    if (!o || u.access === 'member') return
+    setProposal(undefined)
+    setPreselect(o.to_plan)
+    setComparePeriod('year')
+    setDirect(true)
+    setModal('upgrade')
+  }, [open?.yearly, u])
   const usageError = error && (
     <Callout.Root color="red">
       <Callout.Text>
@@ -299,6 +316,18 @@ export function UsagePage({
   const upgrade = (p?: string) => {
     setProposal(undefined)
     setPreselect(p)
+    setDirect(false)
+    setModal('upgrade')
+  }
+  // Yearly billing: the plan billed yearly, or on a legacy plan the move to the plan that replaces
+  // it (never the legacy plan billed yearly).
+  const yearlyOffer = yearlyOfferOf(u)
+  const yearlyCopy = yearlyOffer && yearlyOfferCopy(yearlyOffer)
+  const reviewYearly = (o: YearlyOffer) => {
+    setProposal(undefined)
+    setPreselect(o.to_plan)
+    setComparePeriod('year')
+    setDirect(true)
     setModal('upgrade')
   }
   const reviewProposal = (p: PlanProposal) => {
@@ -420,24 +449,15 @@ export function UsagePage({
             onChanged={load}
           />
         )}
-        {amounts && !internal && u.billing.cadence === 'monthly' && !ending && !ended && (
+        {amounts && !internal && u.billing.cadence === 'monthly' && !ending && !ended && yearlyOffer && yearlyCopy && (
           <Callout.Root color="neutral">
             <Callout.Text>
-              <Callout.TextHeading>Save with yearly billing</Callout.TextHeading>Yearly plans cost about 20% less than
-              12 monthly payments.
+              <Callout.TextHeading>{yearlyCopy.heading}</Callout.TextHeading>
+              {yearlyCopy.body}
               {canChangePlan && (
                 <div className="mt-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    color="neutral"
-                    onClick={() => {
-                      setPreselect(u.plan.code)
-                      setComparePeriod('year')
-                      setModal('upgrade')
-                    }}
-                  >
-                    Switch to yearly billing
+                  <Button size="sm" variant="outline" color="neutral" onClick={() => reviewYearly(yearlyOffer)}>
+                    {yearlyCopy.cta}
                   </Button>
                 </div>
               )}
@@ -750,11 +770,13 @@ export function UsagePage({
             usage={u}
             preselect={preselect}
             prePeriod={comparePeriod}
+            direct={direct}
             proposal={proposal}
             onClose={() => {
               setModal(null)
               setComparePeriod(undefined)
               setProposal(undefined)
+              setDirect(false)
             }}
             onDone={load}
             onContactSales={onContactSales}
