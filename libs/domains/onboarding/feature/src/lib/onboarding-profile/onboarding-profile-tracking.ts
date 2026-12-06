@@ -49,8 +49,10 @@ export function entryReferrerDomain(): string | null {
   }
 }
 
-export function profileErrorFields(errors: FieldErrors<ProfileFormValues>): string[] {
-  return PROFILE_FIELDS.filter((field) => errors[field])
+type ProfileField = (typeof PROFILE_FIELDS)[number]
+
+export function profileErrorFields(errors: FieldErrors<ProfileFormValues>): ProfileField[] {
+  return PROFILE_FIELDS.filter((field): field is ProfileField => Boolean(errors[field]))
 }
 
 export function profileFieldErrorCode(message?: string): string {
