@@ -1,11 +1,8 @@
-import { useFeatureFlagEnabled } from 'posthog-js/react'
 import { type CloudProviderEnum } from 'qovery-typescript-axios'
 import { useId } from 'react'
 import { Controller, useFormContext } from 'react-hook-form'
 import { type ClusterResourcesData } from '@qovery/shared/interfaces'
 import { BlockContent, Callout, Icon, RadioGroup } from '@qovery/shared/ui'
-
-export const CLUSTER_ZONES_COUNT_FEATURE_FLAG = 'cluster-zones-count'
 
 type ZonesCount = '1' | '2' | '3'
 
@@ -81,28 +78,23 @@ export function effectiveZonesCount(params: Parameters<typeof zonesCountToApply>
   return zonesCountToApply(params) ?? Number(MAX_ZONES_COUNT)
 }
 
-export function useIsZonesCountFeatureEnabled(): boolean {
-  return Boolean(useFeatureFlagEnabled(CLUSTER_ZONES_COUNT_FEATURE_FLAG))
-}
-
 export interface ClusterZonesCountSettingProps {
   cloudProvider?: CloudProviderEnum
   isProduction?: boolean
 }
 
 /**
- * Number of availability zones the cluster nodes run in (`cluster.zones_count`). Hidden behind a PostHog feature flag
- * while the setting is tested. Production clusters run in 2 or 3 zones (1 zone is disabled, with the reason); when
- * fewer zones are not possible at all, the choice stays visible but disabled, with the reason.
+ * Number of availability zones the cluster nodes run in (`cluster.zones_count`). Production clusters run in 2 or 3 zones
+ * (1 zone is disabled, with the reason); when fewer zones are not possible at all, the choice stays visible but
+ * disabled, with the reason.
  */
 export function ClusterZonesCountSetting({ cloudProvider, isProduction }: ClusterZonesCountSettingProps) {
-  const isFeatureFlagEnabled = useIsZonesCountFeatureEnabled()
   const { control, watch } = useFormContext<ClusterResourcesData>()
   const isKarpenterEnabled = watch('karpenter.enabled')
   const titleId = useId()
   const reasonId = useId()
 
-  if (!isFeatureFlagEnabled || !isZonesCountProvider(cloudProvider)) {
+  if (!isZonesCountProvider(cloudProvider)) {
     return null
   }
 

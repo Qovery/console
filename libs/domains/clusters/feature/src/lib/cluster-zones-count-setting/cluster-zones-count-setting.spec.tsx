@@ -1,22 +1,14 @@
-import { useFeatureFlagEnabled } from 'posthog-js/react'
 import { type CloudProviderEnum } from 'qovery-typescript-axios'
 import { FormProvider, useForm } from 'react-hook-form'
 import { type ClusterResourcesData } from '@qovery/shared/interfaces'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import {
-  CLUSTER_ZONES_COUNT_FEATURE_FLAG,
   ClusterZonesCountSetting,
   effectiveZonesCount,
   resolveZonesCount,
   supportsFewerZones,
   zonesCountToApply,
 } from './cluster-zones-count-setting'
-
-jest.mock('posthog-js/react', () => ({
-  useFeatureFlagEnabled: jest.fn(),
-}))
-
-const mockUseFeatureFlagEnabled = useFeatureFlagEnabled as jest.MockedFunction<typeof useFeatureFlagEnabled>
 
 function Form({
   cloudProvider,
@@ -38,21 +30,9 @@ function Form({
 }
 
 describe('ClusterZonesCountSetting', () => {
-  beforeEach(() => {
-    mockUseFeatureFlagEnabled.mockReturnValue(true)
-  })
-
-  it('should render for a non-production Azure cluster when the flag is on', () => {
+  it('should render for a non-production Azure cluster', () => {
     renderWithProviders(<Form cloudProvider="AZURE" />)
-    expect(mockUseFeatureFlagEnabled).toHaveBeenCalledWith(CLUSTER_ZONES_COUNT_FEATURE_FLAG)
-    expect(CLUSTER_ZONES_COUNT_FEATURE_FLAG).toBe('cluster-zones-count')
     expect(screen.getByText('Availability zones')).toBeInTheDocument()
-  })
-
-  it('should not render when the flag is off', () => {
-    mockUseFeatureFlagEnabled.mockReturnValue(false)
-    renderWithProviders(<Form cloudProvider="AZURE" />)
-    expect(screen.queryByText('Availability zones')).not.toBeInTheDocument()
   })
 
   it('should preselect 2 zones on a non-production cluster', () => {
