@@ -104,16 +104,16 @@ export function NotificationsActionBar({
                   <Icon iconName="circle-play" />
                   Resume
                 </Button>
-                <Button size="md" variant="outline" className="items-center" onClick={() => handleBulkSetEnabled(false)}>
-                  <Icon iconName="circle-pause" />
-                  Pause
-                </Button>
                 <Button
                   size="md"
                   variant="outline"
-                  className="items-center text-negative"
-                  onClick={handleBulkDelete}
+                  className="items-center"
+                  onClick={() => handleBulkSetEnabled(false)}
                 >
+                  <Icon iconName="circle-pause" />
+                  Pause
+                </Button>
+                <Button size="md" variant="outline" className="items-center text-negative" onClick={handleBulkDelete}>
                   <Icon iconName="trash" />
                   Delete
                 </Button>

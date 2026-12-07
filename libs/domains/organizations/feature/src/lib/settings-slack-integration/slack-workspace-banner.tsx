@@ -55,7 +55,9 @@ export function SlackWorkspaceBanner({
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-neutral">No Slack workspace connected</p>
-          <p className="text-sm text-neutral-subtle">Connect your Slack workspace to start receiving deployment alerts.</p>
+          <p className="text-sm text-neutral-subtle">
+            Connect your Slack workspace to start receiving deployment alerts.
+          </p>
         </div>
         <Button size="lg" variant="outline" color="neutralInverted" className="shrink-0" onClick={onConnectSlack}>
           <Icon name={IconEnum.SLACK} className="h-4 w-4" />

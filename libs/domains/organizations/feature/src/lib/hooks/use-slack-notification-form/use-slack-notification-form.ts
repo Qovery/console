@@ -6,10 +6,7 @@ import { type AlertRule, type AlertRulePayload } from '@qovery/shared/slack-bot/
 import { useCreateSlackAlertRule, useUpdateSlackAlertRule } from '@qovery/shared/slack-bot/feature'
 import { SLACK_BOT_API_URL } from '@qovery/shared/util-node-env'
 import { queries } from '@qovery/state/util-queries'
-import {
-  type SlackClusterEventsState,
-  type SlackEnvEvents,
-} from '../../settings-slack-integration/notification-events'
+import { type SlackClusterEventsState, type SlackEnvEvents } from '../../settings-slack-integration/notification-events'
 
 export function useSlackNotificationForm({
   organizationId,

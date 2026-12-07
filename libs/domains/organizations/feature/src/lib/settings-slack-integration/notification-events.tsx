@@ -74,10 +74,26 @@ export function SlackEnvironmentEvents({
           })
         }
       />
-      <EventRow label="Deployment failed" checked={events.deploymentFailed} onChange={(v) => setEvents({ deploymentFailed: v })} />
-      <EventRow label="Deployment started" checked={events.deploymentStarted} onChange={(v) => setEvents({ deploymentStarted: v })} />
-      <EventRow label="Deployment cancelled" checked={events.deploymentCancelled} onChange={(v) => setEvents({ deploymentCancelled: v })} />
-      <EventRow label="Deployment successful" checked={events.deploymentSuccessful} onChange={(v) => setEvents({ deploymentSuccessful: v })} />
+      <EventRow
+        label="Deployment failed"
+        checked={events.deploymentFailed}
+        onChange={(v) => setEvents({ deploymentFailed: v })}
+      />
+      <EventRow
+        label="Deployment started"
+        checked={events.deploymentStarted}
+        onChange={(v) => setEvents({ deploymentStarted: v })}
+      />
+      <EventRow
+        label="Deployment cancelled"
+        checked={events.deploymentCancelled}
+        onChange={(v) => setEvents({ deploymentCancelled: v })}
+      />
+      <EventRow
+        label="Deployment successful"
+        checked={events.deploymentSuccessful}
+        onChange={(v) => setEvents({ deploymentSuccessful: v })}
+      />
       <EventRow label="Failure loop" checked={events.failureLoop} onChange={(v) => setEvents({ failureLoop: v })} />
       <EventRow label="Recovered" checked={events.recovered} onChange={(v) => setEvents({ recovered: v })} />
     </div>
@@ -115,8 +131,16 @@ export function SlackClusterEvents({
         }
       />
       <EventRow label="Deploy failed" checked={events.deployFailed} onChange={(v) => setEvents({ deployFailed: v })} />
-      <EventRow label="Deploy successful" checked={events.deploySuccessful} onChange={(v) => setEvents({ deploySuccessful: v })} />
-      <EventRow label="Invalid credentials" checked={events.credentials} onChange={(v) => setEvents({ credentials: v })} />
+      <EventRow
+        label="Deploy successful"
+        checked={events.deploySuccessful}
+        onChange={(v) => setEvents({ deploySuccessful: v })}
+      />
+      <EventRow
+        label="Invalid credentials"
+        checked={events.credentials}
+        onChange={(v) => setEvents({ credentials: v })}
+      />
       <EventRow label="Maintenance" checked={events.maintenance} onChange={(v) => setEvents({ maintenance: v })} />
     </div>
   )
