@@ -1,6 +1,6 @@
 import posthog from 'posthog-js'
 import { useEffect } from 'react'
-import { type Control, Controller, type UseFieldArrayReturn, useFormContext } from 'react-hook-form'
+import { type Control, Controller, type FieldValues, type UseFieldArrayReturn, useFormContext } from 'react-hook-form'
 import { Button, CodeEditor, ExternalLink, InputText, InputToggle } from '@qovery/shared/ui'
 import { parseScalerJsonConfig, validateInitialCooldownPeriod } from '@qovery/shared/util-services'
 
@@ -19,7 +19,6 @@ export function KedaScalersFields({
   pollingInterval,
   cooldownPeriod,
 }: KedaScalersFieldsProps) {
-  const { fields: scalers, append, remove } = scalersFieldArray
   const { watch, trigger } = useFormContext()
 
   const minRunningInstances = watch('min_running_instances')
@@ -33,20 +32,6 @@ export function KedaScalersFields({
       trigger('autoscaling_idle_scale_to_zero')
     }
   }, [minRunningInstances, idleScaleToZero, trigger])
-
-  const handleAddScaler = () => {
-    append({ type: '', config: '', configFormat: 'yaml', triggerAuthentication: '' })
-
-    posthog.capture('service-keda-scaler-added', {
-      min_running_instances: minRunningInstances,
-      max_running_instances: maxRunningInstances,
-      scaler_count: scalers.length + 1,
-    })
-  }
-
-  const handleRemoveScaler = (index: number) => {
-    remove(index)
-  }
 
   return (
     <>
@@ -184,138 +169,201 @@ export function KedaScalersFields({
         )}
       </div>
 
-      {/* Scalers list */}
-      <div className="flex flex-col gap-3">
-        <div className="mt-6 flex items-center justify-between">
-          <label className="text-base font-medium text-neutral">Scalers</label>
-          <Button size="xs" type="button" onClick={handleAddScaler} disabled={disabled}>
-            Add scaler
-          </Button>
-        </div>
-
-        <p className="text-xs text-neutral-subtle">
-          <ExternalLink size="xs" href="https://www.qovery.com/docs/configuration/application#scaler-configuration">
-            Learn more about scaler configuration
-          </ExternalLink>
-        </p>
-
-        {scalers.length === 0 && (
-          <p className="text-xs text-neutral-subtle">No scalers configured. Click "Add scaler" to get started.</p>
-        )}
-
-        {scalers.map((_: unknown, index: number) => (
-          <div
-            key={index}
-            className="flex flex-col gap-3 rounded border border-neutral bg-surface-neutral-subtle p-4"
-            data-testid="scaler-row"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-neutral">Scaler #{index + 1}</span>
-              <Button
-                size="xs"
-                type="button"
-                variant="surface"
-                color="red"
-                onClick={() => handleRemoveScaler(index)}
-                disabled={disabled}
-              >
-                Remove
-              </Button>
-            </div>
-
-            <Controller
-              name={`scalers.${index}.type`}
-              control={control}
-              render={({ field, fieldState: { error } }) => (
-                <InputText
-                  name={field.name}
-                  label="Scaler Type"
-                  value={field.value ?? ''}
-                  onChange={(e) => {
-                    field.onChange(e)
-                    if (e.target.value) {
-                      posthog.capture('service-keda-scaler-type-set', {
-                        scaler_type: e.target.value,
-                        min_running_instances: minRunningInstances,
-                        max_running_instances: maxRunningInstances,
-                      })
-                    }
-                  }}
-                  disabled={disabled}
-                  hint="Type: 'cpu', 'memory', 'prometheus', 'aws-sqs', etc."
-                  error={error?.message}
-                />
-              )}
-            />
-
-            <Controller
-              name={`scalers.${index}.config`}
-              control={control}
-              render={({ field }) => {
-                const lineCount = (field.value ?? '').split('\n').length
-                const displayLines = Math.min(Math.max(lineCount, 3), 5)
-                const height = `${displayLines * 19 + 10}px`
-                const isJson = watch(`scalers.${index}.configFormat`) === 'json'
-                const isInvalidJson = isJson && !!field.value?.trim() && !parseScalerJsonConfig(field.value)
-
-                return (
-                  <div className="flex flex-col gap-1">
-                    <label className="text-sm font-medium text-neutral" htmlFor={field.name}>
-                      Configuration ({isJson ? 'JSON' : 'YAML'})
-                    </label>
-                    <CodeEditor
-                      height={height}
-                      language={isJson ? 'json' : 'yaml'}
-                      value={field.value ?? ''}
-                      onChange={(value) => field.onChange(value ?? '')}
-                      options={{
-                        readOnly: disabled,
-                      }}
-                    />
-                    {isInvalidJson ? (
-                      <p className="text-xs text-warning">
-                        Not a valid JSON object: this configuration will be saved as YAML
-                      </p>
-                    ) : (
-                      <p className="text-xs text-neutral-subtle">
-                        Paste raw {isJson ? 'JSON' : 'YAML'} for this scaler
-                      </p>
-                    )}
-                  </div>
-                )
-              }}
-            />
-
-            <Controller
-              name={`scalers.${index}.triggerAuthentication`}
-              control={control}
-              render={({ field }) => {
-                const lineCount = (field.value ?? '').split('\n').length
-                const displayLines = Math.min(Math.max(lineCount, 3), 5)
-                const height = `${displayLines * 19 + 10}px`
-
-                return (
-                  <div className="flex flex-col gap-1">
-                    <label className="text-sm font-medium text-neutral">Trigger Authentication (YAML) - Optional</label>
-                    <CodeEditor
-                      height={height}
-                      language="yaml"
-                      value={field.value ?? ''}
-                      onChange={(value) => field.onChange(value ?? '')}
-                      options={{
-                        readOnly: disabled,
-                      }}
-                    />
-                    <p className="text-xs text-neutral-subtle">
-                      Paste raw YAML for the trigger authentication (optional)
-                    </p>
-                  </div>
-                )
-              }}
-            />
-          </div>
-        ))}
-      </div>
+      <KedaScalerListFields
+        control={control}
+        scalersFieldArray={scalersFieldArray}
+        disabled={disabled}
+        onScalerAdded={(scalerCount) =>
+          posthog.capture('service-keda-scaler-added', {
+            min_running_instances: minRunningInstances,
+            max_running_instances: maxRunningInstances,
+            scaler_count: scalerCount,
+          })
+        }
+        onScalerTypeSet={(scalerType) =>
+          posthog.capture('service-keda-scaler-type-set', {
+            scaler_type: scalerType,
+            min_running_instances: minRunningInstances,
+            max_running_instances: maxRunningInstances,
+          })
+        }
+      />
     </>
+  )
+}
+
+export interface KedaScalerListFieldsProps {
+  control: Control
+  scalersFieldArray: UseFieldArrayReturn
+  disabled?: boolean
+  onScalerAdded?: (scalerCount: number) => void
+  onScalerTypeSet?: (scalerType: string) => void
+  // When it returns true, each row needs a type and a configuration: the row shows the error and the form is invalid
+  isCompleteRowRequired?: (formValues: FieldValues) => boolean
+}
+
+const REQUIRED_SCALER_TYPE = 'A scaler type is required. Fill it in, or remove this scaler.'
+const REQUIRED_SCALER_CONFIG = 'A configuration is required. Fill it in, or remove this scaler.'
+
+/**
+ * The KEDA scalers of a service, in the `scalers` field array: their type, configuration and trigger authentication.
+ */
+export function KedaScalerListFields({
+  control,
+  scalersFieldArray,
+  disabled = false,
+  onScalerAdded,
+  onScalerTypeSet,
+  isCompleteRowRequired,
+}: KedaScalerListFieldsProps) {
+  const { fields: scalers, append, remove } = scalersFieldArray
+  const { watch } = useFormContext()
+  const requiredRule = (message: string) =>
+    isCompleteRowRequired
+      ? {
+          validate: (value: string | undefined, formValues: FieldValues) =>
+            !isCompleteRowRequired(formValues) || Boolean(value?.trim()) || message,
+        }
+      : undefined
+
+  const handleAddScaler = () => {
+    append({ type: '', config: '', configFormat: 'yaml', triggerAuthentication: '' })
+    onScalerAdded?.(scalers.length + 1)
+  }
+
+  const handleRemoveScaler = (index: number) => {
+    remove(index)
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="mt-6 flex items-center justify-between">
+        <label className="text-base font-medium text-neutral">Scalers</label>
+        <Button size="xs" type="button" onClick={handleAddScaler} disabled={disabled}>
+          Add scaler
+        </Button>
+      </div>
+
+      <p className="text-xs text-neutral-subtle">
+        <ExternalLink size="xs" href="https://www.qovery.com/docs/configuration/application#scaler-configuration">
+          Learn more about scaler configuration
+        </ExternalLink>
+      </p>
+
+      {scalers.length === 0 && (
+        <p className="text-xs text-neutral-subtle">No scalers configured. Click "Add scaler" to get started.</p>
+      )}
+
+      {scalers.map((_: unknown, index: number) => (
+        <div
+          key={index}
+          className="flex flex-col gap-3 rounded border border-neutral bg-surface-neutral-subtle p-4"
+          data-testid="scaler-row"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium text-neutral">Scaler #{index + 1}</span>
+            <Button
+              size="xs"
+              type="button"
+              variant="surface"
+              color="red"
+              onClick={() => handleRemoveScaler(index)}
+              disabled={disabled}
+            >
+              Remove
+            </Button>
+          </div>
+
+          <Controller
+            name={`scalers.${index}.type`}
+            control={control}
+            rules={requiredRule(REQUIRED_SCALER_TYPE)}
+            render={({ field, fieldState: { error } }) => (
+              <InputText
+                name={field.name}
+                label="Scaler Type"
+                value={field.value ?? ''}
+                onChange={(e) => {
+                  field.onChange(e)
+                  if (e.target.value) {
+                    onScalerTypeSet?.(e.target.value)
+                  }
+                }}
+                disabled={disabled}
+                hint="Type: 'cpu', 'memory', 'prometheus', 'aws-sqs', etc."
+                error={error?.message}
+              />
+            )}
+          />
+
+          <Controller
+            name={`scalers.${index}.config`}
+            control={control}
+            rules={requiredRule(REQUIRED_SCALER_CONFIG)}
+            render={({ field, fieldState: { error } }) => {
+              const lineCount = (field.value ?? '').split('\n').length
+              const displayLines = Math.min(Math.max(lineCount, 3), 5)
+              const height = `${displayLines * 19 + 10}px`
+              const isJson = watch(`scalers.${index}.configFormat`) === 'json'
+              const isInvalidJson = isJson && !!field.value?.trim() && !parseScalerJsonConfig(field.value)
+
+              return (
+                <div className="flex flex-col gap-1">
+                  <label className="text-sm font-medium text-neutral" htmlFor={field.name}>
+                    Configuration ({isJson ? 'JSON' : 'YAML'})
+                  </label>
+                  <CodeEditor
+                    height={height}
+                    language={isJson ? 'json' : 'yaml'}
+                    value={field.value ?? ''}
+                    onChange={(value) => field.onChange(value ?? '')}
+                    options={{
+                      readOnly: disabled,
+                    }}
+                  />
+                  {error?.message ? (
+                    <p className="text-xs text-negative">{error.message}</p>
+                  ) : isInvalidJson ? (
+                    <p className="text-xs text-warning">
+                      Not a valid JSON object: this configuration will be saved as YAML
+                    </p>
+                  ) : (
+                    <p className="text-xs text-neutral-subtle">Paste raw {isJson ? 'JSON' : 'YAML'} for this scaler</p>
+                  )}
+                </div>
+              )
+            }}
+          />
+
+          <Controller
+            name={`scalers.${index}.triggerAuthentication`}
+            control={control}
+            render={({ field }) => {
+              const lineCount = (field.value ?? '').split('\n').length
+              const displayLines = Math.min(Math.max(lineCount, 3), 5)
+              const height = `${displayLines * 19 + 10}px`
+
+              return (
+                <div className="flex flex-col gap-1">
+                  <label className="text-sm font-medium text-neutral">Trigger Authentication (YAML) - Optional</label>
+                  <CodeEditor
+                    height={height}
+                    language="yaml"
+                    value={field.value ?? ''}
+                    onChange={(value) => field.onChange(value ?? '')}
+                    options={{
+                      readOnly: disabled,
+                    }}
+                  />
+                  <p className="text-xs text-neutral-subtle">
+                    Paste raw YAML for the trigger authentication (optional)
+                  </p>
+                </div>
+              )
+            }}
+          />
+        </div>
+      ))}
+    </div>
   )
 }

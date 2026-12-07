@@ -1,14 +1,6 @@
-import { useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router'
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { type JobLifecycleTypeEnum } from 'qovery-typescript-axios'
-import {
-  type Dispatch,
-  type PropsWithChildren,
-  type SetStateAction,
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-} from 'react'
+import { type Dispatch, type PropsWithChildren, type SetStateAction, createContext, useContext, useState } from 'react'
 import { type UseFormReturn, useForm } from 'react-hook-form'
 import { type ServiceTemplateOptionType } from '@qovery/domains/services/feature'
 import { type JobType, ServiceTypeEnum } from '@qovery/shared/enums'
@@ -24,8 +16,8 @@ import { findTemplateData } from './job-create-utils/job-create-utils'
 import { TemplateFormSync } from './template-form-sync'
 
 export interface JobCreateContextInterface {
-  currentStep: number
-  setCurrentStep: (step: number) => void
+  currentStep: JobCreationStep
+  setCurrentStep: (step: JobCreationStep) => void
   generalData: JobGeneralData | undefined
   setGeneralData: Dispatch<SetStateAction<JobGeneralData | undefined>>
 
@@ -40,7 +32,15 @@ export interface JobCreateContextInterface {
   variableData: FlowVariableData | undefined
   setVariableData: Dispatch<SetStateAction<FlowVariableData | undefined>>
 
-  jobType: JobType
+  // When the job runs, chosen on the general step. It is mapped to the API job type and schedule in the request
+  jobType: JobCreationType
+  setJobType: (jobType: JobCreationType) => void
+  // A template sets up a lifecycle job: its type can't be changed
+  isJobTypeSelectable: boolean
+  // KEDA jobs only run on a cluster with KEDA enabled
+  isKedaEnabled: boolean
+  // The source picked on the general step: a lifecycle job built from Git has a Dockerfile step
+  setSourceType: (sourceType: JobGeneralData['serviceType'] | undefined) => void
   jobURL: string | undefined
 
   templateType: keyof typeof JobLifecycleTypeEnum | undefined
@@ -59,27 +59,55 @@ export const useJobCreateContext = () => {
   return jobCreateContext
 }
 
-export const getJobCreationSteps = (jobType: JobType) => [
-  { title: 'Create new job' },
-  { title: 'Dockerfile' },
-  { title: jobType === ServiceTypeEnum.CRON_JOB ? 'Job configuration' : 'Triggers' },
-  { title: 'Set resources' },
-  { title: 'Set variable environments' },
-  { title: 'Ready to install' },
+export type JobCreationType = 'CRON' | 'LIFECYCLE' | 'KEDA'
+
+export const isJobCreationType = (value: unknown): value is JobCreationType =>
+  value === 'CRON' || value === 'LIFECYCLE' || value === 'KEDA'
+
+// The cron and KEDA jobs are both scheduled jobs for the API (CRON_JOB), with their own schedule
+export const toServiceJobType = (jobType: JobCreationType): JobType =>
+  jobType === 'LIFECYCLE' ? ServiceTypeEnum.LIFECYCLE_JOB : ServiceTypeEnum.CRON_JOB
+
+export type JobCreationStep = 'general' | 'dockerfile' | 'configure' | 'resources' | 'variables' | 'summary'
+
+// Only a lifecycle job built from Git asks for its Dockerfile: a scheduled job takes it from its build settings
+export const hasDockerfileStep = (jobType: JobCreationType, sourceType: JobGeneralData['serviceType'] | undefined) =>
+  jobType === 'LIFECYCLE' && sourceType !== ServiceTypeEnum.CONTAINER
+
+/**
+ * The steps this job goes through, for the progress indicator: they follow the job type and the source.
+ */
+export const getJobCreationSteps = (
+  jobType: JobCreationType,
+  sourceType?: JobGeneralData['serviceType']
+): { key: JobCreationStep; title: string }[] => [
+  { key: 'general', title: 'Create new job' },
+  ...(hasDockerfileStep(jobType, sourceType) ? [{ key: 'dockerfile' as const, title: 'Dockerfile' }] : []),
+  { key: 'configure', title: jobType === 'LIFECYCLE' ? 'Triggers' : 'Job configuration' },
+  { key: 'resources', title: 'Set resources' },
+  { key: 'variables', title: 'Set variable environments' },
+  { key: 'summary', title: 'Ready to install' },
 ]
 
 export interface JobCreationFlowProps extends PropsWithChildren {
   creationFlowUrl: string
+  // Selected when the flow opens, e.g. by a link to the former cron or lifecycle job flows
+  defaultJobType?: JobCreationType
+  isKedaEnabled?: boolean
 }
 
-export function JobCreationFlow({ children, creationFlowUrl }: JobCreationFlowProps) {
+export function JobCreationFlow({
+  children,
+  creationFlowUrl,
+  defaultJobType = 'CRON',
+  isKedaEnabled = false,
+}: JobCreationFlowProps) {
   const { organizationId = '', projectId = '', environmentId = '' } = useParams({ strict: false })
   const { template, option } = useSearch({ strict: false })
-  const location = useLocation()
   const navigate = useNavigate()
   const templateData = findTemplateData(template, option)
 
-  const [currentStep, setCurrentStep] = useState(1)
+  const [currentStep, setCurrentStep] = useState<JobCreationStep>('general')
   const [generalData, setGeneralData] = useState<JobGeneralData | undefined>(() => {
     // Pre-fill from template data for templates without a backend template_id (e.g. s3-cli).
     // Templates WITH a template_id are handled by <TemplateFormSync> which fetches from the
@@ -98,10 +126,14 @@ export function JobCreationFlow({ children, creationFlowUrl }: JobCreationFlowPr
     }
     return undefined
   })
-  const [jobType, setJobType] = useState<JobType>(
-    location.pathname.indexOf('cron') !== -1 ? ServiceTypeEnum.CRON_JOB : ServiceTypeEnum.LIFECYCLE_JOB
-  )
-  const jobCreationSteps = getJobCreationSteps(jobType)
+  // Templates set up lifecycle jobs
+  const isJobTypeSelectable = !template
+  const [jobType, setJobTypeState] = useState<JobCreationType>(() => {
+    if (!isJobTypeSelectable) return 'LIFECYCLE'
+    return defaultJobType === 'KEDA' && !isKedaEnabled ? 'CRON' : defaultJobType
+  })
+  const [sourceType, setSourceType] = useState<JobGeneralData['serviceType'] | undefined>()
+  const jobCreationSteps = getJobCreationSteps(jobType, sourceType ?? generalData?.serviceType)
   const [jobURL] = useState<string>(creationFlowUrl)
   const [templateType, setTemplateType] = useState<keyof typeof JobLifecycleTypeEnum>()
   const [dockerfileDefaultContent, setDockerfileDefaultContent] = useState<string>()
@@ -126,13 +158,13 @@ export function JobCreationFlow({ children, creationFlowUrl }: JobCreationFlowPr
     externalSecrets: [],
   })
 
-  useEffect(() => {
-    if (location.pathname.indexOf('cron') !== -1) {
-      setJobType(ServiceTypeEnum.CRON_JOB)
-    } else {
-      setJobType(ServiceTypeEnum.LIFECYCLE_JOB)
-    }
-  }, [setJobType, location.pathname])
+  const setJobType = (nextJobType: JobCreationType) => {
+    if (nextJobType === jobType) return
+    setJobTypeState(nextJobType)
+    // The configuration step asks for other settings with each job type: start it again
+    setConfigureData(undefined)
+  }
+  const currentStepIndex = jobCreationSteps.findIndex(({ key }) => key === currentStep)
 
   const funnel = (
     <FunnelFlow
@@ -149,8 +181,8 @@ export function JobCreationFlow({ children, creationFlowUrl }: JobCreationFlowPr
         }
       }}
       totalSteps={jobCreationSteps.length}
-      currentStep={currentStep}
-      currentTitle={jobCreationSteps[currentStep - 1]?.title}
+      currentStep={currentStepIndex + 1}
+      currentTitle={jobCreationSteps[currentStepIndex]?.title}
     >
       {children}
     </FunnelFlow>
@@ -171,6 +203,10 @@ export function JobCreationFlow({ children, creationFlowUrl }: JobCreationFlowPr
         variableData,
         setVariableData,
         jobType,
+        setJobType,
+        isJobTypeSelectable,
+        isKedaEnabled,
+        setSourceType,
         jobURL,
         templateType,
         setTemplateType,

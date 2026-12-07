@@ -3,7 +3,7 @@ import { StepIntroduction } from '@qovery/domains/service-job/feature'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
 
 export const Route = createFileRoute(
-  '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/lifecycle-job/introduction'
+  '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/job/introduction'
 )({
   component: RouteComponent,
 })

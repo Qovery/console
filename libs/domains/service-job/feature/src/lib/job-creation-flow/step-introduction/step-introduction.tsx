@@ -43,19 +43,21 @@ function Card({ title, content, className, children }: CardProps) {
 
 export function StepIntroduction() {
   const { organizationId = '', projectId = '', environmentId = '' } = useParams({ strict: false })
-  const { setCurrentStep, templateType } = useJobCreateContext()
+  const { setCurrentStep, templateType, jobURL } = useJobCreateContext()
   const navigate = useNavigate()
 
   const [dontShowAgain, setDontShowAgain] = useState(false)
 
   useEffect(() => {
-    setCurrentStep(1)
+    setCurrentStep('general')
   }, [setCurrentStep])
 
   const onSubmit = () => {
     navigate({
-      to: '/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/lifecycle-job/general',
+      to: jobURL + '/general',
       params: { organizationId, projectId, environmentId },
+      // Keeps the template and its option
+      search: true,
     })
   }
 

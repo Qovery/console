@@ -76,6 +76,14 @@ export function ServiceInstance({ service }: { service: AnyService }) {
                 {formatCronExpression(schedule.cronjob?.scheduled_at)}
               </LabelValue>
             ))
+            .with({ job_type: 'KEDA' }, ({ schedule }) => (
+              <>
+                <LabelValue label="Triggered by KEDA">
+                  {(schedule.keda?.scalers ?? []).map(({ scaler_type }) => scaler_type).join(', ') || undefined}
+                </LabelValue>
+                <LabelValue label="Parallel jobs (max)">{schedule.keda?.max_replica_count}</LabelValue>
+              </>
+            ))
             .exhaustive()}
           <LabelValue label="Restart (max)">{max_nb_restart}</LabelValue>
           <LabelValue label="Duration (max)">

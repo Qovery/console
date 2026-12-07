@@ -7,14 +7,16 @@ import { FlowCreateVariable } from '@qovery/domains/variables/feature'
 import { type FlowVariableData, type VariableData } from '@qovery/shared/interfaces'
 import { FunnelFlowBody } from '@qovery/shared/ui'
 import { computeAvailableScope } from '@qovery/shared/util-js'
-import { useJobCreateContext } from '../job-creation-flow'
+import { toServiceJobType, useJobCreateContext } from '../job-creation-flow'
 
 export function StepVariables() {
   const { setCurrentStep, generalData, setVariableData, variableData, jobURL, jobType, templateType } =
     useJobCreateContext()
   const { organizationId = '', projectId = '', environmentId = '' } = useParams({ strict: false })
   const navigate = useNavigate()
-  const [availableScopes] = useState<APIVariableScopeEnum[]>(computeAvailableScope(undefined, false, jobType))
+  const [availableScopes] = useState<APIVariableScopeEnum[]>(
+    computeAvailableScope(undefined, false, toServiceJobType(jobType))
+  )
 
   useEffect(() => {
     !generalData?.name &&
@@ -72,7 +74,7 @@ export function StepVariables() {
   }
 
   useEffect(() => {
-    setCurrentStep(5)
+    setCurrentStep('variables')
   }, [setCurrentStep, variableData])
 
   return (
