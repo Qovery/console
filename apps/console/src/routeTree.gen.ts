@@ -36,6 +36,7 @@ import { Route as AuthenticatedOrganizationOrganizationIdClusterIdIndexRouteImpo
 import { Route as AuthenticatedOrganizationOrganizationIdSettingsUsageRouteImport } from './routes/_authenticated/organization/$organizationId/settings/usage'
 import { Route as AuthenticatedOrganizationOrganizationIdSettingsSkillsRouteImport } from './routes/_authenticated/organization/$organizationId/settings/skills'
 import { Route as AuthenticatedOrganizationOrganizationIdSettingsPolicyApiTokenRouteImport } from './routes/_authenticated/organization/$organizationId/settings/policy-api-token'
+import { Route as AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteImport } from './routes/_authenticated/organization/$organizationId/settings/notifications'
 import { Route as AuthenticatedOrganizationOrganizationIdSettingsMembersRouteImport } from './routes/_authenticated/organization/$organizationId/settings/members'
 import { Route as AuthenticatedOrganizationOrganizationIdSettingsMcpServerRouteImport } from './routes/_authenticated/organization/$organizationId/settings/mcp-server'
 import { Route as AuthenticatedOrganizationOrganizationIdSettingsLabelsAnnotationsRouteImport } from './routes/_authenticated/organization/$organizationId/settings/labels-annotations'
@@ -67,7 +68,6 @@ import { Route as AuthenticatedOrganizationOrganizationIdAgentsAgentTaskTokensRo
 import { Route as AuthenticatedOrganizationOrganizationIdAgentsAgentActivityRouteImport } from './routes/_authenticated/organization/$organizationId/agents/agent-activity'
 import { Route as AuthenticatedOnboardingOrganizationOrganizationIdDemoClusterRouteImport } from './routes/_authenticated/onboarding/organization/$organizationId/demo-cluster'
 import { Route as AuthenticatedOnboardingOrganizationOrganizationIdClusterRouteImport } from './routes/_authenticated/onboarding/organization/$organizationId/cluster'
-import { Route as AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRouteImport } from './routes/_authenticated/organization/$organizationId/settings/notifications/route'
 import { Route as AuthenticatedOrganizationOrganizationIdSettingsAgentsRouteRouteImport } from './routes/_authenticated/organization/$organizationId/settings/agents/route'
 import { Route as AuthenticatedOrganizationOrganizationIdClusterClusterIdRouteRouteImport } from './routes/_authenticated/organization/$organizationId/cluster/$clusterId/route'
 import { Route as AuthenticatedOrganizationOrganizationIdSettingsSkillPresetsIndexRouteImport } from './routes/_authenticated/organization/$organizationId/settings/skill-presets/index'
@@ -414,6 +414,15 @@ const AuthenticatedOrganizationOrganizationIdSettingsPolicyApiTokenRoute =
         AuthenticatedOrganizationOrganizationIdSettingsRouteRoute,
     } as any,
   )
+const AuthenticatedOrganizationOrganizationIdSettingsNotificationsRoute =
+  AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteImport.update(
+    {
+      id: '/notifications',
+      path: '/notifications',
+      getParentRoute: () =>
+        AuthenticatedOrganizationOrganizationIdSettingsRouteRoute,
+    } as any,
+  )
 const AuthenticatedOrganizationOrganizationIdSettingsMembersRoute =
   AuthenticatedOrganizationOrganizationIdSettingsMembersRouteImport.update({
     id: '/members',
@@ -654,15 +663,6 @@ const AuthenticatedOnboardingOrganizationOrganizationIdClusterRoute =
     path: '/organization/$organizationId/cluster',
     getParentRoute: () => AuthenticatedOnboardingRouteRoute,
   } as any)
-const AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRoute =
-  AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRouteImport.update(
-    {
-      id: '/notifications',
-      path: '/notifications',
-      getParentRoute: () =>
-        AuthenticatedOrganizationOrganizationIdSettingsRouteRoute,
-    } as any,
-  )
 const AuthenticatedOrganizationOrganizationIdSettingsAgentsRouteRoute =
   AuthenticatedOrganizationOrganizationIdSettingsAgentsRouteRouteImport.update({
     id: '/agents',
@@ -2268,7 +2268,6 @@ export interface FileRoutesByFullPath {
   '/organization/$organizationId/': typeof AuthenticatedOrganizationOrganizationIdIndexRoute
   '/organization/$organizationId/cluster/$clusterId': typeof AuthenticatedOrganizationOrganizationIdClusterClusterIdRouteRouteWithChildren
   '/organization/$organizationId/settings/agents': typeof AuthenticatedOrganizationOrganizationIdSettingsAgentsRouteRouteWithChildren
-  '/organization/$organizationId/settings/notifications': typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRoute
   '/onboarding/organization/$organizationId/cluster': typeof AuthenticatedOnboardingOrganizationOrganizationIdClusterRoute
   '/onboarding/organization/$organizationId/demo-cluster': typeof AuthenticatedOnboardingOrganizationOrganizationIdDemoClusterRoute
   '/organization/$organizationId/agents/agent-activity': typeof AuthenticatedOrganizationOrganizationIdAgentsAgentActivityRoute
@@ -2300,6 +2299,7 @@ export interface FileRoutesByFullPath {
   '/organization/$organizationId/settings/labels-annotations': typeof AuthenticatedOrganizationOrganizationIdSettingsLabelsAnnotationsRoute
   '/organization/$organizationId/settings/mcp-server': typeof AuthenticatedOrganizationOrganizationIdSettingsMcpServerRoute
   '/organization/$organizationId/settings/members': typeof AuthenticatedOrganizationOrganizationIdSettingsMembersRoute
+  '/organization/$organizationId/settings/notifications': typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsRoute
   '/organization/$organizationId/settings/policy-api-token': typeof AuthenticatedOrganizationOrganizationIdSettingsPolicyApiTokenRoute
   '/organization/$organizationId/settings/skills': typeof AuthenticatedOrganizationOrganizationIdSettingsSkillsRoute
   '/organization/$organizationId/settings/usage': typeof AuthenticatedOrganizationOrganizationIdSettingsUsageRoute
@@ -2502,7 +2502,6 @@ export interface FileRoutesByTo {
   '/organization/$organizationId/clusters': typeof AuthenticatedOrganizationOrganizationIdClustersRoute
   '/organization/$organizationId/overview': typeof AuthenticatedOrganizationOrganizationIdOverviewRoute
   '/organization/$organizationId': typeof AuthenticatedOrganizationOrganizationIdIndexRoute
-  '/organization/$organizationId/settings/notifications': typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRoute
   '/onboarding/organization/$organizationId/cluster': typeof AuthenticatedOnboardingOrganizationOrganizationIdClusterRoute
   '/onboarding/organization/$organizationId/demo-cluster': typeof AuthenticatedOnboardingOrganizationOrganizationIdDemoClusterRoute
   '/organization/$organizationId/agents/agent-activity': typeof AuthenticatedOrganizationOrganizationIdAgentsAgentActivityRoute
@@ -2534,6 +2533,7 @@ export interface FileRoutesByTo {
   '/organization/$organizationId/settings/labels-annotations': typeof AuthenticatedOrganizationOrganizationIdSettingsLabelsAnnotationsRoute
   '/organization/$organizationId/settings/mcp-server': typeof AuthenticatedOrganizationOrganizationIdSettingsMcpServerRoute
   '/organization/$organizationId/settings/members': typeof AuthenticatedOrganizationOrganizationIdSettingsMembersRoute
+  '/organization/$organizationId/settings/notifications': typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsRoute
   '/organization/$organizationId/settings/policy-api-token': typeof AuthenticatedOrganizationOrganizationIdSettingsPolicyApiTokenRoute
   '/organization/$organizationId/settings/skills': typeof AuthenticatedOrganizationOrganizationIdSettingsSkillsRoute
   '/organization/$organizationId/settings/usage': typeof AuthenticatedOrganizationOrganizationIdSettingsUsageRoute
@@ -2726,7 +2726,6 @@ export interface FileRoutesById {
   '/_authenticated/organization/$organizationId/': typeof AuthenticatedOrganizationOrganizationIdIndexRoute
   '/_authenticated/organization/$organizationId/cluster/$clusterId': typeof AuthenticatedOrganizationOrganizationIdClusterClusterIdRouteRouteWithChildren
   '/_authenticated/organization/$organizationId/settings/agents': typeof AuthenticatedOrganizationOrganizationIdSettingsAgentsRouteRouteWithChildren
-  '/_authenticated/organization/$organizationId/settings/notifications': typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRoute
   '/_authenticated/onboarding/organization/$organizationId/cluster': typeof AuthenticatedOnboardingOrganizationOrganizationIdClusterRoute
   '/_authenticated/onboarding/organization/$organizationId/demo-cluster': typeof AuthenticatedOnboardingOrganizationOrganizationIdDemoClusterRoute
   '/_authenticated/organization/$organizationId/agents/agent-activity': typeof AuthenticatedOrganizationOrganizationIdAgentsAgentActivityRoute
@@ -2758,6 +2757,7 @@ export interface FileRoutesById {
   '/_authenticated/organization/$organizationId/settings/labels-annotations': typeof AuthenticatedOrganizationOrganizationIdSettingsLabelsAnnotationsRoute
   '/_authenticated/organization/$organizationId/settings/mcp-server': typeof AuthenticatedOrganizationOrganizationIdSettingsMcpServerRoute
   '/_authenticated/organization/$organizationId/settings/members': typeof AuthenticatedOrganizationOrganizationIdSettingsMembersRoute
+  '/_authenticated/organization/$organizationId/settings/notifications': typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsRoute
   '/_authenticated/organization/$organizationId/settings/policy-api-token': typeof AuthenticatedOrganizationOrganizationIdSettingsPolicyApiTokenRoute
   '/_authenticated/organization/$organizationId/settings/skills': typeof AuthenticatedOrganizationOrganizationIdSettingsSkillsRoute
   '/_authenticated/organization/$organizationId/settings/usage': typeof AuthenticatedOrganizationOrganizationIdSettingsUsageRoute
@@ -2969,7 +2969,6 @@ export interface FileRouteTypes {
     | '/organization/$organizationId/'
     | '/organization/$organizationId/cluster/$clusterId'
     | '/organization/$organizationId/settings/agents'
-    | '/organization/$organizationId/settings/notifications'
     | '/onboarding/organization/$organizationId/cluster'
     | '/onboarding/organization/$organizationId/demo-cluster'
     | '/organization/$organizationId/agents/agent-activity'
@@ -3001,6 +3000,7 @@ export interface FileRouteTypes {
     | '/organization/$organizationId/settings/labels-annotations'
     | '/organization/$organizationId/settings/mcp-server'
     | '/organization/$organizationId/settings/members'
+    | '/organization/$organizationId/settings/notifications'
     | '/organization/$organizationId/settings/policy-api-token'
     | '/organization/$organizationId/settings/skills'
     | '/organization/$organizationId/settings/usage'
@@ -3203,7 +3203,6 @@ export interface FileRouteTypes {
     | '/organization/$organizationId/clusters'
     | '/organization/$organizationId/overview'
     | '/organization/$organizationId'
-    | '/organization/$organizationId/settings/notifications'
     | '/onboarding/organization/$organizationId/cluster'
     | '/onboarding/organization/$organizationId/demo-cluster'
     | '/organization/$organizationId/agents/agent-activity'
@@ -3235,6 +3234,7 @@ export interface FileRouteTypes {
     | '/organization/$organizationId/settings/labels-annotations'
     | '/organization/$organizationId/settings/mcp-server'
     | '/organization/$organizationId/settings/members'
+    | '/organization/$organizationId/settings/notifications'
     | '/organization/$organizationId/settings/policy-api-token'
     | '/organization/$organizationId/settings/skills'
     | '/organization/$organizationId/settings/usage'
@@ -3426,7 +3426,6 @@ export interface FileRouteTypes {
     | '/_authenticated/organization/$organizationId/'
     | '/_authenticated/organization/$organizationId/cluster/$clusterId'
     | '/_authenticated/organization/$organizationId/settings/agents'
-    | '/_authenticated/organization/$organizationId/settings/notifications'
     | '/_authenticated/onboarding/organization/$organizationId/cluster'
     | '/_authenticated/onboarding/organization/$organizationId/demo-cluster'
     | '/_authenticated/organization/$organizationId/agents/agent-activity'
@@ -3458,6 +3457,7 @@ export interface FileRouteTypes {
     | '/_authenticated/organization/$organizationId/settings/labels-annotations'
     | '/_authenticated/organization/$organizationId/settings/mcp-server'
     | '/_authenticated/organization/$organizationId/settings/members'
+    | '/_authenticated/organization/$organizationId/settings/notifications'
     | '/_authenticated/organization/$organizationId/settings/policy-api-token'
     | '/_authenticated/organization/$organizationId/settings/skills'
     | '/_authenticated/organization/$organizationId/settings/usage'
@@ -3845,6 +3845,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsPolicyApiTokenRouteImport
       parentRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsRouteRoute
     }
+    '/_authenticated/organization/$organizationId/settings/notifications': {
+      id: '/_authenticated/organization/$organizationId/settings/notifications'
+      path: '/notifications'
+      fullPath: '/organization/$organizationId/settings/notifications'
+      preLoaderRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteImport
+      parentRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsRouteRoute
+    }
     '/_authenticated/organization/$organizationId/settings/members': {
       id: '/_authenticated/organization/$organizationId/settings/members'
       path: '/members'
@@ -4061,13 +4068,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/onboarding/organization/$organizationId/cluster'
       preLoaderRoute: typeof AuthenticatedOnboardingOrganizationOrganizationIdClusterRouteImport
       parentRoute: typeof AuthenticatedOnboardingRouteRoute
-    }
-    '/_authenticated/organization/$organizationId/settings/notifications': {
-      id: '/_authenticated/organization/$organizationId/settings/notifications'
-      path: '/notifications'
-      fullPath: '/organization/$organizationId/settings/notifications'
-      preLoaderRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRouteImport
-      parentRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsRouteRoute
     }
     '/_authenticated/organization/$organizationId/settings/agents': {
       id: '/_authenticated/organization/$organizationId/settings/agents'
@@ -5466,7 +5466,6 @@ const AuthenticatedOrganizationOrganizationIdSettingsAgentsRouteRouteWithChildre
 
 interface AuthenticatedOrganizationOrganizationIdSettingsRouteRouteChildren {
   AuthenticatedOrganizationOrganizationIdSettingsAgentsRouteRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsAgentsRouteRouteWithChildren
-  AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRoute
   AuthenticatedOrganizationOrganizationIdSettingsAgentActivityRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsAgentActivityRoute
   AuthenticatedOrganizationOrganizationIdSettingsAiCopilotRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsAiCopilotRoute
   AuthenticatedOrganizationOrganizationIdSettingsApiTokenRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsApiTokenRoute
@@ -5485,6 +5484,7 @@ interface AuthenticatedOrganizationOrganizationIdSettingsRouteRouteChildren {
   AuthenticatedOrganizationOrganizationIdSettingsLabelsAnnotationsRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsLabelsAnnotationsRoute
   AuthenticatedOrganizationOrganizationIdSettingsMcpServerRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsMcpServerRoute
   AuthenticatedOrganizationOrganizationIdSettingsMembersRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsMembersRoute
+  AuthenticatedOrganizationOrganizationIdSettingsNotificationsRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsRoute
   AuthenticatedOrganizationOrganizationIdSettingsPolicyApiTokenRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsPolicyApiTokenRoute
   AuthenticatedOrganizationOrganizationIdSettingsSkillsRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsSkillsRoute
   AuthenticatedOrganizationOrganizationIdSettingsUsageRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsUsageRoute
@@ -5504,8 +5504,6 @@ const AuthenticatedOrganizationOrganizationIdSettingsRouteRouteChildren: Authent
   {
     AuthenticatedOrganizationOrganizationIdSettingsAgentsRouteRoute:
       AuthenticatedOrganizationOrganizationIdSettingsAgentsRouteRouteWithChildren,
-    AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRoute:
-      AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRoute,
     AuthenticatedOrganizationOrganizationIdSettingsAgentActivityRoute:
       AuthenticatedOrganizationOrganizationIdSettingsAgentActivityRoute,
     AuthenticatedOrganizationOrganizationIdSettingsAiCopilotRoute:
@@ -5542,6 +5540,8 @@ const AuthenticatedOrganizationOrganizationIdSettingsRouteRouteChildren: Authent
       AuthenticatedOrganizationOrganizationIdSettingsMcpServerRoute,
     AuthenticatedOrganizationOrganizationIdSettingsMembersRoute:
       AuthenticatedOrganizationOrganizationIdSettingsMembersRoute,
+    AuthenticatedOrganizationOrganizationIdSettingsNotificationsRoute:
+      AuthenticatedOrganizationOrganizationIdSettingsNotificationsRoute,
     AuthenticatedOrganizationOrganizationIdSettingsPolicyApiTokenRoute:
       AuthenticatedOrganizationOrganizationIdSettingsPolicyApiTokenRoute,
     AuthenticatedOrganizationOrganizationIdSettingsSkillsRoute:
