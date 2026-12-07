@@ -578,6 +578,7 @@ exports[`NetworkingPortSettingModal should match snapshot in edit state 1`] = `
                       Port name
                     </label>
                     <input
+                      aria-invalid="true"
                       autocomplete="off"
                       class="input__value"
                       data-testid="input-text"
