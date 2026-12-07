@@ -1,5 +1,10 @@
 export const ENV_TYPES = ['PRODUCTION', 'STAGING', 'DEVELOPMENT', 'PREVIEW'] as const
 
+export const SCOPE_OPTIONS = [
+  { label: 'Environment', value: 'ENVIRONMENT' },
+  { label: 'Cluster', value: 'CLUSTER' },
+]
+
 export const ALERT_VARIABLES = [
   'organization_name',
   'project_name',

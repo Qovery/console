@@ -24,9 +24,9 @@ import {
   Truncate,
   useModalConfirmation,
 } from '@qovery/shared/ui'
-import { useDocumentTitle } from '@qovery/shared/util-hooks'
 import { EmailPreferencesPanel, usePricingClient } from '@qovery/shared/billing/feature'
 import { pluralize, twMerge } from '@qovery/shared/util-js'
+import { useDocumentTitle } from '@qovery/shared/util-hooks'
 import { SLACK_BOT_API_URL } from '@qovery/shared/util-node-env'
 import { queries } from '@qovery/state/util-queries'
 import { useDeleteWebhook } from '../hooks/use-delete-webhook/use-delete-webhook'
@@ -198,19 +198,10 @@ function NotificationRow({
     if (isSlack) {
       updateSlackRule.mutate(buildSlackPayload(notification.rule, !isEnabled))
     } else {
-      const w = notification.webhook
       editWebhook({
         organizationId,
-        webhookId: w.id,
-        webhookRequest: {
-          kind: w.kind ?? OrganizationWebhookKindEnum.STANDARD,
-          target_url: w.target_url ?? '',
-          description: w.description,
-          enabled: !w.enabled,
-          events: w.events ?? [],
-          project_names_filter: w.project_names_filter ?? [],
-          environment_types_filter: w.environment_types_filter ?? [],
-        },
+        webhookId: notification.webhook.id,
+        webhookRequest: buildWebhookPayload(notification.webhook, !isEnabled),
       })
     }
   }
@@ -303,6 +294,22 @@ function buildSlackPayload(rule: AlertRule, enabled: boolean): AlertRulePayload 
   }
 }
 
+// Sentinel value accepted by the API to preserve the existing secret when only toggling enabled
+const WEBHOOK_SECRET_UNCHANGED = 'SECRET_VALUE_UNCHANGED'
+
+function buildWebhookPayload(webhook: OrganizationWebhookResponse, enabled: boolean) {
+  return {
+    kind: webhook.kind ?? OrganizationWebhookKindEnum.STANDARD,
+    target_url: webhook.target_url ?? '',
+    target_secret: webhook.target_secret_set ? WEBHOOK_SECRET_UNCHANGED : undefined,
+    description: webhook.description,
+    enabled,
+    events: webhook.events ?? [],
+    project_names_filter: webhook.project_names_filter ?? [],
+    environment_types_filter: webhook.environment_types_filter ?? [],
+  }
+}
+
 function NotificationsActionBar({
   selectedNotifications,
   organizationId,
@@ -335,19 +342,10 @@ function NotificationsActionBar({
             payload: buildSlackPayload(n.rule, enabled),
           })
         }
-        const w = n.webhook
         return editWebhook({
           organizationId,
-          webhookId: w.id,
-          webhookRequest: {
-            kind: w.kind ?? OrganizationWebhookKindEnum.STANDARD,
-            target_url: w.target_url ?? '',
-            description: w.description,
-            enabled,
-            events: w.events ?? [],
-            project_names_filter: w.project_names_filter ?? [],
-            environment_types_filter: w.environment_types_filter ?? [],
-          },
+          webhookId: n.webhook.id,
+          webhookRequest: buildWebhookPayload(n.webhook, enabled),
         })
       })
     )
@@ -679,30 +677,28 @@ export function SettingsSlackIntegration() {
             title="Notifications"
             description="Get alerted when your deployments, services or clusters need attention, and when they recover."
           />
-          {hasSlackInstallation && (
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger asChild>
-                <Button className={SETTINGS_HEADER_ACTION_CLASS_NAME} size="md">
-                  <Icon iconName="circle-plus" iconStyle="regular" />
-                  Add notification
-                </Button>
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Content align="end">
-                <DropdownMenu.Item
-                  icon={<Icon iconName="cube" />}
-                  onSelect={() => setSheetState({ open: true, defaultScope: 'CLUSTER' })}
-                >
-                  Clusters
-                </DropdownMenu.Item>
-                <DropdownMenu.Item
-                  icon={<Icon iconName="layer-group" />}
-                  onSelect={() => setSheetState({ open: true, defaultScope: 'ENVIRONMENT' })}
-                >
-                  Services
-                </DropdownMenu.Item>
-              </DropdownMenu.Content>
-            </DropdownMenu.Root>
-          )}
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <Button className={SETTINGS_HEADER_ACTION_CLASS_NAME} size="md">
+                <Icon iconName="circle-plus" iconStyle="regular" />
+                Add notification
+              </Button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content align="end">
+              <DropdownMenu.Item
+                icon={<Icon iconName="cube" />}
+                onSelect={() => setSheetState({ open: true, defaultScope: 'CLUSTER' })}
+              >
+                Clusters
+              </DropdownMenu.Item>
+              <DropdownMenu.Item
+                icon={<Icon iconName="layer-group" />}
+                onSelect={() => setSheetState({ open: true, defaultScope: 'ENVIRONMENT' })}
+              >
+                Services
+              </DropdownMenu.Item>
+            </DropdownMenu.Content>
+          </DropdownMenu.Root>
         </div>
 
         <div>
