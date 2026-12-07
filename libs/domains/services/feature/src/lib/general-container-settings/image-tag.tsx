@@ -98,7 +98,7 @@ export function ImageTag({
                 Tag not found. Please verify that the container registry and the image name are correct. You can
                 manually enter it.
                 <br />
-                Note: If you have more than 500 tags for this image, only the first 500 are displayed.
+                Note: If this image has more than 1000 tags, only 1000 of them are listed.
               </span>
               <br />
               Image tag shall be unique (no ‘main’, ‘dev’, ‘master’)
