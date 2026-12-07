@@ -60,7 +60,7 @@ function VersionServiceAvatar({ service }: { service: DeployByVersionService }) 
 
 function versionOptionClassName(selected: boolean, disabled?: boolean) {
   return twMerge(
-    'h-[62px] w-full shrink-0 cursor-pointer flex-col items-start justify-center gap-0.5 rounded-none border-b border-neutral px-3 py-3 text-left font-normal last:border-b-0 hover:bg-surface-neutral-subtle data-[highlighted]:bg-surface-neutral-subtle',
+    'flex h-[62px] w-full shrink-0 cursor-pointer flex-col items-start justify-center gap-0.5 rounded-none border-b border-neutral px-3 py-3 text-left font-normal last:border-b-0 hover:bg-surface-neutral-subtle data-[highlighted]:bg-surface-neutral-subtle',
     selected && 'bg-surface-neutral-subtle',
     disabled &&
       'cursor-not-allowed hover:bg-transparent data-[disabled]:pointer-events-auto data-[highlighted]:bg-transparent'
@@ -209,7 +209,7 @@ function ImageTagSelector({ onChange, ...props }: VersionSelectorProps) {
               <Command.Item
                 value={`typed:${typedTag}`}
                 onSelect={() => selectTag(typedTag)}
-                className={versionOptionClassName(false)}
+                className={twMerge(versionOptionClassName(false), 'data-[selected=true]:bg-surface-neutral-subtle')}
               >
                 <span className="flex w-full min-w-0 flex-col gap-0.5">
                   <span className="truncate text-sm leading-5 text-neutral">Use “{typedTag}”</span>

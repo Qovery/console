@@ -8,8 +8,10 @@ export function getVersionSuffix(version: string): string | undefined {
   return version.match(semanticVersion)?.[2]
 }
 
+const numericCollator = new Intl.Collator(undefined, { numeric: true })
+
 function compareWithLocale(a: string, b: string): number {
-  return b.replace(/^v/i, '').localeCompare(a.replace(/^v/i, ''), undefined, { numeric: true })
+  return numericCollator.compare(b.replace(/^v/i, ''), a.replace(/^v/i, ''))
 }
 
 export function compareVersionsDesc(a: string, b: string): number {

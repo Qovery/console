@@ -226,10 +226,13 @@ function getLatestContainerVersion({ currentVersion, versions }: DeployByVersion
   const suffix = getVersionSuffix(currentVersion)
   if (suffix === undefined) return undefined
 
-  const newest = versions
-    .filter(({ value, isDisabled }) => !isDisabled && getVersionSuffix(value) === suffix)
-    .map(({ value }) => value)
-    .sort(compareVersionsDesc)[0]
+  const newest = versions.reduce<string | undefined>(
+    (best, { value, isDisabled }) =>
+      !isDisabled && getVersionSuffix(value) === suffix && (!best || compareVersionsDesc(value, best) < 0)
+        ? value
+        : best,
+    undefined
+  )
   if (!newest) return undefined
 
   return newest === currentVersion || compareVersionsDesc(newest, currentVersion) < 0 ? newest : undefined
