@@ -130,7 +130,7 @@ export const InputText = forwardRef<HTMLInputElement, InputTextProps>(function I
               name={name}
               id={label}
               aria-describedby={error ? errorId : undefined}
-              aria-invalid={error && errorId ? true : undefined}
+              aria-invalid={error ? true : undefined}
               className={twMerge(
                 'input__value',
                 !!rightElement && '!pr-9',

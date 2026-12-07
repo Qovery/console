@@ -12,7 +12,7 @@ import {
 } from '@qovery/domains/organizations/feature'
 import { useCreateProject } from '@qovery/domains/projects/feature'
 import { useCreateUserSignUp, useUserSignUp } from '@qovery/domains/users-sign-up/feature'
-import { consumeAuthEntryReferrer, useAuth } from '@qovery/shared/auth'
+import { readAuthEntryReferrer, useAuth } from '@qovery/shared/auth'
 import { InputText, toast, toastError } from '@qovery/shared/ui'
 import { getStoredUtmParams, useDocumentTitle } from '@qovery/shared/util-hooks'
 import { OnboardingForm } from '../onboarding-form/onboarding-form'
@@ -77,7 +77,7 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
     posthog.capture('onboarding_profile_viewed', {
       auth_provider: user?.sub?.split('|')[0] ?? null,
       email_class: getProfileEmail(defaultEmail).emailClass,
-      entry_referrer_domain: consumeAuthEntryReferrer(),
+      entry_referrer_domain: readAuthEntryReferrer(),
     })
     // Track the first render only.
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -12,11 +12,9 @@ export function captureAuthEntryReferrer() {
   }
 }
 
-export function consumeAuthEntryReferrer(): string | null {
+export function readAuthEntryReferrer(): string | null {
   try {
-    const hostname = sessionStorage.getItem(STORAGE_KEY)
-    sessionStorage.removeItem(STORAGE_KEY)
-    return hostname || null
+    return sessionStorage.getItem(STORAGE_KEY) || null
   } catch {
     return null
   }

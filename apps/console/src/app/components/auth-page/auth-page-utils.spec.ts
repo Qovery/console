@@ -1,4 +1,4 @@
-import { consumeAuthEntryReferrer } from '@qovery/shared/auth'
+import { readAuthEntryReferrer } from '@qovery/shared/auth'
 import { authPageBeforeLoad, clearAuthEntry, readAuthEntry } from './auth-page-utils'
 
 describe('auth entry', () => {
@@ -32,11 +32,12 @@ describe('auth entry', () => {
     const documentReferrer = jest.spyOn(Document.prototype, 'referrer', 'get').mockReturnValue(referrer)
 
     await authPageBeforeLoad(entry)
+    expect(readAuthEntryReferrer()).toBe(expected)
     documentReferrer.mockReturnValue('https://auth.example.com/authorize')
     await authPageBeforeLoad({ ...entry, search: { connection: 'acme.com' } })
 
     expect(entry.auth.login).toHaveBeenCalled()
-    expect(consumeAuthEntryReferrer()).toBe(expected)
+    expect(readAuthEntryReferrer()).toBe(expected)
   })
 
   it('remembers SAML SSO as the last used login of a `?connection=` auto-login', async () => {
