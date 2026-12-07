@@ -29,16 +29,13 @@ export function OrganizationDomainRow({
   onSelectionChange,
   selectionDisabled,
   dnsStatus,
-  dnsChecking = false,
 }: {
   domain: OrganizationCustomDomainResponse
   selected?: boolean
   onSelectionChange?: (selected: boolean) => void
   selectionDisabled?: boolean
-  // `undefined` while the DNS checks load.
+  // `undefined` while the DNS checks of the domain load.
   dnsStatus?: DomainDnsStatusResult
-  // The page's DNS checks are running again.
-  dnsChecking?: boolean
 }) {
   const { organizationId = '' } = useParams({ strict: false })
   const { openModal, closeModal } = useModal()
@@ -84,7 +81,7 @@ export function OrganizationDomainRow({
         </div>
       </Table.Cell>
       <Table.Cell className="h-12 border-r">
-        <OrganizationDomainStatusCell result={dnsStatus} checking={dnsChecking} />
+        <OrganizationDomainStatusCell result={dnsStatus} />
       </Table.Cell>
       <Table.Cell className="h-12 border-r">
         <Link

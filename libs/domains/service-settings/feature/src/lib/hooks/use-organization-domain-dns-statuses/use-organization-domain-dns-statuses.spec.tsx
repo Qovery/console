@@ -26,7 +26,10 @@ function renderStatuses(options?: { enabled?: boolean }) {
   const wrapper = ({ children }: PropsWithChildren) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   )
-  return renderHook(() => useOrganizationDomainDnsStatuses(filters, options), { wrapper })
+  return renderHook(
+    ({ pageFilters }: { pageFilters: typeof filters }) => useOrganizationDomainDnsStatuses(pageFilters, options),
+    { wrapper, initialProps: { pageFilters: filters } }
+  )
 }
 
 beforeEach(() => mockCheckPage.mockReset().mockResolvedValue({ data: { results: [] } }))
@@ -69,4 +72,25 @@ it('sends no DNS check when disabled', async () => {
   await new Promise((resolve) => setTimeout(resolve, 0))
   expect(mockCheckPage).not.toHaveBeenCalled()
   expect(result.current.isChecking).toBe(false)
+})
+
+it('keeps the statuses already known while another page size is checked', async () => {
+  const api = { environment_id: 'env', domain: 'api.example.com' }
+  mockCheckPage.mockResolvedValueOnce({ data: { results: [failingApp] } })
+  const { result, rerender } = renderStatuses()
+  await waitFor(() => expect(result.current.getStatus(app)?.status).toBe('failing'))
+
+  let resolveCheck: (value: unknown) => void = () => undefined
+  mockCheckPage.mockReturnValueOnce(new Promise((resolve) => (resolveCheck = resolve)))
+  rerender({ pageFilters: { ...filters, pageSize: 100 } })
+  await waitFor(() => expect(result.current.isChecking).toBe(true))
+  expect(result.current.getStatus(app)?.status).toBe('failing')
+  // Not checked yet: waiting for its status, not unknown.
+  expect(result.current.getStatus(api)).toBeUndefined()
+
+  await act(async () => resolveCheck({ data: { results: [{ ...api, checks: failingApp.checks }] } }))
+  await waitFor(() => expect(result.current.isChecking).toBe(false))
+  expect(result.current.getStatus(api)?.status).toBe('failing')
+  // Not in the results of this page size anymore.
+  expect(result.current.getStatus(app)?.status).toBe('unknown')
 })

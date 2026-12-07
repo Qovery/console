@@ -7,12 +7,14 @@ function FilterExample({
   multiple = true,
   disabled = false,
   values = ['Alpha', 'Beta'],
+  initialFilters = [],
 }: {
   multiple?: boolean
   disabled?: boolean
   values?: string[]
+  initialFilters?: ColumnFiltersState
 }) {
-  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
+  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>(initialFilters)
   const table = useReactTable({
     data: [],
     columns: [
@@ -63,6 +65,15 @@ it('replaces and clears a single selection using server-provided facets on an em
 it('can disable a dependent column filter', () => {
   renderWithProviders(<FilterExample disabled />)
   expect(screen.getByRole('button', { name: 'Project' })).toBeDisabled()
+})
+
+it('still clears an active filter while choosing a value is disabled', async () => {
+  const { userEvent } = renderWithProviders(
+    <FilterExample disabled values={[]} initialFilters={[{ id: 'project', value: ['Alpha'] }]} />
+  )
+  expect(screen.getByRole('button', { name: 'Alpha' })).toBeDisabled()
+  await userEvent.click(screen.getByRole('button', { name: 'Clear Project filter' }))
+  expect(screen.getByRole('status', { name: 'Selected values' })).toHaveTextContent('[]')
 })
 
 it('updates server-provided facets after they load', async () => {

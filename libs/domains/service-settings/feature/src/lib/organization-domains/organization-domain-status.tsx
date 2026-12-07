@@ -10,15 +10,9 @@ import { DOMAIN_DNS_STATUS_DISPLAY, OrganizationDomainStatusBadge } from './orga
 // Same footprint as a status badge, so the cell does not move when the status arrives.
 const StatusCellSkeleton = () => <Skeleton width={64} height={24} className="rounded-md" />
 
-// `result` is `undefined` while the DNS checks load.
-export function OrganizationDomainStatusCell({
-  result,
-  checking = false,
-}: {
-  result?: DomainDnsStatusResult
-  checking?: boolean
-}) {
-  if (!result || checking) return <StatusCellSkeleton />
+// `result` is `undefined` while the DNS checks of the domain load.
+export function OrganizationDomainStatusCell({ result }: { result?: DomainDnsStatusResult }) {
+  if (!result) return <StatusCellSkeleton />
   const badge = <OrganizationDomainStatusBadge status={result.status} />
   return result.details.length ? (
     <Tooltip content={result.details.join('\n')} classNameContent="max-w-80 whitespace-pre-line break-words">

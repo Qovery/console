@@ -1,7 +1,8 @@
 import { type OrganizationCustomDomainCheckResponse } from 'qovery-typescript-axios'
 import { match } from 'ts-pattern'
+import { DOMAIN_DNS_STATUSES } from '@qovery/shared/router'
 
-export const DOMAIN_DNS_STATUSES = ['failing', 'unknown', 'valid'] as const
+export { DOMAIN_DNS_STATUSES }
 export type DomainDnsStatus = (typeof DOMAIN_DNS_STATUSES)[number]
 
 export interface DomainDnsStatusResult {

@@ -27,6 +27,7 @@ export function TableFilter<TData extends RowData>({
 }: {
   column: Column<TData, unknown>
   multiple?: boolean
+  // Disables choosing a value. An active filter can still be cleared.
   disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
@@ -81,7 +82,6 @@ export function TableFilter<TData extends RowData>({
               type="button"
               className="absolute right-0 h-7 cursor-pointer px-2 text-center leading-7"
               aria-label={`Clear ${column.columnDef.header?.toString()} filter`}
-              disabled={disabled}
               onClick={() => column.setFilterValue(undefined)}
             >
               <Icon iconName="xmark" className="text-neutralInvert" />

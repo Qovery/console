@@ -6,7 +6,14 @@ import { OrganizationDomains, OrganizationDomainsContent } from './organization-
 
 const mockList = jest.fn()
 let mockRoles = ['organization:org-1:admin']
-let mockSearch: { page?: number; pageSize?: number } = {}
+let mockSearch: {
+  page?: number
+  pageSize?: number
+  search?: string
+  projectId?: string
+  environmentId?: string
+  status?: string
+} = {}
 const mockSearchListeners = new Set<() => void>()
 const mockNavigate = jest.fn()
 jest.mock('@tanstack/react-router', () => ({
@@ -45,7 +52,7 @@ let mockIsCheckingDns = false
 let mockDnsRefreshFailed = false
 let mockDnsStatuses = new Map<string, { status: string; details: string[] }>()
 const mockDnsStatusesOptions = jest.fn()
-jest.mock('./use-organization-domain-dns-statuses', () => ({
+jest.mock('../hooks/use-organization-domain-dns-statuses/use-organization-domain-dns-statuses', () => ({
   useOrganizationDomainDnsStatuses: (_filters: unknown, options: unknown) => {
     mockDnsStatusesOptions(options)
     return {
@@ -65,12 +72,12 @@ jest.mock('./organization-domain-row', () => ({
     domain,
     selected,
     onSelectionChange,
-    dnsChecking,
+    dnsStatus,
   }: {
     domain: OrganizationCustomDomainResponse
     selected: boolean
     onSelectionChange: (selected: boolean) => void
-    dnsChecking?: boolean
+    dnsStatus?: { status: string }
   }) => (
     <tr>
       <td>
@@ -81,7 +88,7 @@ jest.mock('./organization-domain-row', () => ({
         />
         {domain.domain}
       </td>
-      <td>{dnsChecking ? `Checking DNS for ${domain.domain}` : null}</td>
+      <td>{`DNS of ${domain.domain}: ${dnsStatus?.status ?? 'loading'}`}</td>
     </tr>
   ),
 }))
@@ -226,8 +233,8 @@ it('reads the page from the URL and writes it back when paging', async () => {
   await userEvent.click(screen.getByTestId('button-previous-page'))
   expect(mockSearch).toEqual({ page: 2 })
   await userEvent.type(screen.getByRole('textbox', { name: 'Search domains' }), 'e')
+  await waitFor(() => expect(mockSearch).toEqual({ page: 1, search: 'e' }))
   expect(mockNavigate).toHaveBeenLastCalledWith(expect.objectContaining({ replace: true }))
-  expect(mockSearch).toEqual({ page: 1 })
 })
 
 it('explains an empty page reached through the URL', () => {
@@ -367,11 +374,14 @@ it('rechecks the DNS of the page from the table header', async () => {
   expect(mockRecheck).toHaveBeenCalledTimes(1)
 })
 
-it('disables the DNS check while it runs, with every row waiting for its status', () => {
+it('says the DNS check runs and keeps the statuses already known meanwhile', () => {
   mockIsCheckingDns = true
+  mockDnsStatuses = new Map([['env:app.example.com', { status: 'failing', details: [] }]])
   renderWithProviders(<OrganizationDomainsContent />)
   expect(screen.getByRole('button', { name: 'Check DNS records' })).toBeDisabled()
-  expect(screen.getByText('Checking DNS for app.example.com')).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent('Checking DNS…')
+  expect(screen.getByText('DNS of app.example.com: failing')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '1 failing' })).toBeInTheDocument()
 })
 
 it.each([
@@ -437,7 +447,7 @@ it('counts DNS statuses on the page and filters the page by status', async () =>
   expect(screen.getByText('api.example.com')).toBeInTheDocument()
   expect(screen.queryByText('app.example.com')).not.toBeInTheDocument()
   expect(within(summary).getByRole('button', { name: '1 failing' })).toHaveAttribute('aria-pressed', 'true')
-  expect(mockNavigate).not.toHaveBeenCalled()
+  expect(mockSearch).toEqual({ page: 1, status: 'failing' })
 
   await userEvent.click(screen.getByRole('button', { name: 'Clear Status filter' }))
   expect(screen.getByText('app.example.com')).toBeInTheDocument()
@@ -446,6 +456,26 @@ it('counts DNS statuses on the page and filters the page by status', async () =>
   await userEvent.click(screen.getByRole('menuitem', { name: 'Valid' }))
   expect(screen.queryByText('api.example.com')).not.toBeInTheDocument()
   expect(screen.getByText('www.example.com')).toBeInTheDocument()
+})
+
+it('disables the Status filter without statuses to choose from, but still lets an active one be cleared', async () => {
+  // The checks are loading: no status to choose from.
+  const { userEvent } = renderWithProviders(<OrganizationDomainsContent />)
+  const search = screen.getByRole('textbox', { name: 'Search domains' })
+  expect(screen.getByRole('button', { name: 'Status' })).toBeDisabled()
+
+  // The checks are back. A trailing space renders again without changing the search.
+  mockDnsStatuses = new Map([['env:app.example.com', { status: 'failing', details: [] }]])
+  await userEvent.type(search, ' ')
+  await userEvent.click(screen.getByRole('button', { name: 'Status' }))
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Failing' }))
+
+  // The statuses are not known anymore, as after a new search: the active filter cannot change but can be cleared.
+  mockDnsStatuses = new Map()
+  await userEvent.type(search, ' ')
+  expect(screen.getByRole('button', { name: 'Failing' })).toBeDisabled()
+  await userEvent.click(screen.getByRole('button', { name: 'Clear Status filter' }))
+  expect(screen.getByRole('button', { name: 'Status' })).toBeDisabled()
 })
 
 it('keeps the DNS statuses of a failed re-check and offers to retry it', async () => {
@@ -458,24 +488,15 @@ it('keeps the DNS statuses of a failed re-check and offers to retry it', async (
   expect(mockRecheck).toHaveBeenCalledTimes(1)
 })
 
-it('waits for a DNS re-check before showing the counts and filtering by status again', async () => {
+it('keeps the counts and the status filter during a DNS re-check', async () => {
   mockDnsStatuses = new Map([['env:app.example.com', { status: 'failing', details: [] }]])
   const { container, userEvent } = renderWithProviders(<OrganizationDomainsContent />)
   const skeletonRows = () => container.querySelectorAll('tbody tr[aria-hidden="true"]')
-  const search = screen.getByRole('textbox', { name: 'Search domains' })
   await userEvent.click(screen.getByRole('button', { name: '1 failing' }))
-  expect(screen.getByText('app.example.com')).toBeInTheDocument()
 
-  // A re-check starts while the previous statuses are still cached. A trailing space renders again.
+  // A re-check starts while the previous statuses are still known. A trailing space renders again.
   mockIsCheckingDns = true
-  await userEvent.type(search, ' ')
-  expect(screen.queryByRole('group', { name: 'DNS status on this page' })).not.toBeInTheDocument()
-  expect(skeletonRows()).toHaveLength(10)
-  expect(screen.queryByText('app.example.com')).not.toBeInTheDocument()
-
-  // The results are back: the counts and the filtered rows come back with them.
-  mockIsCheckingDns = false
-  await userEvent.type(search, ' ')
+  await userEvent.type(screen.getByRole('textbox', { name: 'Search domains' }), ' ')
   expect(screen.getByRole('button', { name: '1 failing' })).toHaveAttribute('aria-pressed', 'true')
   expect(skeletonRows()).toHaveLength(0)
   expect(screen.getByText('app.example.com')).toBeInTheDocument()
@@ -521,4 +542,55 @@ it('reads the page size from the URL and writes it back on the first page', asyn
   expect(mockList.mock.lastCall[0]).toEqual(
     expect.arrayContaining([expect.objectContaining({ page: 1, pageSize: 100 })])
   )
+})
+
+it('reads the search and the filters from the URL', () => {
+  mockSearch = { search: 'app', projectId: 'project-1', environmentId: 'env-1', status: 'failing' }
+  mockDnsStatuses = new Map([['env:app.example.com', { status: 'failing', details: [] }]])
+  renderWithProviders(<OrganizationDomainsContent />)
+  expect(screen.getByRole('textbox', { name: 'Search domains' })).toHaveValue('app')
+  expect(mockList.mock.lastCall[0]).toEqual(
+    expect.arrayContaining([expect.objectContaining({ search: 'app', projectId: 'project-1', environmentId: 'env-1' })])
+  )
+  expect(screen.getByRole('button', { name: 'Project one' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Production' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '1 failing' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+it('ignores an environment without its project in the URL', () => {
+  mockSearch = { environmentId: 'env-1' }
+  renderWithProviders(<OrganizationDomainsContent />)
+  expect(mockList.mock.lastCall[0]).toEqual(
+    expect.arrayContaining([expect.objectContaining({ environmentId: undefined })])
+  )
+})
+
+it('writes the filters to the URL', async () => {
+  const { userEvent } = renderWithProviders(<OrganizationDomainsContent />)
+  await userEvent.click(screen.getByRole('button', { name: 'Project' }))
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Project one' }))
+  expect(mockSearch).toEqual({ page: 1, projectId: 'project-1' })
+  expect(mockNavigate).toHaveBeenLastCalledWith(expect.objectContaining({ replace: true }))
+})
+
+it('shows the search of the URL after a browser history change', async () => {
+  mockSearch = { search: 'app' }
+  renderWithProviders(<OrganizationDomainsContent />)
+  act(() => {
+    mockSearch = { search: 'api' }
+    mockSearchListeners.forEach((listener) => listener())
+  })
+  expect(screen.getByRole('textbox', { name: 'Search domains' })).toHaveValue('api')
+  // Waiting longer than the search debounce: the previous search is not written back.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 400)))
+  expect(mockSearch).toEqual({ search: 'api' })
+  expect(mockNavigate).not.toHaveBeenCalled()
+})
+
+it('pages within the current search while a new one is typed, then starts the typed search from the first page', async () => {
+  const { userEvent } = renderWithProviders(<OrganizationDomainsContent />)
+  await userEvent.type(screen.getByRole('textbox', { name: 'Search domains' }), 'app')
+  await userEvent.click(screen.getByTestId('button-next-page'))
+  expect(mockSearch).toEqual({ page: 2 })
+  await waitFor(() => expect(mockSearch).toEqual({ page: 1, search: 'app' }))
 })
