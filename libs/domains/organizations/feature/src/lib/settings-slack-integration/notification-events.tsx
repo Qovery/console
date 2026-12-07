@@ -20,16 +20,21 @@ export function EventRow({
 export function EventGroupHeader({
   label,
   allChecked,
+  someChecked,
   onChange,
 }: {
   label: string
   allChecked: boolean
+  someChecked: boolean
   onChange: (checked: boolean) => void
 }) {
   return (
     <label className="flex h-10 cursor-pointer items-center justify-between border-b border-neutral bg-surface-neutral-component px-4">
       <span className="text-xs font-medium text-neutral">{label}</span>
-      <Checkbox checked={allChecked} onCheckedChange={() => onChange(!allChecked)} />
+      <Checkbox
+        checked={allChecked ? true : someChecked ? 'indeterminate' : false}
+        onCheckedChange={() => onChange(!allChecked)}
+      />
     </label>
   )
 }
@@ -57,12 +62,20 @@ export function SlackEnvironmentEvents({
     events.deploymentStarted &&
     events.deploymentCancelled &&
     events.deploymentSuccessful
+  const someChecked =
+    events.deploymentFailed ||
+    events.failureLoop ||
+    events.recovered ||
+    events.deploymentStarted ||
+    events.deploymentCancelled ||
+    events.deploymentSuccessful
 
   return (
     <div className="flex flex-col rounded border border-neutral bg-surface-neutral text-xs text-neutral">
       <EventGroupHeader
         label="Deployment"
         allChecked={allChecked}
+        someChecked={someChecked}
         onChange={(v) =>
           setEvents({
             deploymentFailed: v,
@@ -115,12 +128,14 @@ export function SlackClusterEvents({
   setEvents: (patch: Partial<SlackClusterEventsState>) => void
 }) {
   const allChecked = events.deployFailed && events.deploySuccessful && events.credentials && events.maintenance
+  const someChecked = events.deployFailed || events.deploySuccessful || events.credentials || events.maintenance
 
   return (
     <div className="flex flex-col rounded border border-neutral bg-surface-neutral text-xs text-neutral">
       <EventGroupHeader
         label="Cluster"
         allChecked={allChecked}
+        someChecked={someChecked}
         onChange={(v) =>
           setEvents({
             deployFailed: v,
@@ -161,12 +176,14 @@ export function WebhookEvents({
   setEvents: (patch: Partial<WebhookEventsState>) => void
 }) {
   const allChecked = events.failure && events.started && events.cancelled && events.successful
+  const someChecked = events.failure || events.started || events.cancelled || events.successful
 
   return (
     <div className="flex flex-col rounded border border-neutral bg-surface-neutral text-xs text-neutral">
       <EventGroupHeader
         label="Deployment"
         allChecked={allChecked}
+        someChecked={someChecked}
         onChange={(v) => setEvents({ failure: v, started: v, cancelled: v, successful: v })}
       />
       <EventRow label="On failure" checked={events.failure} onChange={(v) => setEvents({ failure: v })} />

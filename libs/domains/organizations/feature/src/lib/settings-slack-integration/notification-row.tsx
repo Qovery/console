@@ -89,7 +89,7 @@ export function NotificationRow({
   const { openModalConfirmation } = useModalConfirmation()
   const deleteAlertRule = useDeleteSlackAlertRule({ organizationId })
   const { mutateAsync: deleteWebhook } = useDeleteWebhook()
-  const { mutateAsync: editWebhook } = useEditWebhook()
+  const { mutate: editWebhook } = useEditWebhook()
   const updateSlackRule = useUpdateSlackAlertRule({
     organizationId,
     ruleId: notification.kind === 'slack' ? notification.rule.id : '',
@@ -126,10 +126,12 @@ export function NotificationRow({
     if (isSlack) {
       updateSlackRule.mutate(buildSlackPayload(notification.rule, !isEnabled))
     } else {
+      const webhookRequest = buildWebhookPayload(notification.webhook, !isEnabled)
+      if (!webhookRequest) return
       editWebhook({
         organizationId,
         webhookId: notification.webhook.id,
-        webhookRequest: buildWebhookPayload(notification.webhook, !isEnabled),
+        webhookRequest,
       })
     }
   }

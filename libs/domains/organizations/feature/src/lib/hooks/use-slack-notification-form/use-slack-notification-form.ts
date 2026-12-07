@@ -123,14 +123,14 @@ export function useSlackNotificationForm({
         deploymentCancelled: false,
         deploymentSuccessful: false,
       })
-    } else {
-      setSelectedClusterIds([])
       setSlackClusterEvents({
-        deployFailed: false,
+        deployFailed: true,
         deploySuccessful: false,
-        credentials: false,
+        credentials: true,
         maintenance: false,
       })
+    } else {
+      setSelectedClusterIds([])
     }
   }
 

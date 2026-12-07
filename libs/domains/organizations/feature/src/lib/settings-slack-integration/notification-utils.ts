@@ -115,16 +115,18 @@ export function buildSlackPayload(rule: AlertRule, enabled: boolean): AlertRuleP
 }
 
 // Sentinel value accepted by the API to preserve the existing secret when only toggling enabled
-const WEBHOOK_SECRET_UNCHANGED = 'SECRET_VALUE_UNCHANGED'
+export const WEBHOOK_SECRET_UNCHANGED = 'SECRET_VALUE_UNCHANGED'
 
 export function buildWebhookPayload(webhook: OrganizationWebhookResponse, enabled: boolean) {
+  if (!webhook.kind || !webhook.target_url || !webhook.events) return undefined
+
   return {
-    kind: webhook.kind ?? OrganizationWebhookKindEnum.STANDARD,
-    target_url: webhook.target_url ?? '',
+    kind: webhook.kind,
+    target_url: webhook.target_url,
     target_secret: webhook.target_secret_set ? WEBHOOK_SECRET_UNCHANGED : undefined,
     description: webhook.description,
     enabled,
-    events: webhook.events ?? [],
+    events: webhook.events,
     project_names_filter: webhook.project_names_filter ?? [],
     environment_types_filter: webhook.environment_types_filter ?? [],
   }

@@ -1,6 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
+import posthog from 'posthog-js'
+import { useState } from 'react'
 import { slackBot, slackBotMutations } from '@qovery/shared/slack-bot/data-access'
-import { Button, Icon, useModalConfirmation } from '@qovery/shared/ui'
+import { Button, Icon, useModalConfirmation, toast } from '@qovery/shared/ui'
 import { pluralize, twMerge } from '@qovery/shared/util-js'
 import { useDeleteWebhook } from '../hooks/use-delete-webhook/use-delete-webhook'
 import { useEditWebhook } from '../hooks/use-edit-webhook/use-edit-webhook'
@@ -24,29 +26,44 @@ export function NotificationsActionBar({
   const queryClient = useQueryClient()
   const { mutateAsync: deleteWebhook } = useDeleteWebhook()
   const { mutateAsync: editWebhook } = useEditWebhook()
+  const [bulkPending, setBulkPending] = useState(false)
 
   const invalidateSlackRules = () =>
     queryClient.invalidateQueries({ queryKey: slackBot.alertRules({ organizationId }).queryKey })
 
   const handleBulkSetEnabled = async (enabled: boolean) => {
-    await Promise.allSettled(
-      selectedNotifications.map((n) => {
-        if (n.kind === 'slack') {
-          return slackBotMutations.updateAlertRule({
+    setBulkPending(true)
+    try {
+      const results = await Promise.allSettled(
+        selectedNotifications.map((n) => {
+          if (n.kind === 'slack') {
+            return slackBotMutations.updateAlertRule({
+              organizationId,
+              ruleId: n.rule.id,
+              payload: buildSlackPayload(n.rule, enabled),
+            })
+          }
+          const webhookRequest = buildWebhookPayload(n.webhook, enabled)
+          if (!webhookRequest) return Promise.resolve()
+          return editWebhook({
             organizationId,
-            ruleId: n.rule.id,
-            payload: buildSlackPayload(n.rule, enabled),
+            webhookId: n.webhook.id,
+            webhookRequest,
           })
-        }
-        return editWebhook({
-          organizationId,
-          webhookId: n.webhook.id,
-          webhookRequest: buildWebhookPayload(n.webhook, enabled),
         })
-      })
-    )
-    invalidateSlackRules()
-    onReset()
+      )
+      const failedCount = results.filter((r) => r.status === 'rejected').length
+      invalidateSlackRules()
+      if (failedCount > 0) {
+        toast('error', `Failed to update ${failedCount} ${pluralize(failedCount, 'notification')}`)
+      } else {
+        toast('success', `${selectedNotifications.length} ${pluralize(selectedNotifications.length, 'notification')} ${enabled ? 'resumed' : 'paused'}`)
+        posthog.capture('bulk-notifications-updated', { organization_id: organizationId, enabled, count: selectedNotifications.length })
+        onReset()
+      }
+    } finally {
+      setBulkPending(false)
+    }
   }
 
   const handleBulkDelete = () => {
@@ -57,7 +74,7 @@ export function NotificationsActionBar({
       confirmationAction: 'delete',
       name: 'these notifications',
       action: async () => {
-        await Promise.allSettled(
+        const results = await Promise.allSettled(
           selectedNotifications.map((n) => {
             if (n.kind === 'slack') {
               return slackBotMutations.deleteAlertRule({ organizationId, ruleId: n.rule.id })
@@ -65,8 +82,15 @@ export function NotificationsActionBar({
             return deleteWebhook({ organizationId, webhookId: n.webhook.id })
           })
         )
+        const failedCount = results.filter((r) => r.status === 'rejected').length
         invalidateSlackRules()
-        onReset()
+        if (failedCount > 0) {
+          toast('error', `Failed to delete ${failedCount} ${pluralize(failedCount, 'notification')}`)
+        } else {
+          toast('success', `${selectedNotifications.length} ${pluralize(selectedNotifications.length, 'notification')} deleted`)
+          posthog.capture('bulk-notifications-deleted', { organization_id: organizationId, count: selectedNotifications.length })
+          onReset()
+        }
       },
     })
   }
@@ -100,7 +124,7 @@ export function NotificationsActionBar({
                 </button>
               )}
               <div className="flex gap-3">
-                <Button size="md" variant="outline" className="items-center" onClick={() => handleBulkSetEnabled(true)}>
+                <Button size="md" variant="outline" className="items-center" disabled={bulkPending} onClick={() => handleBulkSetEnabled(true)}>
                   <Icon iconName="circle-play" />
                   Resume
                 </Button>
@@ -108,12 +132,13 @@ export function NotificationsActionBar({
                   size="md"
                   variant="outline"
                   className="items-center"
+                  disabled={bulkPending}
                   onClick={() => handleBulkSetEnabled(false)}
                 >
                   <Icon iconName="circle-pause" />
                   Pause
                 </Button>
-                <Button size="md" variant="outline" className="items-center text-negative" onClick={handleBulkDelete}>
+                <Button size="md" variant="outline" className="items-center text-negative" disabled={bulkPending} onClick={handleBulkDelete}>
                   <Icon iconName="trash" />
                   Delete
                 </Button>

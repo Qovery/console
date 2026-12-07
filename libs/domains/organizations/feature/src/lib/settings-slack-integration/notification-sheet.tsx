@@ -12,6 +12,7 @@ import { SLACK_BOT_API_URL } from '@qovery/shared/util-node-env'
 import { useCreateWebhook } from '../hooks/use-create-webhook/use-create-webhook'
 import { useEditWebhook } from '../hooks/use-edit-webhook/use-edit-webhook'
 import { useSlackNotificationForm } from '../hooks/use-slack-notification-form/use-slack-notification-form'
+import { WEBHOOK_SECRET_UNCHANGED } from './notification-utils'
 import {
   SlackClusterEvents,
   SlackEnvironmentEvents,
@@ -27,7 +28,9 @@ export type EditNotification =
 function NotificationSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-3 pt-6">
-      <p className="text-sm font-medium leading-5 text-neutral">{title}</p>
+      <Heading level={3} className="text-sm font-medium leading-5 text-neutral">
+        {title}
+      </Heading>
       {children}
     </div>
   )
@@ -105,7 +108,7 @@ export function NotificationSheet({
   const [webhookKind, setWebhookKind] = useState<string>(editWebhook?.kind ?? OrganizationWebhookKindEnum.STANDARD)
   const [projectNamesTags, setProjectNamesTags] = useState<string[]>(editWebhook?.project_names_filter ?? [])
   const [webhookEnvTypes, setWebhookEnvTypes] = useState<string[]>(
-    editWebhook?.environment_types_filter ?? ['PRODUCTION', 'STAGING']
+    editWebhook ? (editWebhook.environment_types_filter ?? []) : []
   )
   const [webhookEvents, setWebhookEvents] = useState<WebhookEventsState>({
     failure: editWebhook?.events?.includes(OrganizationWebhookEventEnum.FAILURE) ?? true,
@@ -117,8 +120,10 @@ export function NotificationSheet({
   const { mutateAsync: createWebhook, isLoading: isLoadingCreateWebhook } = useCreateWebhook()
   const { mutateAsync: editWebhookMutation, isLoading: isLoadingEditWebhook } = useEditWebhook()
 
-  // Validation & saving
-  const canSubmit = notificationType === 'slack' ? slack.canSubmit : webhookUrl.trim() !== ''
+  const hasWebhookEvents =
+    webhookEvents.failure || webhookEvents.started || webhookEvents.cancelled || webhookEvents.successful
+  const canSubmit =
+    notificationType === 'slack' ? slack.canSubmit : webhookUrl.trim() !== '' && hasWebhookEvents
 
   const saving = notificationType === 'slack' ? slack.saving : isLoadingCreateWebhook || isLoadingEditWebhook
 
@@ -134,10 +139,16 @@ export function NotificationSheet({
       if (webhookEvents.cancelled) webhookEventsList.push(OrganizationWebhookEventEnum.CANCELLED)
       if (webhookEvents.successful) webhookEventsList.push(OrganizationWebhookEventEnum.SUCCESSFUL)
 
+      const secretValue = webhookSecret
+        ? webhookSecret
+        : editWebhook?.target_secret_set
+          ? WEBHOOK_SECRET_UNCHANGED
+          : undefined
+
       const webhookRequest = {
         kind: webhookKind as OrganizationWebhookKindEnum,
         target_url: webhookUrl.trim(),
-        target_secret: webhookSecret || undefined,
+        target_secret: secretValue,
         description: notificationName.trim() || undefined,
         enabled: editWebhook?.enabled ?? true,
         events: webhookEventsList,
@@ -166,15 +177,19 @@ export function NotificationSheet({
   const title = isEditing ? 'Edit notification' : `Add ${scopeLabel} notification`
   const submitLabel = isEditing ? 'Save' : 'Create'
 
+  const guardedClose = () => {
+    if (!saving) onClose()
+  }
+
   return (
-    <div className="fixed inset-0 z-modal flex justify-end bg-background-overlay" onClick={onClose}>
+    <div className="fixed inset-0 z-modal flex justify-end bg-background-overlay" onClick={guardedClose}>
       <div className="h-full" onClick={(event) => event.stopPropagation()}>
         <Sheet
           open
           role="dialog"
           aria-modal
           className="flex w-[520px] max-w-[calc(100vw-24px)] flex-col shadow-none"
-          onClose={onClose}
+          onClose={guardedClose}
         >
           <header className="flex items-start justify-between gap-4 border-b border-neutral px-5 pb-4 pt-5">
             <Section className="min-w-0 gap-1">
@@ -189,7 +204,8 @@ export function NotificationSheet({
               size="xs"
               iconOnly
               aria-label="Close"
-              onClick={onClose}
+              disabled={saving}
+              onClick={guardedClose}
             >
               <Icon iconName="xmark" />
             </Button>
@@ -400,7 +416,7 @@ export function NotificationSheet({
           </div>
 
           <div className="flex justify-end gap-2 border-t border-neutral p-4">
-            <Button type="button" variant="plain" color="neutral" size="md" onClick={onClose}>
+            <Button type="button" variant="plain" color="neutral" size="md" disabled={saving} onClick={guardedClose}>
               Cancel
             </Button>
             <Button type="button" size="md" disabled={!canSubmit} loading={saving} onClick={handleSubmit}>

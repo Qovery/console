@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { IconEnum } from '@qovery/shared/enums'
 import { useDeleteSlackInstallation } from '@qovery/shared/slack-bot/feature'
-import { Badge, Button, DropdownMenu, Icon, Skeleton } from '@qovery/shared/ui'
+import { Badge, Button, DropdownMenu, Icon, Skeleton, useModalConfirmation } from '@qovery/shared/ui'
 import { queries } from '@qovery/state/util-queries'
 
 export function SlackWorkspaceBanner({
@@ -21,6 +21,7 @@ export function SlackWorkspaceBanner({
   })
 
   const deleteInstallation = useDeleteSlackInstallation({ organizationId })
+  const { openModalConfirmation } = useModalConfirmation()
 
   const activeInstallations = installations.filter((i) => i.active && !i.error_state)
   const hasInstallation = activeInstallations.length > 0
@@ -34,7 +35,7 @@ export function SlackWorkspaceBanner({
     )
   }
 
-  if (isError) {
+  if (isError && !hasInstallation) {
     return (
       <div className="inline-flex items-center gap-3 rounded-md border border-neutral px-4 py-2">
         <Icon iconName="slack" iconStyle="brands" className="text-lg" />
@@ -72,11 +73,11 @@ export function SlackWorkspaceBanner({
       <DropdownMenu.Trigger asChild>
         <button
           type="button"
-          className="flex w-[60%] items-center justify-between rounded-md border border-neutral px-4 py-3 transition-colors hover:bg-surface-neutral-subtle focus:outline-none"
+          className="flex w-[60%] items-center justify-between rounded-md border border-neutral px-4 py-3 transition-colors hover:bg-surface-neutral-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
         >
-          <div className="flex items-center gap-3">
-            <Icon iconName="slack" iconStyle="brands" className="text-lg" />
-            <span className="text-sm font-medium text-neutral">{firstInstallation.slack_team_name}</span>
+          <div className="flex min-w-0 items-center gap-3">
+            <Icon iconName="slack" iconStyle="brands" className="shrink-0 text-lg" />
+            <span className="truncate text-sm font-medium text-neutral">{firstInstallation.slack_team_name}</span>
           </div>
           <div className="flex items-center gap-2">
             <Badge size="base" color="green" variant="surface" className="gap-1 font-medium">
@@ -94,7 +95,16 @@ export function SlackWorkspaceBanner({
         <DropdownMenu.Item
           color="red"
           icon={<Icon iconName="link-slash" />}
-          onSelect={() => deleteInstallation.mutate()}
+          onSelect={() =>
+            openModalConfirmation({
+              title: 'Disconnect Slack workspace',
+              description: 'This will remove the Slack integration and all associated notification rules. To confirm, please type:',
+              confirmationMethod: 'action',
+              confirmationAction: 'disconnect',
+              name: firstInstallation.slack_team_name,
+              action: () => deleteInstallation.mutateAsync(),
+            })
+          }
         >
           Disconnect workspace
         </DropdownMenu.Item>

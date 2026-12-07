@@ -49,9 +49,9 @@ function NotificationTable({
 }) {
   const { data: projects } = useProjects({ organizationId })
   const { data: clusters } = useClusters({ organizationId })
-  const { data: webhooks = [] } = useWebhooks({ organizationId })
+  const { data: webhooks = [], isLoading: isLoadingWebhooks, isError: isErrorWebhooks } = useWebhooks({ organizationId })
 
-  const { data: alertRules = [] } = useQuery({
+  const { data: alertRules = [], isLoading: isLoadingAlertRules, isError: isErrorAlertRules } = useQuery({
     ...queries.slackBot.alertRules({ organizationId }),
     enabled: !!SLACK_BOT_API_URL,
   })
@@ -60,6 +60,9 @@ function NotificationTable({
     ...queries.slackBot.channels({ organizationId }),
     enabled: !!SLACK_BOT_API_URL,
   })
+
+  const isLoading = isLoadingWebhooks || (!!SLACK_BOT_API_URL && isLoadingAlertRules)
+  const isError = isErrorWebhooks || isErrorAlertRules
 
   const channelNameMap = useMemo(() => new Map(channels.map((ch) => [ch.id, ch.name])), [channels])
   const [search, setSearch] = useState('')
@@ -76,17 +79,17 @@ function NotificationTable({
     ]
 
     const typeFilter = filter.find((f) => f.key === 'type')?.value
-    if (typeFilter) {
+    if (typeFilter && typeFilter !== 'ALL') {
       items = items.filter((n) => getType(n) === typeFilter)
     }
 
     const targetFilter = filter.find((f) => f.key === 'target')?.value
-    if (targetFilter) {
+    if (targetFilter && targetFilter !== 'ALL') {
       items = items.filter((n) => getTarget(n) === targetFilter)
     }
 
     if (search.trim()) {
-      const q = search.toLowerCase()
+      const q = search.trim().toLowerCase()
       items = items.filter((n) => {
         const name = getName(n).toLowerCase()
         const dest = getDestination(n).toLowerCase()
@@ -151,6 +154,22 @@ function NotificationTable({
     []
   )
 
+  if (isLoading) {
+    return <TableSkeleton />
+  }
+
+  if (isError) {
+    return (
+      <div className="flex flex-col items-center justify-center overflow-hidden rounded border border-dashed border-neutral bg-surface-neutral p-10 text-center">
+        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg border border-dashed border-neutral">
+          <Icon iconName="triangle-exclamation" className="text-xl text-negative" />
+        </div>
+        <p className="font-medium">Failed to load notifications</p>
+        <p className="text-sm text-neutral-subtle">Something went wrong. Please refresh the page to try again.</p>
+      </div>
+    )
+  }
+
   if (alertRules.length === 0 && webhooks.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center overflow-hidden rounded border border-dashed border-neutral bg-surface-neutral p-10 text-center">
@@ -180,18 +199,27 @@ function NotificationTable({
         <div className="absolute left-0 top-0 z-10 flex h-11 w-[4%] items-center justify-center">
           <Checkbox
             checked={
-              notifications.length > 0 && selectedIds.size === notifications.length
+              notifications.length > 0 &&
+              notifications.every((n) => selectedIds.has(getNotificationId(n)))
                 ? true
-                : selectedIds.size > 0
+                : notifications.some((n) => selectedIds.has(getNotificationId(n)))
                   ? 'indeterminate'
                   : false
             }
             onCheckedChange={(checked) => {
               if (checked === 'indeterminate') return
               if (checked) {
-                setSelectedIds(new Set(notifications.map(getNotificationId)))
+                setSelectedIds((prev) => {
+                  const next = new Set(prev)
+                  for (const n of notifications) next.add(getNotificationId(n))
+                  return next
+                })
               } else {
-                setSelectedIds(new Set())
+                setSelectedIds((prev) => {
+                  const next = new Set(prev)
+                  for (const n of notifications) next.delete(getNotificationId(n))
+                  return next
+                })
               }
             }}
           />
@@ -262,12 +290,6 @@ export function SettingsSlackIntegration() {
   const [filter, setFilter] = useState<TableFilterProps[]>([])
   const pricingClient = usePricingClient()
 
-  const { data: installations = [] } = useQuery({
-    ...queries.slackBot.installations({ organizationId }),
-    enabled: !!SLACK_BOT_API_URL,
-  })
-  const hasSlackInstallation = installations.some((i) => i.active && !i.error_state)
-
   const addToSlack = () => {
     if (!SLACK_BOT_API_URL) return
     posthog.capture('slack-workspace-connect-clicked', { organization_id: organizationId })
@@ -290,12 +312,14 @@ export function SettingsSlackIntegration() {
               </Button>
             </DropdownMenu.Trigger>
             <DropdownMenu.Content align="end">
-              <DropdownMenu.Item
-                icon={<Icon iconName="cube" />}
-                onSelect={() => setSheetState({ open: true, defaultScope: 'CLUSTER' })}
-              >
-                Clusters
-              </DropdownMenu.Item>
+              {SLACK_BOT_API_URL && (
+                <DropdownMenu.Item
+                  icon={<Icon iconName="cube" />}
+                  onSelect={() => setSheetState({ open: true, defaultScope: 'CLUSTER' })}
+                >
+                  Clusters
+                </DropdownMenu.Item>
+              )}
               <DropdownMenu.Item
                 icon={<Icon iconName="layer-group" />}
                 onSelect={() => setSheetState({ open: true, defaultScope: 'ENVIRONMENT' })}

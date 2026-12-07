@@ -101,7 +101,11 @@ export function groupBy<T>(
         } else {
           // reset with default filter
           setCurrentFilter(defaultValue)
-          setFilter && setFilter([])
+          setFilter &&
+            setFilter((prev) => [
+              ...prev.filter((currentValue) => currentValue.key !== property),
+              { key: property, value: defaultValue },
+            ])
         }
       },
     }))
