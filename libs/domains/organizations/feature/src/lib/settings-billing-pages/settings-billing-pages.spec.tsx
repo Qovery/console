@@ -6,6 +6,11 @@ import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { BillingSettingsView, InvoicesView, SettingsBillingSettings, SettingsInvoices } from './settings-billing-pages'
 
 const mockNavigate = jest.fn()
+let mockIsQoveryAdmin = false
+
+jest.mock('@qovery/shared/iam/feature', () => ({
+  useUserRole: () => ({ roles: [], loading: false, isQoveryAdminUser: mockIsQoveryAdmin }),
+}))
 
 jest.mock('posthog-js/react', () => ({
   useFeatureFlagEnabled: jest.fn(),
@@ -213,6 +218,21 @@ describe('BillingSettingsView', () => {
       to: '/organization/$organizationId/settings/invoices',
       params: { organizationId: 'org-northwind' },
     })
+  })
+
+  it('should not offer a Qovery admin, who reads billing only, the promo code field', async () => {
+    mockIsQoveryAdmin = true
+    const client = mockPricingClient()
+    jest.mocked(usePricingClient).mockReturnValue({
+      ...client,
+      previewPromoCode: jest.fn(),
+      redeemPromoCode: jest.fn(),
+    })
+    renderWithProviders(<BillingSettingsView />)
+
+    expect(await screen.findByText(/Visa ending in 4242/)).toBeInTheDocument()
+    expect(screen.queryByText('Redeem a code')).not.toBeInTheDocument()
+    mockIsQoveryAdmin = false
   })
 
   it('should show members one line', async () => {

@@ -1,4 +1,5 @@
-import { BillingError, type PricingClient, type Promotion } from '@qovery/shared/billing/data-access'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { BillingError, type PricingClient, type Promotion, billing } from '@qovery/shared/billing/data-access'
 import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { PromotionCard } from './promo-code'
 import { localDate } from './utils/format'
@@ -35,8 +36,10 @@ function client(running: Promotion | null, preview?: () => Promise<{ eligible: b
   }
 }
 
-const card = (c: ReturnType<typeof client>) =>
-  renderWithProviders(<PromotionCard organizationId="org-1" client={c as unknown as PricingClient} />)
+const card = (c: ReturnType<typeof client>, readOnly?: boolean) =>
+  renderWithProviders(
+    <PromotionCard organizationId="org-1" client={c as unknown as PricingClient} readOnly={readOnly} />
+  )
 
 describe('PromotionCard', () => {
   it('checks a code first, then redeems it and shows the active promotion', async () => {
@@ -67,6 +70,25 @@ describe('PromotionCard', () => {
       )
     ).toBeInTheDocument()
     expect(screen.queryByLabelText('Promo code')).not.toBeInTheDocument()
+  })
+
+  it('does not name a next plan when the offered plan can go on at full price', async () => {
+    const continues: Promotion = {
+      ...promotion,
+      then: {
+        kind: 'continue',
+        plan: 'FREE_2026',
+        plan_name: 'Free',
+        detail: 'Then Starter goes on at full price if a card is on file; otherwise your organization moves to Free.',
+      },
+    }
+    const { userEvent } = card(client(null, async () => ({ eligible: true, promotion: continues })))
+    await userEvent.type(await screen.findByLabelText('Promo code'), 'ALANHACK2026')
+    await userEvent.click(screen.getByRole('button', { name: 'Check code' }))
+
+    expect(await screen.findByText(continues.then.detail)).toBeInTheDocument()
+    expect(screen.queryByText('After')).not.toBeInTheDocument()
+    expect(screen.queryByText('Free')).not.toBeInTheDocument()
   })
 
   it('says in plain words why a code is refused, and redeems nothing', async () => {
@@ -126,6 +148,39 @@ describe('PromotionCard', () => {
     c.billingUsage.mockResolvedValue({ access: 'billing', promotion })
     answerRedeem({ redeemed: true, promotion })
     expect(await screen.findByText('Active promotion')).toBeInTheDocument()
+  })
+
+  it('shows a read-only Qovery admin the running offer, never the field', async () => {
+    card(client(promotion), true)
+    expect(await screen.findByText('Active promotion')).toBeInTheDocument()
+  })
+
+  it('shows a read-only Qovery admin nothing when no offer runs', async () => {
+    const c = client(null)
+    card(c, true)
+    await waitFor(() => expect(c.billingUsage).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByLabelText('Loading')).not.toBeInTheDocument())
+    expect(screen.queryByLabelText('Promo code')).not.toBeInTheDocument()
+    expect(screen.queryByText('Redeem a code')).not.toBeInTheDocument()
+  })
+
+  it('reads the promotion again on a later visit instead of showing a stale one', async () => {
+    const c = client(promotion)
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    // An earlier visit cached a promotion that has since ended.
+    queryClient.setQueryData(
+      billing.usage({ client: c as unknown as PricingClient, organizationId: 'org-1' }).queryKey,
+      { access: 'billing' },
+      { updatedAt: Date.now() - 60_000 }
+    )
+    renderWithProviders(
+      <QueryClientProvider client={queryClient}>
+        <PromotionCard organizationId="org-1" client={c as unknown as PricingClient} />
+      </QueryClientProvider>
+    )
+
+    expect(await screen.findByText('Active promotion')).toBeInTheDocument()
+    expect(c.billingUsage).toHaveBeenCalledTimes(1)
   })
 
   it('says the promotion could not be loaded, and loads it again on Retry', async () => {

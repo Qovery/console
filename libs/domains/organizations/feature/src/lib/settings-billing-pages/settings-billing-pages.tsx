@@ -1,5 +1,6 @@
 import { useParams } from '@tanstack/react-router'
 import { BillingSettingsPage, InvoicesPage, usePricingClient } from '@qovery/shared/billing/feature'
+import { useUserRole } from '@qovery/shared/iam/feature'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
 import { SettingsBillingDetails } from '../settings-billing-details/settings-billing-details'
 import { SettingsBillingSummary } from '../settings-billing-summary/settings-billing-summary'
@@ -32,10 +33,17 @@ export function BillingSettingsView() {
   const { organizationId = '' } = useParams({ strict: false })
   const client = usePricingClient()
   const goTo = useBillingNavigate(organizationId)
+  // pricing-api lets Qovery admins read a customer's billing, never change it.
+  const { isQoveryAdminUser } = useUserRole()
 
   return (
     <BillingPageLayout title="Billing" description="How you pay, and what your invoices carry.">
-      <BillingSettingsPage organizationId={organizationId} client={client} onNavigate={goTo} />
+      <BillingSettingsPage
+        organizationId={organizationId}
+        client={client}
+        onNavigate={goTo}
+        readOnly={isQoveryAdminUser}
+      />
     </BillingPageLayout>
   )
 }

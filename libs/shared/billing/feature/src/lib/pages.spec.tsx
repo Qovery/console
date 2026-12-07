@@ -199,6 +199,60 @@ describe('BillingSettingsPage', () => {
     expect(billingUsage).toHaveBeenCalledTimes(1)
   })
 
+  it('should let the owner of an organization with no billing account yet redeem a first code', async () => {
+    const promotion = {
+      code: 'AIHEALTHHACK2026',
+      summary: '3 months of Starter free',
+      plan: 'STARTER_2026',
+      plan_name: 'Starter',
+      percent_off: 100,
+      months: 3,
+      grants: [],
+      starts_at: '2026-12-07T10:00:00Z',
+      ends_at: '2027-03-07T10:00:00Z',
+      then: { kind: 'free' as const, plan: 'FREE_2026', plan_name: 'Free', detail: 'Then the Free plan.' },
+    }
+    let linked = false
+    const billingUsage = jest.fn(async () => {
+      if (!linked) throw new BillingError(404, 'ORGANIZATION_NOT_LINKED', 'organization org-1 has no billing plan yet')
+      return { access: 'billing', promotion }
+    })
+    const redeemPromoCode = jest.fn(async () => {
+      linked = true
+      return { redeemed: true, promotion }
+    })
+    const promo = client({
+      billingUsage,
+      previewPromoCode: jest.fn().mockResolvedValue({ eligible: true, promotion }),
+      redeemPromoCode,
+    })
+    const { userEvent } = renderWithProviders(
+      <BillingSettingsPage organizationId="org-1" client={promo} alerts={false} />
+    )
+
+    expect(await screen.findByText(/Billing is not set up for this organization yet/)).toBeInTheDocument()
+    expect(screen.queryByText('Billing access could not be loaded')).not.toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Promo code'), 'AIHEALTHHACK2026')
+    await userEvent.click(screen.getByRole('button', { name: 'Check code' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Redeem' }))
+
+    expect(redeemPromoCode).toHaveBeenCalledWith('org-1', 'AIHEALTHHACK2026')
+    expect(await screen.findByText('Active promotion')).toBeInTheDocument()
+    expect(await screen.findByText(/Visa ending in 4242/)).toBeInTheDocument()
+  })
+
+  it('should keep the promo code field from a read-only Qovery admin of an unlinked organization', async () => {
+    const promo = client({
+      billingUsage: jest.fn().mockRejectedValue(new BillingError(404, 'ORGANIZATION_NOT_LINKED', 'no billing plan')),
+      previewPromoCode: jest.fn(),
+      redeemPromoCode: jest.fn(),
+    })
+    renderWithProviders(<BillingSettingsPage organizationId="org-1" client={promo} alerts={false} readOnly />)
+
+    expect(await screen.findByText('This organization is not linked to a billing account.')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Promo code')).not.toBeInTheDocument()
+  })
+
   it('should say an internal organization has nothing to manage', async () => {
     const internal = client({
       awsMarketplace: jest.fn().mockResolvedValue({ ...aws, billing_channel: 'internal' }),
