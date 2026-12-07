@@ -97,6 +97,8 @@ function SelectImageVersion({
           ),
         isDisabled: version === 'latest',
       })) ?? []
+  const optionsWithValue =
+    value && !options.some((option) => option.value === value) ? [{ value, label: value }, ...options] : options
 
   return isFetching ? (
     <div className="flex h-14 justify-center">
@@ -105,11 +107,16 @@ function SelectImageVersion({
   ) : options.length > 0 ? (
     <InputSelect
       label="Version"
-      options={options}
-      filterOption="startsWith"
+      options={optionsWithValue}
+      filterOption="fuzzy"
       isSearchable
+      isCreatable
+      isValidNewOption={(inputValue) => {
+        const tag = inputValue.trim()
+        return tag !== '' && tag !== 'latest' && !optionsWithValue.some((option) => option.value === tag)
+      }}
       portal
-      onChange={(value) => onChange(value as string)}
+      onChange={(value) => onChange((value as string).trim())}
       value={value}
       hint="Image tag shall be unique (no ‘main’, ‘dev’, ‘master’)"
     />
