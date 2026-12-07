@@ -30,7 +30,7 @@ export type EditNotification =
 
 function NotificationSection({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-4 pt-4">
+    <div className="flex flex-col gap-3 pt-6">
       <p className="text-sm font-medium leading-5 text-neutral">{title}</p>
       {children}
     </div>
@@ -204,6 +204,7 @@ export function NotificationSheet({
               />
 
               <InputSelect
+                portal
                 label="Type"
                 options={[
                   { label: 'Slack', value: 'slack' },
@@ -222,6 +223,7 @@ export function NotificationSheet({
                   ) : (
                     <>
                       <InputSelect
+                        portal
                         label="Channel"
                         options={slack.channelOptions}
                         value={slack.selectedChannel}
@@ -229,6 +231,7 @@ export function NotificationSheet({
                         isSearchable
                       />
                       <InputSelect
+                        portal
                         label="Mentions"
                         options={slack.slackUserOptions}
                         value={slack.mentions}
@@ -239,6 +242,7 @@ export function NotificationSheet({
                       />
                       {isEditing && (
                         <InputSelect
+                          portal
                           label="Scope"
                           options={SCOPE_OPTIONS}
                           value={slack.scope}
@@ -260,6 +264,7 @@ export function NotificationSheet({
                     onChange={(e) => setWebhookUrl(e.currentTarget.value)}
                   />
                   <InputSelect
+                    portal
                     label="Kind"
                     options={[
                       {
@@ -297,6 +302,7 @@ export function NotificationSheet({
               {notificationType === 'slack' && slack.scope === 'ENVIRONMENT' && (
                 <>
                   <InputSelect
+                    portal
                     label="Project"
                     options={slack.projectOptions}
                     value={slack.selectedProjectIds}
@@ -310,6 +316,7 @@ export function NotificationSheet({
                   />
                   {slack.selectedProjectIds.length === 1 && (
                     <InputSelect
+                      portal
                       label="Environment"
                       options={slack.environmentOptions}
                       value={slack.selectedEnvironmentIds}
@@ -324,6 +331,7 @@ export function NotificationSheet({
 
               {notificationType === 'slack' && slack.scope === 'CLUSTER' && (
                 <InputSelect
+                  portal
                   label="Clusters"
                   options={slack.clusterOptions}
                   value={slack.selectedClusterIds}
@@ -351,6 +359,7 @@ export function NotificationSheet({
 
               {notificationType === 'slack' && slack.scope === 'ENVIRONMENT' && (
                 <InputSelect
+                  portal
                   label="Environment type filter"
                   options={ENV_TYPES.map((t) => ({ label: t, value: t }))}
                   value={slack.envTypes}
@@ -362,6 +371,7 @@ export function NotificationSheet({
 
               {notificationType === 'webhook' && (
                 <InputSelect
+                  portal
                   label="Environment type filter"
                   options={ENV_TYPES.map((t) => ({ label: t, value: t }))}
                   value={webhookEnvTypes}

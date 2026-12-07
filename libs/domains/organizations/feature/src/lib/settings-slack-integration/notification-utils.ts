@@ -28,26 +28,32 @@ export function getTarget(n: UnifiedNotification): string {
   return 'Services'
 }
 
-export function getEventCount(n: UnifiedNotification): number {
+export function getEventLabels(n: UnifiedNotification): string[] {
   if (n.kind === 'slack') {
     if (n.rule.scope === 'CLUSTER') {
       return [
-        n.rule.alert_cluster_deploy_failed,
-        n.rule.alert_cluster_deploy_successful,
-        n.rule.alert_cluster_credentials,
-        n.rule.alert_cluster_maintenance,
-      ].filter(Boolean).length
+        n.rule.alert_cluster_deploy_failed && 'Deploy failed',
+        n.rule.alert_cluster_deploy_successful && 'Deploy success',
+        n.rule.alert_cluster_credentials && 'Credentials',
+        n.rule.alert_cluster_maintenance && 'Maintenance',
+      ].filter((v): v is string => !!v)
     }
     return [
-      n.rule.alert_deployment_failed,
-      n.rule.alert_failure_loop,
-      n.rule.alert_recovered,
-      n.rule.alert_deployment_started,
-      n.rule.alert_deployment_cancelled,
-      n.rule.alert_deployment_successful,
-    ].filter(Boolean).length
+      n.rule.alert_deployment_failed && 'Failed',
+      n.rule.alert_failure_loop && 'Loop',
+      n.rule.alert_recovered && 'Recovered',
+      n.rule.alert_deployment_started && 'Started',
+      n.rule.alert_deployment_cancelled && 'Cancelled',
+      n.rule.alert_deployment_successful && 'Success',
+    ].filter((v): v is string => !!v)
   }
-  return n.webhook.events?.length ?? 0
+  const webhookLabels: Record<string, string> = {
+    DEPLOYMENT_FAILURE: 'Failed',
+    DEPLOYMENT_STARTED: 'Started',
+    DEPLOYMENT_CANCELLED: 'Cancelled',
+    DEPLOYMENT_SUCCESSFUL: 'Success',
+  }
+  return (n.webhook.events ?? []).map((e) => webhookLabels[e] ?? e)
 }
 
 export function getFilters(

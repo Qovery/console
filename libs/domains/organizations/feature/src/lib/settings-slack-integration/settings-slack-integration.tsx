@@ -166,7 +166,7 @@ function NotificationTable({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
-        <span className="text-sm font-medium text-neutral">
+        <span className="text-base font-medium text-neutral">
           Active notifications ({alertRules.length + webhooks.length})
         </span>
         <InputSearch

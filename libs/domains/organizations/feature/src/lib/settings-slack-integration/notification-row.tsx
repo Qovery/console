@@ -8,7 +8,7 @@ import {
   buildSlackPayload,
   buildWebhookPayload,
   getDestination,
-  getEventCount,
+  getEventLabels,
   getFilters,
   getName,
   getTarget,
@@ -18,13 +18,9 @@ import {
 function FiltersBadge({ filters }: { filters: string[] }) {
   const label = filters.length === 0 ? 'All' : filters.length === 1 ? filters[0] : `${filters.length} filters`
 
-  const button = (
-    <Button type="button" variant="outline" color="neutral" size="xs" className="cursor-default whitespace-nowrap">
-      {label}
-    </Button>
-  )
+  const tag = <span className="inline-flex items-center whitespace-nowrap rounded border border-neutral px-2 py-0.5 text-xs text-neutral">{label}</span>
 
-  if (filters.length <= 1) return button
+  if (filters.length <= 1) return tag
 
   return (
     <Tooltip
@@ -36,7 +32,29 @@ function FiltersBadge({ filters }: { filters: string[] }) {
         </ul>
       }
     >
-      {button}
+      {tag}
+    </Tooltip>
+  )
+}
+
+function EventsBadge({ events }: { events: string[] }) {
+  const label = events.length === 0 ? 'None' : events.length === 1 ? events[0] : `${events.length} events`
+
+  const tag = <span className="inline-flex items-center whitespace-nowrap rounded border border-neutral px-2 py-0.5 text-xs text-neutral">{label}</span>
+
+  if (events.length <= 1) return tag
+
+  return (
+    <Tooltip
+      content={
+        <ul className="flex flex-col gap-1">
+          {events.map((e) => (
+            <li key={e}>{e}</li>
+          ))}
+        </ul>
+      }
+    >
+      {tag}
     </Tooltip>
   )
 }
@@ -72,7 +90,7 @@ export function NotificationRow({
   const name = getName(notification)
   const destination = getDestination(notification)
   const filters = getFilters(notification, projects, clusters)
-  const eventCount = getEventCount(notification)
+  const eventLabels = getEventLabels(notification)
   const isSlack = notification.kind === 'slack'
 
   const handleEdit = () => {
@@ -115,10 +133,10 @@ export function NotificationRow({
       className="grid h-14 items-center border-b border-neutral text-sm text-neutral last:border-b-0 hover:bg-surface-neutral-subtle"
       style={{ gridTemplateColumns: COLUMNS_WIDTH }}
     >
-      <div className="flex items-center justify-center">
+      <div className="flex items-center justify-center border-r border-neutral">
         <Checkbox checked={selected} onCheckedChange={() => onToggleSelect()} />
       </div>
-      <div className="flex min-w-0 items-center gap-2 px-4">
+      <div className="flex min-w-0 items-center gap-2 border-r border-neutral px-4">
         <span className="truncate font-medium">
           <Truncate truncateLimit={24} text={name} />
         </span>
@@ -128,7 +146,7 @@ export function NotificationRow({
           <Icon iconName="circle-pause" className="shrink-0 text-xs text-neutral-subtle" />
         )}
       </div>
-      <div className="flex min-w-0 items-center gap-2 px-4">
+      <div className="flex min-w-0 items-center gap-2 border-r border-neutral px-4">
         {isSlack ? (
           <Icon iconName="slack" iconStyle="brands" className="shrink-0 text-sm" />
         ) : (
@@ -136,14 +154,16 @@ export function NotificationRow({
         )}
         <span className="truncate">{getType(notification)}</span>
       </div>
-      <div className="min-w-0 truncate px-4 text-neutral-subtle">
+      <div className="min-w-0 truncate border-r border-neutral px-4 text-neutral-subtle">
         <Truncate truncateLimit={24} text={destination} />
       </div>
-      <div className="min-w-0 px-4 text-neutral-subtle">{getTarget(notification)}</div>
-      <div className="min-w-0 px-4">
+      <div className="min-w-0 border-r border-neutral px-4 text-neutral-subtle">{getTarget(notification)}</div>
+      <div className="min-w-0 border-r border-neutral px-4">
         <FiltersBadge filters={filters} />
       </div>
-      <div className="min-w-0 px-4 text-neutral-subtle">{eventCount} events</div>
+      <div className="min-w-0 border-r border-neutral px-4">
+        <EventsBadge events={eventLabels} />
+      </div>
       <div className="flex items-center justify-end gap-1 px-4">
         <Button variant="outline" iconOnly color="neutral" size="sm" aria-label="Edit" onClick={handleEdit}>
           <Icon iconName="pen" iconStyle="regular" />
