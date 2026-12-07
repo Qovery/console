@@ -21,7 +21,7 @@ export function redirectLegacyBillingEmailLinks({
 }) {
   if (new URLSearchParams(search).get('section') === 'emails') {
     throw redirect({
-      to: '/organization/$organizationId/settings/notifications/billing',
+      to: '/organization/$organizationId/settings/notifications',
       params: { organizationId: params.organizationId },
       replace: true,
     })

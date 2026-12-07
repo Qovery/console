@@ -47,7 +47,7 @@ const organizationSettingsUrl = (organizationId: string) => `/organization/${org
 
 const membersSettingsUrl = (organizationId: string) => `${organizationSettingsUrl(organizationId)}/members`
 
-const webhookSettingsUrl = (organizationId: string) => `${organizationSettingsUrl(organizationId)}/webhook`
+const webhookSettingsUrl = (organizationId: string) => `${organizationSettingsUrl(organizationId)}/notifications`
 
 const containerRegistriesSettingsUrl = (organizationId: string) =>
   `${organizationSettingsUrl(organizationId)}/container-registries`

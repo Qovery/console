@@ -37,7 +37,7 @@ export function SlackInstallationList({
 }: {
   organizationId: string
   onConnectSlack: () => void
-  children: (hasInstallation: boolean, onAddRule: () => void) => ReactNode
+  children: (hasInstallation: boolean) => ReactNode
 }) {
   const { openModal, closeModal } = useModal()
   const { data: projects } = useProjects({ organizationId })
@@ -68,26 +68,12 @@ export function SlackInstallationList({
   const hasInstallation = activeInstallations.length > 0
   const firstInstallation = activeInstallations[0]
 
-  const openAddRuleModal = () => {
-    if (!firstInstallation) return
-    openModal({
-      content: (
-        <AlertRuleForm
-          organizationId={organizationId}
-          installationId={firstInstallation.id}
-          onSaved={closeModal}
-          onCancel={closeModal}
-        />
-      ),
-    })
-  }
-
   const isLoading = isLoadingInstallations || isLoadingRules
 
   if (isLoading) {
     return (
       <>
-        {children(false, openAddRuleModal)}
+        {children(false)}
         <div className="max-w-content-with-navigation-left">
           <SlackIntegrationSkeleton />
         </div>
@@ -98,7 +84,7 @@ export function SlackInstallationList({
   if (isInstallationsError) {
     return (
       <>
-        {children(false, openAddRuleModal)}
+        {children(false)}
         <div className="max-w-content-with-navigation-left">
           <div className="flex flex-col items-center justify-center overflow-hidden rounded border border-dashed border-neutral bg-surface-neutral p-10 text-center">
             <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg border border-dashed border-neutral">
@@ -121,7 +107,7 @@ export function SlackInstallationList({
   if (!hasInstallation) {
     return (
       <>
-        {children(false, openAddRuleModal)}
+        {children(false)}
         <div className="max-w-content-with-navigation-left">
           <div className="flex flex-col items-center justify-center overflow-hidden rounded border border-dashed border-neutral bg-surface-neutral p-10 text-center">
             <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg border border-dashed border-neutral">
@@ -143,7 +129,7 @@ export function SlackInstallationList({
 
   return (
     <>
-      {children(true, openAddRuleModal)}
+      {children(true)}
       <div className="max-w-content-with-navigation-left">
         <div className="flex flex-col gap-6">
           <BlockContent title="Workspace" classNameContent="p-0">
@@ -178,13 +164,23 @@ export function SlackInstallationList({
               <ul className="flex flex-col">
                 {alertRules.map((rule) => {
                   const channelName = channelNameMap.get(rule.slack_channel_id)
-                  const alertTypes = [
-                    rule.alert_deployment_failed && 'Failed',
-                    rule.alert_failure_loop && 'Loop',
-                    rule.alert_recovered && 'Recovered',
-                  ]
-                    .filter(Boolean)
-                    .join(', ')
+                  const alertTypes =
+                    rule.scope === 'CLUSTER'
+                      ? [
+                          rule.alert_cluster_deploy_failed && 'Deploy failed',
+                          rule.alert_cluster_deploy_successful && 'Deploy success',
+                          rule.alert_cluster_credentials && 'Credentials',
+                          rule.alert_cluster_maintenance && 'Maintenance',
+                        ]
+                          .filter(Boolean)
+                          .join(', ')
+                      : [
+                          rule.alert_deployment_failed && 'Failed',
+                          rule.alert_failure_loop && 'Loop',
+                          rule.alert_recovered && 'Recovered',
+                        ]
+                          .filter(Boolean)
+                          .join(', ')
 
                   return (
                     <li

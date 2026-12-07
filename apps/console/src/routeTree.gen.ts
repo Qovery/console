@@ -33,7 +33,6 @@ import { Route as AuthenticatedOrganizationOrganizationIdSettingsIndexRouteImpor
 import { Route as AuthenticatedOrganizationOrganizationIdAlertsIndexRouteImport } from './routes/_authenticated/organization/$organizationId/alerts/index'
 import { Route as AuthenticatedOrganizationOrganizationIdAgentsIndexRouteImport } from './routes/_authenticated/organization/$organizationId/agents/index'
 import { Route as AuthenticatedOrganizationOrganizationIdClusterIdIndexRouteImport } from './routes/_authenticated/organization/$organizationId/$clusterId/index'
-import { Route as AuthenticatedOrganizationOrganizationIdSettingsWebhookRouteImport } from './routes/_authenticated/organization/$organizationId/settings/webhook'
 import { Route as AuthenticatedOrganizationOrganizationIdSettingsUsageRouteImport } from './routes/_authenticated/organization/$organizationId/settings/usage'
 import { Route as AuthenticatedOrganizationOrganizationIdSettingsSkillsRouteImport } from './routes/_authenticated/organization/$organizationId/settings/skills'
 import { Route as AuthenticatedOrganizationOrganizationIdSettingsPolicyApiTokenRouteImport } from './routes/_authenticated/organization/$organizationId/settings/policy-api-token'
@@ -81,8 +80,6 @@ import { Route as AuthenticatedOrganizationOrganizationIdSettingsSkillPresetsUsa
 import { Route as AuthenticatedOrganizationOrganizationIdSettingsSkillPresetsNewRouteImport } from './routes/_authenticated/organization/$organizationId/settings/skill-presets/new'
 import { Route as AuthenticatedOrganizationOrganizationIdSettingsSkillPresetsLoadsRouteImport } from './routes/_authenticated/organization/$organizationId/settings/skill-presets/loads'
 import { Route as AuthenticatedOrganizationOrganizationIdSettingsSkillPresetsAssignmentsRouteImport } from './routes/_authenticated/organization/$organizationId/settings/skill-presets/assignments'
-import { Route as AuthenticatedOrganizationOrganizationIdSettingsNotificationsSlackRouteImport } from './routes/_authenticated/organization/$organizationId/settings/notifications/slack'
-import { Route as AuthenticatedOrganizationOrganizationIdSettingsNotificationsBillingRouteImport } from './routes/_authenticated/organization/$organizationId/settings/notifications/billing'
 import { Route as AuthenticatedOrganizationOrganizationIdSettingsAgentsTokensRouteImport } from './routes/_authenticated/organization/$organizationId/settings/agents/tokens'
 import { Route as AuthenticatedOrganizationOrganizationIdSettingsAgentsMcpsRouteImport } from './routes/_authenticated/organization/$organizationId/settings/agents/mcps'
 import { Route as AuthenticatedOrganizationOrganizationIdProjectProjectIdVariablesRouteImport } from './routes/_authenticated/organization/$organizationId/project/$projectId/variables'
@@ -393,13 +390,6 @@ const AuthenticatedOrganizationOrganizationIdClusterIdIndexRoute =
     id: '/$clusterId/',
     path: '/$clusterId/',
     getParentRoute: () => AuthenticatedOrganizationOrganizationIdRouteRoute,
-  } as any)
-const AuthenticatedOrganizationOrganizationIdSettingsWebhookRoute =
-  AuthenticatedOrganizationOrganizationIdSettingsWebhookRouteImport.update({
-    id: '/webhook',
-    path: '/webhook',
-    getParentRoute: () =>
-      AuthenticatedOrganizationOrganizationIdSettingsRouteRoute,
   } as any)
 const AuthenticatedOrganizationOrganizationIdSettingsUsageRoute =
   AuthenticatedOrganizationOrganizationIdSettingsUsageRouteImport.update({
@@ -771,24 +761,6 @@ const AuthenticatedOrganizationOrganizationIdSettingsSkillPresetsAssignmentsRout
       path: '/skill-presets/assignments',
       getParentRoute: () =>
         AuthenticatedOrganizationOrganizationIdSettingsRouteRoute,
-    } as any,
-  )
-const AuthenticatedOrganizationOrganizationIdSettingsNotificationsSlackRoute =
-  AuthenticatedOrganizationOrganizationIdSettingsNotificationsSlackRouteImport.update(
-    {
-      id: '/slack',
-      path: '/slack',
-      getParentRoute: () =>
-        AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRoute,
-    } as any,
-  )
-const AuthenticatedOrganizationOrganizationIdSettingsNotificationsBillingRoute =
-  AuthenticatedOrganizationOrganizationIdSettingsNotificationsBillingRouteImport.update(
-    {
-      id: '/billing',
-      path: '/billing',
-      getParentRoute: () =>
-        AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRoute,
     } as any,
   )
 const AuthenticatedOrganizationOrganizationIdSettingsAgentsTokensRoute =
@@ -2296,7 +2268,7 @@ export interface FileRoutesByFullPath {
   '/organization/$organizationId/': typeof AuthenticatedOrganizationOrganizationIdIndexRoute
   '/organization/$organizationId/cluster/$clusterId': typeof AuthenticatedOrganizationOrganizationIdClusterClusterIdRouteRouteWithChildren
   '/organization/$organizationId/settings/agents': typeof AuthenticatedOrganizationOrganizationIdSettingsAgentsRouteRouteWithChildren
-  '/organization/$organizationId/settings/notifications': typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRouteWithChildren
+  '/organization/$organizationId/settings/notifications': typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRoute
   '/onboarding/organization/$organizationId/cluster': typeof AuthenticatedOnboardingOrganizationOrganizationIdClusterRoute
   '/onboarding/organization/$organizationId/demo-cluster': typeof AuthenticatedOnboardingOrganizationOrganizationIdDemoClusterRoute
   '/organization/$organizationId/agents/agent-activity': typeof AuthenticatedOrganizationOrganizationIdAgentsAgentActivityRoute
@@ -2331,7 +2303,6 @@ export interface FileRoutesByFullPath {
   '/organization/$organizationId/settings/policy-api-token': typeof AuthenticatedOrganizationOrganizationIdSettingsPolicyApiTokenRoute
   '/organization/$organizationId/settings/skills': typeof AuthenticatedOrganizationOrganizationIdSettingsSkillsRoute
   '/organization/$organizationId/settings/usage': typeof AuthenticatedOrganizationOrganizationIdSettingsUsageRoute
-  '/organization/$organizationId/settings/webhook': typeof AuthenticatedOrganizationOrganizationIdSettingsWebhookRoute
   '/organization/$organizationId/$clusterId': typeof AuthenticatedOrganizationOrganizationIdClusterIdIndexRoute
   '/organization/$organizationId/agents/': typeof AuthenticatedOrganizationOrganizationIdAgentsIndexRoute
   '/organization/$organizationId/alerts/': typeof AuthenticatedOrganizationOrganizationIdAlertsIndexRoute
@@ -2353,8 +2324,6 @@ export interface FileRoutesByFullPath {
   '/organization/$organizationId/project/$projectId/variables': typeof AuthenticatedOrganizationOrganizationIdProjectProjectIdVariablesRoute
   '/organization/$organizationId/settings/agents/mcps': typeof AuthenticatedOrganizationOrganizationIdSettingsAgentsMcpsRoute
   '/organization/$organizationId/settings/agents/tokens': typeof AuthenticatedOrganizationOrganizationIdSettingsAgentsTokensRoute
-  '/organization/$organizationId/settings/notifications/billing': typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsBillingRoute
-  '/organization/$organizationId/settings/notifications/slack': typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsSlackRoute
   '/organization/$organizationId/settings/skill-presets/assignments': typeof AuthenticatedOrganizationOrganizationIdSettingsSkillPresetsAssignmentsRoute
   '/organization/$organizationId/settings/skill-presets/loads': typeof AuthenticatedOrganizationOrganizationIdSettingsSkillPresetsLoadsRoute
   '/organization/$organizationId/settings/skill-presets/new': typeof AuthenticatedOrganizationOrganizationIdSettingsSkillPresetsNewRoute
@@ -2533,7 +2502,7 @@ export interface FileRoutesByTo {
   '/organization/$organizationId/clusters': typeof AuthenticatedOrganizationOrganizationIdClustersRoute
   '/organization/$organizationId/overview': typeof AuthenticatedOrganizationOrganizationIdOverviewRoute
   '/organization/$organizationId': typeof AuthenticatedOrganizationOrganizationIdIndexRoute
-  '/organization/$organizationId/settings/notifications': typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRouteWithChildren
+  '/organization/$organizationId/settings/notifications': typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRoute
   '/onboarding/organization/$organizationId/cluster': typeof AuthenticatedOnboardingOrganizationOrganizationIdClusterRoute
   '/onboarding/organization/$organizationId/demo-cluster': typeof AuthenticatedOnboardingOrganizationOrganizationIdDemoClusterRoute
   '/organization/$organizationId/agents/agent-activity': typeof AuthenticatedOrganizationOrganizationIdAgentsAgentActivityRoute
@@ -2568,7 +2537,6 @@ export interface FileRoutesByTo {
   '/organization/$organizationId/settings/policy-api-token': typeof AuthenticatedOrganizationOrganizationIdSettingsPolicyApiTokenRoute
   '/organization/$organizationId/settings/skills': typeof AuthenticatedOrganizationOrganizationIdSettingsSkillsRoute
   '/organization/$organizationId/settings/usage': typeof AuthenticatedOrganizationOrganizationIdSettingsUsageRoute
-  '/organization/$organizationId/settings/webhook': typeof AuthenticatedOrganizationOrganizationIdSettingsWebhookRoute
   '/organization/$organizationId/$clusterId': typeof AuthenticatedOrganizationOrganizationIdClusterIdIndexRoute
   '/organization/$organizationId/agents': typeof AuthenticatedOrganizationOrganizationIdAgentsIndexRoute
   '/organization/$organizationId/alerts': typeof AuthenticatedOrganizationOrganizationIdAlertsIndexRoute
@@ -2586,8 +2554,6 @@ export interface FileRoutesByTo {
   '/organization/$organizationId/project/$projectId/variables': typeof AuthenticatedOrganizationOrganizationIdProjectProjectIdVariablesRoute
   '/organization/$organizationId/settings/agents/mcps': typeof AuthenticatedOrganizationOrganizationIdSettingsAgentsMcpsRoute
   '/organization/$organizationId/settings/agents/tokens': typeof AuthenticatedOrganizationOrganizationIdSettingsAgentsTokensRoute
-  '/organization/$organizationId/settings/notifications/billing': typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsBillingRoute
-  '/organization/$organizationId/settings/notifications/slack': typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsSlackRoute
   '/organization/$organizationId/settings/skill-presets/assignments': typeof AuthenticatedOrganizationOrganizationIdSettingsSkillPresetsAssignmentsRoute
   '/organization/$organizationId/settings/skill-presets/loads': typeof AuthenticatedOrganizationOrganizationIdSettingsSkillPresetsLoadsRoute
   '/organization/$organizationId/settings/skill-presets/new': typeof AuthenticatedOrganizationOrganizationIdSettingsSkillPresetsNewRoute
@@ -2760,7 +2726,7 @@ export interface FileRoutesById {
   '/_authenticated/organization/$organizationId/': typeof AuthenticatedOrganizationOrganizationIdIndexRoute
   '/_authenticated/organization/$organizationId/cluster/$clusterId': typeof AuthenticatedOrganizationOrganizationIdClusterClusterIdRouteRouteWithChildren
   '/_authenticated/organization/$organizationId/settings/agents': typeof AuthenticatedOrganizationOrganizationIdSettingsAgentsRouteRouteWithChildren
-  '/_authenticated/organization/$organizationId/settings/notifications': typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRouteWithChildren
+  '/_authenticated/organization/$organizationId/settings/notifications': typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRoute
   '/_authenticated/onboarding/organization/$organizationId/cluster': typeof AuthenticatedOnboardingOrganizationOrganizationIdClusterRoute
   '/_authenticated/onboarding/organization/$organizationId/demo-cluster': typeof AuthenticatedOnboardingOrganizationOrganizationIdDemoClusterRoute
   '/_authenticated/organization/$organizationId/agents/agent-activity': typeof AuthenticatedOrganizationOrganizationIdAgentsAgentActivityRoute
@@ -2795,7 +2761,6 @@ export interface FileRoutesById {
   '/_authenticated/organization/$organizationId/settings/policy-api-token': typeof AuthenticatedOrganizationOrganizationIdSettingsPolicyApiTokenRoute
   '/_authenticated/organization/$organizationId/settings/skills': typeof AuthenticatedOrganizationOrganizationIdSettingsSkillsRoute
   '/_authenticated/organization/$organizationId/settings/usage': typeof AuthenticatedOrganizationOrganizationIdSettingsUsageRoute
-  '/_authenticated/organization/$organizationId/settings/webhook': typeof AuthenticatedOrganizationOrganizationIdSettingsWebhookRoute
   '/_authenticated/organization/$organizationId/$clusterId/': typeof AuthenticatedOrganizationOrganizationIdClusterIdIndexRoute
   '/_authenticated/organization/$organizationId/agents/': typeof AuthenticatedOrganizationOrganizationIdAgentsIndexRoute
   '/_authenticated/organization/$organizationId/alerts/': typeof AuthenticatedOrganizationOrganizationIdAlertsIndexRoute
@@ -2817,8 +2782,6 @@ export interface FileRoutesById {
   '/_authenticated/organization/$organizationId/project/$projectId/variables': typeof AuthenticatedOrganizationOrganizationIdProjectProjectIdVariablesRoute
   '/_authenticated/organization/$organizationId/settings/agents/mcps': typeof AuthenticatedOrganizationOrganizationIdSettingsAgentsMcpsRoute
   '/_authenticated/organization/$organizationId/settings/agents/tokens': typeof AuthenticatedOrganizationOrganizationIdSettingsAgentsTokensRoute
-  '/_authenticated/organization/$organizationId/settings/notifications/billing': typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsBillingRoute
-  '/_authenticated/organization/$organizationId/settings/notifications/slack': typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsSlackRoute
   '/_authenticated/organization/$organizationId/settings/skill-presets/assignments': typeof AuthenticatedOrganizationOrganizationIdSettingsSkillPresetsAssignmentsRoute
   '/_authenticated/organization/$organizationId/settings/skill-presets/loads': typeof AuthenticatedOrganizationOrganizationIdSettingsSkillPresetsLoadsRoute
   '/_authenticated/organization/$organizationId/settings/skill-presets/new': typeof AuthenticatedOrganizationOrganizationIdSettingsSkillPresetsNewRoute
@@ -3041,7 +3004,6 @@ export interface FileRouteTypes {
     | '/organization/$organizationId/settings/policy-api-token'
     | '/organization/$organizationId/settings/skills'
     | '/organization/$organizationId/settings/usage'
-    | '/organization/$organizationId/settings/webhook'
     | '/organization/$organizationId/$clusterId'
     | '/organization/$organizationId/agents/'
     | '/organization/$organizationId/alerts/'
@@ -3063,8 +3025,6 @@ export interface FileRouteTypes {
     | '/organization/$organizationId/project/$projectId/variables'
     | '/organization/$organizationId/settings/agents/mcps'
     | '/organization/$organizationId/settings/agents/tokens'
-    | '/organization/$organizationId/settings/notifications/billing'
-    | '/organization/$organizationId/settings/notifications/slack'
     | '/organization/$organizationId/settings/skill-presets/assignments'
     | '/organization/$organizationId/settings/skill-presets/loads'
     | '/organization/$organizationId/settings/skill-presets/new'
@@ -3278,7 +3238,6 @@ export interface FileRouteTypes {
     | '/organization/$organizationId/settings/policy-api-token'
     | '/organization/$organizationId/settings/skills'
     | '/organization/$organizationId/settings/usage'
-    | '/organization/$organizationId/settings/webhook'
     | '/organization/$organizationId/$clusterId'
     | '/organization/$organizationId/agents'
     | '/organization/$organizationId/alerts'
@@ -3296,8 +3255,6 @@ export interface FileRouteTypes {
     | '/organization/$organizationId/project/$projectId/variables'
     | '/organization/$organizationId/settings/agents/mcps'
     | '/organization/$organizationId/settings/agents/tokens'
-    | '/organization/$organizationId/settings/notifications/billing'
-    | '/organization/$organizationId/settings/notifications/slack'
     | '/organization/$organizationId/settings/skill-presets/assignments'
     | '/organization/$organizationId/settings/skill-presets/loads'
     | '/organization/$organizationId/settings/skill-presets/new'
@@ -3504,7 +3461,6 @@ export interface FileRouteTypes {
     | '/_authenticated/organization/$organizationId/settings/policy-api-token'
     | '/_authenticated/organization/$organizationId/settings/skills'
     | '/_authenticated/organization/$organizationId/settings/usage'
-    | '/_authenticated/organization/$organizationId/settings/webhook'
     | '/_authenticated/organization/$organizationId/$clusterId/'
     | '/_authenticated/organization/$organizationId/agents/'
     | '/_authenticated/organization/$organizationId/alerts/'
@@ -3526,8 +3482,6 @@ export interface FileRouteTypes {
     | '/_authenticated/organization/$organizationId/project/$projectId/variables'
     | '/_authenticated/organization/$organizationId/settings/agents/mcps'
     | '/_authenticated/organization/$organizationId/settings/agents/tokens'
-    | '/_authenticated/organization/$organizationId/settings/notifications/billing'
-    | '/_authenticated/organization/$organizationId/settings/notifications/slack'
     | '/_authenticated/organization/$organizationId/settings/skill-presets/assignments'
     | '/_authenticated/organization/$organizationId/settings/skill-presets/loads'
     | '/_authenticated/organization/$organizationId/settings/skill-presets/new'
@@ -3870,13 +3824,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedOrganizationOrganizationIdClusterIdIndexRouteImport
       parentRoute: typeof AuthenticatedOrganizationOrganizationIdRouteRoute
     }
-    '/_authenticated/organization/$organizationId/settings/webhook': {
-      id: '/_authenticated/organization/$organizationId/settings/webhook'
-      path: '/webhook'
-      fullPath: '/organization/$organizationId/settings/webhook'
-      preLoaderRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsWebhookRouteImport
-      parentRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsRouteRoute
-    }
     '/_authenticated/organization/$organizationId/settings/usage': {
       id: '/_authenticated/organization/$organizationId/settings/usage'
       path: '/usage'
@@ -4205,20 +4152,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/organization/$organizationId/settings/skill-presets/assignments'
       preLoaderRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsSkillPresetsAssignmentsRouteImport
       parentRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsRouteRoute
-    }
-    '/_authenticated/organization/$organizationId/settings/notifications/slack': {
-      id: '/_authenticated/organization/$organizationId/settings/notifications/slack'
-      path: '/slack'
-      fullPath: '/organization/$organizationId/settings/notifications/slack'
-      preLoaderRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsSlackRouteImport
-      parentRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRoute
-    }
-    '/_authenticated/organization/$organizationId/settings/notifications/billing': {
-      id: '/_authenticated/organization/$organizationId/settings/notifications/billing'
-      path: '/billing'
-      fullPath: '/organization/$organizationId/settings/notifications/billing'
-      preLoaderRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsBillingRouteImport
-      parentRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRoute
     }
     '/_authenticated/organization/$organizationId/settings/agents/tokens': {
       id: '/_authenticated/organization/$organizationId/settings/agents/tokens'
@@ -5531,27 +5464,9 @@ const AuthenticatedOrganizationOrganizationIdSettingsAgentsRouteRouteWithChildre
     AuthenticatedOrganizationOrganizationIdSettingsAgentsRouteRouteChildren,
   )
 
-interface AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRouteChildren {
-  AuthenticatedOrganizationOrganizationIdSettingsNotificationsBillingRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsBillingRoute
-  AuthenticatedOrganizationOrganizationIdSettingsNotificationsSlackRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsSlackRoute
-}
-
-const AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRouteChildren: AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRouteChildren =
-  {
-    AuthenticatedOrganizationOrganizationIdSettingsNotificationsBillingRoute:
-      AuthenticatedOrganizationOrganizationIdSettingsNotificationsBillingRoute,
-    AuthenticatedOrganizationOrganizationIdSettingsNotificationsSlackRoute:
-      AuthenticatedOrganizationOrganizationIdSettingsNotificationsSlackRoute,
-  }
-
-const AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRouteWithChildren =
-  AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRoute._addFileChildren(
-    AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRouteChildren,
-  )
-
 interface AuthenticatedOrganizationOrganizationIdSettingsRouteRouteChildren {
   AuthenticatedOrganizationOrganizationIdSettingsAgentsRouteRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsAgentsRouteRouteWithChildren
-  AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRouteWithChildren
+  AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRoute
   AuthenticatedOrganizationOrganizationIdSettingsAgentActivityRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsAgentActivityRoute
   AuthenticatedOrganizationOrganizationIdSettingsAiCopilotRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsAiCopilotRoute
   AuthenticatedOrganizationOrganizationIdSettingsApiTokenRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsApiTokenRoute
@@ -5573,7 +5488,6 @@ interface AuthenticatedOrganizationOrganizationIdSettingsRouteRouteChildren {
   AuthenticatedOrganizationOrganizationIdSettingsPolicyApiTokenRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsPolicyApiTokenRoute
   AuthenticatedOrganizationOrganizationIdSettingsSkillsRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsSkillsRoute
   AuthenticatedOrganizationOrganizationIdSettingsUsageRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsUsageRoute
-  AuthenticatedOrganizationOrganizationIdSettingsWebhookRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsWebhookRoute
   AuthenticatedOrganizationOrganizationIdSettingsIndexRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsIndexRoute
   AuthenticatedOrganizationOrganizationIdSettingsSkillPresetsAssignmentsRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsSkillPresetsAssignmentsRoute
   AuthenticatedOrganizationOrganizationIdSettingsSkillPresetsLoadsRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsSkillPresetsLoadsRoute
@@ -5591,7 +5505,7 @@ const AuthenticatedOrganizationOrganizationIdSettingsRouteRouteChildren: Authent
     AuthenticatedOrganizationOrganizationIdSettingsAgentsRouteRoute:
       AuthenticatedOrganizationOrganizationIdSettingsAgentsRouteRouteWithChildren,
     AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRoute:
-      AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRouteWithChildren,
+      AuthenticatedOrganizationOrganizationIdSettingsNotificationsRouteRoute,
     AuthenticatedOrganizationOrganizationIdSettingsAgentActivityRoute:
       AuthenticatedOrganizationOrganizationIdSettingsAgentActivityRoute,
     AuthenticatedOrganizationOrganizationIdSettingsAiCopilotRoute:
@@ -5634,8 +5548,6 @@ const AuthenticatedOrganizationOrganizationIdSettingsRouteRouteChildren: Authent
       AuthenticatedOrganizationOrganizationIdSettingsSkillsRoute,
     AuthenticatedOrganizationOrganizationIdSettingsUsageRoute:
       AuthenticatedOrganizationOrganizationIdSettingsUsageRoute,
-    AuthenticatedOrganizationOrganizationIdSettingsWebhookRoute:
-      AuthenticatedOrganizationOrganizationIdSettingsWebhookRoute,
     AuthenticatedOrganizationOrganizationIdSettingsIndexRoute:
       AuthenticatedOrganizationOrganizationIdSettingsIndexRoute,
     AuthenticatedOrganizationOrganizationIdSettingsSkillPresetsAssignmentsRoute:

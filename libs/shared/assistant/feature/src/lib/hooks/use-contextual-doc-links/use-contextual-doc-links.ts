@@ -719,7 +719,7 @@ const tanstackRouteAliases: Array<{ pattern: string; target: MappingPath }> = [
     target: '/organization/:organizationId/settings/git-repository-access',
   },
   {
-    pattern: '/organization/:organizationId/settings/webhook',
+    pattern: '/organization/:organizationId/settings/notifications',
     target: '/organization/:organizationId/settings/webhooks',
   },
   { pattern: '/organization/:organizationId/settings/api-token', target: '/organization/:organizationId/settings/api' },
