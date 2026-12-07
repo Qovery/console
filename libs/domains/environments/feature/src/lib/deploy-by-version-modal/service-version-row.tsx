@@ -14,6 +14,17 @@ import {
 function Version({ service, value, latest }: { service: DeployByVersionService; value?: string; latest?: boolean }) {
   if (!value) return <span className="text-neutral-subtle">Not deployed</span>
 
+  if (service.sourceType === 'container') {
+    return (
+      <span className="flex min-w-0 items-center gap-1 text-ssm">
+        <span className="max-w-32 truncate" title={value}>
+          {value}
+        </span>
+        {latest && <span className="shrink-0 text-neutral-subtle">· Latest</span>}
+      </span>
+    )
+  }
+
   return (
     <span className="flex min-w-0 items-center gap-1">
       {service.sourceType === 'git' && (

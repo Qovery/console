@@ -236,9 +236,33 @@ describe('DeployByVersionModal', () => {
       renderWithProviders(<DeployByVersionModal environment={mockEnvironment} />)
 
       expect(screen.getByRole('checkbox', { name: 'cloudflared' })).not.toBeChecked()
-      expect(screen.queryByText('Latest')).not.toBeInTheDocument()
+      expect(screen.queryByText(/Latest/)).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Select a version for cloudflared' })).toHaveTextContent('2026.10.7')
       expect(screen.getByRole('button', { name: 'No services to update' })).toBeDisabled()
+    })
+
+    it('shows the tag next to the Latest label', () => {
+      mockServices = [
+        cloudflared('2026.10.7', ['2026.12.0', '2026.10.7']),
+        { ...cloudflared('2026.12.0', ['2026.12.0-arm64', '2026.12.0']), id: 'up-to-date', name: 'up-to-date' },
+      ]
+
+      renderWithProviders(<DeployByVersionModal environment={mockEnvironment} />)
+
+      const outdatedRow = screen
+        .getByRole('button', { name: 'Select a version for cloudflared' })
+        .closest('[data-testid="service-version-row"]')
+      const upToDateRow = screen
+        .getByRole('button', { name: 'Select a version for up-to-date' })
+        .closest('[data-testid="service-version-row"]')
+
+      expect(screen.getByRole('button', { name: 'Select a version for cloudflared' })).toHaveTextContent(
+        '2026.12.0· Latest'
+      )
+      expect(outdatedRow).toHaveTextContent('2026.10.7')
+      expect(outdatedRow?.textContent).not.toContain('2026.10.7· Latest')
+      expect(upToDateRow?.textContent?.match(/2026\.12\.0· Latest/g)).toHaveLength(2)
+      expect(screen.getAllByTitle('2026.12.0')[0]).toHaveClass('max-w-32', 'truncate')
     })
 
     it('filters tags by search and deploys a typed tag missing from the list', async () => {
