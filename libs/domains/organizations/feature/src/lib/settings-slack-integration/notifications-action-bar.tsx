@@ -1,0 +1,127 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { slackBot, slackBotMutations } from '@qovery/shared/slack-bot/data-access'
+import { Button, Icon, useModalConfirmation } from '@qovery/shared/ui'
+import { pluralize, twMerge } from '@qovery/shared/util-js'
+import { useDeleteWebhook } from '../hooks/use-delete-webhook/use-delete-webhook'
+import { useEditWebhook } from '../hooks/use-edit-webhook/use-edit-webhook'
+import { type UnifiedNotification, buildSlackPayload, buildWebhookPayload } from './notification-utils'
+
+export function NotificationsActionBar({
+  selectedNotifications,
+  organizationId,
+  totalCount,
+  onReset,
+  onSelectAll,
+}: {
+  selectedNotifications: UnifiedNotification[]
+  organizationId: string
+  totalCount: number
+  onReset: () => void
+  onSelectAll: () => void
+}) {
+  const hasSelection = selectedNotifications.length > 0
+  const { openModalConfirmation } = useModalConfirmation()
+  const queryClient = useQueryClient()
+  const { mutateAsync: deleteWebhook } = useDeleteWebhook()
+  const { mutateAsync: editWebhook } = useEditWebhook()
+
+  const invalidateSlackRules = () =>
+    queryClient.invalidateQueries({ queryKey: slackBot.alertRules({ organizationId }).queryKey })
+
+  const handleBulkSetEnabled = async (enabled: boolean) => {
+    await Promise.allSettled(
+      selectedNotifications.map((n) => {
+        if (n.kind === 'slack') {
+          return slackBotMutations.updateAlertRule({
+            organizationId,
+            ruleId: n.rule.id,
+            payload: buildSlackPayload(n.rule, enabled),
+          })
+        }
+        return editWebhook({
+          organizationId,
+          webhookId: n.webhook.id,
+          webhookRequest: buildWebhookPayload(n.webhook, enabled),
+        })
+      })
+    )
+    invalidateSlackRules()
+    onReset()
+  }
+
+  const handleBulkDelete = () => {
+    openModalConfirmation({
+      title: `Delete ${selectedNotifications.length} ${pluralize(selectedNotifications.length, 'notification')}`,
+      description: 'To confirm the deletion of your notifications, please type:',
+      confirmationMethod: 'action',
+      confirmationAction: 'delete',
+      name: 'these notifications',
+      action: async () => {
+        await Promise.allSettled(
+          selectedNotifications.map((n) => {
+            if (n.kind === 'slack') {
+              return slackBotMutations.deleteAlertRule({ organizationId, ruleId: n.rule.id })
+            }
+            return deleteWebhook({ organizationId, webhookId: n.webhook.id })
+          })
+        )
+        invalidateSlackRules()
+        onReset()
+      },
+    })
+  }
+
+  return (
+    <div className="sticky bottom-4">
+      <div className="relative">
+        <div
+          className={twMerge(
+            'absolute bottom-4 left-1/2 w-[560px] -translate-x-1/2',
+            hasSelection ? '' : 'h-0 overflow-hidden'
+          )}
+        >
+          <div
+            className={twMerge(
+              'flex h-14 items-center justify-between rounded border border-neutral bg-surface-neutral pl-4 pr-3 text-sm font-medium text-neutral shadow-xl',
+              hasSelection ? 'animate-action-bar-fade-in' : 'animate-action-bar-fade-out'
+            )}
+          >
+            <span>
+              {selectedNotifications.length} selected {pluralize(selectedNotifications.length, 'notification')}
+            </span>
+            <div className="flex items-center gap-2">
+              {selectedNotifications.length < totalCount ? (
+                <button className="px-2 text-ssm underline" type="button" onClick={onSelectAll}>
+                  Select all
+                </button>
+              ) : (
+                <button className="px-2 text-ssm underline" type="button" onClick={onReset}>
+                  Unselect
+                </button>
+              )}
+              <div className="flex gap-3">
+                <Button size="md" variant="outline" className="items-center" onClick={() => handleBulkSetEnabled(true)}>
+                  <Icon iconName="circle-play" />
+                  Resume
+                </Button>
+                <Button size="md" variant="outline" className="items-center" onClick={() => handleBulkSetEnabled(false)}>
+                  <Icon iconName="circle-pause" />
+                  Pause
+                </Button>
+                <Button
+                  size="md"
+                  variant="outline"
+                  className="items-center text-negative"
+                  onClick={handleBulkDelete}
+                >
+                  <Icon iconName="trash" />
+                  Delete
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
