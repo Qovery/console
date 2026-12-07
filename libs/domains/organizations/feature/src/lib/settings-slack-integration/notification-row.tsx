@@ -18,7 +18,11 @@ import {
 function FiltersBadge({ filters }: { filters: string[] }) {
   const label = filters.length === 0 ? 'All' : filters.length === 1 ? filters[0] : `${filters.length} filters`
 
-  const tag = <span className="inline-flex items-center whitespace-nowrap rounded border border-neutral px-2 py-0.5 text-xs text-neutral">{label}</span>
+  const tag = (
+    <span className="inline-flex items-center whitespace-nowrap rounded border border-neutral px-2 py-0.5 text-xs text-neutral">
+      {label}
+    </span>
+  )
 
   if (filters.length <= 1) return tag
 
@@ -40,7 +44,11 @@ function FiltersBadge({ filters }: { filters: string[] }) {
 function EventsBadge({ events }: { events: string[] }) {
   const label = events.length === 0 ? 'None' : events.length === 1 ? events[0] : `${events.length} events`
 
-  const tag = <span className="inline-flex items-center whitespace-nowrap rounded border border-neutral px-2 py-0.5 text-xs text-neutral">{label}</span>
+  const tag = (
+    <span className="inline-flex items-center whitespace-nowrap rounded border border-neutral px-2 py-0.5 text-xs text-neutral">
+      {label}
+    </span>
+  )
 
   if (events.length <= 1) return tag
 
@@ -126,7 +134,7 @@ export function NotificationRow({
     }
   }
 
-  const isEnabled = isSlack ? (notification.rule.enabled ?? true) : notification.webhook.enabled
+  const isEnabled = isSlack ? notification.rule.enabled ?? true : notification.webhook.enabled
 
   return (
     <div

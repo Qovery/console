@@ -4,8 +4,8 @@ import posthog from 'posthog-js'
 import { type Dispatch, type SetStateAction, useMemo, useState } from 'react'
 import { useClusters } from '@qovery/domains/clusters/feature'
 import { useProjects } from '@qovery/domains/projects/feature'
-import { SettingsHeading } from '@qovery/shared/console-shared'
 import { EmailPreferencesPanel, usePricingClient } from '@qovery/shared/billing/feature'
+import { SettingsHeading } from '@qovery/shared/console-shared'
 import {
   Button,
   Checkbox,
@@ -25,7 +25,6 @@ import { queries } from '@qovery/state/util-queries'
 import { useWebhooks } from '../hooks/use-webhooks/use-webhooks'
 import { COLUMNS_WIDTH, NotificationRow } from './notification-row'
 import { type EditNotification, NotificationSheet } from './notification-sheet'
-import { NotificationsActionBar } from './notifications-action-bar'
 import {
   type UnifiedNotification,
   getDestination,
@@ -34,6 +33,7 @@ import {
   getTarget,
   getType,
 } from './notification-utils'
+import { NotificationsActionBar } from './notifications-action-bar'
 import { SlackWorkspaceBanner } from './slack-workspace-banner'
 
 function NotificationTable({
@@ -205,26 +205,26 @@ function NotificationTable({
           className="rounded border border-neutral"
           classNameHead="rounded-t font-code"
         >
-        <div>
-          {notifications.length > 0 ? (
-            notifications.map((n) => {
-              const id = getNotificationId(n)
-              return (
-                <NotificationRow
-                  key={id}
-                  notification={n}
-                  organizationId={organizationId}
-                  projects={projects ?? []}
-                  clusters={clusters ?? []}
-                  selected={selectedIds.has(id)}
-                  onToggleSelect={() => toggleSelect(id)}
-                  onEdit={onEditNotification}
-                />
-              )
-            })
-          ) : null}
-        </div>
-      </Table>
+          <div>
+            {notifications.length > 0
+              ? notifications.map((n) => {
+                  const id = getNotificationId(n)
+                  return (
+                    <NotificationRow
+                      key={id}
+                      notification={n}
+                      organizationId={organizationId}
+                      projects={projects ?? []}
+                      clusters={clusters ?? []}
+                      selected={selectedIds.has(id)}
+                      onToggleSelect={() => toggleSelect(id)}
+                      onEdit={onEditNotification}
+                    />
+                  )
+                })
+              : null}
+          </div>
+        </Table>
       </div>
       <NotificationsActionBar
         selectedNotifications={selectedNotifications}
@@ -256,7 +256,9 @@ const TableSkeleton = () => (
 export function SettingsSlackIntegration() {
   useDocumentTitle('Notifications - Organization settings')
   const { organizationId = '' } = useParams({ strict: false })
-  const [sheetState, setSheetState] = useState<{ open: boolean; edit?: EditNotification; defaultScope?: string }>({ open: false })
+  const [sheetState, setSheetState] = useState<{ open: boolean; edit?: EditNotification; defaultScope?: string }>({
+    open: false,
+  })
   const [filter, setFilter] = useState<TableFilterProps[]>([])
   const pricingClient = usePricingClient()
 
@@ -306,9 +308,7 @@ export function SettingsSlackIntegration() {
 
         <div>
           <div className="flex flex-col gap-6">
-            {SLACK_BOT_API_URL && (
-              <SlackWorkspaceBanner organizationId={organizationId} onConnectSlack={addToSlack} />
-            )}
+            {SLACK_BOT_API_URL && <SlackWorkspaceBanner organizationId={organizationId} onConnectSlack={addToSlack} />}
             <NotificationTable
               organizationId={organizationId}
               filter={filter}

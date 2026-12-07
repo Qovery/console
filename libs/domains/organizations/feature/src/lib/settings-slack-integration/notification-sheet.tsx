@@ -7,21 +7,17 @@ import {
 import { type ReactNode, useEffect, useState } from 'react'
 import { IconEnum } from '@qovery/shared/enums'
 import { type AlertRule } from '@qovery/shared/slack-bot/data-access'
-import {
-  Button,
-  Heading,
-  Icon,
-  InputSelect,
-  InputTags,
-  InputText,
-  Section,
-  Sheet,
-} from '@qovery/shared/ui'
+import { Button, Heading, Icon, InputSelect, InputTags, InputText, Section, Sheet } from '@qovery/shared/ui'
 import { SLACK_BOT_API_URL } from '@qovery/shared/util-node-env'
 import { useCreateWebhook } from '../hooks/use-create-webhook/use-create-webhook'
 import { useEditWebhook } from '../hooks/use-edit-webhook/use-edit-webhook'
 import { useSlackNotificationForm } from '../hooks/use-slack-notification-form/use-slack-notification-form'
-import { SlackClusterEvents, SlackEnvironmentEvents, WebhookEvents, type WebhookEventsState } from './notification-events'
+import {
+  SlackClusterEvents,
+  SlackEnvironmentEvents,
+  WebhookEvents,
+  type WebhookEventsState,
+} from './notification-events'
 import { ENV_TYPES, SCOPE_OPTIONS } from './types'
 
 export type EditNotification =
@@ -52,7 +48,13 @@ function SlackNotConnectedBanner({ organizationId }: { organizationId: string })
         <p className="text-sm font-medium text-neutral">No Slack workspace connected</p>
         <p className="text-sm text-neutral-subtle">Connect Slack to pick a channel.</p>
       </div>
-      <Button size="sm" variant="outline" color="neutralInverted" className="shrink-0 rounded-lg p-4" onClick={connectSlack}>
+      <Button
+        size="sm"
+        variant="outline"
+        color="neutralInverted"
+        className="shrink-0 rounded-lg p-4"
+        onClick={connectSlack}
+      >
         <Icon name={IconEnum.SLACK} className="h-4 w-4" />
         Connect Slack
       </Button>
@@ -84,14 +86,10 @@ export function NotificationSheet({
   }, [])
 
   // Shared name — owned by the sheet, passed to both Slack and Webhook submit
-  const [notificationName, setNotificationName] = useState(
-    editSlack?.name ?? editWebhook?.description ?? ''
-  )
+  const [notificationName, setNotificationName] = useState(editSlack?.name ?? editWebhook?.description ?? '')
 
   // Type selector
-  const [notificationType, setNotificationType] = useState<string>(
-    editNotification ? editNotification.kind : 'slack'
-  )
+  const [notificationType, setNotificationType] = useState<string>(editNotification ? editNotification.kind : 'slack')
 
   // Slack form (hook)
   const slack = useSlackNotificationForm({
@@ -104,9 +102,7 @@ export function NotificationSheet({
   // Webhook state
   const [webhookUrl, setWebhookUrl] = useState(editWebhook?.target_url ?? '')
   const [webhookSecret, setWebhookSecret] = useState('')
-  const [webhookKind, setWebhookKind] = useState<string>(
-    editWebhook?.kind ?? OrganizationWebhookKindEnum.STANDARD
-  )
+  const [webhookKind, setWebhookKind] = useState<string>(editWebhook?.kind ?? OrganizationWebhookKindEnum.STANDARD)
   const [projectNamesTags, setProjectNamesTags] = useState<string[]>(editWebhook?.project_names_filter ?? [])
   const [webhookEnvTypes, setWebhookEnvTypes] = useState<string[]>(
     editWebhook?.environment_types_filter ?? ['PRODUCTION', 'STAGING']
@@ -122,11 +118,9 @@ export function NotificationSheet({
   const { mutateAsync: editWebhookMutation, isLoading: isLoadingEditWebhook } = useEditWebhook()
 
   // Validation & saving
-  const canSubmit =
-    notificationType === 'slack' ? slack.canSubmit : webhookUrl.trim() !== ''
+  const canSubmit = notificationType === 'slack' ? slack.canSubmit : webhookUrl.trim() !== ''
 
-  const saving =
-    notificationType === 'slack' ? slack.saving : isLoadingCreateWebhook || isLoadingEditWebhook
+  const saving = notificationType === 'slack' ? slack.saving : isLoadingCreateWebhook || isLoadingEditWebhook
 
   const handleSubmit = async () => {
     if (!canSubmit) return
@@ -188,7 +182,15 @@ export function NotificationSheet({
                 {title}
               </Heading>
             </Section>
-            <Button type="button" variant="plain" color="neutral" size="xs" iconOnly aria-label="Close" onClick={onClose}>
+            <Button
+              type="button"
+              variant="plain"
+              color="neutral"
+              size="xs"
+              iconOnly
+              aria-label="Close"
+              onClick={onClose}
+            >
               <Icon iconName="xmark" />
             </Button>
           </header>
