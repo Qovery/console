@@ -9,6 +9,8 @@ import {
   countDeployByVersionServices,
   createInitialSelections,
   getFirstDeployableVersion,
+  getLatestVersion,
+  isServiceOutdated,
 } from './deploy-by-version'
 import { ServiceVersionRow } from './service-version-row'
 import { useDeployByVersionServices } from './use-deploy-by-version-services'
@@ -76,12 +78,8 @@ function DeployByVersionForm({
   const { mutate: deployAllServices, isLoading } = useDeployAllServices()
   const [selections, setSelections] = useState<ServiceVersionSelections>(() => createInitialSelections(services))
 
-  const outdatedServices = services.filter(
-    (service) => getFirstDeployableVersion(service)?.value !== service.currentVersion
-  )
-  const upToDateServices = services.filter(
-    (service) => getFirstDeployableVersion(service)?.value === service.currentVersion
-  )
+  const outdatedServices = services.filter(isServiceOutdated)
+  const upToDateServices = services.filter((service) => !isServiceOutdated(service))
   const payload = useMemo(() => buildDeployByVersionPayload(services, selections), [selections, services])
   const selectedCount = countDeployByVersionServices(payload)
   const allOutdatedSelected = outdatedServices
@@ -194,9 +192,7 @@ export function DeployByVersionModal({ environment }: DeployByVersionModalProps)
   const hasVersionErrors = services.some(({ hasVersionError }) => hasVersionError)
 
   const formKey = servicesWithVersions
-    .map((service) =>
-      [service.id, service.currentVersion, getFirstDeployableVersion(service)?.value, service.isSkipped].join(':')
-    )
+    .map((service) => [service.id, service.currentVersion, getLatestVersion(service), service.isSkipped].join(':'))
     .join('|')
 
   if (!isLoading && !isError && servicesWithVersions.length > 0) {

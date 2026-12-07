@@ -6,6 +6,7 @@ import {
   type ServiceVersionSelections,
   type VersionOption,
   getFirstDeployableVersion,
+  getLatestVersion,
 } from './deploy-by-version'
 
 function Version({ service, value, latest }: { service: DeployByVersionService; value?: string; latest?: boolean }) {
@@ -135,7 +136,7 @@ function VersionSelector({
           aria-label={`Select a version for ${service.name}`}
           className={twMerge('group justify-between', selected && 'border-brand-subtle')}
         >
-          <Version service={service} value={value} latest={value === getFirstDeployableVersion(service)?.value} />
+          <Version service={service} value={value} latest={value === getLatestVersion(service)} />
           <Icon
             iconName="chevron-down"
             className="shrink-0 text-ssm transition-transform duration-200 ease-[cubic-bezier(0.87,_0,_0.13,_1)] group-data-[state=open]:rotate-180"
@@ -211,7 +212,7 @@ export function ServiceVersionRow({
             <Version
               service={service}
               value={service.currentVersion}
-              latest={service.currentVersion === getFirstDeployableVersion(service)?.value}
+              latest={service.currentVersion === getLatestVersion(service)}
             />
           </span>
           <Icon iconName="arrow-right" className="text-ssm text-neutral-subtle" />

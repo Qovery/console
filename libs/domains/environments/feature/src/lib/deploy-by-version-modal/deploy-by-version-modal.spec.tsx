@@ -212,6 +212,32 @@ describe('DeployByVersionModal', () => {
     expect(checkbox).not.toBeChecked()
   })
 
+  describe('container image tags', () => {
+    const cloudflared = (currentVersion: string, versions: string[]): DeployByVersionService => ({
+      id: 'cloudflared',
+      name: 'cloudflared',
+      iconUri: 'app://qovery-console/container',
+      serviceType: 'CONTAINER',
+      sourceType: 'container',
+      currentVersion,
+      containerRegistryId: 'registry',
+      imageName: 'cloudflare/cloudflared',
+      versions: versions.map((value) => ({ value })),
+      isSkipped: false,
+    })
+
+    it('neither preselects nor labels as latest an older tag from a truncated list', () => {
+      mockServices = [cloudflared('2026.10.7', ['2023.10.0-arm64', '2023.10.0'])]
+
+      renderWithProviders(<DeployByVersionModal environment={mockEnvironment} />)
+
+      expect(screen.getByRole('checkbox', { name: 'cloudflared' })).not.toBeChecked()
+      expect(screen.queryByText('Latest')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Select a version for cloudflared' })).toHaveTextContent('2026.10.7')
+      expect(screen.getByRole('button', { name: 'No services to update' })).toBeDisabled()
+    })
+  })
+
   it('renders every fetched version in a natively scrollable four-row menu', async () => {
     mockServices = [
       {
