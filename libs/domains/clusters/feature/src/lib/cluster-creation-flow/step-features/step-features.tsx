@@ -57,7 +57,7 @@ interface StepFeaturesFormProps {
   onSubmit: FormEventHandler<HTMLFormElement>
   isKarpenter?: boolean
   isProduction?: boolean
-  // Number of zones (and so of NAT gateways and egress IPs) the cluster gets, when the zones count setting is enabled
+  // Number of zones (and so of NAT gateways and egress IPs) the cluster gets, on providers with the zones count setting
   zonesCount?: number
 }
 

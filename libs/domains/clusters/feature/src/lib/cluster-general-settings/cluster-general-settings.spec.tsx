@@ -62,14 +62,17 @@ describe('ClusterGeneralSettings', () => {
     })
   })
 
-  it('should say production clusters need at least 2 zones on AWS, Azure and Scaleway', () => {
-    renderWithProviders(
-      wrapWithReactHookForm<ClusterGeneralData>(<ClusterGeneralSettings {...props} />, {
-        defaultValues: { name: 'test', production: false, cloud_provider: 'AZURE' } as ClusterGeneralData,
-      })
-    )
-    expect(screen.getByText(/Production clusters run in at least 2 availability zones/)).toBeInTheDocument()
-  })
+  it.each(['AWS', 'AZURE', 'SCW'] as const)(
+    'should say production clusters need at least 2 zones on %s',
+    (cloudProvider) => {
+      renderWithProviders(
+        wrapWithReactHookForm<ClusterGeneralData>(<ClusterGeneralSettings {...props} />, {
+          defaultValues: { name: 'test', production: false, cloud_provider: cloudProvider } as ClusterGeneralData,
+        })
+      )
+      expect(screen.getByText(/Production clusters run in at least 2 availability zones/)).toBeInTheDocument()
+    }
+  )
 
   it('should keep the original production description on GCP', () => {
     renderWithProviders(
