@@ -12,7 +12,7 @@ import {
 } from '@qovery/domains/organizations/feature'
 import { useCreateProject } from '@qovery/domains/projects/feature'
 import { useCreateUserSignUp, useUserSignUp } from '@qovery/domains/users-sign-up/feature'
-import { useAuth } from '@qovery/shared/auth'
+import { consumeAuthEntryReferrer, useAuth } from '@qovery/shared/auth'
 import { InputText, toast, toastError } from '@qovery/shared/ui'
 import { getStoredUtmParams, useDocumentTitle } from '@qovery/shared/util-hooks'
 import { OnboardingForm } from '../onboarding-form/onboarding-form'
@@ -24,10 +24,7 @@ import {
   readPendingOnboarding,
   savePendingOnboarding,
 } from '../utils/pending-onboarding'
-import { isPersonalEmail } from '../utils/personal-email-domains'
-
-// Shared by the email field validation and the analytics email class.
-const EMAIL_PATTERN = /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i
+import { EMAIL_PATTERN, getProfileEmail } from '../utils/profile-email'
 
 // Visual order of the fields: the first invalid one gets the focus on submit.
 const FIELD_ORDER = ['full_name', 'user_email', 'company_name', 'organization_name', 'phone'] as const
@@ -36,20 +33,6 @@ const ERROR_CODES: Partial<Record<keyof ProfileFormValues, Record<string, string
   user_email: { pattern: 'invalid_email' },
   organization_name: { validate: 'required', pattern: 'reserved_name' },
   phone: { pattern: 'invalid_phone' },
-}
-
-// Personal emails are accepted; the class only keeps the funnel segmentable.
-function emailClass(email: string) {
-  if (!EMAIL_PATTERN.test(email)) return 'unknown'
-  return isPersonalEmail(email) ? 'personal' : 'company'
-}
-
-function referrerDomain() {
-  try {
-    return document.referrer ? new URL(document.referrer).hostname : null
-  } catch {
-    return null
-  }
 }
 
 export function OnboardingProfile() {
@@ -93,8 +76,8 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
     viewTracked.current = true
     posthog.capture('onboarding_profile_viewed', {
       auth_provider: user?.sub?.split('|')[0] ?? null,
-      email_class: emailClass(defaultEmail),
-      entry_referrer_domain: referrerDomain(),
+      email_class: getProfileEmail(defaultEmail).emailClass,
+      entry_referrer_domain: consumeAuthEntryReferrer(),
     })
     // Track the first render only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -340,7 +323,14 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
             validate: (value) => value.trim().split(/\s+/).length >= 2 || 'Please enter your first and last name.',
           }}
           render={({ field, fieldState: { error } }) => (
-            <InputText {...field} readOnly={submitting} label="Full name" autoComplete="name" error={error?.message} />
+            <InputText
+              {...field}
+              readOnly={submitting}
+              label="Full name"
+              autoComplete="name"
+              errorId="onboarding-full-name-error"
+              error={error?.message}
+            />
           )}
         />
         <Controller
@@ -364,6 +354,7 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
               type="email"
               label="Email"
               autoComplete="email"
+              errorId="onboarding-user-email-error"
               error={error?.message}
             />
           )}
@@ -381,6 +372,7 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
               }}
               label="Company name (optional)"
               autoComplete="organization"
+              errorId="onboarding-company-name-error"
               error={error?.message}
             />
           )}
@@ -405,6 +397,7 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
               }}
               label="Organization name"
               hint="You can change it later."
+              errorId="onboarding-organization-name-error"
               error={
                 field.value.trim().toLowerCase() === 'test'
                   ? 'Please choose an organization name other than "test".'
@@ -428,6 +421,7 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
               readOnly={submitting}
               label="Phone number (optional)"
               autoComplete="tel"
+              errorId="onboarding-phone-error"
               error={error?.message}
             />
           )}

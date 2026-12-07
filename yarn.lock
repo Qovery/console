@@ -6736,6 +6736,7 @@ __metadata:
     stylus-loader: 7.1.0
     tailwind-merge: 1.14.0
     tailwindcss: 3.4.3
+    tldts: 6.1.86
     ts-jest: 29.4.15
     ts-node: 10.9.1
     ts-pattern: 5.0.5
@@ -28464,7 +28465,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tldts@npm:^6.1.32":
+"tldts@npm:6.1.86, tldts@npm:^6.1.32":
   version: 6.1.86
   resolution: "tldts@npm:6.1.86"
   dependencies:

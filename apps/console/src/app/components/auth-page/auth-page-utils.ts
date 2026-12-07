@@ -1,6 +1,6 @@
 import { redirect } from '@tanstack/react-router'
 import { z } from 'zod'
-import { AuthEnum, getSsoConnectionName } from '@qovery/shared/auth'
+import { AuthEnum, captureAuthEntryReferrer, getSsoConnectionName } from '@qovery/shared/auth'
 import { getLocalStorageItem, setLocalStorageItem } from '@qovery/shared/util-hooks'
 import { type AuthPage } from './auth-page-tracking'
 
@@ -92,6 +92,8 @@ export async function authPageBeforeLoad({
   if (auth.isAuthenticated) {
     throw redirect({ to: getSafeRedirect(search.redirect) })
   }
+
+  captureAuthEntryReferrer()
 
   const connection = search.connection && getSsoConnectionName(search.connection)
   if (connection) {

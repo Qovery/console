@@ -10,7 +10,7 @@ import {
 } from '@qovery/domains/organizations/feature'
 import { useCreateProject } from '@qovery/domains/projects/feature'
 import { useCreateUserSignUp, useUserSignUp } from '@qovery/domains/users-sign-up/feature'
-import { useAuth } from '@qovery/shared/auth'
+import { captureAuthEntryReferrer, useAuth } from '@qovery/shared/auth'
 import { toast, toastError } from '@qovery/shared/ui'
 import { renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
 import { OnboardingCard } from '../onboarding-card/onboarding-card'
@@ -109,7 +109,6 @@ async function fillProfile() {
   await result.userEvent.type(screen.getByLabelText('Company name (optional)'), ' Acme Corp ')
   await result.userEvent.clear(screen.getByLabelText('Organization name'))
   await result.userEvent.type(screen.getByLabelText('Organization name'), ' Acme Workspace ')
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
   return result
 }
 
@@ -146,10 +145,10 @@ describe('OnboardingProfile', () => {
     await waitFor(() => expect(createOrganization).toHaveBeenCalledTimes(1))
   })
 
-  it('rejects an invalid email', async () => {
+  it.each(['invalid', 'sam@acme..com', 'sam@-acme.com'])('rejects an invalid email %j', async (email) => {
     const { userEvent } = await renderFilledProfile()
     await userEvent.clear(screen.getByLabelText('Email'))
-    await userEvent.type(screen.getByLabelText('Email'), 'invalid')
+    await userEvent.type(screen.getByLabelText('Email'), email)
     await submitAndExpectError(userEvent, 'Please enter a valid email address.')
     await userEvent.clear(screen.getByLabelText('Email'))
     await userEvent.type(screen.getByLabelText('Email'), 'john@acme.com')
@@ -1081,7 +1080,14 @@ describe('OnboardingProfile', () => {
       expect(screen.getByText('Please enter your email.')).toBeInTheDocument()
       expect(screen.getByText('Please enter your organization name.')).toBeInTheDocument()
       expect(screen.queryByText('Please enter your company name.')).not.toBeInTheDocument()
-      expect(screen.getByLabelText('Full name')).toHaveFocus()
+      const fullName = screen.getByLabelText('Full name')
+      expect(fullName).toHaveFocus()
+      expect(fullName).toBeInvalid()
+      expect(fullName).toHaveAccessibleDescription('Please enter your first and last name.')
+      expect(screen.getByLabelText('Email')).toHaveAccessibleDescription('Please enter your email.')
+      expect(screen.getByLabelText('Organization name')).toHaveAccessibleDescription(
+        'Please enter your organization name.'
+      )
       await waitFor(() => expect(continueButton).toBeEnabled())
       expect(createOrganization).not.toHaveBeenCalled()
       expect(posthog.capture).toHaveBeenCalledWith('onboarding_profile_submit_attempted', {
@@ -1117,22 +1123,32 @@ describe('OnboardingProfile', () => {
         field: 'full_name',
         code: 'missing_last_name',
       })
-      expect(screen.getByLabelText('Full name')).toHaveFocus()
+      const fullName = screen.getByLabelText('Full name')
+      expect(fullName).toHaveFocus()
+      await userEvent.type(fullName, ' Doe')
+      expect(fullName).toBeValid()
+      expect(fullName).not.toHaveAttribute('aria-describedby')
     })
 
-    it('tracks the profile view once with the auth context', () => {
+    it('tracks the profile view once with the original auth entry domain', () => {
+      const referrer = jest.spyOn(Document.prototype, 'referrer', 'get').mockReturnValue('https://qovery.com/signup')
+      captureAuthEntryReferrer()
+      referrer.mockReturnValue('https://auth.example.com/callback')
       mockToken({ sub: 'google-oauth2|123', name: 'John Doe', email: 'john@acme.com' })
       renderProfile()
       expect(posthog.capture).toHaveBeenCalledTimes(1)
       expect(posthog.capture).toHaveBeenCalledWith('onboarding_profile_viewed', {
         auth_provider: 'google-oauth2',
         email_class: 'company',
-        entry_referrer_domain: null,
+        entry_referrer_domain: 'qovery.com',
       })
     })
 
     it.each([
       ['john@gmail.com', 'personal'],
+      ['john@aol.co.uk', 'personal'],
+      ['john@google.com', 'company'],
+      ['sam@-acme.com', 'unknown'],
       ['', 'unknown'],
       ['john@acme', 'unknown'],
     ])('classifies the token email %j as %s', (email, emailClass) => {

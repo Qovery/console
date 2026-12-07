@@ -3,7 +3,7 @@ import { Navigate, createFileRoute, useNavigate } from '@tanstack/react-router'
 import axios from 'axios'
 import { useEffect, useState } from 'react'
 import { useOrganizations } from '@qovery/domains/organizations/feature'
-import { getSsoConnectionName, useAuth } from '@qovery/shared/auth'
+import { consumeAuthEntryReferrer, getSsoConnectionName, useAuth } from '@qovery/shared/auth'
 import { LoadingScreen } from '@qovery/shared/ui'
 import { QOVERY_API } from '@qovery/shared/util-node-env'
 import { useAuthInterceptor } from '@qovery/shared/utils'
@@ -54,12 +54,14 @@ function useRedirectIfLogged(connection?: string) {
 
       const returnTo = consumePendingReturnTo()
       if (returnTo && isAcceptInvitationReturnTo(returnTo)) {
+        consumeAuthEntryReferrer()
         navigate({ href: returnTo })
         return
       }
 
       // User has at least 1 organization attached
       if (organizations.length > 0) {
+        consumeAuthEntryReferrer()
         if (returnTo) {
           navigate({ to: returnTo })
         } else {
