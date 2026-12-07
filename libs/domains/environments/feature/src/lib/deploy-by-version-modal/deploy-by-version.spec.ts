@@ -322,6 +322,19 @@ describe('deploy by version', () => {
     })
   })
 
+  it('deploys a typed image tag that is not in the fetched list, but never latest', () => {
+    const container = services[1]
+    const gitApplication = services[0]
+
+    expect(
+      buildDeployByVersionPayload([container, gitApplication], {
+        container: { selected: true, version: '3.0.0' },
+        application: { selected: true, version: 'unknown-commit' },
+      })
+    ).toEqual({ containers: [{ id: 'container', image_tag: '3.0.0' }] })
+    expect(buildDeployByVersionPayload([container], { container: { selected: true, version: 'latest' } })).toEqual({})
+  })
+
   it('preserves commit metadata for the version menu', () => {
     const commit: Commit = {
       git_commit_id: 'abc123',

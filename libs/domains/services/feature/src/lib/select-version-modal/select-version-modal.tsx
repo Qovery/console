@@ -97,6 +97,8 @@ function SelectImageVersion({
           ),
         isDisabled: version === 'latest',
       })) ?? []
+  const optionsWithValue =
+    value && !options.some((option) => option.value === value) ? [{ value, label: value }, ...options] : options
 
   return isFetching ? (
     <div className="flex h-14 justify-center">
@@ -105,9 +107,10 @@ function SelectImageVersion({
   ) : options.length > 0 ? (
     <InputSelect
       label="Version"
-      options={options}
-      filterOption="startsWith"
+      options={optionsWithValue}
+      filterOption="fuzzy"
       isSearchable
+      isCreatable
       portal
       onChange={(value) => onChange(value as string)}
       value={value}

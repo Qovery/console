@@ -157,4 +157,27 @@ describe('SelectVersionModal', () => {
     await userEvent.click(screen.getByRole('button', { name: /deploy/i }))
     expect(onSubmit).toHaveBeenCalledWith('3.65.3')
   })
+
+  it('should submit an image tag typed by the user', async () => {
+    const onSubmit = jest.fn()
+    const { userEvent } = renderWithProviders(
+      <SelectVersionModal
+        title="Deploy other version"
+        description="Type a version to deploy"
+        organizationId="1"
+        containerSource={containerSource}
+        submitLabel="Deploy"
+        onCancel={jest.fn()}
+        onSubmit={onSubmit}
+      >
+        For X service
+      </SelectVersionModal>
+    )
+    await selectEvent.create(screen.getByLabelText('Version'), '2026.12.0', {
+      container: document.body,
+      createOptionText: 'Select "2026.12.0"',
+    })
+    await userEvent.click(screen.getByRole('button', { name: /deploy/i }))
+    expect(onSubmit).toHaveBeenCalledWith('2026.12.0')
+  })
 })

@@ -70,6 +70,10 @@ jest.mock('../hooks/use-deploy-all-services/use-deploy-all-services', () => ({
 }))
 
 describe('DeployByVersionModal', () => {
+  beforeAll(() => {
+    Element.prototype.scrollIntoView = jest.fn()
+  })
+
   beforeEach(() => {
     jest.useFakeTimers()
     jest.clearAllMocks()
@@ -200,12 +204,12 @@ describe('DeployByVersionModal', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Select a version for Container' }))
 
-    expect(screen.getByRole('menuitem', { name: 'release-2026-09-alpha' })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'release-2026-09-beta' })).toBeInTheDocument()
-    const latest = screen.getByRole('menuitem', {
+    expect(screen.getByRole('option', { name: 'release-2026-09-alpha' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'release-2026-09-beta' })).toBeInTheDocument()
+    const latest = screen.getByRole('option', {
       name: 'latest Image tag cannot be latest to ensure consistent deployment',
     })
-    expect(latest).toHaveAttribute('data-disabled')
+    expect(latest).toHaveAttribute('aria-disabled', 'true')
 
     await userEvent.click(latest)
 
@@ -235,6 +239,45 @@ describe('DeployByVersionModal', () => {
       expect(screen.queryByText('Latest')).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Select a version for cloudflared' })).toHaveTextContent('2026.10.7')
       expect(screen.getByRole('button', { name: 'No services to update' })).toBeDisabled()
+    })
+
+    it('filters tags by search and deploys a typed tag missing from the list', async () => {
+      mockServices = [cloudflared('2026.10.7', ['2023.10.0-arm64', '2023.10.0', '2023.9.1'])]
+      const { userEvent } = renderWithProviders(<DeployByVersionModal environment={mockEnvironment} />)
+
+      await userEvent.click(screen.getByRole('button', { name: 'Select a version for cloudflared' }))
+      await userEvent.type(screen.getByPlaceholderText('Search or type a tag'), '2023.10')
+
+      expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+        'Use “2023.10”Tag not in the fetched list',
+        '2023.10.0-arm64',
+        '2023.10.0',
+      ])
+
+      await userEvent.clear(screen.getByPlaceholderText('Search or type a tag'))
+      await userEvent.type(screen.getByPlaceholderText('Search or type a tag'), ' 2026.12.0 ')
+      await userEvent.click(screen.getByRole('option', { name: /Use “2026.12.0”/ }))
+
+      expect(screen.getByRole('checkbox', { name: 'cloudflared' })).toBeChecked()
+      expect(screen.getByRole('button', { name: 'Select a version for cloudflared' })).toHaveTextContent('2026.12.0')
+
+      await userEvent.click(screen.getByRole('button', { name: 'Update 1 service' }))
+
+      expect(mockDeployAllServices).toHaveBeenCalledWith(
+        { environment: mockEnvironment, payload: { containers: [{ id: 'cloudflared', image_tag: '2026.12.0' }] } },
+        { onSuccess: mockCloseModal }
+      )
+    })
+
+    it('does not offer the mutable latest tag as a typed tag', async () => {
+      mockServices = [cloudflared('2026.10.7', ['2026.10.7'])]
+      const { userEvent } = renderWithProviders(<DeployByVersionModal environment={mockEnvironment} />)
+
+      await userEvent.click(screen.getByRole('button', { name: 'Select a version for cloudflared' }))
+      await userEvent.type(screen.getByPlaceholderText('Search or type a tag'), 'latest')
+
+      expect(screen.queryByRole('option')).not.toBeInTheDocument()
+      expect(screen.getByText('No tag found')).toBeInTheDocument()
     })
   })
 

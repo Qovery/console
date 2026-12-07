@@ -1,5 +1,7 @@
+import { Command } from 'cmdk'
+import { type ComponentPropsWithoutRef, forwardRef, useState } from 'react'
 import { ServiceAvatar } from '@qovery/domains/services/feature'
-import { Button, Checkbox, DropdownMenu, Icon, Tooltip, Truncate } from '@qovery/shared/ui'
+import { Button, Checkbox, DropdownMenu, Icon, Popover, Tooltip, Truncate } from '@qovery/shared/ui'
 import { twMerge } from '@qovery/shared/util-js'
 import {
   type DeployByVersionService,
@@ -45,29 +47,18 @@ function VersionServiceAvatar({ service }: { service: DeployByVersionService }) 
   return <ServiceAvatar {...props} service={{ icon_uri: service.iconUri, serviceType: service.serviceType }} />
 }
 
-function VersionOptionButton({
-  option,
-  isGit,
-  selected,
-  onChange,
-}: {
-  option: VersionOption
-  isGit: boolean
-  selected: boolean
-  onChange: (version: string) => void
-}) {
+function versionOptionClassName(selected: boolean, disabled?: boolean) {
+  return twMerge(
+    'h-[62px] w-full shrink-0 cursor-pointer flex-col items-start justify-center gap-0.5 rounded-none border-b border-neutral px-3 py-3 text-left font-normal last:border-b-0 hover:bg-surface-neutral-subtle data-[highlighted]:bg-surface-neutral-subtle',
+    selected && 'bg-surface-neutral-subtle',
+    disabled &&
+      'cursor-not-allowed hover:bg-transparent data-[disabled]:pointer-events-auto data-[highlighted]:bg-transparent'
+  )
+}
+
+function VersionOptionLabel({ option, isGit, selected }: { option: VersionOption; isGit: boolean; selected: boolean }) {
   return (
-    <DropdownMenu.Item
-      color="neutral"
-      disabled={option.isDisabled}
-      className={twMerge(
-        'h-[62px] w-full shrink-0 cursor-pointer flex-col items-start justify-center gap-0.5 rounded-none border-b border-neutral px-3 py-3 text-left font-normal last:border-b-0 hover:bg-surface-neutral-subtle data-[highlighted]:bg-surface-neutral-subtle',
-        selected && 'bg-surface-neutral-subtle',
-        option.isDisabled &&
-          'cursor-not-allowed hover:bg-transparent data-[disabled]:pointer-events-auto data-[highlighted]:bg-transparent'
-      )}
-      onSelect={() => onChange(option.value)}
-    >
+    <>
       <span
         className={twMerge(
           'flex min-w-0 items-center gap-1 text-sm font-normal leading-5 text-neutral',
@@ -87,6 +78,29 @@ function VersionOptionButton({
           {option.message ?? option.disabledReason}
         </span>
       )}
+    </>
+  )
+}
+
+function VersionOptionButton({
+  option,
+  isGit,
+  selected,
+  onChange,
+}: {
+  option: VersionOption
+  isGit: boolean
+  selected: boolean
+  onChange: (version: string) => void
+}) {
+  return (
+    <DropdownMenu.Item
+      color="neutral"
+      disabled={option.isDisabled}
+      className={versionOptionClassName(selected, option.isDisabled)}
+      onSelect={() => onChange(option.value)}
+    >
+      <VersionOptionLabel option={option} isGit={isGit} selected={selected} />
     </DropdownMenu.Item>
   )
 }
@@ -111,44 +125,124 @@ function VersionOptions({
   ))
 }
 
-function VersionSelector({
-  service,
-  value,
-  selected,
-  disabled,
-  onChange,
-}: {
+interface VersionSelectorProps {
   service: DeployByVersionService
   value: string
   selected: boolean
   disabled: boolean
   onChange: (version: string) => void
-}) {
+}
+
+const VersionSelectorButton = forwardRef<
+  HTMLButtonElement,
+  Omit<VersionSelectorProps, 'onChange'> & ComponentPropsWithoutRef<'button'>
+>(function VersionSelectorButton({ service, value, selected, disabled, className, ...props }, ref) {
+  return (
+    <Button
+      {...props}
+      ref={ref}
+      type="button"
+      size="xs"
+      color="neutral"
+      variant="outline"
+      disabled={disabled}
+      aria-label={`Select a version for ${service.name}`}
+      className={twMerge('group justify-between', selected && 'border-brand-subtle', className)}
+    >
+      <Version service={service} value={value} latest={value === getLatestVersion(service)} />
+      <Icon
+        iconName="chevron-down"
+        className="shrink-0 text-ssm transition-transform duration-200 ease-[cubic-bezier(0.87,_0,_0.13,_1)] group-data-[state=open]:rotate-180"
+      />
+    </Button>
+  )
+})
+
+function ImageTagSelector({ onChange, ...props }: VersionSelectorProps) {
+  const { service, value } = props
+  const [open, setOpen] = useState(false)
+  const [search, setSearch] = useState('')
+  const typedTag = search.trim()
+  const options = service.versions.filter((option) => option.value.toLowerCase().includes(typedTag.toLowerCase()))
+  const canUseTypedTag =
+    typedTag !== '' && typedTag !== 'latest' && !service.versions.some((option) => option.value === typedTag)
+
+  const changeOpen = (isOpen: boolean) => {
+    setOpen(isOpen)
+    if (!isOpen) setSearch('')
+  }
+
+  const selectTag = (tag: string) => {
+    onChange(tag)
+    changeOpen(false)
+  }
+
+  return (
+    <Popover.Root open={open} onOpenChange={changeOpen}>
+      <Popover.Trigger>
+        <VersionSelectorButton {...props} />
+      </Popover.Trigger>
+      <Popover.Content align="end" sideOffset={4} className="w-80 overflow-hidden rounded-md p-0">
+        <Command shouldFilter={false} label={`Image tags for ${service.name}`}>
+          <Command.Input
+            value={search}
+            onValueChange={setSearch}
+            placeholder="Search or type a tag"
+            className="h-9 w-full border-b border-neutral bg-transparent px-3 text-sm text-neutral placeholder:text-neutral-subtle focus:outline-none"
+          />
+          <Command.List
+            data-testid="version-options"
+            className="max-h-[248px] overflow-y-auto overflow-x-hidden overscroll-contain"
+          >
+            {canUseTypedTag && (
+              <Command.Item
+                value={`typed:${typedTag}`}
+                onSelect={() => selectTag(typedTag)}
+                className={versionOptionClassName(false)}
+              >
+                <span className="flex w-full min-w-0 flex-col gap-0.5">
+                  <span className="truncate text-sm leading-5 text-neutral">Use “{typedTag}”</span>
+                  <span className="truncate text-ssm leading-4 text-neutral-subtle">Tag not in the fetched list</span>
+                </span>
+              </Command.Item>
+            )}
+            {options.map((option) => (
+              <Command.Item
+                key={option.value}
+                value={option.value}
+                disabled={option.isDisabled}
+                onSelect={() => selectTag(option.value)}
+                className={twMerge(
+                  versionOptionClassName(option.value === value, option.isDisabled),
+                  'data-[selected=true]:bg-surface-neutral-subtle',
+                  option.isDisabled && 'data-[selected=true]:bg-transparent'
+                )}
+              >
+                <VersionOptionLabel option={option} isGit={false} selected={option.value === value} />
+              </Command.Item>
+            ))}
+            <Command.Empty className="px-3 py-4 text-center text-ssm text-neutral-subtle">No tag found</Command.Empty>
+          </Command.List>
+        </Command>
+      </Popover.Content>
+    </Popover.Root>
+  )
+}
+
+function VersionSelector({ onChange, ...props }: VersionSelectorProps) {
+  if (props.service.sourceType === 'container') return <ImageTagSelector onChange={onChange} {...props} />
+
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <Button
-          type="button"
-          size="xs"
-          color="neutral"
-          variant="outline"
-          disabled={disabled}
-          aria-label={`Select a version for ${service.name}`}
-          className={twMerge('group justify-between', selected && 'border-brand-subtle')}
-        >
-          <Version service={service} value={value} latest={value === getLatestVersion(service)} />
-          <Icon
-            iconName="chevron-down"
-            className="shrink-0 text-ssm transition-transform duration-200 ease-[cubic-bezier(0.87,_0,_0.13,_1)] group-data-[state=open]:rotate-180"
-          />
-        </Button>
+        <VersionSelectorButton {...props} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Content
         align="end"
         data-testid="version-options"
         className="z-dropdown max-h-[248px] w-80 gap-0 overflow-y-auto overflow-x-hidden overscroll-contain rounded-md p-0"
       >
-        <VersionOptions service={service} value={value} onChange={onChange} />
+        <VersionOptions service={props.service} value={props.value} onChange={onChange} />
       </DropdownMenu.Content>
     </DropdownMenu.Root>
   )

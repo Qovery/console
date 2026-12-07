@@ -261,14 +261,19 @@ export function createInitialSelections(services: DeployByVersionService[]): Ser
   )
 }
 
+function isDeployableVersion(service: DeployByVersionService, version: string): boolean {
+  const option = service.versions.find(({ value }) => value === version)
+  if (option) return !option.isDisabled
+  return service.sourceType === 'container' && version !== '' && version !== 'latest'
+}
+
 export function buildDeployByVersionPayload(
   services: DeployByVersionService[],
   selections: ServiceVersionSelections
 ): DeployAllRequest {
   return services.reduce<DeployAllRequest>((payload, service) => {
     const selection = selections[service.id]
-    const selectedVersion = service.versions.find(({ value }) => value === selection?.version)
-    if (!selection?.selected || !selectedVersion || selectedVersion.isDisabled || service.isSkipped) return payload
+    if (!selection?.selected || service.isSkipped || !isDeployableVersion(service, selection.version)) return payload
 
     return match(service)
       .with({ serviceType: 'APPLICATION', sourceType: 'git' }, ({ id }) => ({
