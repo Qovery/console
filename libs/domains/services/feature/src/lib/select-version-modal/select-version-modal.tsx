@@ -111,8 +111,12 @@ function SelectImageVersion({
       filterOption="fuzzy"
       isSearchable
       isCreatable
+      isValidNewOption={(inputValue) => {
+        const tag = inputValue.trim()
+        return tag !== '' && tag !== 'latest' && !optionsWithValue.some((option) => option.value === tag)
+      }}
       portal
-      onChange={(value) => onChange(value as string)}
+      onChange={(value) => onChange((value as string).trim())}
       value={value}
       hint="Image tag shall be unique (no ‘main’, ‘dev’, ‘master’)"
     />
