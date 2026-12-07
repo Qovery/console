@@ -73,7 +73,7 @@ export function SlackWorkspaceBanner({
       <DropdownMenu.Trigger asChild>
         <button
           type="button"
-          className="flex w-[60%] items-center justify-between rounded-md border border-neutral px-4 py-3 transition-colors hover:bg-surface-neutral-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          className="focus-visible:ring-brand flex w-[60%] items-center justify-between rounded-md border border-neutral px-4 py-3 transition-colors hover:bg-surface-neutral-subtle focus:outline-none focus-visible:ring-2"
         >
           <div className="flex min-w-0 items-center gap-3">
             <Icon iconName="slack" iconStyle="brands" className="shrink-0 text-lg" />
@@ -98,7 +98,8 @@ export function SlackWorkspaceBanner({
           onSelect={() =>
             openModalConfirmation({
               title: 'Disconnect Slack workspace',
-              description: 'This will remove the Slack integration and all associated notification rules. To confirm, please type:',
+              description:
+                'This will remove the Slack integration and all associated notification rules. To confirm, please type:',
               confirmationMethod: 'action',
               confirmationAction: 'disconnect',
               name: firstInstallation.slack_team_name,

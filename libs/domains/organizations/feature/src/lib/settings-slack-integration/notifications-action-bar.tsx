@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import posthog from 'posthog-js'
 import { useState } from 'react'
 import { slackBot, slackBotMutations } from '@qovery/shared/slack-bot/data-access'
-import { Button, Icon, useModalConfirmation, toast } from '@qovery/shared/ui'
+import { Button, Icon, toast, useModalConfirmation } from '@qovery/shared/ui'
 import { pluralize, twMerge } from '@qovery/shared/util-js'
 import { useDeleteWebhook } from '../hooks/use-delete-webhook/use-delete-webhook'
 import { useEditWebhook } from '../hooks/use-edit-webhook/use-edit-webhook'
@@ -57,8 +57,15 @@ export function NotificationsActionBar({
       if (failedCount > 0) {
         toast('error', `Failed to update ${failedCount} ${pluralize(failedCount, 'notification')}`)
       } else {
-        toast('success', `${selectedNotifications.length} ${pluralize(selectedNotifications.length, 'notification')} ${enabled ? 'resumed' : 'paused'}`)
-        posthog.capture('bulk-notifications-updated', { organization_id: organizationId, enabled, count: selectedNotifications.length })
+        toast(
+          'success',
+          `${selectedNotifications.length} ${pluralize(selectedNotifications.length, 'notification')} ${enabled ? 'resumed' : 'paused'}`
+        )
+        posthog.capture('bulk-notifications-updated', {
+          organization_id: organizationId,
+          enabled,
+          count: selectedNotifications.length,
+        })
         onReset()
       }
     } finally {
@@ -87,8 +94,14 @@ export function NotificationsActionBar({
         if (failedCount > 0) {
           toast('error', `Failed to delete ${failedCount} ${pluralize(failedCount, 'notification')}`)
         } else {
-          toast('success', `${selectedNotifications.length} ${pluralize(selectedNotifications.length, 'notification')} deleted`)
-          posthog.capture('bulk-notifications-deleted', { organization_id: organizationId, count: selectedNotifications.length })
+          toast(
+            'success',
+            `${selectedNotifications.length} ${pluralize(selectedNotifications.length, 'notification')} deleted`
+          )
+          posthog.capture('bulk-notifications-deleted', {
+            organization_id: organizationId,
+            count: selectedNotifications.length,
+          })
           onReset()
         }
       },
@@ -124,7 +137,13 @@ export function NotificationsActionBar({
                 </button>
               )}
               <div className="flex gap-3">
-                <Button size="md" variant="outline" className="items-center" disabled={bulkPending} onClick={() => handleBulkSetEnabled(true)}>
+                <Button
+                  size="md"
+                  variant="outline"
+                  className="items-center"
+                  disabled={bulkPending}
+                  onClick={() => handleBulkSetEnabled(true)}
+                >
                   <Icon iconName="circle-play" />
                   Resume
                 </Button>
@@ -138,7 +157,13 @@ export function NotificationsActionBar({
                   <Icon iconName="circle-pause" />
                   Pause
                 </Button>
-                <Button size="md" variant="outline" className="items-center text-negative" disabled={bulkPending} onClick={handleBulkDelete}>
+                <Button
+                  size="md"
+                  variant="outline"
+                  className="items-center text-negative"
+                  disabled={bulkPending}
+                  onClick={handleBulkDelete}
+                >
                   <Icon iconName="trash" />
                   Delete
                 </Button>

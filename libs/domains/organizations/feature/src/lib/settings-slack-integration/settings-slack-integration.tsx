@@ -49,9 +49,17 @@ function NotificationTable({
 }) {
   const { data: projects } = useProjects({ organizationId })
   const { data: clusters } = useClusters({ organizationId })
-  const { data: webhooks = [], isLoading: isLoadingWebhooks, isError: isErrorWebhooks } = useWebhooks({ organizationId })
+  const {
+    data: webhooks = [],
+    isLoading: isLoadingWebhooks,
+    isError: isErrorWebhooks,
+  } = useWebhooks({ organizationId })
 
-  const { data: alertRules = [], isLoading: isLoadingAlertRules, isError: isErrorAlertRules } = useQuery({
+  const {
+    data: alertRules = [],
+    isLoading: isLoadingAlertRules,
+    isError: isErrorAlertRules,
+  } = useQuery({
     ...queries.slackBot.alertRules({ organizationId }),
     enabled: !!SLACK_BOT_API_URL,
   })
@@ -199,8 +207,7 @@ function NotificationTable({
         <div className="absolute left-0 top-0 z-10 flex h-11 w-[4%] items-center justify-center">
           <Checkbox
             checked={
-              notifications.length > 0 &&
-              notifications.every((n) => selectedIds.has(getNotificationId(n)))
+              notifications.length > 0 && notifications.every((n) => selectedIds.has(getNotificationId(n)))
                 ? true
                 : notifications.some((n) => selectedIds.has(getNotificationId(n)))
                   ? 'indeterminate'

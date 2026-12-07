@@ -12,13 +12,13 @@ import { SLACK_BOT_API_URL } from '@qovery/shared/util-node-env'
 import { useCreateWebhook } from '../hooks/use-create-webhook/use-create-webhook'
 import { useEditWebhook } from '../hooks/use-edit-webhook/use-edit-webhook'
 import { useSlackNotificationForm } from '../hooks/use-slack-notification-form/use-slack-notification-form'
-import { WEBHOOK_SECRET_UNCHANGED } from './notification-utils'
 import {
   SlackClusterEvents,
   SlackEnvironmentEvents,
   WebhookEvents,
   type WebhookEventsState,
 } from './notification-events'
+import { WEBHOOK_SECRET_UNCHANGED } from './notification-utils'
 import { ENV_TYPES, SCOPE_OPTIONS } from './types'
 
 export type EditNotification =
@@ -108,7 +108,7 @@ export function NotificationSheet({
   const [webhookKind, setWebhookKind] = useState<string>(editWebhook?.kind ?? OrganizationWebhookKindEnum.STANDARD)
   const [projectNamesTags, setProjectNamesTags] = useState<string[]>(editWebhook?.project_names_filter ?? [])
   const [webhookEnvTypes, setWebhookEnvTypes] = useState<string[]>(
-    editWebhook ? (editWebhook.environment_types_filter ?? []) : []
+    editWebhook ? editWebhook.environment_types_filter ?? [] : []
   )
   const [webhookEvents, setWebhookEvents] = useState<WebhookEventsState>({
     failure: editWebhook?.events?.includes(OrganizationWebhookEventEnum.FAILURE) ?? true,
@@ -122,8 +122,7 @@ export function NotificationSheet({
 
   const hasWebhookEvents =
     webhookEvents.failure || webhookEvents.started || webhookEvents.cancelled || webhookEvents.successful
-  const canSubmit =
-    notificationType === 'slack' ? slack.canSubmit : webhookUrl.trim() !== '' && hasWebhookEvents
+  const canSubmit = notificationType === 'slack' ? slack.canSubmit : webhookUrl.trim() !== '' && hasWebhookEvents
 
   const saving = notificationType === 'slack' ? slack.saving : isLoadingCreateWebhook || isLoadingEditWebhook
 
