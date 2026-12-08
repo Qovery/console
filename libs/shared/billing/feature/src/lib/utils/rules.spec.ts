@@ -8,7 +8,16 @@ import {
   validateBillingInfo,
 } from './billing-settings-rules'
 import { discountRoom, discountsExpanded, discountsUpTo, requestableDiscounts } from './discount-rules'
-import { amountDue, filterInvoices, invoiceStatus, invoiceYears, minutesToWait, runSequential } from './invoice-rules'
+import {
+  amountDue,
+  creditNoteLines,
+  creditedAmount,
+  filterInvoices,
+  invoiceStatus,
+  invoiceYears,
+  minutesToWait,
+  runSequential,
+} from './invoice-rules'
 
 // The same cases as the server's validOfferURL: the console links only to AWS Marketplace pages.
 const OFFER_URLS: [string, boolean][] = [
@@ -184,4 +193,25 @@ describe('discounts card', () => {
     expect(requestableDiscounts(['case-study', 'logo'], [{ id: 'logo' }])).toEqual(['case-study'])
     expect(requestableDiscounts(['case-study'])).toEqual(['case-study'])
   })
+})
+
+it('credit notes read as what happened to the money', () => {
+  const credited = {
+    currency: 'USD',
+    credited: 3870,
+    credit_notes: [
+      { id: 'cn_1', amount: 3270, date: '2026-12-08T10:00:00Z', status: 'refund_due' },
+      { id: 'cn_2', amount: 500, date: '2026-12-09T10:00:00Z', status: 'adjusted' },
+      { id: 'cn_3', amount: 100, date: '2026-12-10T10:00:00Z', status: 'something_new' },
+    ],
+  }
+  expect(creditNoteLines(credited, 'en-US')).toEqual([
+    'Credited $32.70 on Dec 8, 2026, kept for your next invoices',
+    'Credited $5.00 on Dec 9, 2026, taken off this invoice',
+    'Credited $1.00 on Dec 10, 2026',
+  ])
+  expect(creditedAmount(credited)).toBe(3870)
+  // An older server sends neither field.
+  expect(creditNoteLines(inv({}))).toEqual([])
+  expect(creditedAmount(inv({}))).toBe(0)
 })

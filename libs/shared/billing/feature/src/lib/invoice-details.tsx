@@ -20,7 +20,15 @@ import { Badge, Button, Callout, Chart, Heading, Icon, Modal, TablePrimitives } 
 import { ChartTooltip } from './chart-tooltip'
 import { DisabledActionTooltip, errorText } from './parts'
 import { amount, localDate, num, quantity } from './utils/format'
-import { invoiceDetailsCSV, invoiceStatus, lineKindLabel, usageCoverageText, usageDays } from './utils/invoice-rules'
+import {
+  creditNoteLines,
+  creditedAmount,
+  invoiceDetailsCSV,
+  invoiceStatus,
+  lineKindLabel,
+  usageCoverageText,
+  usageDays,
+} from './utils/invoice-rules'
 
 const ORG_COLORS = [
   'var(--brand-9)',
@@ -174,6 +182,21 @@ export function InvoiceDetailsModal({
                   tone={d.amount_due ? 'negative' : undefined}
                 />
               </div>
+
+              {creditedAmount(d) > 0 && (
+                <Callout.Root color="green">
+                  <Callout.Text>
+                    <span className="font-medium">
+                      Qovery credited {amount(creditedAmount(d), cur)} on this invoice.
+                    </span>
+                    {creditNoteLines(d).map((line) => (
+                      <span key={line} className="block">
+                        {line}
+                      </span>
+                    ))}
+                  </Callout.Text>
+                </Callout.Root>
+              )}
 
               <section aria-label="Invoice lines" className="shrink-0 overflow-hidden rounded border border-neutral">
                 <TablePrimitives.Table.Root

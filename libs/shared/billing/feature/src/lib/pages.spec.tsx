@@ -83,6 +83,23 @@ describe('InvoicesPage', () => {
     expect(screen.getByText('INV-1')).toBeInTheDocument()
   })
 
+  it('should show what Qovery credited on an invoice, and when', async () => {
+    // credit_notes and credited come with pricing-api SDK 0.1.8: spread in so an older pin still compiles.
+    const credited = {
+      ...invoice({ id: 'INV-7' }),
+      credited: 3270,
+      credit_notes: [{ id: 'CN-1', amount: 3270, date: '2026-12-08T10:00:00Z', status: 'refund_due' }],
+    }
+    const invoices = jest.fn().mockResolvedValue({ ...invoicePage, invoices: [credited, invoice({ id: 'INV-1' })] })
+    renderWithProviders(
+      <InvoicesPage organizationId="org-1" client={client({ invoices })} access="billing" alerts={false} />
+    )
+
+    expect(await screen.findByText('−$32.70 credited')).toBeInTheDocument()
+    expect(screen.getByText('Credited $32.70 on Dec 8, 2026, kept for your next invoices')).toBeInTheDocument()
+    expect(screen.getAllByText(/credited/i)).toHaveLength(2)
+  })
+
   it('should pass the next offset and avoid duplicate invoices across pages', async () => {
     const invoices = jest
       .fn()
