@@ -97,7 +97,8 @@ describe('InvoicesPage', () => {
 
     expect(await screen.findByText('−$32.70 credited')).toBeInTheDocument()
     expect(screen.getByText('$32.70 issued as account credit · Dec 8, 2026')).toBeInTheDocument()
-    expect(screen.queryByText(/credit note issued/i)).not.toBeInTheDocument()
+    // Only the credited invoice has a credit line: the other one (INV-1) shows none.
+    expect(screen.getAllByText(/issued as account credit/)).toHaveLength(1)
   })
 
   it('should show the credit notes in the invoice details, and nothing when none', async () => {

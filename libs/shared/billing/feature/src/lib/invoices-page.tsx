@@ -553,7 +553,7 @@ function Invoices({ organizationId, client, onManagePaymentMethod }: Omit<Invoic
                       <TablePrimitives.Table.Row>
                         <TablePrimitives.Table.Cell
                           colSpan={6}
-                          className={`text-sm text-neutral-subtle ${credits.length > 1 ? 'space-y-1 px-5 py-2' : 'pt-0'}`}
+                          className={`text-sm text-neutral-subtle ${credits.length > 1 ? 'space-y-1' : 'pt-0'}`}
                         >
                           {credits.map((line) => (
                             <p key={line.id} className="flex items-center gap-1.5">
