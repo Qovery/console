@@ -117,6 +117,14 @@ describe('usePricingClient', () => {
     await expect(result.current.requestWireTransfer?.('org-1')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
   })
 
+  it('should reject a bank transfer response without a payment mode', async () => {
+    const view = { available: { available: true }, request: null, bank_details: null }
+    adapter.mockImplementation(async (config) => ({ config, data: view, status: 200, statusText: 'OK', headers: {} }))
+    const { result } = renderHook(() => usePricingClient())
+
+    await expect(result.current.wireTransfer?.('org-1')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+  })
+
   it('should read a payment mode it does not know as unknown', async () => {
     const view = { payment_mode: 'direct_debit', available: { available: false }, request: null, bank_details: null }
     adapter.mockImplementation(async (config) => ({ config, data: view, status: 200, statusText: 'OK', headers: {} }))

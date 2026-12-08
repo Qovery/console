@@ -34,13 +34,10 @@ describe('wireCardState', () => {
     expect(wireCardState(view({ available: { available: false, code: 'BILLING_NOT_LINKED' } }))).toBe('hidden')
   })
 
-  it("should show Qovery's answer whatever available says, and offer to ask only when available", () => {
-    const declined = view({ available: { available: false, code: 'COOLDOWN' }, request: request('declined') })
-    expect(wireCardState(declined)).toBe('declined')
-    expect(wireCanAsk(declined)).toBe(false)
-    expect(wireCanAsk(view({ request: request('declined') }))).toBe(true)
-    expect(wireCanAsk(view({}))).toBe(true)
-    expect(wireCanAsk(view({ request: request('open') }))).toBe(false)
+  it("should show Qovery's answer whatever available says", () => {
+    expect(
+      wireCardState(view({ available: { available: false, code: 'COOLDOWN' }, request: request('declined') }))
+    ).toBe('declined')
   })
 
   it('should show an accepted request before Chargebee switches the account to bank transfer', () => {
@@ -59,6 +56,26 @@ describe('wireCardState', () => {
     }
     expect(wireCardState(undefined)).toBe('hidden')
     expect(wireCardState(null)).toBe('hidden')
+  })
+})
+
+describe('wireCanAsk', () => {
+  it('should offer to ask when nothing was asked yet, or again after a decline', () => {
+    expect(wireCanAsk(view({}))).toBe(true)
+    expect(wireCanAsk(view({ request: request('declined') }))).toBe(true)
+    expect(wireCanAsk(view({ request: request('ended') }))).toBe(true)
+  })
+
+  it('should not offer to ask when pricing-api would refuse, or there is nothing to ask for', () => {
+    expect(wireCanAsk(view({ available: { available: false, code: 'COOLDOWN' }, request: request('declined') }))).toBe(
+      false
+    )
+    expect(wireCanAsk(view({ available: { available: false, code: 'BILLING_NOT_LINKED' } }))).toBe(false)
+    expect(wireCanAsk(view({ request: request('open') }))).toBe(false)
+    expect(wireCanAsk(view({ request: request('accepted') }))).toBe(false)
+    expect(wireCanAsk(view({ payment_mode: 'wire_transfer' }))).toBe(false)
+    expect(wireCanAsk(view({ payment_mode: 'aws_marketplace' }))).toBe(false)
+    expect(wireCanAsk(null)).toBe(false)
   })
 })
 

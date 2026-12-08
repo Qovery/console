@@ -479,7 +479,15 @@ describe('SettingsBillingUsage', () => {
       ...journeyRoutes(),
       // pricing-api counts an organization paying by bank transfer as having a payment method.
       '/planOptions': () => jsonResponse(200, { ...planOptions(), payment_method_on_file: wireAccepted }),
-      '/wireTransferRequest': () => {
+      // Already accepted for this organization (Qovery accepted it since): asking returns the accepted view.
+      '/wireTransferRequest': (config) => {
+        if (config.method !== 'post')
+          return jsonResponse(200, {
+            payment_mode: 'card',
+            available: { available: true },
+            request: null,
+            bank_details: null,
+          })
         wireAccepted = true
         return jsonResponse(200, {
           ...wireOpen,
@@ -494,6 +502,8 @@ describe('SettingsBillingUsage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Change plan' }))
     await userEvent.click(await screen.findByRole('radio', { name: /scale/i }))
     await userEvent.click(screen.getByRole('button', { name: 'Review' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Pay by bank transfer instead' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Send request' }))
     expect(await screen.findByText(/You pay by bank transfer already/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm' }))

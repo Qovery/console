@@ -90,7 +90,7 @@ export function WireTransferCard({ organizationId, client }: WireTransferCardPro
 
   const accepted = state === 'accepted'
   const footer =
-    editing || !view ? undefined : wireCanAsk(view) ? (
+    editing || !view ? undefined : client.requestWireTransfer && wireCanAsk(view) ? (
       <Button size="md" variant="outline" color="neutral" onClick={() => setEditing(true)}>
         {state === 'declined' ? 'Ask again' : 'Pay by bank transfer instead'}
       </Button>

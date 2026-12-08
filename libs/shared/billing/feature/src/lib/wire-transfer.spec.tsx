@@ -128,6 +128,13 @@ describe('WireTransferCard', () => {
     expect(wireTransfer).toHaveBeenCalledTimes(2)
   })
 
+  it('should not offer a request when this console cannot send one', async () => {
+    renderWithProviders(<WireTransferCard organizationId="org-1" client={client({ requestWireTransfer: undefined })} />)
+
+    expect(await screen.findByText('Pay by bank transfer')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pay by bank transfer instead' })).not.toBeInTheDocument()
+  })
+
   it('should stay hidden for an organization that pays another way', async () => {
     const wireTransfer = jest.fn().mockResolvedValue(view({ payment_mode: 'aws_marketplace' }))
     renderWithProviders(<WireTransferCard organizationId="org-1" client={client({ wireTransfer })} />)

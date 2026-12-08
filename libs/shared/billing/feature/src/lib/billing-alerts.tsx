@@ -1,13 +1,15 @@
 /*
  * <BillingAlerts>: what needs the billing roles' attention, for any page or the console's
- * layout: an overdue invoice, a card that expired or expires soon. Nothing for members (the
- * invoice and payment APIs are not called), nothing when all is well.
+ * layout: an overdue invoice, a card that expired or expires soon (not for an organization paying by
+ * bank transfer: no card is charged). Nothing for members (the invoice and payment APIs are not called),
+ * nothing when all is well.
  *
  *   <BillingAlerts organizationId={id} client={client} onNavigate={(to) => navigate(to === 'invoices' ? invoicesUrl : billingUrl)} />
  */
+import { useQuery } from '@tanstack/react-query'
 import type { CustomerInvoice, PaymentMethods } from 'qovery-pricing-typescript-axios'
 import { useEffect, useState } from 'react'
-import type { PricingClient } from '@qovery/shared/billing/data-access'
+import { type PricingClient, billing } from '@qovery/shared/billing/data-access'
 import { Button, Callout, Icon } from '@qovery/shared/ui'
 import { type Access, isBillingAccess, useAccess } from './parts'
 import { cardState } from './utils/billing-settings-rules'
@@ -59,6 +61,13 @@ export function BillingAlerts({
       live = false
     }
   }, [access, client, organizationId, showOverdue, loadCard])
+  // Shared with the billing settings' bank transfer card (same query key): read once per page.
+  const wire = useQuery({
+    ...billing.wireTransfer({ client, organizationId }),
+    enabled: showCard && isBillingAccess(access) && Boolean(client.wireTransfer),
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
   if (!isBillingAccess(access)) return null
   const due = amountDue(showOverdue && invoices?.organizationId === organizationId ? invoices.data : [])
   const pm = paymentMethods
@@ -67,7 +76,7 @@ export function BillingAlerts({
       ? cardResult.data
       : undefined
   const primary =
-    showCard && pm && pm.billing_channel !== 'aws_marketplace'
+    showCard && pm && pm.billing_channel !== 'aws_marketplace' && wire.data?.payment_mode !== 'wire_transfer'
       ? pm.payment_methods.find((m) => m.primary) ?? pm.payment_methods[0]
       : undefined
   const card = primary ? cardState(primary) : 'ok'

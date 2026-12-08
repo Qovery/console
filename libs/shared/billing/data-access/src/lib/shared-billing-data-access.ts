@@ -62,10 +62,13 @@ import {
 import { z } from 'zod'
 
 /** How the organization pays today (pricing-api docs/INTEGRATION.md 3.4n). A mode this console does not know reads as unknown. */
+const WIRE_PAYMENT_MODES = ['card', 'wire_transfer', 'invoice', 'aws_marketplace', 'internal', 'unknown'] as const
+export type WirePaymentMode = (typeof WIRE_PAYMENT_MODES)[number]
 const wirePaymentModeSchema = z
-  .enum(['card', 'wire_transfer', 'invoice', 'aws_marketplace', 'internal', 'unknown'])
-  .catch('unknown')
-export type WirePaymentMode = z.infer<typeof wirePaymentModeSchema>
+  .string()
+  .transform(
+    (m): WirePaymentMode => (WIRE_PAYMENT_MODES.includes(m as WirePaymentMode) ? (m as WirePaymentMode) : 'unknown')
+  )
 
 /** Paying by bank transfer instead of by card: how the organization pays, its request, and the bank details
  * once Qovery accepted it. Declared and checked here until qovery-pricing-typescript-axios publishes it. */

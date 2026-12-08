@@ -8,7 +8,7 @@ import type {
   PaymentMethods,
 } from 'qovery-pricing-typescript-axios'
 import { BillingError, type PricingClient, billing } from '@qovery/shared/billing/data-access'
-import { act, renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { act, renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { BillingSettingsPage } from './billing-settings-page'
 import { InvoicesPage } from './invoices-page'
 
@@ -173,6 +173,33 @@ describe('InvoicesPage', () => {
     renderWithProviders(<InvoicesPage organizationId="org-1" client={internal} access="billing" alerts={false} />)
 
     expect(await screen.findByText(/nothing is billed/i)).toBeInTheDocument()
+  })
+})
+
+describe('BillingAlerts on the invoices page', () => {
+  it('should not warn about an expired card for an organization paying by bank transfer', async () => {
+    const expired = { ...paymentMethods.payment_methods[0], expiry_year: 2020, status: 'expired' }
+    const wireTransfer = jest.fn().mockResolvedValue({
+      payment_mode: 'wire_transfer',
+      available: { available: false, code: 'ALREADY_WIRE_TRANSFER' },
+      request: null,
+      bank_details: null,
+    })
+    renderWithProviders(
+      <InvoicesPage
+        organizationId="org-1"
+        client={client({
+          invoices: jest.fn().mockResolvedValue({ ...invoicePage, invoices: [invoice({ id: 'INV-1' })] }),
+          paymentMethods: jest.fn().mockResolvedValue({ ...paymentMethods, payment_methods: [expired] }),
+          wireTransfer,
+        })}
+        access="billing"
+      />
+    )
+
+    expect(await screen.findByText('INV-1')).toBeInTheDocument()
+    await waitFor(() => expect(wireTransfer).toHaveBeenCalledWith('org-1'))
+    expect(screen.queryByText('Your card has expired')).not.toBeInTheDocument()
   })
 })
 
