@@ -3,7 +3,7 @@ import type {
   InvoiceDetails,
   InvoiceLineUsage1 as InvoiceLineUsage,
 } from 'qovery-pricing-typescript-axios'
-import { amount, localDate } from './format'
+import { invoiceAmount, localDate } from './format'
 import { csvCell, periodLabel } from './usage-rules'
 
 export type StatusFilter = 'all' | 'unpaid' | 'paid' | 'voided'
@@ -43,7 +43,7 @@ export function creditNoteLines(inv: object, locale?: string): { id: string; tex
   }
   return credit_notes.map((cn) => ({
     id: cn.id,
-    text: `${amount(cn.amount, currency, locale)} ${what[cn.status] ?? 'credited'} · ${localDate(cn.date, locale)}`,
+    text: `${invoiceAmount(cn.amount, currency, locale)} ${what[cn.status] ?? 'credited'} · ${localDate(cn.date, locale)}`,
   }))
 }
 

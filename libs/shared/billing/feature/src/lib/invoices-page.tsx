@@ -38,7 +38,7 @@ import {
   startDownload,
   useAccess,
 } from './parts'
-import { amount, localDate } from './utils/format'
+import { invoiceAmount, localDate } from './utils/format'
 import {
   type StatusFilter,
   amountDue,
@@ -297,7 +297,7 @@ function Invoices({ organizationId, client, onManagePaymentMethod }: Omit<Invoic
           </Callout.Icon>
           <Callout.Text>
             <Callout.TextHeading>
-              {due.map((d) => amount(d.amount, d.currency)).join(' + ')} is due
+              {due.map((d) => invoiceAmount(d.amount, d.currency)).join(' + ')} is due
               {page.next_offset ? ' on loaded invoices' : ''}
             </Callout.TextHeading>
             {due.reduce((n, d) => n + d.count, 0) === 1
@@ -445,15 +445,15 @@ function Invoices({ organizationId, client, onManagePaymentMethod }: Omit<Invoic
                         </Badge>
                       </TablePrimitives.Table.Cell>
                       <TablePrimitives.Table.Cell className="whitespace-nowrap text-right tabular-nums">
-                        {amount(inv.total, inv.currency)}
+                        {invoiceAmount(inv.total, inv.currency)}
                         {inv.collectable && inv.amount_due !== inv.total ? (
                           <span className="block text-sm font-normal text-neutral-subtle">
-                            {amount(inv.amount_due, inv.currency)} due
+                            {invoiceAmount(inv.amount_due, inv.currency)} due
                           </span>
                         ) : null}
                         {creditedAmount(inv) > 0 ? (
                           <span className="block text-sm font-normal text-positive">
-                            −{amount(creditedAmount(inv), inv.currency)} credited
+                            −{invoiceAmount(creditedAmount(inv), inv.currency)} credited
                           </span>
                         ) : null}
                       </TablePrimitives.Table.Cell>
@@ -609,12 +609,12 @@ function Invoices({ organizationId, client, onManagePaymentMethod }: Omit<Invoic
             <div className="flex flex-col gap-1">
               <Dialog.Title asChild>
                 <Heading level={2} className="pr-8">
-                  Pay {amount(confirm.amount_due, confirm.currency)} now?
+                  Pay {invoiceAmount(confirm.amount_due, confirm.currency)} now?
                 </Heading>
               </Dialog.Title>
               <p className="text-sm text-neutral-subtle">
-                The card on file will be charged {amount(confirm.amount_due, confirm.currency)} for invoice {confirm.id}
-                , dated {localDate(confirm.date)}.
+                The card on file will be charged {invoiceAmount(confirm.amount_due, confirm.currency)} for invoice{' '}
+                {confirm.id}, dated {localDate(confirm.date)}.
               </p>
             </div>
             {client.mode === 'preview' && (
@@ -633,7 +633,7 @@ function Invoices({ organizationId, client, onManagePaymentMethod }: Omit<Invoic
                 Cancel
               </Button>
               <Button size="lg" loading={paying === confirm.id} disabled={!!paying} onClick={() => collect(confirm)}>
-                Pay {amount(confirm.amount_due, confirm.currency)}
+                Pay {invoiceAmount(confirm.amount_due, confirm.currency)}
               </Button>
             </div>
           </div>
