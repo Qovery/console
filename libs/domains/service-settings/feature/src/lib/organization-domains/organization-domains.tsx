@@ -105,6 +105,7 @@ function OrganizationDomainsSkeletonRows() {
         <div className="flex justify-end gap-1.5">
           <Skeleton width={24} height={24} />
           <Skeleton width={24} height={24} />
+          <Skeleton width={24} height={24} />
         </div>
       </Table.Cell>
     </Table.Row>
@@ -236,8 +237,10 @@ export function OrganizationDomainsContent() {
   const {
     getStatus: getDnsStatus,
     isChecking: isCheckingDns,
+    isCheckingDomain,
     refreshFailed: dnsRefreshFailed,
     recheck,
+    checkDomain,
   } = useOrganizationDomainDnsStatuses(listFilters, { enabled: !hasNoDomainsToCheck })
   // While the checks run, the domains already checked keep their last status, in the cells as in the counts and the
   // status filter: the "Checking DNS…" label says new results are coming.
@@ -424,7 +427,6 @@ export function OrganizationDomainsContent() {
                   value={searchInput}
                   onChange={(event) => setSearchInput(event.target.value)}
                 />
-                {/* The API checks the DNS of a page of domains at once, not of a single domain. */}
                 <Button
                   type="button"
                   size="md"
@@ -447,7 +449,7 @@ export function OrganizationDomainsContent() {
                   <col className="w-[180px]" />
                   <col className="w-[200px]" />
                   <col />
-                  <col className="w-[88px]" />
+                  <col className="w-[118px]" />
                 </colgroup>
                 <Table.Header>
                   {table.getHeaderGroups().map((headerGroup) => (
@@ -525,6 +527,8 @@ export function OrganizationDomainsContent() {
                           selected={row.getIsSelected()}
                           selectionDisabled={isFetching || !row.getCanSelect()}
                           dnsStatus={getDnsStatus(row.original)}
+                          dnsChecking={isCheckingDomain(row.original)}
+                          onCheckDns={() => checkDomain(row.original)}
                           onSelectionChange={(selected) => row.toggleSelected(selected)}
                         />
                       ))

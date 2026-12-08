@@ -29,6 +29,8 @@ export function OrganizationDomainRow({
   onSelectionChange,
   selectionDisabled,
   dnsStatus,
+  dnsChecking = false,
+  onCheckDns,
 }: {
   domain: OrganizationCustomDomainResponse
   selected?: boolean
@@ -36,6 +38,9 @@ export function OrganizationDomainRow({
   selectionDisabled?: boolean
   // `undefined` while the DNS checks of the domain load.
   dnsStatus?: DomainDnsStatusResult
+  // The domain is being checked on its own.
+  dnsChecking?: boolean
+  onCheckDns?: () => void
 }) {
   const { organizationId = '' } = useParams({ strict: false })
   const { openModal, closeModal } = useModal()
@@ -81,7 +86,7 @@ export function OrganizationDomainRow({
         </div>
       </Table.Cell>
       <Table.Cell className="h-12 border-r">
-        <OrganizationDomainStatusCell result={dnsStatus} />
+        <OrganizationDomainStatusCell result={dnsChecking ? undefined : dnsStatus} />
       </Table.Cell>
       <Table.Cell className="h-12 border-r">
         <Link
@@ -168,6 +173,20 @@ export function OrganizationDomainRow({
               }
             >
               <Icon iconName="pencil" />
+            </Button>
+          </Tooltip>
+          <Tooltip content="Check DNS record">
+            <Button
+              aria-label={`Check DNS of ${domain.domain}`}
+              iconOnly
+              variant="outline"
+              color="neutral"
+              size="xs"
+              // Only the services of the domain can be checked.
+              disabled={!onCheckDns || dnsChecking || !targets.length}
+              onClick={onCheckDns}
+            >
+              <Icon iconName="arrow-rotate-right" />
             </Button>
           </Tooltip>
           <Tooltip content="Delete domain">

@@ -109,7 +109,7 @@ exports[`renders the domains list 1`] = `
                     />
                     <col />
                     <col
-                      class="w-[88px]"
+                      class="w-[118px]"
                     />
                   </colgroup>
                   <thead>
@@ -229,6 +229,13 @@ exports[`renders the domains list 1`] = `
                       </td>
                       <td>
                         DNS of app.example.com: loading
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                        >
+                          Check DNS of app.example.com
+                        </button>
                       </td>
                     </tr>
                   </tbody>

@@ -4,6 +4,8 @@ import { act, renderHook, waitFor } from '@qovery/shared/util-tests'
 import { useOrganizationDomainDnsStatuses } from './use-organization-domain-dns-statuses'
 
 const mockCheckPage = jest.fn()
+const mockCheckApplication = jest.fn()
+const mockCheckContainer = jest.fn()
 jest.mock('qovery-typescript-axios', () => {
   const actual = jest.requireActual('qovery-typescript-axios')
   class OrganizationCustomDomainApi extends actual.OrganizationCustomDomainApi {
@@ -11,7 +13,17 @@ jest.mock('qovery-typescript-axios', () => {
       return mockCheckPage(...args)
     }
   }
-  return { ...actual, OrganizationCustomDomainApi }
+  class ApplicationCustomDomainApi extends actual.ApplicationCustomDomainApi {
+    checkApplicationCustomDomain(...args: unknown[]) {
+      return mockCheckApplication(...args)
+    }
+  }
+  class ContainerCustomDomainApi extends actual.ContainerCustomDomainApi {
+    checkContainerCustomDomain(...args: unknown[]) {
+      return mockCheckContainer(...args)
+    }
+  }
+  return { ...actual, OrganizationCustomDomainApi, ApplicationCustomDomainApi, ContainerCustomDomainApi }
 })
 
 const filters = { organizationId: 'org', page: 1, pageSize: 30 }
@@ -32,7 +44,11 @@ function renderStatuses(options?: { enabled?: boolean }) {
   )
 }
 
-beforeEach(() => mockCheckPage.mockReset().mockResolvedValue({ data: { results: [] } }))
+beforeEach(() => {
+  mockCheckPage.mockReset().mockResolvedValue({ data: { results: [] } })
+  mockCheckApplication.mockReset()
+  mockCheckContainer.mockReset()
+})
 
 it('checks the DNS of the page by default', async () => {
   renderStatuses()
@@ -93,4 +109,87 @@ it('keeps the statuses already known while another page size is checked', async 
   expect(result.current.getStatus(api)?.status).toBe('failing')
   // Not in the results of this page size anymore.
   expect(result.current.getStatus(app)?.status).toBe('unknown')
+})
+
+// `app.example.com` routes to an application on two paths and to a container.
+const appDomain = {
+  ...app,
+  project: { id: 'project', name: 'Project' },
+  environment: { id: 'env', name: 'production', routing_mode: 'PER_HOSTNAME_LISTENER_SET' as const },
+  generate_certificate: true,
+  use_cdn: false,
+  routes: [
+    { service: { id: 'web', name: 'web', type: 'APPLICATION' as const }, custom_domain_id: 'web-domain', path: '/' },
+    {
+      service: { id: 'web', name: 'web', type: 'APPLICATION' as const },
+      custom_domain_id: 'web-domain',
+      path: '/cable',
+    },
+    { service: { id: 'api', name: 'api', type: 'CONTAINER' as const }, custom_domain_id: 'api-domain', path: '/api' },
+  ].map((route, index) => ({ ...route, id: `route-${index}`, port: null, path_rewrite: null })),
+}
+
+it('checks one domain through each of its services, and keeps only the result of that domain', async () => {
+  mockCheckPage.mockResolvedValueOnce({ data: { results: [failingApp] } })
+  mockCheckApplication.mockResolvedValue({
+    data: {
+      results: [
+        { domain_name: 'other.example.com', status: 'DOMAIN_NOT_CONFIGURED' },
+        { domain_name: 'app.example.com', status: 'MATCHES_LOAD_BALANCER_HOST' },
+      ],
+    },
+  })
+  mockCheckContainer.mockResolvedValue({
+    data: { results: [{ domain_name: 'app.example.com', status: 'RESOLVES_TO_IP' }] },
+  })
+  const { result } = renderStatuses()
+  await waitFor(() => expect(result.current.getStatus(app)?.status).toBe('failing'))
+
+  let check: Promise<void> = Promise.resolve()
+  act(() => {
+    check = result.current.checkDomain(appDomain)
+  })
+  expect(result.current.isCheckingDomain(app)).toBe(true)
+  await act(() => check)
+
+  expect(result.current.isCheckingDomain(app)).toBe(false)
+  expect(result.current.getStatus(app)).toEqual({ status: 'valid', details: [] })
+  // One request per service, not per route, and the page is not checked again.
+  expect(mockCheckApplication).toHaveBeenCalledTimes(1)
+  expect(mockCheckApplication).toHaveBeenCalledWith('web')
+  expect(mockCheckContainer).toHaveBeenCalledWith('api')
+  expect(mockCheckPage).toHaveBeenCalledTimes(1)
+})
+
+it('makes a domain unknown with the reason when one of its services cannot be checked', async () => {
+  mockCheckApplication.mockRejectedValue({ message: 'The cluster agent did not answer in time.' })
+  mockCheckContainer.mockResolvedValue({ data: { results: [] } })
+  const { result } = renderStatuses()
+  await waitFor(() => expect(result.current.isChecking).toBe(false))
+
+  await act(() => result.current.checkDomain(appDomain))
+
+  expect(result.current.getStatus(app)).toEqual({
+    status: 'unknown',
+    details: ['The cluster agent did not answer in time.', 'api did not return a check of this domain.'],
+  })
+})
+
+it('replaces the result of a domain checked on its own once the page is checked again', async () => {
+  mockCheckApplication.mockResolvedValue({
+    data: { results: [{ domain_name: 'app.example.com', status: 'RESOLVES_TO_IP' }] },
+  })
+  mockCheckContainer.mockResolvedValue({
+    data: { results: [{ domain_name: 'app.example.com', status: 'RESOLVES_TO_IP' }] },
+  })
+  const { result } = renderStatuses()
+  await waitFor(() => expect(result.current.isChecking).toBe(false))
+  await act(() => result.current.checkDomain(appDomain))
+  expect(result.current.getStatus(app)?.status).toBe('valid')
+
+  mockCheckPage.mockResolvedValueOnce({ data: { results: [failingApp] } })
+  await act(async () => {
+    await result.current.recheck()
+  })
+  await waitFor(() => expect(result.current.getStatus(app)?.status).toBe('failing'))
 })
