@@ -78,94 +78,88 @@ it('hides the breakdown when organization membership is required', async () => {
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Build and deploy usage' })).not.toBeInTheDocument())
 })
 
-it('says the amounts are not the bill, and names them value without plan', async () => {
-  const service: BuildServiceUsage = {
-    service_id: 'web',
-    organization_id: 'org',
-    name: 'Frontend-New',
-    type: 'APPLICATION',
-    builds: 4,
-    failed_builds: 0,
-    deployments: 4,
-    build_minutes: 1180,
-    counted_build_minutes: 1180,
-    deploy_minutes: 207,
-    avg_build_seconds: 140,
-    p95_build_seconds: 210,
-    sizes: [],
-    cost: 2775,
-    share: 1,
-    trend: [],
-    failed_counted_minutes: 0,
-  }
-  const data: BuildUsageData = {
-    currency: 'USD',
-    prices: { build_per_minute: 2, deploy_per_minute: 2 },
-    builder_sizes: [],
-    source: { facts_since: null, complete: true, note: '' },
-    from: '2026-11-01',
-    to: '2026-11-30',
-    granularity: 'day',
-    by_size: [],
-    periods: [],
-    services: [service],
-    hints: [],
-    notes: [],
-    totals: {
+// One service with an amount; `prices` set means a billing role (amounts shown), unset a member.
+const usageWithAmount = (withPrices: boolean): BuildUsageData => ({
+  currency: 'USD',
+  ...(withPrices ? { prices: { build_per_minute: 2, deploy_per_minute: 2 } } : {}),
+  builder_sizes: [],
+  source: { facts_since: null, complete: true, note: '' },
+  from: '2026-11-01',
+  to: '2026-11-30',
+  granularity: 'day',
+  by_size: [],
+  periods: [],
+  services: [
+    {
+      service_id: 'web',
+      organization_id: 'org',
+      name: 'Frontend-New',
+      type: 'APPLICATION',
       builds: 4,
       failed_builds: 0,
       deployments: 4,
       build_minutes: 1180,
       counted_build_minutes: 1180,
       deploy_minutes: 207,
-      build_cost: 2360,
-      deploy_cost: 415,
-      services: 1,
-      services_built: 1,
-      services_not_built: 0,
-      unknown_builder_builds: 0,
-      no_builder_builds: 0,
+      avg_build_seconds: 140,
+      p95_build_seconds: 210,
+      sizes: [],
+      cost: 2775,
+      share: 1,
+      trend: [],
       failed_counted_minutes: 0,
-      unattributed_deployments: 0,
     },
-  }
-  renderWithProviders(<BuildUsage organizationId="org" load={jest.fn().mockResolvedValue(data)} view="services" />)
+  ],
+  hints: [],
+  notes: [],
+  totals: {
+    builds: 4,
+    failed_builds: 0,
+    deployments: 4,
+    build_minutes: 1180,
+    counted_build_minutes: 1180,
+    deploy_minutes: 207,
+    build_cost: 2360,
+    deploy_cost: 415,
+    services: 1,
+    services_built: 1,
+    services_not_built: 0,
+    unknown_builder_builds: 0,
+    no_builder_builds: 0,
+    failed_counted_minutes: 0,
+    unattributed_deployments: 0,
+  },
+})
+
+it('services view: says the amounts are not the bill, and names them value without plan', async () => {
+  renderWithProviders(
+    <BuildUsage organizationId="org" load={jest.fn().mockResolvedValue(usageWithAmount(true))} view="services" />
+  )
   expect(await screen.findByText('This is not your bill')).toBeInTheDocument()
   expect(screen.getByText('Value without plan')).toBeInTheDocument()
   expect(screen.queryByText('Cost')).not.toBeInTheDocument()
   expect(screen.getByText('$27.75')).toBeInTheDocument()
 })
 
-it('shows no bill notice to members, who see no amounts', async () => {
-  const data = {
-    currency: 'USD',
-    builder_sizes: [],
-    source: { facts_since: null, complete: true, note: '' },
-    from: '2026-11-01',
-    to: '2026-11-30',
-    granularity: 'day',
-    by_size: [],
-    periods: [],
-    services: [],
-    hints: [],
-    notes: [],
-    totals: {
-      builds: 1,
-      failed_builds: 0,
-      deployments: 1,
-      build_minutes: 5,
-      counted_build_minutes: 5,
-      deploy_minutes: 1,
-      services: 1,
-      services_built: 1,
-      services_not_built: 0,
-      unknown_builder_builds: 0,
-      no_builder_builds: 0,
-      failed_counted_minutes: 0,
-      unattributed_deployments: 0,
-    },
-  } as BuildUsageData
-  renderWithProviders(<BuildUsage organizationId="org" load={jest.fn().mockResolvedValue(data)} view="services" />)
-  expect(await screen.findByText('No service usage recorded in this period.')).toBeInTheDocument()
-  expect(screen.queryByText('This is not your bill')).not.toBeInTheDocument()
+it('summary view: says the amounts are not the bill, and names them value without plan', async () => {
+  renderWithProviders(
+    <BuildUsage organizationId="org" load={jest.fn().mockResolvedValue(usageWithAmount(true))} view="summary" />
+  )
+  expect(await screen.findByText('This is not your bill')).toBeInTheDocument()
+  expect(screen.getByText('$23.60 value without plan')).toBeInTheDocument()
+  expect(screen.getByText('$4.15 value without plan')).toBeInTheDocument()
+  expect(screen.queryByText('Cost')).not.toBeInTheDocument()
 })
+
+it.each(['services', 'summary'] as const)(
+  '%s view: members see the usage, but no amount and no bill notice',
+  async (view) => {
+    renderWithProviders(
+      <BuildUsage organizationId="org" load={jest.fn().mockResolvedValue(usageWithAmount(false))} view={view} />
+    )
+    expect(await screen.findByText(view === 'services' ? 'Frontend-New' : '1,180 minutes')).toBeInTheDocument()
+    expect(screen.queryByText('This is not your bill')).not.toBeInTheDocument()
+    expect(screen.queryByText(/value without plan/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/\$/)).not.toBeInTheDocument()
+  }
+)
