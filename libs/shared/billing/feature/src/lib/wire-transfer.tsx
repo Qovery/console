@@ -5,10 +5,12 @@
  *
  *   <WireTransferCard organizationId={id} client={client} />
  */
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { match } from 'ts-pattern'
 import { type PricingClient, type WireTransfer, billing } from '@qovery/shared/billing/data-access'
 import { Button, Callout, CopyButton, InputTextArea } from '@qovery/shared/ui'
+import { useWireTransfer } from './hooks/use-wire-transfer/use-wire-transfer'
 import { CardSkeleton, SectionCard, errorText, notifySuccess } from './parts'
 import { localDate } from './utils/format'
 import { WIRE_MESSAGE_MAX, wireCanAsk, wireCardState, wireErrorText, wireTermsText } from './utils/wire-transfer-rules'
@@ -40,7 +42,7 @@ export function WireTransferRequestForm({ organizationId, client, onSent, onCanc
       notifySuccess(client, 'Request sent', 'Qovery reviews it and emails your billing contacts the bank details.')
       onSent(view)
     } catch (e) {
-      setError({ text: wireErrorText(e) })
+      setError({ text: wireErrorText(e) ?? errorText(e) })
     }
     setBusy(false)
   }
@@ -78,23 +80,24 @@ export interface WireTransferCardProps {
 }
 
 export function WireTransferCard({ organizationId, client }: WireTransferCardProps) {
-  const query = useQuery({
-    ...billing.wireTransfer({ client, organizationId }),
-    retry: false,
-    refetchOnWindowFocus: false,
-  })
+  const { query } = useWireTransfer({ organizationId, client })
   const [editing, setEditing] = useState(false)
   const view = query.data
   const state = wireCardState(view)
   if (query.data !== undefined && state === 'hidden') return null
 
   const accepted = state === 'accepted'
-  const footer =
-    editing || !view ? undefined : client.requestWireTransfer && wireCanAsk(view) ? (
-      <Button size="md" variant="outline" color="neutral" onClick={() => setEditing(true)}>
-        {state === 'declined' ? 'Ask again' : 'Pay by bank transfer instead'}
-      </Button>
-    ) : undefined
+  const askLabel =
+    editing || !client.requestWireTransfer || !wireCanAsk(view)
+      ? undefined
+      : match(state)
+          .with('declined', () => 'Ask again')
+          .otherwise(() => 'Pay by bank transfer instead')
+  const footer = askLabel ? (
+    <Button size="md" variant="outline" color="neutral" onClick={() => setEditing(true)}>
+      {askLabel}
+    </Button>
+  ) : undefined
 
   return (
     <SectionCard
@@ -121,8 +124,7 @@ export function WireTransferCard({ organizationId, client }: WireTransferCardPro
       )}
       {view && !editing && state === 'requested' && view.request && (
         <p className="text-sm text-neutral">
-          Requested on {localDate(view.request.requested_at)} by {view.request.requested_by}. Qovery reviews it and
-          emails your billing contacts the bank details once it is accepted.
+          Requested on {localDate(view.request.requested_at)} by {view.request.requested_by}.
         </p>
       )}
       {view && !editing && state === 'declined' && view.request && (
@@ -162,11 +164,14 @@ function BankDetails({ view }: { view: WireTransfer }) {
         to this account:
       </p>
       <dl className="flex flex-col divide-y divide-neutral rounded border border-neutral">
-        {bank.rows.map((row) => (
-          <div key={row.label} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
+        {bank.rows.map((row, i) => (
+          // Labels come from the server and may repeat (two address lines).
+          <div key={`${row.label}-${i}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
             <dt className="w-48 shrink-0 text-neutral-subtle">{row.label}</dt>
-            <dd className="min-w-0 flex-1 break-words font-medium text-neutral">{row.value}</dd>
-            <CopyButton content={row.value} size="xs" iconOnly label={`Copy ${row.label}`} />
+            <dd className="flex min-w-0 flex-1 items-center gap-2">
+              <span className="min-w-0 flex-1 break-words font-medium text-neutral">{row.value}</span>
+              <CopyButton content={row.value} size="xs" iconOnly label={`Copy ${row.label}`} />
+            </dd>
           </div>
         ))}
       </dl>

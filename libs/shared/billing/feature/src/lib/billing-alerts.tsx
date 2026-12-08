@@ -6,11 +6,11 @@
  *
  *   <BillingAlerts organizationId={id} client={client} onNavigate={(to) => navigate(to === 'invoices' ? invoicesUrl : billingUrl)} />
  */
-import { useQuery } from '@tanstack/react-query'
 import type { CustomerInvoice, PaymentMethods } from 'qovery-pricing-typescript-axios'
 import { useEffect, useState } from 'react'
-import { type PricingClient, billing } from '@qovery/shared/billing/data-access'
+import type { PricingClient } from '@qovery/shared/billing/data-access'
 import { Button, Callout, Icon } from '@qovery/shared/ui'
+import { useWireTransfer } from './hooks/use-wire-transfer/use-wire-transfer'
 import { type Access, isBillingAccess, useAccess } from './parts'
 import { cardState } from './utils/billing-settings-rules'
 import { amount } from './utils/format'
@@ -61,13 +61,7 @@ export function BillingAlerts({
       live = false
     }
   }, [access, client, organizationId, showOverdue, loadCard])
-  // Shared with the billing settings' bank transfer card (same query key): read once per page.
-  const wire = useQuery({
-    ...billing.wireTransfer({ client, organizationId }),
-    enabled: showCard && isBillingAccess(access) && Boolean(client.wireTransfer),
-    retry: false,
-    refetchOnWindowFocus: false,
-  })
+  const { warnAboutCard } = useWireTransfer({ organizationId, client, enabled: showCard && isBillingAccess(access) })
   if (!isBillingAccess(access)) return null
   const due = amountDue(showOverdue && invoices?.organizationId === organizationId ? invoices.data : [])
   const pm = paymentMethods
@@ -75,12 +69,8 @@ export function BillingAlerts({
     : cardResult?.organizationId === organizationId
       ? cardResult.data
       : undefined
-  // Wait for the bank transfer status before warning about a card. If it cannot be read, warn as for any card:
-  // missing a real expired card is worse than a warning an organization paying by transfer can ignore.
-  const cardBilled =
-    !client.wireTransfer || wire.isError || (wire.isSuccess && wire.data?.payment_mode !== 'wire_transfer')
   const primary =
-    showCard && pm && pm.billing_channel !== 'aws_marketplace' && cardBilled
+    showCard && pm && pm.billing_channel !== 'aws_marketplace' && warnAboutCard
       ? pm.payment_methods.find((m) => m.primary) ?? pm.payment_methods[0]
       : undefined
   const card = primary ? cardState(primary) : 'ok'

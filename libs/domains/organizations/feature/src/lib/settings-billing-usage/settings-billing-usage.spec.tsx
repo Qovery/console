@@ -504,7 +504,10 @@ describe('SettingsBillingUsage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Review' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Pay by bank transfer instead' }))
     await userEvent.click(screen.getByRole('button', { name: 'Send request' }))
-    expect(await screen.findByText(/You pay by bank transfer already/)).toBeInTheDocument()
+    expect(
+      await screen.findByText('You pay by bank transfer: continue to review and confirm the change.')
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add a payment method' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
 
@@ -512,6 +515,51 @@ describe('SettingsBillingUsage', () => {
       expect.objectContaining({ dry_run: true }),
       expect.objectContaining({ plan: 'scale', dry_run: false }),
     ])
+  })
+
+  it('should say so when the accepted bank transfer is not active on the billing account yet', async () => {
+    mockUsage(baseUsage, {
+      ...journeyRoutes(),
+      '/planOptions': () => jsonResponse(200, { ...planOptions(), payment_method_on_file: false }),
+      '/wireTransferRequest': (config) =>
+        config.method === 'post'
+          ? jsonResponse(200, { ...wireOpen, request: { ...wireOpen.request, status: 'accepted' } })
+          : jsonResponse(200, {
+              payment_mode: 'card',
+              available: { available: true },
+              request: null,
+              bank_details: null,
+            }),
+    })
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Change plan' }))
+    await userEvent.click(await screen.findByRole('radio', { name: /scale/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Review' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Pay by bank transfer instead' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Send request' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Continue' }))
+
+    expect(
+      await screen.findByText(
+        'Your bank transfer is not active on your billing account yet. Try again in a minute, or contact us.'
+      )
+    ).toBeInTheDocument()
+  })
+
+  it('should still offer to pay by bank transfer when its status cannot be read', async () => {
+    mockUsage(baseUsage, {
+      ...journeyRoutes(),
+      '/planOptions': () => jsonResponse(200, { ...planOptions(), payment_method_on_file: false }),
+      '/wireTransferRequest': () => jsonResponse(503, { code: 'BILLING_UNAVAILABLE', detail: 'chargebee timeout' }),
+    })
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Change plan' }))
+    await userEvent.click(await screen.findByRole('radio', { name: /scale/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Review' }))
+
+    expect(await screen.findByRole('button', { name: 'Pay by bank transfer instead' })).toBeInTheDocument()
   })
 
   it('should not offer a second bank transfer request when one is already waiting', async () => {

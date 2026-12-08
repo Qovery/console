@@ -12,6 +12,9 @@ export const Default: Story = {}
 export const IconOnly: Story = {
   args: { iconOnly: true, size: 'sm' },
 }
+export const IconOnlyWithLabel: Story = {
+  args: { content: 'FR76 3000 6000 0112 3456 7890 189', iconOnly: true, size: 'sm', label: 'Copy IBAN' },
+}
 export const Terminal: Story = {
   args: {
     size: 'md',

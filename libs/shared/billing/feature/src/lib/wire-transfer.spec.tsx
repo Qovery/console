@@ -61,6 +61,47 @@ describe('WireTransferCard', () => {
     expect(screen.getByRole('button', { name: 'Send request' })).toBeInTheDocument()
   })
 
+  it('should show the shared billing text when the billing system does not answer', async () => {
+    const { BillingError } = jest.requireActual('@qovery/shared/billing/data-access')
+    const c = client({
+      requestWireTransfer: jest
+        .fn()
+        .mockRejectedValue(new BillingError(503, 'BILLING_UNAVAILABLE', 'chargebee timeout')),
+    })
+    const { userEvent } = renderWithProviders(<WireTransferCard organizationId="org-1" client={c} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Pay by bank transfer instead' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Send request' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The billing system did not answer. Try again in a minute.'
+    )
+  })
+
+  it('should keep a copy button for each bank detail, even when two share a label', async () => {
+    const c = client({
+      wireTransfer: jest.fn().mockResolvedValue(
+        view({
+          payment_mode: 'wire_transfer',
+          available: { available: false, code: 'ALREADY_WIRE_TRANSFER' },
+          bank_details: {
+            currency: 'EUR',
+            net_term_days: 1,
+            rows: [
+              { label: 'Address', value: '1 Main Street' },
+              { label: 'Address', value: '75001 Paris' },
+            ],
+          },
+        })
+      ),
+    })
+    renderWithProviders(<WireTransferCard organizationId="org-1" client={c} />)
+
+    expect(await screen.findByText('75001 Paris')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Copy Address' })).toHaveLength(2)
+    expect(screen.getByText(/Each invoice is due 1 day after its date/)).toBeInTheDocument()
+  })
+
   it('should show the note of a declined request and let the person ask again', async () => {
     const c = client({
       wireTransfer: jest

@@ -287,7 +287,8 @@ describe('BillingSettingsPage', () => {
     })
     renderWithProviders(<BillingSettingsPage organizationId="org-1" client={wire} access="billing" alerts={false} />)
 
-    expect(await screen.findByText('No payment method on file.')).toBeInTheDocument()
+    expect(await screen.findByText('Bank transfer status could not be loaded')).toBeInTheDocument()
+    expect(screen.getByText('No payment method on file.')).toBeInTheDocument()
     expect(screen.queryByText(/Add a card so invoices are paid automatically/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add a payment method' })).toBeInTheDocument()
   })
