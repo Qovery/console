@@ -2,7 +2,7 @@
 // pricing-api client sends for them, from pricing-api's web/tests (paywall, proposals, kit-reads).
 import axios, { type AxiosAdapter, type InternalAxiosRequestConfig } from 'axios'
 import type { Gate, PaywallInfo, PlanProposal, SignupTrial1 as SignupTrial } from 'qovery-pricing-typescript-axios'
-import { createPricingClient, reportProposal } from '@qovery/shared/billing/data-access'
+import { BillingError, createPricingClient, reportProposal } from '@qovery/shared/billing/data-access'
 import { introChip, introPageView } from './gated'
 import {
   continueChoices,
@@ -296,7 +296,12 @@ describe('plan proposals', () => {
     await reportProposal({ viewProposal: async (o, p) => void calls.push(`view ${o}/${p}`) }, 'org', 7, 'seen', 'bar')
     await reportProposal({ viewProposal: async () => void calls.push('view') }, 'org', 7, 'review_opened', 'card')
     await reportProposal({ proposalEvent: () => Promise.reject(new Error('403')) }, 'org', 7, 'seen', 'card')
-    expect(calls).toEqual(['org/7/seen/card', 'view org/7'])
+    // A pricing-api without the events route still records the first view
+    const notDeployed = () => Promise.reject(new BillingError(404, 'NOT_FOUND', 'Not Found'))
+    const viewProposal = async (o: string, p: number) => void calls.push(`legacy ${o}/${p}`)
+    await reportProposal({ proposalEvent: notDeployed, viewProposal }, 'org', 7, 'seen', 'card')
+    await reportProposal({ proposalEvent: notDeployed, viewProposal }, 'org', 7, 'review_opened', 'card')
+    expect(calls).toEqual(['org/7/seen/card', 'view org/7', 'legacy org/7'])
   })
 
   it('should send a proposal event with the user token', async () => {
