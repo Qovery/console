@@ -230,7 +230,7 @@ export function OrganizationDomainsContent() {
   // Rows of another search, page or filter are not shown as results while the new ones load, or while the search
   // waits for typing to pause. A background refresh of the same results keeps them.
   const isLoadingResults = isLoading || isPreviousData || searchInput.trim() !== search
-  // Non-blocking: the checks start with the list, so rows render right away and their status cells show a skeleton
+  // Non-blocking: the checks start with the list, so rows render right away and their status cells show a loading badge
   // until the checks arrive. Once the list of these filters is known to be empty or to have failed, there is nothing to
   // check: refreshes and re-checks are skipped.
   const hasNoDomainsToCheck = (isError && !data) || (Boolean(data) && !isPreviousData && !data?.results.length)
@@ -242,8 +242,8 @@ export function OrganizationDomainsContent() {
     recheck,
     checkDomain,
   } = useOrganizationDomainDnsStatuses(listFilters, { enabled: !hasNoDomainsToCheck })
-  // While the checks run, the domains already checked keep their last status, in the cells as in the counts and the
-  // status filter: the "Checking DNS…" label says new results are coming.
+  // Every check of the page shows its statuses loading, in the cells as in the counts, and the status filter waits for
+  // them. A domain checked on its own only shows loading in its cell: the counts and the filter keep its last status.
   const getStatus = (domain: OrganizationCustomDomainResponse) => getDnsStatus(domain)?.status
   // `undefined` while the checks load: domains without a status are left out of status facets and filters.
   const statusCounts = pageDomains.some((domain) => !getStatus(domain))
@@ -409,15 +409,6 @@ export function OrganizationDomainsContent() {
                   status={filters.status}
                   onStatusChange={(status) => setFilters({ ...filters, status })}
                 />
-                {isCheckingDns && pageDomains.length ? (
-                  <span
-                    role="status"
-                    className="flex items-center gap-1.5 whitespace-nowrap text-xs text-neutral-subtle"
-                  >
-                    <LoaderSpinner classWidth="w-3" />
-                    Checking DNS…
-                  </span>
-                ) : null}
               </div>
               <TableFilterSearch
                 aria-label="Search domains"

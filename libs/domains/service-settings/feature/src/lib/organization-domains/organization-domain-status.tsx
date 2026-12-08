@@ -1,18 +1,19 @@
-import { Badge, Skeleton, Tooltip } from '@qovery/shared/ui'
+import { Badge, Tooltip } from '@qovery/shared/ui'
 import { twMerge } from '@qovery/shared/util-js'
 import {
   DOMAIN_DNS_STATUSES,
   type DomainDnsStatus,
   type DomainDnsStatusResult,
 } from '../utils/summarize-domain-dns-checks'
-import { DOMAIN_DNS_STATUS_DISPLAY, OrganizationDomainStatusBadge } from './organization-domain-status-badge'
-
-// Same footprint as a status badge, so the cell does not move when the status arrives.
-const StatusCellSkeleton = () => <Skeleton width={64} height={24} className="rounded-md" />
+import {
+  DOMAIN_DNS_STATUS_DISPLAY,
+  OrganizationDomainLoadingBadge,
+  OrganizationDomainStatusBadge,
+} from './organization-domain-status-badge'
 
 // `result` is `undefined` while the DNS checks of the domain load.
 export function OrganizationDomainStatusCell({ result }: { result?: DomainDnsStatusResult }) {
-  if (!result) return <StatusCellSkeleton />
+  if (!result) return <OrganizationDomainLoadingBadge />
   const badge = <OrganizationDomainStatusBadge status={result.status} />
   return result.details.length ? (
     <Tooltip content={result.details.join('\n')} classNameContent="max-w-80 whitespace-pre-line break-words">
@@ -29,13 +30,6 @@ export function OrganizationDomainStatusCell({ result }: { result?: DomainDnsSta
   )
 }
 
-const StatusSummarySkeleton = () => (
-  <div className="flex items-center gap-2" aria-hidden="true">
-    <Skeleton width={64} height={24} className="rounded-full" />
-    <Skeleton width={64} height={24} className="rounded-full" />
-  </div>
-)
-
 interface StatusSummaryProps {
   // `undefined` while the DNS checks load.
   counts?: Map<DomainDnsStatus, number>
@@ -44,7 +38,7 @@ interface StatusSummaryProps {
 }
 
 export function OrganizationDomainStatusSummary({ counts, status: activeStatus, onStatusChange }: StatusSummaryProps) {
-  if (!counts) return <StatusSummarySkeleton />
+  if (!counts) return <OrganizationDomainLoadingBadge className="whitespace-nowrap rounded-full text-ssm" />
   const entries = DOMAIN_DNS_STATUSES.flatMap((status) => {
     const count = counts.get(status) ?? 0
     return count > 0 ? [[status, count] as const] : []

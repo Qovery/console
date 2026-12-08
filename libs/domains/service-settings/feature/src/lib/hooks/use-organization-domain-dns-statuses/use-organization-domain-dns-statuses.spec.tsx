@@ -90,7 +90,7 @@ it('sends no DNS check when disabled', async () => {
   expect(result.current.isChecking).toBe(false)
 })
 
-it('keeps the statuses already known while another page size is checked', async () => {
+it('shows every status loading while the page is checked, including the ones already known', async () => {
   const api = { environment_id: 'env', domain: 'api.example.com' }
   mockCheckPage.mockResolvedValueOnce({ data: { results: [failingApp] } })
   const { result, rerender } = renderStatuses()
@@ -100,7 +100,8 @@ it('keeps the statuses already known while another page size is checked', async 
   mockCheckPage.mockReturnValueOnce(new Promise((resolve) => (resolveCheck = resolve)))
   rerender({ pageFilters: { ...filters, pageSize: 100 } })
   await waitFor(() => expect(result.current.isChecking).toBe(true))
-  expect(result.current.getStatus(app)?.status).toBe('failing')
+  expect(result.current.getStatus(app)).toBeUndefined()
+  expect(result.current.isCheckingDomain(app)).toBe(true)
   // Not checked yet: waiting for its status, not unknown.
   expect(result.current.getStatus(api)).toBeUndefined()
 
@@ -150,6 +151,8 @@ it('checks one domain through each of its services, and keeps only the result of
     check = result.current.checkDomain(appDomain)
   })
   expect(result.current.isCheckingDomain(app)).toBe(true)
+  // Kept for the counts and the status filter until the result arrives.
+  expect(result.current.getStatus(app)?.status).toBe('failing')
   await act(() => check)
 
   expect(result.current.isCheckingDomain(app)).toBe(false)

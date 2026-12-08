@@ -1,14 +1,14 @@
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { OrganizationDomainStatusCell, OrganizationDomainStatusSummary } from './organization-domain-status'
 
-it('shows a skeleton while the checks load, then the badge only', () => {
-  const { container, rerender } = renderWithProviders(<OrganizationDomainStatusCell />)
-  expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument()
+it('says the status is loading while the checks load, then shows the status only', () => {
+  const { rerender } = renderWithProviders(<OrganizationDomainStatusCell />)
+  expect(screen.getByText('Loading…')).toBeInTheDocument()
   expect(screen.queryByText('Unknown')).not.toBeInTheDocument()
 
   rerender(<OrganizationDomainStatusCell result={{ status: 'valid', details: [] }} />)
   expect(screen.getByText('Valid')).toBeInTheDocument()
-  expect(container.querySelector('[aria-busy="true"]')).not.toBeInTheDocument()
+  expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
 })
 
 it('explains an unknown status when the check could not run', async () => {
@@ -27,12 +27,12 @@ it('explains a status from the keyboard too', async () => {
   expect(await screen.findByRole('tooltip')).toHaveTextContent('Wrong CNAME target.')
 })
 
-it('keeps the summary as a skeleton until the checks load', async () => {
+it('says the summary is loading until the checks load', async () => {
   const onStatusChange = jest.fn()
-  const { container, rerender, userEvent } = renderWithProviders(
+  const { rerender, userEvent } = renderWithProviders(
     <OrganizationDomainStatusSummary status="" onStatusChange={onStatusChange} />
   )
-  expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument()
+  expect(screen.getByText('Loading…')).toBeInTheDocument()
   expect(screen.queryByRole('group', { name: 'DNS status on this page' })).not.toBeInTheDocument()
 
   rerender(

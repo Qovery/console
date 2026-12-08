@@ -29,11 +29,9 @@ export function useOrganizationDomainDnsStatuses(
   { enabled = true }: { enabled?: boolean } = {}
 ) {
   const queryClient = useQueryClient()
-  const { data, dataUpdatedAt, isLoading, isFetching, isPreviousData, isError, error, refetch } = useQuery({
+  const { data, dataUpdatedAt, isFetching, isError, error, refetch } = useQuery({
     ...queries.customDomains.organizationCheck(filters),
     enabled,
-    // While another page, page size or filter is checked, the domains already checked keep their last status.
-    keepPreviousData: true,
     retry: false,
     staleTime: DNS_CHECK_STALE_TIME,
     refetchOnWindowFocus: false,
@@ -48,26 +46,22 @@ export function useOrganizationDomainDnsStatuses(
     status: 'unknown',
     details: [errorMessage(error) || 'The DNS check could not run.'],
   }
-  // Results of this page, not kept from a previous one.
-  const hasResults = Boolean(data) && !isPreviousData
-
-  // `undefined` while the checks of the domain load. The list and the checks are two requests, so a domain the checks
-  // do not know yet (for example one renamed in between) is unknown until the next check.
+  // `undefined` while the checks of the page load, including a re-check: the statuses it had may be outdated. A domain
+  // checked on its own keeps its last status meanwhile, so the counts and the status filter do not change until its
+  // result arrives: `isCheckingDomain` tells it is loading. The list and the checks are two requests, so a domain the
+  // checks do not know yet (for example one renamed in between) is unknown until the next check.
   const getStatus = (domain: DomainKey): DomainDnsStatusResult | undefined => {
+    if (isFetching) return undefined
     const domainCheck = domainChecks.get(getDomainSelectionKey(domain))
     // A domain checked on its own after the page keeps that result, until the page is checked again.
     if (domainCheck && domainCheck.checkedAt > dataUpdatedAt) return domainCheck.result
-    if (isLoading) return undefined
-    // Without results of this page, every domain is unknown with the reason. A failed re-check keeps the last
-    // results: `refreshFailed` lets the page say they may be out of date.
-    if (isError && !hasResults) return failedRequest
-    const status = statuses.get(getDomainSelectionKey(domain))
-    if (status) return status
-    // Previous results do not say anything about a domain they did not check: wait for the checks of this page.
-    return hasResults ? getDomainDnsStatus(undefined) : undefined
+    // Without results, every domain is unknown with the reason. A failed re-check keeps the last results:
+    // `refreshFailed` lets the page say they may be out of date.
+    if (!data) return isError ? failedRequest : undefined
+    return statuses.get(getDomainSelectionKey(domain)) ?? getDomainDnsStatus(undefined)
   }
 
-  const isCheckingDomain = (domain: DomainKey) => checkingKeys.has(getDomainSelectionKey(domain))
+  const isCheckingDomain = (domain: DomainKey) => isFetching || checkingKeys.has(getDomainSelectionKey(domain))
 
   // The page check cannot select a single domain, so each service the domain routes to is checked, and only the result
   // of this domain is kept: the same checks as the page's, one per service.
@@ -105,7 +99,7 @@ export function useOrganizationDomainDnsStatuses(
     getStatus,
     isChecking: isFetching,
     isCheckingDomain,
-    refreshFailed: isError && hasResults,
+    refreshFailed: isError && Boolean(data),
     recheck: refetch,
     checkDomain,
   }
