@@ -23,6 +23,7 @@ jest.mock('@qovery/shared/ui', () => ({
 }))
 
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   useRouter: () => ({
     buildLocation: ({ params }: { params: Record<string, string> }) => ({
       href: `/${Object.values(params).join('/')}`,

@@ -3,6 +3,7 @@ import { match } from 'ts-pattern'
 import {
   type AnyService,
   isApplication,
+  isApplicationWithImageSource,
   isBlueprintService,
   isContainer,
   isHelm,
@@ -15,6 +16,7 @@ import {
   isJobContainerSource,
   isJobGitSource,
 } from '@qovery/shared/enums'
+import { compareVersionsDesc, getVersionSuffix } from '@qovery/shared/util-js'
 
 interface VersionedServiceBase {
   id: string
@@ -31,7 +33,7 @@ export type GitVersionedService = VersionedServiceBase & {
 
 export type ContainerVersionedService = VersionedServiceBase & {
   sourceType: 'container'
-  serviceType: 'CONTAINER' | 'JOB'
+  serviceType: 'APPLICATION' | 'CONTAINER' | 'JOB'
   containerRegistryId: string
   imageName: string
 }
@@ -78,6 +80,20 @@ function baseService(service: AnyService): VersionedServiceBase {
 export function toVersionedService(service: AnyService): VersionedService | undefined {
   // Blueprint-backed services are deployed through their blueprint flow.
   if (isBlueprintService(service)) return undefined
+
+  if (isApplicationWithImageSource(service)) {
+    const { image } = service.source
+    if (!image.registry.id) return undefined
+
+    return {
+      ...baseService(service),
+      sourceType: 'container',
+      serviceType: 'APPLICATION',
+      currentVersion: image.tag,
+      containerRegistryId: image.registry.id,
+      imageName: image.image_name,
+    }
+  }
 
   if (isApplication(service)) {
     if (!service.git_repository) return undefined
@@ -182,19 +198,7 @@ export function commitsToVersionOptions(commits: Commit[]): VersionOption[] {
 }
 
 export function sortVersions(versions: string[]): string[] {
-  const semanticVersion = /^v?\d+\.\d+\.\d+/
-
-  return [...versions].sort((a, b) => {
-    const aIsSemantic = semanticVersion.test(a)
-    const bIsSemantic = semanticVersion.test(b)
-
-    if (aIsSemantic && bIsSemantic) {
-      return b.replace(/^v/i, '').localeCompare(a.replace(/^v/i, ''), undefined, { numeric: true })
-    }
-    if (aIsSemantic) return -1
-    if (bIsSemantic) return 1
-    return a.localeCompare(b)
-  })
+  return [...versions].sort(compareVersionsDesc)
 }
 
 export function versionsToOptions(versions: string[]): VersionOption[] {
@@ -217,19 +221,53 @@ export function getFirstDeployableVersion(service: DeployByVersionService): Vers
   return service.versions.find(({ isDisabled }) => !isDisabled)
 }
 
+function getLatestContainerVersion({ currentVersion, versions }: DeployByVersionService): string | undefined {
+  if (!currentVersion) return undefined
+  const suffix = getVersionSuffix(currentVersion)
+  if (suffix === undefined) return undefined
+
+  const newest = versions.reduce<string | undefined>(
+    (best, { value, isDisabled }) =>
+      !isDisabled && getVersionSuffix(value) === suffix && (!best || compareVersionsDesc(value, best) < 0)
+        ? value
+        : best,
+    undefined
+  )
+  if (!newest) return undefined
+
+  return newest === currentVersion || compareVersionsDesc(newest, currentVersion) < 0 ? newest : undefined
+}
+
+export function getLatestVersion(service: DeployByVersionService): string | undefined {
+  if (service.sourceType === 'container') return getLatestContainerVersion(service)
+  return getFirstDeployableVersion(service)?.value
+}
+
+export function isServiceOutdated(service: DeployByVersionService): boolean {
+  const latestVersion = getLatestVersion(service)
+  return Boolean(latestVersion) && latestVersion !== service.currentVersion
+}
+
 export function createInitialSelections(services: DeployByVersionService[]): ServiceVersionSelections {
   return Object.fromEntries(
     services.map((service) => {
-      const latestVersion = getFirstDeployableVersion(service)?.value ?? ''
+      const latestVersion = getLatestVersion(service)
+      const fallbackVersion = service.sourceType === 'container' ? service.currentVersion : undefined
       return [
         service.id,
         {
-          selected: !service.isSkipped && Boolean(latestVersion) && latestVersion !== service.currentVersion,
-          version: latestVersion,
+          selected: !service.isSkipped && isServiceOutdated(service),
+          version: latestVersion ?? fallbackVersion ?? '',
         },
       ]
     })
   )
+}
+
+function isDeployableVersion(service: DeployByVersionService, version: string): boolean {
+  const option = service.versions.find(({ value }) => value === version)
+  if (option) return !option.isDisabled
+  return service.sourceType === 'container' && version !== '' && version !== 'latest'
 }
 
 export function buildDeployByVersionPayload(
@@ -238,13 +276,16 @@ export function buildDeployByVersionPayload(
 ): DeployAllRequest {
   return services.reduce<DeployAllRequest>((payload, service) => {
     const selection = selections[service.id]
-    const selectedVersion = service.versions.find(({ value }) => value === selection?.version)
-    if (!selection?.selected || !selectedVersion || selectedVersion.isDisabled || service.isSkipped) return payload
+    if (!selection?.selected || service.isSkipped || !isDeployableVersion(service, selection.version)) return payload
 
     return match(service)
       .with({ serviceType: 'APPLICATION', sourceType: 'git' }, ({ id }) => ({
         ...payload,
         applications: [...(payload.applications ?? []), { application_id: id, git_commit_id: selection.version }],
+      }))
+      .with({ serviceType: 'APPLICATION', sourceType: 'container' }, ({ id }) => ({
+        ...payload,
+        applications: [...(payload.applications ?? []), { application_id: id, image_tag: selection.version }],
       }))
       .with({ serviceType: 'CONTAINER', sourceType: 'container' }, ({ id }) => ({
         ...payload,

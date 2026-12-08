@@ -85,6 +85,7 @@ const mockNavigate = jest.fn()
 
 jest.mock('@tanstack/react-router', () => {
   return {
+    ...jest.requireActual('@tanstack/react-router'),
     useNavigate: () => mockNavigate,
     useLocation: () => ({ pathname: '/', search: '' }),
     useRouter: () => ({

@@ -31,6 +31,7 @@ import {
   ContainerDeploymentHistoryApi,
   ContainerMainCallsApi,
   type ContainerRequest,
+  type ContainerSourceResponseOneOf,
   type ContainerSourceResponseOneOf1,
   ContainersApi,
   type CustomDomainRequest,
@@ -100,7 +101,12 @@ import {
   type TerraformStatusDto,
 } from 'qovery-ws-typescript-axios'
 import { match } from 'ts-pattern'
-import { type ServiceTypeEnum, isContainerGitSource, isHelmGitSource } from '@qovery/shared/enums'
+import {
+  type ServiceTypeEnum,
+  isContainerGitSource,
+  isContainerImageSource,
+  isHelmGitSource,
+} from '@qovery/shared/enums'
 
 const environmentApi = new EnvironmentMainCallsApi()
 const environmentActionApi = new EnvironmentActionsApi()
@@ -215,6 +221,7 @@ export type AgenticWorkflow = _AgenticWorkflow & {
   serviceType: AgenticWorkflowType
   icon_uri: string
 }
+export type ApplicationWithImageSource = Application & { source: ContainerSourceResponseOneOf }
 export type AnyService = Application | Database | Container | Job | Helm | Terraform | ArgoCd | AgenticWorkflow
 export type BlueprintService = AnyService & {
   blueprint_id: string
@@ -244,6 +251,10 @@ export function isContainer(service: AnyService): service is Container {
 
 export function isGitContainer(service: AnyService): service is Container & { source: ContainerSourceResponseOneOf1 } {
   return isContainer(service) && isContainerGitSource(service.source)
+}
+
+export function isApplicationWithImageSource(service: AnyService): service is ApplicationWithImageSource {
+  return isApplication(service) && isContainerImageSource(service.source)
 }
 
 export function isDatabase(service: AnyService): service is Database {
@@ -581,7 +592,10 @@ export const services = createQueryKeys('services', {
     props:
       | {
           serviceId: string
-          serviceType: Extract<ServiceType, 'APPLICATION' | 'JOB' | 'CRON_JOB' | 'LIFECYCLE_JOB' | 'TERRAFORM'>
+          serviceType: Extract<
+            ServiceType,
+            'APPLICATION' | 'CONTAINER' | 'JOB' | 'CRON_JOB' | 'LIFECYCLE_JOB' | 'TERRAFORM'
+          >
         }
       | {
           serviceId: string
@@ -600,6 +614,7 @@ export const services = createQueryKeys('services', {
             'APPLICATION',
             async () => (await applicationMainCallsApi.listApplicationCommit(serviceId)).data.results
           )
+          .with('CONTAINER', async () => (await containerMainCallsApi.listContainerCommit(serviceId)).data.results)
           .with(
             'JOB',
             'CRON_JOB',

@@ -2,6 +2,7 @@ import { useFeatureFlagEnabled } from 'posthog-js/react'
 import { type Cluster, WeekdayEnum } from 'qovery-typescript-axios'
 import selectEvent from 'react-select-event'
 import { fireEvent, renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
+import { toCapacityReservationIdsValue } from '../../utils/capacity-reservation-ids'
 import { NodepoolModal, type NodepoolModalProps } from './nodepool-modal'
 
 jest.mock('posthog-js/react', () => ({ useFeatureFlagEnabled: jest.fn() }))
@@ -412,5 +413,61 @@ describe('NodepoolModal', () => {
     await userEvent.click(screen.getByRole('switch', { name: 'Enable spot instances' }))
 
     expect(screen.queryByText(/Activating spot instances on a production cluster/)).not.toBeInTheDocument()
+  })
+
+  it('should disable the gpu spot toggle while capacity reservation ids are set', async () => {
+    renderWithProviders(
+      <NodepoolModal
+        {...defaultProps}
+        type="gpu"
+        defaultValues={{
+          ...defaultProps.defaultValues,
+          capacity_reservation_ids: toCapacityReservationIdsValue(['cr-0a1b2c3d4e5f60718']),
+        }}
+      />
+    )
+
+    expect(screen.getByRole('switch', { name: 'Enable spot instances' })).toBeDisabled()
+    expect(
+      screen.getByText(
+        'Spot instances cannot run in capacity reservations: remove the capacity reservation ids to enable them.'
+      )
+    ).toBeInTheDocument()
+    await waitForFormValidation()
+  })
+
+  it('should keep the gpu spot toggle enabled when the capacity reservation list is empty', async () => {
+    renderWithProviders(
+      <NodepoolModal
+        {...defaultProps}
+        type="gpu"
+        defaultValues={{ ...defaultProps.defaultValues, capacity_reservation_ids: toCapacityReservationIdsValue([]) }}
+      />
+    )
+
+    expect(screen.getByRole('switch', { name: 'Enable spot instances' })).toBeEnabled()
+    await waitForFormValidation()
+  })
+
+  it('should let the gpu spot toggle be turned off when spot and capacity reservation ids are both set', async () => {
+    const { userEvent } = renderWithProviders(
+      <NodepoolModal
+        {...defaultProps}
+        type="gpu"
+        defaultValues={{
+          ...defaultProps.defaultValues,
+          spot_enabled: true,
+          capacity_reservation_ids: toCapacityReservationIdsValue(['cr-0a1b2c3d4e5f60718']),
+        }}
+      />
+    )
+
+    const spotToggle = screen.getByRole('switch', { name: 'Enable spot instances' })
+    expect(spotToggle).toBeEnabled()
+
+    await userEvent.click(spotToggle)
+
+    expect(spotToggle).not.toBeChecked()
+    expect(spotToggle).toBeDisabled()
   })
 })

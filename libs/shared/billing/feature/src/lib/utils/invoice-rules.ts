@@ -3,9 +3,49 @@ import type {
   InvoiceDetails,
   InvoiceLineUsage1 as InvoiceLineUsage,
 } from 'qovery-pricing-typescript-axios'
+import { invoiceAmount, localDate } from './format'
 import { csvCell, periodLabel } from './usage-rules'
 
 export type StatusFilter = 'all' | 'unpaid' | 'paid' | 'voided'
+
+/**
+ * A credit note on an invoice. Status: adjusted (taken off this invoice), refund_due (kept as
+ * credit for the next invoices), refunded. pricing-api sends credit_notes and credited on invoices
+ * from SDK 0.1.8; typed here so an older pinned SDK still reads them.
+ */
+export interface InvoiceCreditNote {
+  id: string
+  amount: number
+  date: string
+  status: string
+}
+export interface WithCreditNotes {
+  currency?: string
+  credit_notes?: InvoiceCreditNote[]
+  credited?: number
+}
+
+/** What Qovery credited on an invoice, in cents (0 when nothing, or from an older server). */
+export function creditedAmount(inv: object): number {
+  return (inv as WithCreditNotes).credited ?? 0
+}
+
+/**
+ * One line per credit note on an invoice, with the note's id for a stable key:
+ * "$32.70 issued as account credit · Dec 8, 2026".
+ */
+export function creditNoteLines(inv: object, locale?: string): { id: string; text: string }[] {
+  const { currency = 'USD', credit_notes = [] } = inv as WithCreditNotes
+  const what: Record<string, string> = {
+    adjusted: 'applied to this invoice',
+    refund_due: 'issued as account credit',
+    refunded: 'refunded',
+  }
+  return credit_notes.map((cn) => ({
+    id: cn.id,
+    text: `${invoiceAmount(cn.amount, currency, locale)} ${what[cn.status] ?? 'credited'} · ${localDate(cn.date, locale)}`,
+  }))
+}
 
 /** How a customer reads an invoice's status, and the badge color. */
 export function invoiceStatus(

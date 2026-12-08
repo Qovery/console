@@ -2432,23 +2432,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@chargebee/chargebee-js-react-wrapper@npm:0.6.9":
-  version: 0.6.9
-  resolution: "@chargebee/chargebee-js-react-wrapper@npm:0.6.9"
-  peerDependencies:
-    react: ^19.0.0 || ^18.0.0 || ^17.0.0
-    react-dom: ^19.0.0 || ^18.0.0 || ^17.0.0
-  checksum: 829677d29a5df6f48240dcb9599326c585fb02d6b5409a678ba7d815b0fb754cafde5d36b518904901780cf8b282f1f615c4c9e7f4e2fb2aed6677e3bb5d20eb
-  languageName: node
-  linkType: hard
-
-"@chargebee/chargebee-js-types@npm:1.0.8":
-  version: 1.0.8
-  resolution: "@chargebee/chargebee-js-types@npm:1.0.8"
-  checksum: 16379ce2732e258362e49e2c643613df8129f1ba4028d17a97925a28d332ab82d032d259740a5647977184db102106a63fd1ebea902d057a1caab9667e16d778
-  languageName: node
-  linkType: hard
-
 "@chevrotain/cst-dts-gen@npm:11.0.3":
   version: 11.0.3
   resolution: "@chevrotain/cst-dts-gen@npm:11.0.3"
@@ -6595,8 +6578,6 @@ __metadata:
     "@awesome.me/kit-22f4eef36a": 1.0.3
     "@babel/core": 7.28.4
     "@babel/preset-react": 7.24.1
-    "@chargebee/chargebee-js-react-wrapper": 0.6.9
-    "@chargebee/chargebee-js-types": 1.0.8
     "@codemirror/autocomplete": 6.20.3
     "@codemirror/commands": 6.11.0
     "@codemirror/state": 6.7.1
@@ -6667,7 +6648,6 @@ __metadata:
     "@types/react-beautiful-dnd": 13.1.3
     "@types/react-datepicker": 4.11.2
     "@types/react-dom": 19.3.0
-    "@types/react-payment-inputs": 1.1.0
     "@types/react-syntax-highlighter": 15.5.7
     "@types/shell-quote": 1.7.5
     "@typescript-eslint/eslint-plugin": 8.71.2
@@ -6727,7 +6707,7 @@ __metadata:
     prettier-plugin-tailwindcss: 0.5.14
     pretty-quick: 4.0.0
     qovery-pricing-typescript-axios: 0.1.2
-    qovery-typescript-axios: 1.1.1053
+    qovery-typescript-axios: 1.1.1062
     qovery-ws-typescript-axios: 0.1.666
     react: 19.3.0
     react-country-flag: 3.0.2
@@ -6739,9 +6719,7 @@ __metadata:
     react-flat-providers: 2.2.0
     react-hook-form: 7.52.0
     react-markdown: 9.0.3
-    react-payment-inputs: 1.1.9
     react-refresh: 0.14.0
-    react-router-dom: 6.23.0
     react-select: 5.10.2
     react-select-event: 5.5.1
     react-syntax-highlighter: 15.6.1
@@ -6758,6 +6736,7 @@ __metadata:
     stylus-loader: 7.1.0
     tailwind-merge: 1.14.0
     tailwindcss: 3.4.3
+    tldts: 6.1.86
     ts-jest: 29.4.15
     ts-node: 10.9.1
     ts-pattern: 5.0.5
@@ -7983,13 +7962,6 @@ __metadata:
     react-redux:
       optional: true
   checksum: 94bb4714ff734ea2c0e632a29b0b165507321be097258e6bd66dddca81760610defcc9eff3a46d35e1de010402d24078a7e74648cbc94d5eacfc84dcb01c7161
-  languageName: node
-  linkType: hard
-
-"@remix-run/router@npm:1.16.0":
-  version: 1.16.0
-  resolution: "@remix-run/router@npm:1.16.0"
-  checksum: c8afdf90b19a5a9dfb14425d57de029cadf4bbb51d668885b10df5ea2f82279d7552a9939274b519de0da40550f48e5a6c07e5d4049dbd3838fcaa29819bd641
   languageName: node
   linkType: hard
 
@@ -10351,15 +10323,6 @@ __metadata:
   peerDependencies:
     "@types/react": ^19.3.0
   checksum: 9e043873433f897f3287582e43c424c93c3ac44d975007b2d2d4ef9985b4d269461abfb1502646882e724fc0725635741e1097888ceccff571bf6815841763fc
-  languageName: node
-  linkType: hard
-
-"@types/react-payment-inputs@npm:1.1.0":
-  version: 1.1.0
-  resolution: "@types/react-payment-inputs@npm:1.1.0"
-  dependencies:
-    "@types/react": "*"
-  checksum: 9232c613f68779480e939777a21f5b266bffb381504b0b9134391eebfc0f810a664c17a949d18f15719a0b87788aeec8c47be27e48e9fc59cb20af3254de1d4b
   languageName: node
   linkType: hard
 
@@ -24958,12 +24921,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"qovery-typescript-axios@npm:1.1.1053":
-  version: 1.1.1053
-  resolution: "qovery-typescript-axios@npm:1.1.1053"
+"qovery-typescript-axios@npm:1.1.1062":
+  version: 1.1.1062
+  resolution: "qovery-typescript-axios@npm:1.1.1062"
   dependencies:
     axios: 1.20.0
-  checksum: f84da5425f539b6283ab4d0ef30f76cebc15391cf67be69761d109603603bfa031cc6a4df34863b287ec9a5f613822d97ecc187b23d76514dd8e8e8ecf9856ec
+  checksum: d5dfa57b8ba233c954734e7c60b86ff2df93a8b4ea97f803391725ef54ac234ae2a6d119cee6d9cdcfc10a1716daeaa776f4942ee855cc7bcdcea69ea4896c42
   languageName: node
   linkType: hard
 
@@ -25258,16 +25221,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-payment-inputs@npm:1.1.9":
-  version: 1.1.9
-  resolution: "react-payment-inputs@npm:1.1.9"
-  peerDependencies:
-    react: ">=16.8.0"
-    styled-components: ">=4.0.0"
-  checksum: 4b462cc35c70a564acd867c3a145af079f86f39652e305d4f74a2aa94f5d23d2df7626cc4bacfcfd0c0840f319cce2fd62e9cdfb1cd4a261dd75fe9aab8e4497
-  languageName: node
-  linkType: hard
-
 "react-popper@npm:^2.2.5, react-popper@npm:^2.3.0":
   version: 2.3.0
   resolution: "react-popper@npm:2.3.0"
@@ -25359,30 +25312,6 @@ __metadata:
     "@types/react":
       optional: true
   checksum: 70179d794b3172afea8f1df7aedab0df2849f8f9662e20814a3ef6268564f19f077e1153e80c4ab3b379543e7ac1492bec921db130018ca74f2eaedeea841f4d
-  languageName: node
-  linkType: hard
-
-"react-router-dom@npm:6.23.0":
-  version: 6.23.0
-  resolution: "react-router-dom@npm:6.23.0"
-  dependencies:
-    "@remix-run/router": 1.16.0
-    react-router: 6.23.0
-  peerDependencies:
-    react: ">=16.8"
-    react-dom: ">=16.8"
-  checksum: 071b4859fa97d501e4de68fdcf46bd7c88138e65149dadd9557559e4acc7ca31d091af24844c7f305625969cc20a1970450a7cde229642c4e654ca14346a982b
-  languageName: node
-  linkType: hard
-
-"react-router@npm:6.23.0":
-  version: 6.23.0
-  resolution: "react-router@npm:6.23.0"
-  dependencies:
-    "@remix-run/router": 1.16.0
-  peerDependencies:
-    react: ">=16.8"
-  checksum: 224838bc099637c586eaaf62b9607f6b72577ad760bf2d7a51c316e56eb8697d875e88878ec8e12fe949ef9b866655c74d82f913c6acb501bc8868f25e2b0897
   languageName: node
   linkType: hard
 
@@ -28536,7 +28465,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tldts@npm:^6.1.32":
+"tldts@npm:6.1.86, tldts@npm:^6.1.32":
   version: 6.1.86
   resolution: "tldts@npm:6.1.86"
   dependencies:

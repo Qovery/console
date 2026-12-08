@@ -16,19 +16,27 @@ import type {
 import { Fragment, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import { type PricingClient, billing } from '@qovery/shared/billing/data-access'
-import { Badge, Button, Callout, Chart, Heading, Icon, Modal } from '@qovery/shared/ui'
+import { Badge, Button, Callout, Chart, Heading, Icon, Modal, TablePrimitives } from '@qovery/shared/ui'
 import { ChartTooltip } from './chart-tooltip'
-import { errorText } from './parts'
-import { amount, localDate, num, quantity } from './utils/format'
-import { invoiceDetailsCSV, invoiceStatus, lineKindLabel, usageCoverageText, usageDays } from './utils/invoice-rules'
+import { DisabledActionTooltip, errorText } from './parts'
+import { invoiceAmount, localDate, num, quantity } from './utils/format'
+import {
+  creditNoteLines,
+  creditedAmount,
+  invoiceDetailsCSV,
+  invoiceStatus,
+  lineKindLabel,
+  usageCoverageText,
+  usageDays,
+} from './utils/invoice-rules'
 
 const ORG_COLORS = [
   'var(--brand-9)',
-  'var(--sky-9)',
-  'var(--green-9)',
-  'var(--yellow-9)',
-  'var(--purple-9)',
-  'var(--red-9)',
+  'var(--info-9)',
+  'var(--positive-9)',
+  'var(--warning-9)',
+  'var(--accent-9, var(--neutral-9))',
+  'var(--negative-9)',
 ]
 
 export interface InvoiceDetailsModalProps {
@@ -92,6 +100,7 @@ export function InvoiceDetailsModal({
 
   const st = invoiceStatus(invoice)
   const cur = d?.currency ?? invoice.currency
+  const credits = d ? creditNoteLines(d) : []
   return (
     <Modal
       externalOpen
@@ -100,8 +109,8 @@ export function InvoiceDetailsModal({
       }}
       width="min(1040px, calc(100vw - 24px))"
     >
-      <div className="flex max-h-[85vh] flex-col">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-neutral px-6 pb-4 pt-6">
+      <div className="flex max-h-[75vh] min-h-0 flex-col">
+        <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-neutral px-5 pb-4 pt-5">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <Dialog.Title asChild>
@@ -130,22 +139,25 @@ export function InvoiceDetailsModal({
               <Icon iconName="file-csv" iconStyle="regular" />
               Export CSV
             </Button>
-            <Button
-              size="md"
-              variant="outline"
-              color="neutral"
-              disabled={!downloadAvailable || !onDownload || downloading}
-              loading={downloading}
-              onClick={download}
-              title={downloadAvailable ? undefined : 'Downloads are not available yet'}
+            <DisabledActionTooltip
+              reason={!downloadAvailable ? 'Invoice downloads are not available for this billing account.' : undefined}
             >
-              <Icon iconName="download" iconStyle="regular" />
-              Download PDF
-            </Button>
+              <Button
+                size="md"
+                variant="outline"
+                color="neutral"
+                disabled={!downloadAvailable || !onDownload || downloading}
+                loading={downloading}
+                onClick={download}
+              >
+                <Icon iconName="download" iconStyle="regular" />
+                Download PDF
+              </Button>
+            </DisabledActionTooltip>
           </div>
         </div>
 
-        <div className="flex flex-col gap-5 overflow-y-auto px-6 py-5">
+        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain p-5">
           {error && (
             <Callout.Root color="red">
               <Callout.Text>{error}</Callout.Text>
@@ -157,53 +169,84 @@ export function InvoiceDetailsModal({
           {d && (
             <>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                <Stat label="Subtotal" value={amount(d.subtotal, cur)} />
+                <Stat label="Subtotal" value={invoiceAmount(d.subtotal, cur)} />
                 <Stat
                   label="Discounts"
-                  value={d.discounts ? `−${amount(d.discounts, cur)}` : amount(0, cur)}
+                  value={d.discounts ? `−${invoiceAmount(d.discounts, cur)}` : invoiceAmount(0, cur)}
                   hint={d.discount_lines.map((x) => x.description).join(', ')}
                 />
-                <Stat label="Tax" value={amount(d.tax, cur)} />
-                <Stat label="Total" value={amount(d.total, cur)} strong />
+                <Stat label="Tax" value={invoiceAmount(d.tax, cur)} />
+                <Stat label="Total" value={invoiceAmount(d.total, cur)} strong />
                 <Stat
                   label={d.amount_due ? 'Due' : 'Paid'}
-                  value={amount(d.amount_due || d.amount_paid, cur)}
+                  value={invoiceAmount(d.amount_due || d.amount_paid, cur)}
                   tone={d.amount_due ? 'negative' : undefined}
                 />
               </div>
 
-              <section aria-label="Invoice lines" className="overflow-hidden rounded border border-neutral">
-                <table className="w-full text-sm">
-                  <thead className="bg-surface-neutral-subtle">
-                    <tr className="text-left text-sm text-neutral-subtle">
-                      <th className="px-4 py-2 font-medium">Description</th>
-                      <th className="px-3 py-2 text-right font-medium">Quantity</th>
-                      <th className="px-3 py-2 text-right font-medium">Unit price</th>
-                      <th className="px-4 py-2 text-right font-medium">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-neutral">
+              {creditedAmount(d) > 0 && (
+                <Callout.Root color="green">
+                  <Callout.Text>
+                    <Callout.TextHeading>
+                      {credits.length
+                        ? `${credits.length} credit note${credits.length === 1 ? '' : 's'}`
+                        : 'Credit notes'}{' '}
+                      · {invoiceAmount(creditedAmount(d), cur)}
+                    </Callout.TextHeading>
+                    {credits.length > 0 && (
+                      <ul className="list-disc space-y-1 pl-4 text-neutral-subtle">
+                        {credits.map((line) => (
+                          <li key={line.id}>{line.text}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </Callout.Text>
+                </Callout.Root>
+              )}
+
+              <section aria-label="Invoice lines" className="shrink-0 overflow-hidden rounded border border-neutral">
+                <TablePrimitives.Table.Root
+                  containerClassName="rounded-none border-0 overflow-visible"
+                  className="w-full text-sm"
+                >
+                  <TablePrimitives.Table.Header className="bg-surface-neutral-subtle text-xs">
+                    <TablePrimitives.Table.Row className="text-left text-neutral-subtle">
+                      <TablePrimitives.Table.ColumnHeaderCell className="font-normal">
+                        Description
+                      </TablePrimitives.Table.ColumnHeaderCell>
+                      <TablePrimitives.Table.ColumnHeaderCell className="text-right font-normal">
+                        Quantity
+                      </TablePrimitives.Table.ColumnHeaderCell>
+                      <TablePrimitives.Table.ColumnHeaderCell className="text-right font-normal">
+                        Unit price
+                      </TablePrimitives.Table.ColumnHeaderCell>
+                      <TablePrimitives.Table.ColumnHeaderCell className="text-right font-normal">
+                        Amount
+                      </TablePrimitives.Table.ColumnHeaderCell>
+                    </TablePrimitives.Table.Row>
+                  </TablePrimitives.Table.Header>
+                  <TablePrimitives.Table.Body className="divide-y divide-neutral">
                     {d.lines.length === 0 && (
-                      <tr>
-                        <td colSpan={4} className="px-4 py-6 text-center text-neutral-subtle">
+                      <TablePrimitives.Table.Row>
+                        <TablePrimitives.Table.Cell colSpan={4} className="py-6 text-center text-neutral-subtle">
                           This invoice has no line detail: the PDF shows what it bills.
-                        </td>
-                      </tr>
+                        </TablePrimitives.Table.Cell>
+                      </TablePrimitives.Table.Row>
                     )}
                     {d.lines.map((l, i) => (
                       <Fragment key={i}>
                         <LineRow line={l} currency={cur} open={!!open[i]} onToggle={() => setOpen(i)} />
                         {l.usage && open[i] && (
-                          <tr>
-                            <td colSpan={4} className="bg-surface-neutral-subtle px-4 py-4">
+                          <TablePrimitives.Table.Row>
+                            <TablePrimitives.Table.Cell colSpan={4} className="bg-surface-neutral-subtle py-4">
                               <UsageSection usage={l.usage} line={l} />
-                            </td>
-                          </tr>
+                            </TablePrimitives.Table.Cell>
+                          </TablePrimitives.Table.Row>
                         )}
                       </Fragment>
                     ))}
-                  </tbody>
-                </table>
+                  </TablePrimitives.Table.Body>
+                </TablePrimitives.Table.Root>
               </section>
               {d.notes.map((n) => (
                 <p key={n} className="text-sm text-neutral-subtle">
@@ -235,7 +278,7 @@ function Stat({
     <div className="rounded border border-neutral px-3 py-2" title={hint || undefined}>
       <div className="text-sm text-neutral-subtle">{label}</div>
       <div
-        className={`text-sm ${strong ? 'font-semibold' : 'font-medium'} ${tone === 'negative' ? 'text-negative' : 'text-neutral'}`}
+        className={`text-sm ${strong ? 'font-medium' : 'font-normal'} ${tone === 'negative' ? 'text-negative' : 'text-neutral'}`}
       >
         {value}
       </div>
@@ -257,8 +300,8 @@ function LineRow({
   const period =
     l.from && l.to && l.from !== l.to ? `${localDate(l.from)} to ${localDate(l.to)}` : l.from ? localDate(l.from) : ''
   return (
-    <tr className="align-top">
-      <td className="px-4 py-3">
+    <TablePrimitives.Table.Row className="align-top">
+      <TablePrimitives.Table.Cell className="py-3">
         <div className="flex items-center gap-2">
           <span className="font-medium text-neutral">{l.label}</span>
           <Badge className="font-medium" color={l.kind === 'usage' ? 'sky' : 'neutral'} variant="surface" size="sm">
@@ -272,7 +315,7 @@ function LineRow({
         {l.usage && (
           <button
             type="button"
-            className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-brand hover:underline"
+            className="mt-1.5 inline-flex items-center gap-1.5 text-sm font-medium text-brand hover:underline"
             aria-expanded={open}
             onClick={onToggle}
           >
@@ -280,22 +323,24 @@ function LineRow({
             {open ? 'Hide usage' : 'Usage'}
           </button>
         )}
-      </td>
-      <td className="whitespace-nowrap px-3 py-3 text-right text-neutral">{quantity(l.quantity, l.unit ?? '')}</td>
-      <td className="whitespace-nowrap px-3 py-3 text-right text-neutral-subtle">
+      </TablePrimitives.Table.Cell>
+      <TablePrimitives.Table.Cell className="whitespace-nowrap py-3 text-right text-neutral">
+        {quantity(l.quantity, l.unit ?? '')}
+      </TablePrimitives.Table.Cell>
+      <TablePrimitives.Table.Cell className="whitespace-nowrap py-3 text-right text-neutral-subtle">
         {l.unit_price != null
-          ? `${amount(l.unit_price, currency)}${l.unit ? ` / ${l.unit.replace(/s$/, '')}` : ''}`
+          ? `${invoiceAmount(l.unit_price, currency)}${l.unit ? ` / ${l.unit.replace(/s$/, '')}` : ''}`
           : '—'}
-      </td>
-      <td className="whitespace-nowrap px-4 py-3 text-right">
-        <div className="font-medium text-neutral">{amount(l.net, currency)}</div>
+      </TablePrimitives.Table.Cell>
+      <TablePrimitives.Table.Cell className="whitespace-nowrap py-3 text-right">
+        <div className="font-medium text-neutral">{invoiceAmount(l.net, currency)}</div>
         {l.discount > 0 && (
           <div className="text-sm text-neutral-subtle">
-            {amount(l.amount, currency)} less {amount(l.discount, currency)}
+            {invoiceAmount(l.amount, currency)} less {invoiceAmount(l.discount, currency)}
           </div>
         )}
-      </td>
-    </tr>
+      </TablePrimitives.Table.Cell>
+    </TablePrimitives.Table.Row>
   )
 }
 
@@ -376,40 +421,57 @@ function UsageSection({ usage: u, line }: { usage: InvoiceLineUsage; line: Invoi
                 </div>
               )}
             </div>
-            <div className="max-h-[260px] overflow-auto rounded border border-neutral bg-surface-neutral">
-              <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-surface-neutral text-xs">
-                  <tr className="text-left text-neutral-subtle">
-                    <th className="px-3 py-2 font-medium">Day</th>
+            <div
+              role="region"
+              aria-label="Daily invoice usage"
+              tabIndex={0}
+              className="max-h-[260px] overflow-auto rounded border border-neutral bg-surface-neutral"
+            >
+              <TablePrimitives.Table.Root
+                containerClassName="rounded-none border-0 overflow-visible"
+                className="w-full text-sm"
+              >
+                <TablePrimitives.Table.Header className="sticky top-0 bg-surface-neutral text-xs">
+                  <TablePrimitives.Table.Row className="text-left text-neutral-subtle">
+                    <TablePrimitives.Table.ColumnHeaderCell className="font-normal">
+                      Day
+                    </TablePrimitives.Table.ColumnHeaderCell>
                     {split &&
                       u.organizations.map((o) => (
-                        <th key={o.organization_id} className="px-3 py-2 text-right font-medium">
+                        <TablePrimitives.Table.ColumnHeaderCell
+                          key={o.organization_id}
+                          className="text-right font-normal"
+                        >
                           {o.name}
-                        </th>
+                        </TablePrimitives.Table.ColumnHeaderCell>
                       ))}
-                    <th className="px-3 py-2 text-right font-medium">{split ? 'Total' : 'Quantity'}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral">
+                    <TablePrimitives.Table.ColumnHeaderCell className="text-right font-normal">
+                      {split ? 'Total' : 'Quantity'}
+                    </TablePrimitives.Table.ColumnHeaderCell>
+                  </TablePrimitives.Table.Row>
+                </TablePrimitives.Table.Header>
+                <TablePrimitives.Table.Body className="divide-y divide-neutral">
                   {u.days.map((x) => (
-                    <tr key={x.day}>
-                      <td className="whitespace-nowrap px-3 py-1.5 text-neutral">{localDate(x.day)}</td>
+                    <TablePrimitives.Table.Row key={x.day}>
+                      <TablePrimitives.Table.Cell className="whitespace-nowrap text-neutral">
+                        {localDate(x.day)}
+                      </TablePrimitives.Table.Cell>
                       {split &&
                         u.organizations.map((o) => (
-                          <td
+                          <TablePrimitives.Table.Cell
                             key={o.organization_id}
-                            className="whitespace-nowrap px-3 py-1.5 text-right text-neutral-subtle"
+                            className="whitespace-nowrap text-right text-neutral-subtle"
                           >
                             {num(x.organizations?.[o.organization_id] ?? 0)}
-                          </td>
+                          </TablePrimitives.Table.Cell>
                         ))}
-                      <td className="whitespace-nowrap px-3 py-1.5 text-right text-neutral">
+                      <TablePrimitives.Table.Cell className="whitespace-nowrap text-right text-neutral">
                         {quantity(x.quantity, unit)}
-                      </td>
-                    </tr>
+                      </TablePrimitives.Table.Cell>
+                    </TablePrimitives.Table.Row>
                   ))}
-                </tbody>
-              </table>
+                </TablePrimitives.Table.Body>
+              </TablePrimitives.Table.Root>
             </div>
           </div>
         </>
@@ -444,47 +506,77 @@ function BuildsTable({ builds: b, several }: { builds: NonNullable<InvoiceLineUs
         </Callout.Root>
       )}
       {b.available !== 'none' && b.services.length > 0 && (
-        <div className="max-h-[240px] overflow-auto rounded border border-neutral bg-surface-neutral">
-          <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-surface-neutral text-xs">
-              <tr className="text-left text-neutral-subtle">
-                <th className="px-3 py-2 font-medium">Service</th>
-                {several && <th className="px-3 py-2 font-medium">Organization</th>}
-                <th className="px-3 py-2 font-medium">Builder</th>
-                <th className="px-3 py-2 text-right font-medium">Builds</th>
-                <th className="px-3 py-2 text-right font-medium">Build time</th>
-                <th className="px-3 py-2 text-right font-medium">Counted</th>
-                <th className="px-3 py-2 text-right font-medium">Deploy time</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral">
+        <div
+          role="region"
+          aria-label="Invoice builds"
+          tabIndex={0}
+          className="max-h-[240px] overflow-auto rounded border border-neutral bg-surface-neutral"
+        >
+          <TablePrimitives.Table.Root
+            containerClassName="rounded-none border-0 overflow-visible"
+            className="w-full text-sm"
+          >
+            <TablePrimitives.Table.Header className="sticky top-0 bg-surface-neutral text-xs">
+              <TablePrimitives.Table.Row className="text-left text-neutral-subtle">
+                <TablePrimitives.Table.ColumnHeaderCell className="font-normal">
+                  Service
+                </TablePrimitives.Table.ColumnHeaderCell>
+                {several && (
+                  <TablePrimitives.Table.ColumnHeaderCell className="font-normal">
+                    Organization
+                  </TablePrimitives.Table.ColumnHeaderCell>
+                )}
+                <TablePrimitives.Table.ColumnHeaderCell className="font-normal">
+                  Builder
+                </TablePrimitives.Table.ColumnHeaderCell>
+                <TablePrimitives.Table.ColumnHeaderCell className="text-right font-normal">
+                  Builds
+                </TablePrimitives.Table.ColumnHeaderCell>
+                <TablePrimitives.Table.ColumnHeaderCell className="text-right font-normal">
+                  Build time
+                </TablePrimitives.Table.ColumnHeaderCell>
+                <TablePrimitives.Table.ColumnHeaderCell className="text-right font-normal">
+                  Counted
+                </TablePrimitives.Table.ColumnHeaderCell>
+                <TablePrimitives.Table.ColumnHeaderCell className="text-right font-normal">
+                  Deploy time
+                </TablePrimitives.Table.ColumnHeaderCell>
+              </TablePrimitives.Table.Row>
+            </TablePrimitives.Table.Header>
+            <TablePrimitives.Table.Body className="divide-y divide-neutral">
               {b.services.map((s, i) => (
-                <tr key={i}>
-                  <td className="px-3 py-1.5 text-neutral">
+                <TablePrimitives.Table.Row key={i}>
+                  <TablePrimitives.Table.Cell className="text-neutral">
                     {s.name}
                     <span className="ml-1.5 text-neutral-subtle">{s.type.toLowerCase()}</span>
-                  </td>
-                  {several && <td className="px-3 py-1.5 text-neutral-subtle">{s.organization}</td>}
-                  <td className="px-3 py-1.5 text-neutral-subtle">{s.sizes.join(', ') || '—'}</td>
-                  <td className="whitespace-nowrap px-3 py-1.5 text-right text-neutral">
+                  </TablePrimitives.Table.Cell>
+                  {several && (
+                    <TablePrimitives.Table.Cell className="text-neutral-subtle">
+                      {s.organization}
+                    </TablePrimitives.Table.Cell>
+                  )}
+                  <TablePrimitives.Table.Cell className="text-neutral-subtle">
+                    {s.sizes.join(', ') || '—'}
+                  </TablePrimitives.Table.Cell>
+                  <TablePrimitives.Table.Cell className="whitespace-nowrap text-right text-neutral">
                     {num(s.builds)}
                     {s.failed_builds ? (
                       <span className="text-neutral-subtle"> ({num(s.failed_builds)} failed)</span>
                     ) : null}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-1.5 text-right text-neutral-subtle">
+                  </TablePrimitives.Table.Cell>
+                  <TablePrimitives.Table.Cell className="whitespace-nowrap text-right text-neutral-subtle">
                     {min(s.build_minutes)}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-1.5 text-right text-neutral">
+                  </TablePrimitives.Table.Cell>
+                  <TablePrimitives.Table.Cell className="whitespace-nowrap text-right text-neutral">
                     {min(s.counted_build_minutes)}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-1.5 text-right text-neutral-subtle">
+                  </TablePrimitives.Table.Cell>
+                  <TablePrimitives.Table.Cell className="whitespace-nowrap text-right text-neutral-subtle">
                     {min(s.deploy_minutes)}
-                  </td>
-                </tr>
+                  </TablePrimitives.Table.Cell>
+                </TablePrimitives.Table.Row>
               ))}
-            </tbody>
-          </table>
+            </TablePrimitives.Table.Body>
+          </TablePrimitives.Table.Root>
         </div>
       )}
       {b.available !== 'none' && b.services.length === 0 && (

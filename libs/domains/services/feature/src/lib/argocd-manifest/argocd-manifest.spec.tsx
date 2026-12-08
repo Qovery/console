@@ -5,6 +5,7 @@ import { useArgoCdManifest } from '../hooks/use-argocd-manifest/use-argocd-manif
 import { ArgoCdManifest, formatLiveState, toManifestResources } from './argocd-manifest'
 
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   useParams: () => ({ serviceId: 'service-id' }),
 }))
 

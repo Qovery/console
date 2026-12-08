@@ -17,6 +17,7 @@ import { ClusterProfileFeature } from './cluster-profile'
 
 const mockUseBlocker = jest.fn()
 jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
   useParams: jest.fn(),
   useBlocker: (options: unknown) => mockUseBlocker(options),
 }))

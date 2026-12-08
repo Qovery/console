@@ -10,7 +10,7 @@ import {
 } from '@qovery/domains/organizations/feature'
 import { useCreateProject } from '@qovery/domains/projects/feature'
 import { useCreateUserSignUp, useUserSignUp } from '@qovery/domains/users-sign-up/feature'
-import { useAuth } from '@qovery/shared/auth'
+import { captureAuthEntryReferrer, useAuth } from '@qovery/shared/auth'
 import { toast, toastError } from '@qovery/shared/ui'
 import { renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
 import { OnboardingCard } from '../onboarding-card/onboarding-card'
@@ -62,6 +62,24 @@ const createUserSignUp = jest.fn()
 const navigate = jest.fn()
 const refetchUserSignUp = jest.fn()
 const SignupFixtureContext = createContext<ReturnType<typeof useUserSignUp>['data']>(undefined)
+const authLogout = jest.fn()
+
+// Profile funnel events (onboarding_*) are covered separately from the completion events.
+const completionEvents = () =>
+  jest
+    .mocked(posthog.capture)
+    .mock.calls.map(([event]) => event)
+    .filter((event) => !event.startsWith('onboarding_'))
+
+async function submitAndExpectError(userEvent: ReturnType<typeof renderProfile>['userEvent'], message: string) {
+  const continueButton = screen.getByRole('button', { name: 'Continue' })
+  expect(continueButton).toBeEnabled()
+  await userEvent.click(continueButton)
+  expect(await screen.findByText(message)).toBeInTheDocument()
+  await waitFor(() => expect(continueButton).toBeEnabled())
+  expect(createUserSignUp).not.toHaveBeenCalled()
+  expect(createOrganization).not.toHaveBeenCalled()
+}
 
 function renderProfile() {
   return renderWithProviders(
@@ -75,8 +93,8 @@ async function renderFilledProfile(values: Record<string, string> = {}) {
   const result = renderProfile()
   const fields = {
     'Full name': values.full_name ?? 'John Doe',
-    'Work email': values.user_email ?? 'john@acme.com',
-    'Company name': values.company_name ?? 'Acme Corp',
+    Email: values.user_email ?? 'john@acme.com',
+    'Company name (optional)': values.company_name ?? 'Acme Corp',
     'Organization name': values.organization_name ?? 'Acme workspace',
   }
   for (const [label, value] of Object.entries(fields)) {
@@ -88,10 +106,9 @@ async function renderFilledProfile(values: Record<string, string> = {}) {
 
 async function fillProfile() {
   const result = renderProfile()
-  await result.userEvent.type(screen.getByLabelText('Company name'), ' Acme Corp ')
+  await result.userEvent.type(screen.getByLabelText('Company name (optional)'), ' Acme Corp ')
   await result.userEvent.clear(screen.getByLabelText('Organization name'))
   await result.userEvent.type(screen.getByLabelText('Organization name'), ' Acme Workspace ')
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
   return result
 }
 
@@ -107,68 +124,66 @@ describe('OnboardingProfile', () => {
       'full_name',
       'user_email',
       'company_name',
-      'phone',
       'organization_name',
+      'phone',
     ])
     await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
   })
 
   it.each([
-    ['Full name', 'full_name', 'John Doe'],
-    ['Company name', 'company_name', 'Acme'],
-    ['Work email', 'user_email', 'john@acme.com'],
-  ])('requires a non-blank %s', async (label, field, validValue) => {
+    ['Full name', 'full_name', 'John Doe', 'Please enter your first and last name.'],
+    ['Email', 'user_email', 'john@acme.com', 'Please enter your email.'],
+  ])('requires a non-blank %s', async (label, field, validValue, message) => {
     const { userEvent } = await renderFilledProfile({ [field]: '   ' })
-    const continueButton = screen.getByRole('button', { name: 'Continue' })
-    expect(continueButton).toBeDisabled()
+    await submitAndExpectError(userEvent, message)
+    expect(screen.getByLabelText(label)).toHaveFocus()
 
     await userEvent.clear(screen.getByLabelText(label))
     await userEvent.type(screen.getByLabelText(label), validValue)
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
 
-    await waitFor(() => expect(continueButton).toBeEnabled())
+    await waitFor(() => expect(createOrganization).toHaveBeenCalledTimes(1))
   })
 
-  it('rejects an invalid work email', async () => {
+  it.each(['invalid', 'sam@acme..com', 'sam@-acme.com'])('rejects an invalid email %j', async (email) => {
     const { userEvent } = await renderFilledProfile()
-    await userEvent.clear(screen.getByLabelText('Work email'))
-    await userEvent.type(screen.getByLabelText('Work email'), 'invalid')
-    expect(await screen.findByText('Please enter a valid email address.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
-    await userEvent.clear(screen.getByLabelText('Work email'))
-    await userEvent.type(screen.getByLabelText('Work email'), 'john@acme.com')
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
+    await userEvent.clear(screen.getByLabelText('Email'))
+    await userEvent.type(screen.getByLabelText('Email'), email)
+    await submitAndExpectError(userEvent, 'Please enter a valid email address.')
+    await userEvent.clear(screen.getByLabelText('Email'))
+    await userEvent.type(screen.getByLabelText('Email'), 'john@acme.com')
+    await waitFor(() => expect(screen.queryByText('Please enter a valid email address.')).not.toBeInTheDocument())
   })
 
   it('requires both parts of the name for the signup API', async () => {
     const { userEvent } = await renderFilledProfile({ full_name: 'John' })
-    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
+    await submitAndExpectError(userEvent, 'Please enter your first and last name.')
 
     await userEvent.type(screen.getByLabelText('Full name'), ' van Doe')
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
+    await waitFor(() => expect(screen.queryByText('Please enter your first and last name.')).not.toBeInTheDocument())
   })
 
   it.each(['       ', '+++++++', '()-- ++', '+33 12 34'])('rejects phone %j without seven digits', async (phone) => {
     const { userEvent } = await renderFilledProfile()
     await userEvent.type(screen.getByLabelText('Phone number (optional)'), phone)
-    expect(await screen.findByText('Please enter a valid phone number.')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled())
+    await submitAndExpectError(userEvent, 'Please enter a valid phone number.')
     await userEvent.clear(screen.getByLabelText('Phone number (optional)'))
     await userEvent.type(screen.getByLabelText('Phone number (optional)'), '+1 (234) 567')
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
+    await waitFor(() => expect(screen.queryByText('Please enter a valid phone number.')).not.toBeInTheDocument())
   })
 
   it('keeps phone optional but validates a supplied number', async () => {
     const { userEvent } = await renderFilledProfile()
-    const continueButton = screen.getByRole('button', { name: 'Continue' })
-    await waitFor(() => expect(continueButton).toBeEnabled())
+    expect(screen.getByLabelText('Phone number (optional)')).toBeInTheDocument()
 
     await userEvent.type(screen.getByLabelText('Phone number (optional)'), 'invalid')
-    expect(await screen.findByText('Please enter a valid phone number.')).toBeInTheDocument()
-    expect(continueButton).toBeDisabled()
+    await submitAndExpectError(userEvent, 'Please enter a valid phone number.')
+    expect(screen.getByLabelText('Phone number (optional)')).toHaveFocus()
 
     await userEvent.clear(screen.getByLabelText('Phone number (optional)'))
-    await waitFor(() => expect(continueButton).toBeEnabled())
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await waitFor(() => expect(createOrganization).toHaveBeenCalledTimes(1))
   })
 
   afterEach(() => {
@@ -202,8 +217,9 @@ describe('OnboardingProfile', () => {
       .mockReturnValue({ mutateAsync: createOrganization } as unknown as ReturnType<typeof useCreateOrganization>)
     jest.mocked(useAuth).mockReturnValue({
       getAccessTokenSilently: refreshToken,
+      authLogout,
       user: { sub: 'user-1', name: 'John van Doe', email: 'john@acme.com' },
-    } as ReturnType<typeof useAuth>)
+    } as unknown as ReturnType<typeof useAuth>)
     jest.mocked(useNavigate).mockReturnValue(navigate)
     jest
       .mocked(useUserSignUp)
@@ -232,15 +248,14 @@ describe('OnboardingProfile', () => {
     const { userEvent } = await fillProfile()
     await userEvent.clear(screen.getByLabelText('Organization name'))
     expect(await screen.findByText('Please enter your organization name.')).toBeInTheDocument()
-    await userEvent.type(screen.getByLabelText('Company name'), ' Inc')
-    expect(screen.getByLabelText('Organization name')).toHaveValue(' Acme Corp  Inc')
+    await userEvent.type(screen.getByLabelText('Company name (optional)'), ' Inc')
+    expect(screen.getByLabelText('Organization name')).toHaveValue('Acme Corp  Inc')
     await waitFor(() => expect(screen.queryByText('Please enter your organization name.')).not.toBeInTheDocument())
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
   })
 
   it('prefills the organization name from the company and preserves a custom name', async () => {
     const { userEvent } = renderProfile()
-    const company = screen.getByLabelText('Company name')
+    const company = screen.getByLabelText('Company name (optional)')
     const organization = screen.getByLabelText('Organization name')
     await userEvent.type(company, 'Acme')
     expect(organization).toHaveValue('Acme')
@@ -257,31 +272,29 @@ describe('OnboardingProfile', () => {
     const organization = screen.getByLabelText('Organization name')
     await userEvent.clear(organization)
     if (name) await userEvent.type(organization, name)
-    await userEvent.tab()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled())
-    expect(
-      await screen.findByText(
-        name.trim() ? 'Please choose an organization name other than "test".' : 'Please enter your organization name.'
-      )
-    ).toBeInTheDocument()
-    expect(createOrganization).not.toHaveBeenCalled()
+    await submitAndExpectError(
+      userEvent,
+      name.trim() ? 'Please choose an organization name other than "test".' : 'Please enter your organization name.'
+    )
+    expect(organization).toHaveFocus()
     await userEvent.type(organization, ' workspace')
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await waitFor(() => expect(createOrganization).toHaveBeenCalledTimes(1))
   })
 
-  it('uses the entered work email and organization name independently of the company name', async () => {
+  it('uses the entered email and organization name independently of the company name', async () => {
     jest.mocked(useAuth).mockReturnValue({
       getAccessTokenSilently: refreshToken,
       user: { sub: 'user-1', name: 'John Doe' },
     } as ReturnType<typeof useAuth>)
     const { userEvent } = renderProfile()
-    expect(screen.getByLabelText('Work email')).toHaveValue('')
-    await userEvent.type(screen.getByLabelText('Company name'), 'Acme Corp')
+    expect(screen.getByLabelText('Email')).toHaveValue('')
+    await userEvent.type(screen.getByLabelText('Company name (optional)'), 'Acme Corp')
     await userEvent.clear(screen.getByLabelText('Organization name'))
     await userEvent.type(screen.getByLabelText('Organization name'), 'My workspace')
-    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
-    await userEvent.type(screen.getByLabelText('Work email'), 'edited@acme.com')
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
+    await submitAndExpectError(userEvent, 'Please enter your email.')
+    expect(screen.getByLabelText('Email')).toHaveFocus()
+    await userEvent.type(screen.getByLabelText('Email'), 'edited@acme.com')
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
     await waitFor(() => expect(navigate).toHaveBeenCalled())
     expect(createUserSignUp).toHaveBeenCalledWith(
@@ -304,8 +317,8 @@ describe('OnboardingProfile', () => {
 
     const second = renderProfile()
     expect(screen.getByLabelText('Full name')).toHaveValue('Edited Name')
-    expect(screen.getByLabelText('Company name')).toHaveValue(' Acme Corp ')
-    expect(screen.getByLabelText('Company name')).not.toHaveAttribute('readonly')
+    expect(screen.getByLabelText('Company name (optional)')).toHaveValue(' Acme Corp ')
+    expect(screen.getByLabelText('Company name (optional)')).not.toHaveAttribute('readonly')
     await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
     await second.userEvent.click(screen.getByRole('button', { name: 'Continue' }))
     await waitFor(() => expect(navigate).toHaveBeenCalled())
@@ -338,7 +351,7 @@ describe('OnboardingProfile', () => {
     expect(createProject).toHaveBeenCalledTimes(1)
     expect(createUserSignUp).toHaveBeenCalledTimes(1)
     expect(refreshToken).toHaveBeenCalledTimes(1)
-    expect(posthog.capture).toHaveBeenCalledTimes(3)
+    expect(completionEvents()).toHaveLength(3)
     expect(toast).toHaveBeenCalledTimes(1)
   })
 
@@ -462,8 +475,8 @@ describe('OnboardingProfile', () => {
 
   it.each([
     ['Full name', 'Updated Name', { first_name: 'Updated', last_name: 'Name' }],
-    ['Work email', 'updated@acme.com', { user_email: 'updated@acme.com' }],
-    ['Company name', 'New company', { company_name: 'New company' }],
+    ['Email', 'updated@acme.com', { user_email: 'updated@acme.com' }],
+    ['Company name (optional)', 'New company', { company_name: 'New company' }],
     ['Phone number (optional)', '+33123456789', { phone: '+33123456789' }],
   ])('updates the profile when %s changes', async (label, value, payload) => {
     const { userEvent } = renderSavedProfile()
@@ -558,8 +571,7 @@ describe('OnboardingProfile', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
     await second.userEvent.click(screen.getByRole('button', { name: 'Continue' }))
     await waitFor(() => expect(navigate).toHaveBeenCalledTimes(3))
-    expect(posthog.capture).toHaveBeenCalledTimes(3)
-    expect(jest.mocked(posthog.capture).mock.calls.map(([event]) => event)).toEqual([
+    expect(completionEvents()).toEqual([
       'onboarding-tailor-experience-completed',
       'onboarding-organization-created',
       'user-signed-up',
@@ -595,7 +607,7 @@ describe('OnboardingProfile', () => {
       })
     )
     const { userEvent } = renderProfile()
-    expect(screen.getByLabelText('Work email')).toHaveValue('john@acme.com')
+    expect(screen.getByLabelText('Email')).toHaveValue('john@acme.com')
     expect(screen.getByLabelText('Organization name')).toHaveValue('Saved company')
     await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
@@ -618,7 +630,7 @@ describe('OnboardingProfile', () => {
       })
     )
     const { userEvent } = await fillProfile()
-    expect(screen.getByLabelText('Company name')).not.toHaveAttribute('readonly')
+    expect(screen.getByLabelText('Company name (optional)')).not.toHaveAttribute('readonly')
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
     await waitFor(() => expect(createOrganization).toHaveBeenCalledTimes(1))
     expect(createProject).toHaveBeenCalledWith({ organizationId: 'created-org', projectRequest: { name: 'main' } })
@@ -681,35 +693,25 @@ describe('OnboardingProfile', () => {
     expect(window.dataLayer).toContainEqual({ event: 'onboarding-organization-created', plan: PlanEnum.SCALE_2026 })
   })
 
-  it('explains why a personal email from the token is rejected without editing it', async () => {
-    jest.mocked(useAuth).mockReturnValue({
-      getAccessTokenSilently: refreshToken,
-      user: { sub: 'user-1', name: 'John Doe', email: 'john@gmail.com' },
-    } as ReturnType<typeof useAuth>)
-    const { userEvent } = renderProfile()
-    expect(screen.getByLabelText('Work email')).toHaveValue('john@gmail.com')
-    expect(screen.getByText('Please enter your professional email address.')).toBeInTheDocument()
-    await userEvent.type(screen.getByLabelText('Company name'), 'Acme')
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled())
-    await userEvent.clear(screen.getByLabelText('Work email'))
-    await userEvent.type(screen.getByLabelText('Work email'), 'john@acme.com')
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
-    expect(screen.queryByText('Please enter your professional email address.')).not.toBeInTheDocument()
-  })
-
   it.each(['gmail.com', 'gmail.co', 'proton.me', 'HOTMAIL.COM', '10minutemail.co.za'])(
-    'rejects excluded work email domains (%s) until a professional email is entered',
+    'accepts a personal email domain (%s) without deriving the organization name from it',
     async (domain) => {
-      const { userEvent } = await fillProfile()
-      const input = screen.getByLabelText('Work email')
-      await userEvent.clear(input)
-      await userEvent.type(input, `john@${domain}`)
-      expect(await screen.findByText('Please enter your professional email address.')).toBeInTheDocument()
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled())
-      expect(createOrganization).not.toHaveBeenCalled()
-      await userEvent.clear(input)
-      await userEvent.type(input, 'john@acme.com')
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
+      jest.mocked(useAuth).mockReturnValue({
+        getAccessTokenSilently: refreshToken,
+        user: { sub: 'user-1', name: 'John Doe', email: `john@${domain}` },
+      } as ReturnType<typeof useAuth>)
+      const { userEvent } = renderProfile()
+      expect(screen.getByLabelText('Email')).toHaveValue(`john@${domain}`)
+      expect(screen.getByLabelText('Organization name')).toHaveValue('')
+      expect(screen.queryByText('Please enter your professional email address.')).not.toBeInTheDocument()
+      await userEvent.type(screen.getByLabelText('Company name (optional)'), 'Acme')
+      await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+
+      await waitFor(() => expect(navigate).toHaveBeenCalled())
+      expect(createUserSignUp).toHaveBeenCalledWith(expect.objectContaining({ user_email: `john@${domain}` }))
+      expect(createOrganization).toHaveBeenCalledWith({
+        organizationRequest: { name: 'Acme', plan: PlanEnum.SCALE_2026, admin_emails: [`john@${domain}`] },
+      })
     }
   )
 
@@ -783,9 +785,9 @@ describe('OnboardingProfile', () => {
     const { userEvent } = renderWithProviders(<DelayedSignup />)
     await userEvent.clear(screen.getByLabelText('Full name'))
     await userEvent.type(screen.getByLabelText('Full name'), 'Edited Name')
-    await userEvent.type(screen.getByLabelText('Company name'), 'Edited company')
-    await userEvent.clear(screen.getByLabelText('Work email'))
-    await userEvent.type(screen.getByLabelText('Work email'), 'edited@acme.com')
+    await userEvent.type(screen.getByLabelText('Company name (optional)'), 'Edited company')
+    await userEvent.clear(screen.getByLabelText('Email'))
+    await userEvent.type(screen.getByLabelText('Email'), 'edited@acme.com')
     await userEvent.clear(screen.getByLabelText('Organization name'))
     await userEvent.type(screen.getByLabelText('Organization name'), 'Edited workspace')
     await userEvent.type(screen.getByLabelText('Phone number (optional)'), '+33123456789')
@@ -794,8 +796,8 @@ describe('OnboardingProfile', () => {
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
     expect(screen.getByLabelText('Full name')).toHaveValue('Edited Name')
-    expect(screen.getByLabelText('Company name')).toHaveValue('Edited company')
-    expect(screen.getByLabelText('Work email')).toHaveValue('edited@acme.com')
+    expect(screen.getByLabelText('Company name (optional)')).toHaveValue('Edited company')
+    expect(screen.getByLabelText('Email')).toHaveValue('edited@acme.com')
     expect(screen.getByLabelText('Organization name')).toHaveValue('Edited workspace')
     expect(screen.getByLabelText('Phone number (optional)')).toHaveValue('+33123456789')
   })
@@ -852,7 +854,7 @@ describe('OnboardingProfile', () => {
       )
     }
     const { userEvent } = renderWithProviders(<ProfileWithSignupRefresh />)
-    await userEvent.type(screen.getByLabelText('Company name'), 'Acme Corp')
+    await userEvent.type(screen.getByLabelText('Company name (optional)'), 'Acme Corp')
     await userEvent.clear(screen.getByLabelText('Organization name'))
     await userEvent.type(screen.getByLabelText('Organization name'), 'Acme Workspace')
     const continueButton = screen.getByRole('button', { name: 'Continue' })
@@ -862,7 +864,7 @@ describe('OnboardingProfile', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Refresh signup' }))
     expect(continueButton).toBeDisabled()
     expect(within(continueButton).getByTestId('spinner')).toBeInTheDocument()
-    await userEvent.type(screen.getByLabelText('Company name'), '{Enter}')
+    await userEvent.type(screen.getByLabelText('Company name (optional)'), '{Enter}')
     expect(createUserSignUp).toHaveBeenCalledTimes(1)
     expect(createOrganization).toHaveBeenCalledTimes(1)
 
@@ -936,8 +938,8 @@ describe('OnboardingProfile', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
     expect(navigate).not.toHaveBeenCalled()
     expect(toast).not.toHaveBeenCalled()
-    expect(posthog.capture).not.toHaveBeenCalled()
-    expect(screen.getByLabelText('Company name')).toHaveValue(' Acme Corp ')
+    expect(completionEvents()).toEqual([])
+    expect(screen.getByLabelText('Company name (optional)')).toHaveValue(' Acme Corp ')
   })
 
   it('waits for organization creation before refreshing access and navigating', async () => {
@@ -972,10 +974,10 @@ describe('OnboardingProfile', () => {
 
     await waitFor(() => expect(createOrganization).toHaveBeenCalled())
     await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
-    expect(screen.getByLabelText('Company name')).not.toHaveAttribute('readonly')
+    expect(screen.getByLabelText('Company name (optional)')).not.toHaveAttribute('readonly')
     expect(navigate).not.toHaveBeenCalled()
     expect(refreshToken).not.toHaveBeenCalled()
-    expect(posthog.capture).not.toHaveBeenCalled()
+    expect(completionEvents()).toEqual([])
   })
 
   it('retries access refresh without creating a second organization', async () => {
@@ -985,7 +987,7 @@ describe('OnboardingProfile', () => {
 
     await waitFor(() => expect(refreshToken).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
-    expect(screen.getByLabelText('Company name')).not.toHaveAttribute('readonly')
+    expect(screen.getByLabelText('Company name (optional)')).not.toHaveAttribute('readonly')
     expect(navigate).not.toHaveBeenCalled()
 
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
@@ -1014,7 +1016,7 @@ describe('OnboardingProfile', () => {
     await waitFor(() => expect(createProject).toHaveBeenCalledTimes(1))
     expect(navigate).not.toHaveBeenCalled()
     expect(toast).not.toHaveBeenCalled()
-    expect(posthog.capture).not.toHaveBeenCalled()
+    expect(completionEvents()).toEqual([])
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
 
     finishProject({ id: 'created-project' })
@@ -1054,7 +1056,211 @@ describe('OnboardingProfile', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
     expect(navigate).not.toHaveBeenCalled()
-    expect(screen.getByLabelText('Company name')).toHaveValue(' Acme Corp ')
+    expect(screen.getByLabelText('Company name (optional)')).toHaveValue(' Acme Corp ')
     expect(createOrganization).not.toHaveBeenCalled()
+  })
+  describe('fewer blockers', () => {
+    function mockToken(user: Record<string, string>) {
+      jest.mocked(useAuth).mockReturnValue({
+        getAccessTokenSilently: refreshToken,
+        authLogout,
+        user: { sub: 'user-1', ...user },
+      } as unknown as ReturnType<typeof useAuth>)
+    }
+
+    it('keeps Continue enabled, shows every error inline and focuses the first invalid field', async () => {
+      mockToken({})
+      const { userEvent } = renderProfile()
+      const continueButton = screen.getByRole('button', { name: 'Continue' })
+      expect(continueButton).toBeEnabled()
+
+      await userEvent.click(continueButton)
+
+      expect(await screen.findByText('Please enter your first and last name.')).toBeInTheDocument()
+      expect(screen.getByText('Please enter your email.')).toBeInTheDocument()
+      expect(screen.getByText('Please enter your organization name.')).toBeInTheDocument()
+      expect(screen.queryByText('Please enter your company name.')).not.toBeInTheDocument()
+      const fullName = screen.getByLabelText('Full name')
+      expect(fullName).toHaveFocus()
+      expect(fullName).toBeInvalid()
+      expect(fullName).toHaveAccessibleDescription('Please enter your first and last name.')
+      expect(screen.getByLabelText('Email')).toHaveAccessibleDescription('Please enter your email.')
+      expect(screen.getByLabelText('Organization name')).toHaveAccessibleDescription(
+        'Please enter your organization name.'
+      )
+      await waitFor(() => expect(continueButton).toBeEnabled())
+      expect(createOrganization).not.toHaveBeenCalled()
+      expect(posthog.capture).toHaveBeenCalledWith('onboarding_profile_submit_attempted', {
+        valid: false,
+        error_fields: ['full_name', 'user_email', 'organization_name'],
+      })
+      expect(posthog.capture).toHaveBeenCalledWith('onboarding_profile_field_error', {
+        field: 'full_name',
+        code: 'required',
+      })
+      expect(posthog.capture).toHaveBeenCalledWith('onboarding_profile_field_error', {
+        field: 'user_email',
+        code: 'required',
+      })
+      expect(posthog.capture).toHaveBeenCalledWith('onboarding_profile_field_error', {
+        field: 'organization_name',
+        code: 'required',
+      })
+    })
+
+    it('reports field error codes for invalid emails and single names', async () => {
+      mockToken({ name: 'John', email: 'john@acme' })
+      const { userEvent } = renderProfile()
+      await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+
+      await waitFor(() =>
+        expect(posthog.capture).toHaveBeenCalledWith('onboarding_profile_field_error', {
+          field: 'user_email',
+          code: 'invalid_email',
+        })
+      )
+      expect(posthog.capture).toHaveBeenCalledWith('onboarding_profile_field_error', {
+        field: 'full_name',
+        code: 'missing_last_name',
+      })
+      const fullName = screen.getByLabelText('Full name')
+      expect(fullName).toHaveFocus()
+      await userEvent.type(fullName, ' Doe')
+      expect(fullName).toBeValid()
+      expect(fullName).not.toHaveAttribute('aria-describedby')
+    })
+
+    it('tracks the profile view once with the original auth entry domain', () => {
+      const referrer = jest.spyOn(Document.prototype, 'referrer', 'get').mockReturnValue('https://qovery.com/signup')
+      captureAuthEntryReferrer()
+      referrer.mockReturnValue('https://auth.example.com/callback')
+      mockToken({ sub: 'google-oauth2|123', name: 'John Doe', email: 'john@acme.com' })
+      renderProfile()
+      expect(posthog.capture).toHaveBeenCalledTimes(1)
+      expect(posthog.capture).toHaveBeenCalledWith('onboarding_profile_viewed', {
+        auth_provider: 'google-oauth2',
+        email_class: 'company',
+        entry_referrer_domain: 'qovery.com',
+      })
+    })
+
+    it.each([
+      ['john@gmail.com', 'personal'],
+      ['john@aol.co.uk', 'personal'],
+      ['john@google.com', 'company'],
+      ['sam@-acme.com', 'unknown'],
+      ['', 'unknown'],
+      ['john@acme', 'unknown'],
+    ])('classifies the token email %j as %s', (email, emailClass) => {
+      mockToken({ sub: 'github|1', name: 'John Doe', email })
+      renderProfile()
+      expect(posthog.capture).toHaveBeenCalledWith(
+        'onboarding_profile_viewed',
+        expect.objectContaining({ auth_provider: 'github', email_class: emailClass })
+      )
+    })
+
+    it('prefills the organization name from the email domain when the company is empty', async () => {
+      const { userEvent } = renderProfile()
+      const organization = screen.getByLabelText('Organization name')
+      expect(organization).toHaveValue('acme')
+      expect(screen.getByText('You can change it later.')).toBeInTheDocument()
+
+      await userEvent.clear(screen.getByLabelText('Email'))
+      await userEvent.type(screen.getByLabelText('Email'), 'john@eu.globex.co.uk')
+      expect(organization).toHaveValue('globex')
+
+      await userEvent.type(screen.getByLabelText('Company name (optional)'), 'Globex Corporation')
+      expect(organization).toHaveValue('Globex Corporation')
+
+      await userEvent.clear(screen.getByLabelText('Company name (optional)'))
+      expect(organization).toHaveValue('globex')
+    })
+
+    it('does not show an organization name error before submit when the suggestion empties', async () => {
+      const { userEvent } = renderProfile()
+      await userEvent.clear(screen.getByLabelText('Email'))
+      await userEvent.type(screen.getByLabelText('Email'), 'john@gmail.com')
+      expect(screen.getByLabelText('Organization name')).toHaveValue('')
+      expect(screen.queryByText('Please enter your organization name.')).not.toBeInTheDocument()
+    })
+
+    it('stops deriving the organization name once the user edits it', async () => {
+      const { userEvent } = renderProfile()
+      const organization = screen.getByLabelText('Organization name')
+      await userEvent.clear(organization)
+      await userEvent.type(organization, 'Platform team')
+
+      await userEvent.type(screen.getByLabelText('Company name (optional)'), 'Acme Corp')
+      await userEvent.clear(screen.getByLabelText('Email'))
+      await userEvent.type(screen.getByLabelText('Email'), 'john@globex.com')
+
+      expect(organization).toHaveValue('Platform team')
+    })
+
+    it('does not rename an organization created by a partial submission when the company changes', async () => {
+      refreshToken.mockRejectedValueOnce(new Error('Token refresh failed'))
+      const { userEvent } = renderProfile()
+      await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+      await waitFor(() => expect(createOrganization).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
+
+      await userEvent.type(screen.getByLabelText('Company name (optional)'), 'Acme Corp')
+      expect(screen.getByLabelText('Organization name')).toHaveValue('acme')
+
+      await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+      await waitFor(() => expect(navigate).toHaveBeenCalled())
+      expect(editOrganization).not.toHaveBeenCalled()
+      expect(createOrganization).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not overwrite a restored organization name', async () => {
+      const { userEvent } = renderSavedProfile()
+      await userEvent.clear(screen.getByLabelText('Company name (optional)'))
+      await userEvent.type(screen.getByLabelText('Company name (optional)'), 'Another company')
+      expect(screen.getByLabelText('Organization name')).toHaveValue(savedProfile.organization_name)
+    })
+
+    it('creates the organization without a company name', async () => {
+      const { userEvent } = renderProfile()
+      expect(screen.getByLabelText('Company name (optional)')).toHaveValue('')
+
+      await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+
+      await waitFor(() => expect(navigate).toHaveBeenCalled())
+      expect(createUserSignUp).toHaveBeenCalledWith(expect.objectContaining({ company_name: '' }))
+      expect(createOrganization).toHaveBeenCalledWith({
+        organizationRequest: { name: 'acme', plan: PlanEnum.SCALE_2026, admin_emails: ['john@acme.com'] },
+      })
+      expect(posthog.capture).toHaveBeenCalledWith('onboarding_profile_submit_attempted', {
+        valid: true,
+        error_fields: [],
+      })
+    })
+
+    it('explains how to join an existing team without creating anything, and offers to sign out', async () => {
+      const { userEvent } = renderProfile()
+      const joinTeam = screen.getByRole('button', { name: 'Joining an existing team?' })
+      expect(joinTeam).toHaveAttribute('aria-expanded', 'false')
+      expect(joinTeam).not.toHaveAttribute('aria-controls')
+      expect(screen.queryByText(/Ask an admin of your organization to invite you/)).not.toBeInTheDocument()
+
+      await userEvent.click(joinTeam)
+
+      expect(joinTeam).toHaveAttribute('aria-expanded', 'true')
+      expect(joinTeam).toHaveAttribute('aria-controls', 'onboarding-join-team')
+      expect(
+        screen.getByText(
+          "Your team is already on Qovery? Ask an admin of your organization to invite you, then open the invite link from your inbox. Check your spam folder if you can't find it."
+        )
+      ).toBeInTheDocument()
+      expect(posthog.capture).toHaveBeenCalledWith('onboarding_join_existing_team_clicked')
+      expect(createOrganization).not.toHaveBeenCalled()
+      expect(createUserSignUp).not.toHaveBeenCalled()
+      expect(navigate).not.toHaveBeenCalled()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+      expect(authLogout).toHaveBeenCalledTimes(1)
+    })
   })
 })

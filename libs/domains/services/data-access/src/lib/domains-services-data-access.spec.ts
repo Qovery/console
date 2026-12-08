@@ -1,6 +1,7 @@
 import {
   ApplicationBuildAnalysisApi,
   ApplicationDeploymentRestrictionApi,
+  ContainerMainCallsApi,
   DatabaseTypeEnum,
   DeploymentRestrictionModeEnum,
   DeploymentRestrictionTypeEnum,
@@ -8,9 +9,11 @@ import {
   ServiceMainCallsApi,
 } from 'qovery-typescript-axios'
 import {
+  type Application,
   type Container,
   type Database,
   type Terraform,
+  isApplicationWithImageSource,
   isGitContainer,
   isServiceMYSQL,
   isServicePostgreSQL,
@@ -26,6 +29,9 @@ describe('service type guards', () => {
   const terraform = { service_type: 'TERRAFORM' } as Terraform
   const imageContainer = { service_type: 'CONTAINER', source: { image: {} } } as Container
   const gitContainer = { service_type: 'CONTAINER', source: { git_repository: {} } } as Container
+  const imageApplication = { service_type: 'APPLICATION', source: { image: {} } } as Application
+  const gitApplication = { service_type: 'APPLICATION', source: { git_repository: {} } } as Application
+  const applicationWithoutSource = { service_type: 'APPLICATION' } as Application
 
   it('identifies Terraform services', () => {
     expect(isTerraform(terraform)).toBe(true)
@@ -36,6 +42,13 @@ describe('service type guards', () => {
     expect(isGitContainer(gitContainer)).toBe(true)
     expect(isGitContainer(imageContainer)).toBe(false)
     expect(isGitContainer(terraform)).toBe(false)
+  })
+
+  it('identifies applications running a registry image only', () => {
+    expect(isApplicationWithImageSource(imageApplication)).toBe(true)
+    expect(isApplicationWithImageSource(gitApplication)).toBe(false)
+    expect(isApplicationWithImageSource(applicationWithoutSource)).toBe(false)
+    expect(isApplicationWithImageSource(imageContainer)).toBe(false)
   })
 
   it('identifies PostgreSQL databases only', () => {
@@ -183,5 +196,25 @@ describe('deployment restrictions', () => {
       services.deploymentRestrictions({ serviceId: 'application-1', serviceType: 'APPLICATION' }).queryFn({} as never)
     ).resolves.toEqual([restriction])
     expect(listRestrictions).toHaveBeenCalledWith('application-1')
+  })
+})
+
+describe('commit list', () => {
+  const response = <T>(data: T) => Promise.resolve({ data }) as never
+
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  it('reads the commits of a container from the container endpoint', async () => {
+    const commits = [{ git_commit_id: 'a'.repeat(40) }]
+    const listCommits = jest
+      .spyOn(ContainerMainCallsApi.prototype, 'listContainerCommit')
+      .mockReturnValue(response({ results: commits }))
+
+    await expect(
+      services.listCommits({ serviceId: 'container-1', serviceType: 'CONTAINER' }).queryFn({} as never)
+    ).resolves.toEqual(commits)
+    expect(listCommits).toHaveBeenCalledWith('container-1')
   })
 })

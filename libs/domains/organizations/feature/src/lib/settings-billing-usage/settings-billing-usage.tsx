@@ -1,24 +1,16 @@
 import { useNavigate, useParams } from '@tanstack/react-router'
-import { useFeatureFlagEnabled } from 'posthog-js/react'
 import { type ReactNode, useCallback, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { P, match } from 'ts-pattern'
 import { UsagePage, type UsagePageHeading, proposalFromSearch, usePricingClient } from '@qovery/shared/billing/feature'
 import { SettingsHeading } from '@qovery/shared/console-shared'
-import { Button, Callout, EmptyState, Icon, Link, Section, Skeleton } from '@qovery/shared/ui'
+import { Button, Callout, EmptyState, Icon, Section, Skeleton } from '@qovery/shared/ui'
 import { useDocumentTitle, useSupportChat } from '@qovery/shared/util-hooks'
 import {
   type BillingUsageErrorType,
   getBillingUsageErrorType,
   useBillingUsage,
 } from '../hooks/use-billing-usage/use-billing-usage'
-import { SettingsBillingSummary } from '../settings-billing-summary/settings-billing-summary'
-
-export const BILLING_USAGE_FEATURE_FLAG = 'billing-usage-v2'
-
-export function useIsBillingUsageEnabled() {
-  return useFeatureFlagEnabled(BILLING_USAGE_FEATURE_FLAG) === true
-}
 
 const BILLING_ROLES = ['owner', 'admin', 'billing']
 
@@ -29,18 +21,7 @@ export function hasBillingRole(roles: string[], organizationId: string) {
   )
 }
 
-export function getBillingSettingsLinks(
-  pathSettings: string,
-  isBillingUsageEnabled: boolean,
-  canManageBilling = false
-) {
-  if (!isBillingUsageEnabled) {
-    return [
-      { title: 'Billing summary', to: `${pathSettings}/billing-summary` },
-      { title: 'Billing details', to: `${pathSettings}/billing-details` },
-    ]
-  }
-
+export function getBillingSettingsLinks(pathSettings: string, canManageBilling: boolean) {
   return [
     { title: 'Usage', to: `${pathSettings}/usage` },
     ...(canManageBilling
@@ -82,7 +63,7 @@ export function BillingPageLayout({
       <Section className="min-w-0 px-4 pb-8 pt-6 md:px-8">
         {title && <SettingsHeading title={title} description={description} showNeedHelp={false} />}
         {headingSlot && <div ref={headingSlot} />}
-        <div className="flex min-w-0 max-w-content-with-navigation-left flex-col gap-6">{children}</div>
+        <div className="flex min-w-0 max-w-content-with-navigation-left flex-col gap-8">{children}</div>
       </Section>
     </div>
   )
@@ -90,12 +71,6 @@ export function BillingPageLayout({
 
 const BillingUsageSkeleton = () => (
   <div className="flex flex-col gap-6" aria-label="Loading plan and usage">
-    <div className="flex flex-col gap-2 border-b border-neutral pb-5">
-      <Skeleton height={24} width={132} show />
-      <div className="w-full max-w-sm">
-        <Skeleton height={16} width="100%" show />
-      </div>
-    </div>
     <div className="grid gap-2 md:grid-cols-3">
       {Array.from({ length: 3 }).map((_, index) => (
         <div key={index} className="h-[114px] flex-1 rounded border border-neutral bg-surface-neutral p-5">
@@ -119,29 +94,22 @@ const BillingUsageSkeleton = () => (
 
 interface BillingUsageErrorProps {
   type: BillingUsageErrorType
-  organizationId: string
+  onContactSupport: () => void
   onRetry: () => void
   isRetrying: boolean
 }
 
-function BillingUsageError({ type, organizationId, onRetry, isRetrying }: BillingUsageErrorProps) {
+function BillingUsageError({ type, onContactSupport, onRetry, isRetrying }: BillingUsageErrorProps) {
   return match(type)
     .with('not-linked', () => (
       <EmptyState
         icon="credit-card"
         title="No plan details for this organization yet"
-        description="This organization is not linked to a billing account. Your current plan and invoices are in the billing summary."
+        description="This organization is not linked to a billing account."
       >
-        <Link
-          as="button"
-          to="/organization/$organizationId/settings/billing-summary"
-          params={{ organizationId }}
-          variant="outline"
-          color="neutral"
-          size="md"
-        >
-          Open billing summary
-        </Link>
+        <Button size="md" variant="outline" color="neutral" onClick={onContactSupport}>
+          Contact support
+        </Button>
       </EmptyState>
     ))
     .with('not-a-member', () => (
@@ -186,7 +154,7 @@ function BillingUsageError({ type, organizationId, onRetry, isRetrying }: Billin
     .exhaustive()
 }
 
-export function BillingUsageView() {
+export function SettingsBillingUsage() {
   useDocumentTitle('Usage - Organization settings')
   const { organizationId = '' } = useParams({ strict: false })
   const { data, error, isLoading, refetch, isRefetching } = useBillingUsage({ organizationId })
@@ -212,7 +180,11 @@ export function BillingUsageView() {
   )
 
   return (
-    <BillingPageLayout headingSlot={setHeadingElement}>
+    <BillingPageLayout
+      title={!data ? 'Usage' : undefined}
+      description={!data ? 'Your plan and monthly consumption.' : undefined}
+      headingSlot={setHeadingElement}
+    >
       {match({ data, error, isLoading })
         .with({ isLoading: true }, () => <BillingUsageSkeleton />)
         .with({ data: P.not(P.nullish) }, ({ data }) => (
@@ -237,22 +209,13 @@ export function BillingUsageView() {
         .otherwise(() => (
           <BillingUsageError
             type={getBillingUsageErrorType(error)}
-            organizationId={organizationId}
+            onContactSupport={showChat}
             onRetry={() => refetch()}
             isRetrying={isRefetching}
           />
         ))}
     </BillingPageLayout>
   )
-}
-
-export function SettingsBillingUsage() {
-  const isBillingUsageEnabled = useIsBillingUsageEnabled()
-
-  // Emails and upgrade links point here: without the flag, show the billing summary as today
-  if (!isBillingUsageEnabled) return <SettingsBillingSummary />
-
-  return <BillingUsageView />
 }
 
 export default SettingsBillingUsage

@@ -11,8 +11,6 @@ export const SETTINGS_ROLES_URL = '/roles'
 export const SETTINGS_LABELS_ANNOTATIONS_URL = '/labels-annotations'
 
 export const SETTINGS_ROLES_EDIT_URL = (roleId = ':roleId') => `/roles/edit/${roleId}`
-export const SETTINGS_BILLING_URL = '/billing-detail'
-export const SETTINGS_BILLING_SUMMARY_URL = '/billing-summary'
 export const SETTINGS_WEBHOOKS = '/webhooks'
 export const SETTINGS_AI_COPILOT_URL = '/ai-copilot'
 export const SETTINGS_DANGER_ZONE_URL = '/danger-zone'

@@ -1,6 +1,6 @@
 import { Chance } from 'chance'
 import { BuildModeEnum, PortProtocolEnum, StorageTypeEnum } from 'qovery-typescript-axios'
-import { type Application } from '@qovery/domains/services/data-access'
+import { type Application, type ApplicationWithImageSource } from '@qovery/domains/services/data-access'
 
 const chance = new Chance('123')
 
@@ -56,5 +56,23 @@ export const applicationFactoryMock = (howMany: number): Application[] =>
       branch: chance.word({ length: 5 }),
       root_path: chance.word({ length: 5 }),
       git_token_id: chance.guid(),
+    },
+  }))
+
+export const imageApplicationFactoryMock = (howMany: number): ApplicationWithImageSource[] =>
+  applicationFactoryMock(howMany).map(({ git_repository, build_mode, dockerfile_path, ...application }) => ({
+    ...application,
+    auto_deploy: false,
+    source: {
+      image: {
+        image_name: 'qovery/console',
+        tag: '1.4.2',
+        registry: {
+          id: 'registry-id',
+          name: 'Docker Hub',
+          url: 'https://docker.io',
+          kind: 'DOCKER_HUB' as const,
+        },
+      },
     },
   }))
