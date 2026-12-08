@@ -88,7 +88,9 @@ export function PlanChangeFlow({
     return client
       .planOptions?.(organizationId, currency)
       .then((o) => {
-        if (n === loads.current) setOptions(o)
+        if (n !== loads.current) return
+        setError('')
+        setOptions(o)
       })
       .catch((e) => {
         if (n === loads.current) setError(errorText(e))
@@ -112,6 +114,8 @@ export function PlanChangeFlow({
   }, [proposal, options]) // eslint-disable-line react-hooks/exhaustive-deps
   const cur = options?.currency ?? usage.billing.currency
   const accountCurrency = options?.account_currency ?? cur
+  // The plans on screen are for another currency than the one chosen: their prices are still loading.
+  const stale = !!options && (currency ?? accountCurrency) !== cur
   // The other currencies pricing-api offers this organization (none from older versions).
   const currencies = (options?.currencies ?? []).filter((o) => o.mode !== 'unavailable')
   const currencyOption = cur !== accountCurrency ? options?.currency_option : undefined
@@ -162,7 +166,7 @@ export function PlanChangeFlow({
   const unsupportedProposal = viaProposal && (!client.quoteProposal || !client.acceptProposal)
   const canConfirm = client.mode === 'live' && !blocked && (viaProposal ? !!client.acceptProposal : !!client.changePlan)
   async function review() {
-    if (!pick || busy || (!viaProposal && !client.quotePlanChange)) return
+    if (!pick || busy || stale || (!viaProposal && !client.quotePlanChange)) return
     if (unsupportedProposal) {
       setError('This proposal cannot be reviewed here. Contact Qovery for help.')
       return
@@ -352,18 +356,18 @@ export function PlanChangeFlow({
                   </span>
                 )}
               </div>
-              {currencyOption && (
+              {currencyOption && !stale && (
                 <p className="text-sm text-neutral-subtle" data-testid="currency-note">
                   {asked
                     ? `Switch to ${cur} requested: we'll confirm it before your renewal.`
                     : pickerCurrencyNote(currencyOption)}
                 </p>
               )}
-              {!options && !error && <div className="text-sm text-neutral-subtle">Loading plans…</div>}
+              {(!options || stale) && !error && <div className="text-sm text-neutral-subtle">Loading plans…</div>}
               <RadioGroup.Root
                 className="flex flex-col gap-2"
                 value={pick ?? ''}
-                disabled={busy}
+                disabled={busy || stale}
                 onValueChange={setPick}
               >
                 {options?.results.map((o) => {
@@ -614,6 +618,7 @@ export function PlanChangeFlow({
                   size="lg"
                   disabled={
                     busy ||
+                    stale ||
                     asked ||
                     currencyOption?.mode === 'requested' ||
                     !client.changeBillingCurrency ||
@@ -625,7 +630,7 @@ export function PlanChangeFlow({
                   {asked || currencyOption?.mode === 'requested' ? `${cur} requested` : `Ask to be billed in ${cur}`}
                 </Button>
               ) : (
-                <Button size="lg" disabled={!pick || busy} loading={busy} onClick={review}>
+                <Button size="lg" disabled={!pick || busy || stale} loading={busy} onClick={review}>
                   Review
                 </Button>
               )}
