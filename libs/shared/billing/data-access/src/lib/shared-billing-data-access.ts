@@ -545,8 +545,9 @@ export const billing = createQueryKeys('billing', {
   }),
 })
 
-/** Reports what the person did with a proposal when the client can: proposalEvent, else the first
- * view through the older viewProposal (seen only). Never throws: it is for staff, not the customer. */
+/** Reports what the person did with a proposal when the client can: proposalEvent, else (no client
+ * method, or a pricing-api without the events route) the first view through the older viewProposal
+ * (seen only). Never throws: it is for staff, not the customer. */
 export async function reportProposal(
   client: Pick<PricingClient, 'proposalEvent' | 'viewProposal'>,
   organizationId: string,
@@ -555,8 +556,15 @@ export async function reportProposal(
   source: ProposalSource
 ): Promise<void> {
   try {
-    if (client.proposalEvent) await client.proposalEvent(organizationId, proposalId, event, source)
-    else if (event === 'seen') await client.viewProposal?.(organizationId, proposalId)
+    if (client.proposalEvent) {
+      try {
+        await client.proposalEvent(organizationId, proposalId, event, source)
+        return
+      } catch (error) {
+        if (!(error instanceof BillingError) || error.status !== 404) return
+      }
+    }
+    if (event === 'seen') await client.viewProposal?.(organizationId, proposalId)
   } catch {
     // Analytics only: the banner and the review work without it.
   }

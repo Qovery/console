@@ -606,7 +606,9 @@ describe('SettingsBillingUsage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Review' }))
     expect(await screen.findByText(/already taken off above/)).toBeInTheDocument()
-    expect(bodyOf(adapter, '/proposals/7/events')).toContainEqual({ event: 'review_opened', source: 'card' })
+    await waitFor(() =>
+      expect(bodyOf(adapter, '/proposals/7/events')).toContainEqual({ event: 'review_opened', source: 'card' })
+    )
     expect(bodyOf(adapter, '/proposals/7/accept')).toEqual([{ dry_run: true }])
     await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     expect(sentTo(adapter, '/proposals/7/accept')).toEqual([
@@ -659,11 +661,13 @@ describe('SettingsBillingUsage', () => {
       expect(bodyOf(adapter, '/proposals/7/accept')).toEqual([{ dry_run: true }])
       expect(calledPaths(adapter).filter((path) => path.endsWith('/proposals'))).toHaveLength(1)
       // An email link without a source is the email: the click, then the review opened
-      const events = bodyOf(adapter, '/proposals/7/events') as { event: string }[]
-      expect(events.filter((e) => e.event !== 'seen')).toEqual([
-        { event: 'email_clicked', source: 'email' },
-        { event: 'review_opened', source: 'email' },
-      ])
+      const events = () => bodyOf(adapter, '/proposals/7/events') as { event: string }[]
+      await waitFor(() =>
+        expect(events().filter((e) => e.event !== 'seen')).toEqual([
+          { event: 'email_clicked', source: 'email' },
+          { event: 'review_opened', source: 'email' },
+        ])
+      )
     } finally {
       window.history.replaceState({}, '', originalUrl)
     }
@@ -677,8 +681,10 @@ describe('SettingsBillingUsage', () => {
       renderWithProviders(<SettingsBillingUsage />)
 
       expect(await screen.findByText(/already taken off above/)).toBeInTheDocument()
-      const events = bodyOf(adapter, '/proposals/7/events') as { event: string }[]
-      expect(events.filter((e) => e.event !== 'seen')).toEqual([{ event: 'review_opened', source: 'bar' }])
+      const events = () => bodyOf(adapter, '/proposals/7/events') as { event: string }[]
+      await waitFor(() =>
+        expect(events().filter((e) => e.event !== 'seen')).toEqual([{ event: 'review_opened', source: 'bar' }])
+      )
     } finally {
       window.history.replaceState({}, '', originalUrl)
     }
