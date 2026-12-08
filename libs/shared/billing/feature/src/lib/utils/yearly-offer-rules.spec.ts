@@ -30,6 +30,8 @@ describe('yearlyOfferCopy', () => {
       '$28,790 the first year with 20% off ($3,602 more than today), then $35,988 a year ($10,800 more than today)'
     )
     expect(c.heading + c.body + c.cta).not.toMatch(/Business 2025, billed yearly|Switch to yearly/)
+    expect(c.body).toContain('Scale adds SOC 2 Type II report (Included).')
+    expect(c.body).toContain('Also changes: Members (30 → 25).')
   })
 
   it('should show the regular yearly price without the emailed discount', () => {
@@ -57,6 +59,12 @@ describe('yearlyOfferOf', () => {
   it('should read the offer from the usage payload, and nothing from an older pricing-api', () => {
     expect(yearlyOfferOf({ yearly_offer: legacy } as unknown as BillingUsage)).toEqual(legacy)
     expect(yearlyOfferOf({} as BillingUsage)).toBeUndefined()
+    expect(
+      yearlyOfferOf({
+        plan: { legacy: true },
+        yearly_offer: { ...legacy, kind: 'same_plan' },
+      } as unknown as BillingUsage)
+    ).toBeUndefined()
   })
 })
 

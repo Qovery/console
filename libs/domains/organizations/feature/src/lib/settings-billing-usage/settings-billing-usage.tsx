@@ -171,8 +171,9 @@ export function SettingsBillingUsage() {
   const [headingElement, setHeadingElement] = useState<HTMLDivElement | null>(null)
   // The plan proposal email's "Review the plan" link: ?proposal=<id> opens its review
   const [proposalId] = useState(() => proposalFromSearch(window.location.search))
-  // The yearly offer email's button: ?offer=yearly opens the offer's review
-  const [yearlyOffer] = useState(() => yearlyOfferFromSearch(window.location.search))
+  // The yearly offer email's button: ?offer=yearly opens the offer's review, for the organization it was opened on
+  const [yearlyOfferFor] = useState(() => (yearlyOfferFromSearch(window.location.search) ? organizationId : undefined))
+  const yearlyOffer = yearlyOfferFor === organizationId
 
   // The kit's "Plan details" heading, drawn with SettingsHeading above the page like on Invoices and Billing
   const heading = useCallback(

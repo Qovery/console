@@ -280,13 +280,21 @@ export function UsagePage({
     if (!open?.yearly || openedYearly.current || !u) return
     openedYearly.current = true
     const o = yearlyOfferOf(u)
-    if (!o || u.access === 'member') return
+    // The card's gates: a billing role that can change the plan, billed monthly, not cancelled.
+    const eligible =
+      u.access !== 'member' &&
+      !u.billing.internal &&
+      u.billing.status !== 'cancelled' &&
+      u.billing.cadence === 'monthly' &&
+      !!client.planOptions &&
+      !!client.quotePlanChange
+    if (!o || !eligible) return
     setProposal(undefined)
     setPreselect(o.to_plan)
     setComparePeriod('year')
     setDirect(true)
     setModal('upgrade')
-  }, [open?.yearly, u])
+  }, [open?.yearly, u, client])
   const usageError = error && (
     <Callout.Root color="red">
       <Callout.Text>

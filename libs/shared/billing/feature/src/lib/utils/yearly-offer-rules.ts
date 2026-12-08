@@ -29,6 +29,8 @@ export interface YearlyOffer {
 /** The offer in the usage payload, undefined when the organization has none (or an older pricing-api). */
 export function yearlyOfferOf(u: BillingUsage): YearlyOffer | undefined {
   const o = (u as BillingUsage & { yearly_offer?: YearlyOffer }).yearly_offer
+  // A legacy plan is never offered yearly billing of itself, whatever the payload says.
+  if (o?.kind === 'same_plan' && u.plan?.legacy) return undefined
   return o && (o.kind === 'same_plan' || o.kind === 'upgrade') && o.to_plan ? o : undefined
 }
 
@@ -60,12 +62,16 @@ export function yearlyOfferCopy(o: YearlyOffer): YearlyOfferCopy {
   const adds = o.gains.length
     ? ` ${o.to_plan_name} adds ${o.gains
         .slice(0, 3)
-        .map((g) => `${g.label.toLowerCase()} (${g.new.toLowerCase()})`)
+        .map((g) => `${g.label} (${g.new})`)
         .join(', ')}.`
+    : ''
+  // What else differs from today (a lower limit), said before the review.
+  const lower = o.changes.length
+    ? ` Also changes: ${o.changes.map((c) => `${c.label} (${c.today} → ${c.new})`).join(', ')}.`
     : ''
   return {
     heading: `Move to ${o.to_plan_name}, billed yearly${o.discount ? `: ${pct} off your first year` : ''}`,
-    body: `${o.plan_name} is no longer sold. Today you pay ${money(o.today_year, cur)} a year. ${price}${adds} One change: the plan and the billing period switch together.`,
+    body: `${o.plan_name} is no longer sold. Today you pay ${money(o.today_year, cur)} a year. ${price}${adds}${lower} One change: the plan and the billing period switch together.`,
     cta: `Review the move to ${o.to_plan_name}`,
   }
 }

@@ -197,7 +197,20 @@ describe('yearly billing', () => {
     planOptions: jest
       .fn()
       .mockResolvedValue({ results: [], change: { available: true }, period: 'month', currency: 'USD' }),
-    quotePlanChange: jest.fn().mockReturnValue(new Promise(() => undefined)),
+    quotePlanChange: jest.fn().mockResolvedValue({
+      quote: {
+        direction: 'upgrade',
+        period: 'year',
+        effective_at: 'now',
+        currency: 'USD',
+        total: 2879040,
+        can_apply: true,
+        auto_addons: [],
+        kept_addons: [],
+        conflicts: [],
+        projected_overage: 0,
+      },
+    }),
   })
 
   it('should offer a legacy plan the move to its successor and open its review in one step', async () => {
@@ -206,7 +219,7 @@ describe('yearly billing', () => {
     expect(await screen.findByText('Move to Scale, billed yearly: 20% off your first year')).toBeInTheDocument()
     expect(screen.queryByText('Save with yearly billing')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Review the move to Scale' }))
-    await screen.findByRole('dialog')
+    expect(await screen.findByText('Check what changes and what you pay before you confirm.')).toBeInTheDocument()
     expect(client.quotePlanChange).toHaveBeenCalledWith('org-arcadia', 'SCALE_2026', 'year')
   })
 
@@ -215,9 +228,22 @@ describe('yearly billing', () => {
     renderWithProviders(
       <UsagePage organizationId="org-arcadia" client={client} offers="none" open={{ modal: 'upgrade', yearly: true }} />
     )
-    await screen.findByRole('dialog')
-    await new Promise((r) => setTimeout(r, 0))
+    expect(await screen.findByText('Check what changes and what you pay before you confirm.')).toBeInTheDocument()
     expect(client.quotePlanChange).toHaveBeenCalledWith('org-arcadia', 'SCALE_2026', 'year')
+  })
+
+  it('should not open the review from the email link when the plan cannot change (billed yearly)', async () => {
+    const client = changeClient({
+      ...monthly,
+      billing: { ...monthly.billing, period: 'year', cadence: 'annual' },
+      yearly_offer: offer,
+    })
+    renderWithProviders(
+      <UsagePage organizationId="org-arcadia" client={client} offers="none" open={{ modal: 'upgrade', yearly: true }} />
+    )
+    expect(await screen.findByText('Business 2025')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(client.quotePlanChange).not.toHaveBeenCalled()
   })
 
   it('should show no yearly card when pricing-api offers none (a legacy plan without a successor)', async () => {
