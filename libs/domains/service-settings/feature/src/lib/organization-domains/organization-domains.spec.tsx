@@ -381,17 +381,10 @@ it('does not bring back the selection of a page when returning to it', async () 
   expect(actionBar()).not.toBeInTheDocument()
 })
 
-it('rechecks the DNS of the page from the table header', async () => {
-  const { userEvent } = renderWithProviders(<OrganizationDomainsContent />)
-  await userEvent.click(screen.getByRole('button', { name: 'Check DNS records' }))
-  expect(mockRecheck).toHaveBeenCalledTimes(1)
-})
-
 it('says the DNS check runs and keeps the statuses already known meanwhile', () => {
   mockIsCheckingDns = true
   mockDnsStatuses = new Map([['env:app.example.com', { status: 'failing', details: [] }]])
   renderWithProviders(<OrganizationDomainsContent />)
-  expect(screen.getByRole('button', { name: 'Check DNS records' })).toBeDisabled()
   expect(screen.getByRole('status')).toHaveTextContent('Checking DNS…')
   expect(screen.getByText('DNS of app.example.com: failing')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: '1 failing' })).toBeInTheDocument()
@@ -409,10 +402,9 @@ it.each([
   expect(mockDnsStatusesOptions).toHaveBeenLastCalledWith({ enabled })
 })
 
-it('disables the DNS check on a page without domains', () => {
-  mockState = { ...mockState, data: { results: [], total_count: 0 } }
+it('has no page-wide DNS check: domains are checked from their row', () => {
   renderWithProviders(<OrganizationDomainsContent />)
-  expect(screen.getByRole('button', { name: 'Check DNS records' })).toBeDisabled()
+  expect(screen.queryByRole('button', { name: 'Check DNS records' })).not.toBeInTheDocument()
 })
 
 it('checks the DNS of one domain from its row', async () => {

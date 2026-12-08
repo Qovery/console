@@ -401,7 +401,7 @@ export function OrganizationDomainsContent() {
           ) : null}
           <div className="flex flex-col">
             {/* Back layer: the toolbar, whose bottom edge the table's rounded top overlaps. On narrow screens the
-                search and DNS check wrap below the counts instead of squeezing them. */}
+                search wraps below the counts instead of squeezing them. */}
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-t-lg border-x border-t border-neutral bg-surface-neutral-subtle px-4 pb-5 pt-3">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <OrganizationDomainStatusSummary
@@ -419,27 +419,13 @@ export function OrganizationDomainsContent() {
                   </span>
                 ) : null}
               </div>
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <TableFilterSearch
-                  aria-label="Search domains"
-                  placeholder="Search…"
-                  className="h-8"
-                  value={searchInput}
-                  onChange={(event) => setSearchInput(event.target.value)}
-                />
-                <Button
-                  type="button"
-                  size="md"
-                  variant="outline"
-                  color="neutral"
-                  disabled={isCheckingDns || !pageDomains.length}
-                  loading={isCheckingDns}
-                  onClick={() => recheck()}
-                >
-                  <Icon iconName="arrow-rotate-right" />
-                  Check DNS records
-                </Button>
-              </div>
+              <TableFilterSearch
+                aria-label="Search domains"
+                placeholder="Search…"
+                className="h-8"
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+              />
             </div>
             <div className="relative -mt-2 overflow-hidden rounded-lg border border-neutral bg-surface-neutral">
               <Table.Root className="w-full min-w-[1240px] table-fixed" containerClassName="rounded-none border-0">

@@ -56,34 +56,20 @@ exports[`renders the domains list 1`] = `
                   />
                 </div>
               </div>
-              <div
-                class="flex min-w-0 flex-wrap items-center gap-2"
+              <span
+                class="group relative"
               >
-                <span
-                  class="group relative"
-                >
-                  <i
-                    aria-hidden="true"
-                    class="fa-regular fa-magnifying-glass absolute left-2 top-1/2 block -translate-y-1/2 text-xs text-neutral-subtle transition-colors"
-                  />
-                  <input
-                    aria-label="Search domains"
-                    class="w-36 rounded-md border border-neutral bg-background py-1.5 pl-7 text-sm outline-0 transition-colors placeholder:text-neutral-subtle hover:border-neutral-component focus:outline-none h-8"
-                    placeholder="Search…"
-                    value=""
-                  />
-                </span>
-                <button
-                  class="inline-flex items-center shrink-0 font-medium transition-[background-color,transform] active:scale-[0.97] disabled:scale-100 disabled:pointer-events-none disabled:border disabled:border-neutral disabled:text-neutral-disabled disabled:bg-surface-neutral-component focus-visible:[&:not(:active)]:outline-2 outline-0 select-none touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-y-2 [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:content-[''] outline-neutral-strong text-sm h-8 px-2.5 gap-x-1.5 rounded-md bg-surface-neutral border border-neutral hover:border-neutral-component hover:bg-surface-neutral-subtle data-[state=open]:bg-surface-neutral-subtle text-neutral"
-                  type="button"
-                >
-                  <i
-                    aria-hidden="true"
-                    class="fa-regular fa-arrow-rotate-right "
-                  />
-                  Check DNS records
-                </button>
-              </div>
+                <i
+                  aria-hidden="true"
+                  class="fa-regular fa-magnifying-glass absolute left-2 top-1/2 block -translate-y-1/2 text-xs text-neutral-subtle transition-colors"
+                />
+                <input
+                  aria-label="Search domains"
+                  class="w-36 rounded-md border border-neutral bg-background py-1.5 pl-7 text-sm outline-0 transition-colors placeholder:text-neutral-subtle hover:border-neutral-component focus:outline-none h-8"
+                  placeholder="Search…"
+                  value=""
+                />
+              </span>
             </div>
             <div
               class="relative -mt-2 overflow-hidden rounded-lg border border-neutral bg-surface-neutral"
