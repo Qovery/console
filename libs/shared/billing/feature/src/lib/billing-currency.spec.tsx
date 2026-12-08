@@ -355,6 +355,57 @@ describe('Currency in the plan picker', () => {
     expect(screen.queryByText('€349')).not.toBeInTheDocument()
   })
 
+  it('should not review the old currency while the new prices load', async () => {
+    const pending: Record<string, (o: PlanOptionsWithCurrency) => void> = {}
+    const planOptions = jest.fn(
+      (_org: string, currency?: string) =>
+        new Promise<PlanOptionsWithCurrency>((resolve) => {
+          pending[currency ?? 'USD'] = resolve
+        })
+    )
+    const client: PricingClient = {
+      mode: 'live',
+      publicPlans: jest.fn().mockResolvedValue(publicPlans),
+      billingUsage: jest.fn(),
+      spendLimits: jest.fn(),
+      planOptions,
+      quotePlanChange: jest.fn(),
+    }
+    const { userEvent } = renderWithProviders(
+      <PlanChangeFlow organizationId="org-1" client={client} usage={usage} onClose={jest.fn()} onDone={jest.fn()} />
+    )
+    await act(async () => pending['USD'](optionsIn('USD', 'now')))
+    await userEvent.click(await screen.findByLabelText(/Starter/))
+    await userEvent.selectOptions(screen.getByLabelText('Currency'), 'option:EUR')
+    expect(screen.getByText('Loading plans…')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled()
+    await act(async () => pending['EUR'](optionsIn('EUR', 'now')))
+    expect(await screen.findByText('€349')).toBeInTheDocument()
+    expect(screen.queryByText('Loading plans…')).not.toBeInTheDocument()
+  })
+
+  it('should clear an earlier error once the plans load', async () => {
+    const planOptions = jest.fn((_org: string, currency?: string) =>
+      currency === 'EUR' ? Promise.reject(new Error('Pricing is down')) : Promise.resolve(optionsIn('USD', 'now'))
+    )
+    const client: PricingClient = {
+      mode: 'live',
+      publicPlans: jest.fn().mockResolvedValue(publicPlans),
+      billingUsage: jest.fn(),
+      spendLimits: jest.fn(),
+      planOptions,
+      quotePlanChange: jest.fn(),
+    }
+    const { userEvent } = renderWithProviders(
+      <PlanChangeFlow organizationId="org-1" client={client} usage={usage} onClose={jest.fn()} onDone={jest.fn()} />
+    )
+    await screen.findByText('$374')
+    await userEvent.selectOptions(screen.getByLabelText('Currency'), 'option:EUR')
+    expect(await screen.findByText(/Pricing is down/)).toBeInTheDocument()
+    await userEvent.selectOptions(screen.getByLabelText('Currency'), 'option:USD')
+    await waitFor(() => expect(screen.queryByText(/Pricing is down/)).not.toBeInTheDocument())
+  })
+
   it('should not ask for a currency from a staff preview', async () => {
     const planOptions = jest.fn((_org: string, currency?: string) =>
       Promise.resolve(optionsIn(currency ?? 'USD', 'request'))
