@@ -234,17 +234,11 @@ export function ServiceNew({
         cloud_provider: cloudProvider,
       },
       {
-        title: 'Lifecycle Job',
-        description: 'Execute any type of script coming from Git or a Container Registry.',
+        title: 'Job',
+        description:
+          'Execute any type of script from Git or a Container Registry: on a schedule, on environment changes, or on queue or metric activity.',
         icon: <Icon name="LIFECYCLE_JOB" width={32} height={32} />,
-        link: getServicesPath(organizationId, projectId, environmentId, getCreateFlowPath('lifecycle-job')),
-        cloud_provider: cloudProvider,
-      },
-      {
-        title: 'Cron Job',
-        description: 'Execute any type of script at a regular basis.',
-        icon: <Icon name="CRON_JOB" width={32} height={32} />,
-        link: getServicesPath(organizationId, projectId, environmentId, getCreateFlowPath('cron-job')),
+        link: getServicesPath(organizationId, projectId, environmentId, getCreateFlowPath('job')),
         cloud_provider: cloudProvider,
       },
       {

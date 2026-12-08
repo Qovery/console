@@ -118,7 +118,7 @@ export function JobGeneralSettings({
       <Section className="gap-4">
         <Heading>{isGitSelected ? 'Build and deploy' : 'Deploy'}</Heading>
         {isGitSelected && (isGitStored ? buildContent : <BuildSettings />)}
-        {service.job_type === 'CRON' && <EntrypointCmdInputs />}
+        {!isLifecycleJob && <EntrypointCmdInputs />}
         {isGitSelected === isGitStored && (
           <AutoDeploySection serviceId={service.id} source={isGitStored ? 'GIT' : 'CONTAINER_REGISTRY'} />
         )}

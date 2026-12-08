@@ -66,6 +66,13 @@ export function getServiceGeneralDefaultValues(service: EditableService): Partia
             image_entry_point: cronjob?.entrypoint,
           }
         })
+        .with({ job_type: 'KEDA' }, (kedaJob) => {
+          const { keda } = kedaJob.schedule
+          return {
+            cmd_arguments: keda?.arguments?.length ? joinArgsWithQuotes(keda.arguments) : '',
+            image_entry_point: keda?.entrypoint ?? undefined,
+          }
+        })
         .with({ job_type: 'LIFECYCLE' }, (lifecycleJob) => ({
           template_type: lifecycleJob.schedule.lifecycle_type,
         }))

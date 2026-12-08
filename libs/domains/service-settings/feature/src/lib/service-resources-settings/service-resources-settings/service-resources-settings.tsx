@@ -25,6 +25,7 @@ import {
   loadHpaSettingsFromAdvancedSettings,
   toCpuArchitectureRequest,
   toKedaScaledObjectSettingsFields,
+  toScalerFormData,
 } from '@qovery/shared/util-services'
 
 type ServiceResourcesService = Exclude<EditableService, Database | Helm>
@@ -88,15 +89,7 @@ function getDefaultValues(
       .with({ serviceType: 'APPLICATION' }, { serviceType: 'CONTAINER' }, (resourceService) => {
         if (resourceService.autoscaling?.mode !== 'KEDA') return []
 
-        return resourceService.autoscaling.scalers.map((scaler) => ({
-          id: scaler.id,
-          type: scaler.scaler_type,
-          // Scalers created via the Terraform provider may only have `config_json` set
-          ...(!scaler.config_yaml && scaler.config_json
-            ? { config: JSON.stringify(scaler.config_json, null, 2), configFormat: 'json' as const }
-            : { config: scaler.config_yaml || '', configFormat: 'yaml' as const }),
-          triggerAuthentication: scaler.trigger_authentication?.config_yaml || '',
-        }))
+        return toScalerFormData(resourceService.autoscaling.scalers)
       })
       .otherwise(() => []),
     autoscaling_polling_interval: match(service)

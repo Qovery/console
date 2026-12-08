@@ -218,7 +218,6 @@ export function ApplicationSettingsResources({
   return (
     <>
       <Section className="gap-4">
-        <Heading>Resources configuration</Heading>
         <Controller
           name="cpu"
           control={control}

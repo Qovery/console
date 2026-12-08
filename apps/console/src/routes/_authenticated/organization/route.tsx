@@ -2,7 +2,7 @@ import { type IconName } from '@fortawesome/fontawesome-common-types'
 import { Outlet, createFileRoute, useLocation, useMatches, useParams } from '@tanstack/react-router'
 import posthog from 'posthog-js'
 import { useFeatureFlagEnabled } from 'posthog-js/react'
-import { type BlueprintDetailsResponse, type Cluster } from 'qovery-typescript-axios'
+import { type BlueprintDetailsResponse, type Cluster, type ServiceLightResponse } from 'qovery-typescript-axios'
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useClusters } from '@qovery/domains/clusters/feature'
 import { useEnvironment } from '@qovery/domains/environments/feature'
@@ -596,6 +596,7 @@ const bypassLayoutRouteIds: FileRouteTypes['id'][] = [
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/terraform',
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/lifecycle-job',
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/cron-job',
+  '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/job',
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/update/blueprint',
 ]
 
@@ -672,7 +673,8 @@ function OrganizationRoute() {
         environment_id: environment.id,
         environment_name: environment.name,
         cluster_id: environment.cluster_id,
-        job_type: 'job_type' in service ? service.job_type : undefined,
+        // The API also returns KEDA in a light service, which the spec does not list yet: the spotlight handles it
+        job_type: 'job_type' in service ? (service.job_type as ServiceLightResponse['job_type']) : undefined,
       })
     }
   }, [service?.id, project?.id, environment?.id])
