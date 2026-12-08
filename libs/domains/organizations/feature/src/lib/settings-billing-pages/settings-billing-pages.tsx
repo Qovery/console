@@ -33,8 +33,8 @@ export function BillingSettingsView() {
   const { organizationId = '' } = useParams({ strict: false })
   const client = usePricingClient()
   const goTo = useBillingNavigate(organizationId)
-  // pricing-api lets Qovery admins read a customer's billing, never change it.
-  const { isQoveryAdminUser } = useUserRole()
+  // pricing-api lets Qovery admins read a customer's billing, never change it. Read-only until the role is known.
+  const { isQoveryAdminUser, loading: roleLoading } = useUserRole()
 
   return (
     <BillingPageLayout title="Billing" description="How you pay, and what your invoices carry.">
@@ -42,7 +42,7 @@ export function BillingSettingsView() {
         organizationId={organizationId}
         client={client}
         onNavigate={goTo}
-        readOnly={isQoveryAdminUser}
+        readOnly={roleLoading || isQoveryAdminUser}
       />
     </BillingPageLayout>
   )

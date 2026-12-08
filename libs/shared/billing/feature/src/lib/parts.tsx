@@ -104,8 +104,11 @@ export function useAccess(client: PricingClient, organizationId: string, given?:
     access: given ?? access,
     error: given || usage.isFetching ? '' : error,
     // No billing account yet (a new organization): a promo code can still create one.
-    // Kept while the usage is read again (after a code is redeemed), until it answers.
-    notLinked: !given && deniedNow?.code === 'ORGANIZATION_NOT_LINKED',
+    // Kept while the usage is read again (after a code is redeemed), until it answers; another error shows instead.
+    notLinked:
+      !given &&
+      deniedNow?.code === 'ORGANIZATION_NOT_LINKED' &&
+      (usage.isFetching || (usage.error instanceof BillingError && usage.error.code === 'ORGANIZATION_NOT_LINKED')),
     retry: () => usage.refetch(),
   }
 }

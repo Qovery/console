@@ -153,6 +153,7 @@ describe('PromotionCard', () => {
   it('shows a read-only Qovery admin the running offer, never the field', async () => {
     card(client(promotion), true)
     expect(await screen.findByText('Active promotion')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Promo code')).not.toBeInTheDocument()
   })
 
   it('shows a read-only Qovery admin nothing when no offer runs', async () => {
