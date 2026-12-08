@@ -32,18 +32,18 @@ export function creditedAmount(inv: object): number {
 
 /**
  * One line per credit note on an invoice, with the note's id for a stable key:
- * "Credited $32.70 on Dec 8, 2026, kept for your next invoices".
+ * "$32.70 issued as account credit · Dec 8, 2026".
  */
 export function creditNoteLines(inv: object, locale?: string): { id: string; text: string }[] {
   const { currency = 'USD', credit_notes = [] } = inv as WithCreditNotes
   const what: Record<string, string> = {
-    adjusted: 'taken off this invoice',
-    refund_due: 'kept for your next invoices',
+    adjusted: 'applied to this invoice',
+    refund_due: 'issued as account credit',
     refunded: 'refunded',
   }
   return credit_notes.map((cn) => ({
     id: cn.id,
-    text: `Credited ${amount(cn.amount, currency, locale)} on ${localDate(cn.date, locale)}${what[cn.status] ? `, ${what[cn.status]}` : ''}`,
+    text: `${amount(cn.amount, currency, locale)} ${what[cn.status] ?? 'credited'} · ${localDate(cn.date, locale)}`,
   }))
 }
 

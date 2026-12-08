@@ -100,6 +100,7 @@ export function InvoiceDetailsModal({
 
   const st = invoiceStatus(invoice)
   const cur = d?.currency ?? invoice.currency
+  const credits = d ? creditNoteLines(d) : []
   return (
     <Modal
       externalOpen
@@ -187,13 +188,18 @@ export function InvoiceDetailsModal({
                 <Callout.Root color="green">
                   <Callout.Text>
                     <Callout.TextHeading>
-                      Qovery credited {amount(creditedAmount(d), cur)} on this invoice
+                      {credits.length
+                        ? `${credits.length} credit note${credits.length === 1 ? '' : 's'}`
+                        : 'Credit notes'}{' '}
+                      · {amount(creditedAmount(d), cur)}
                     </Callout.TextHeading>
-                    {creditNoteLines(d).map((line) => (
-                      <Callout.TextDescription key={line.id} className="block">
-                        {line.text}
-                      </Callout.TextDescription>
-                    ))}
+                    {credits.length > 0 && (
+                      <ul className="list-disc space-y-1 pl-4 text-neutral-subtle">
+                        {credits.map((line) => (
+                          <li key={line.id}>{line.text}</li>
+                        ))}
+                      </ul>
+                    )}
                   </Callout.Text>
                 </Callout.Root>
               )}

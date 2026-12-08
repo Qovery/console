@@ -209,11 +209,11 @@ it('credit notes read as what happened to the money', () => {
     ],
   }
   expect(creditNoteLines(credited, 'en-US')).toEqual([
-    { id: 'cn_1', text: 'Credited $32.70 on Dec 8, 2026, kept for your next invoices' },
-    { id: 'cn_2', text: 'Credited $5.00 on Dec 9, 2026, taken off this invoice' },
-    { id: 'cn_3', text: 'Credited $20.00 on Dec 10, 2026, refunded' },
-    { id: 'cn_4', text: 'Credited $1.00 on Dec 11, 2026' },
-    { id: 'cn_5', text: 'Credited $32.70 on Dec 8, 2026, kept for your next invoices' },
+    { id: 'cn_1', text: '$32.70 issued as account credit · Dec 8, 2026' },
+    { id: 'cn_2', text: '$5.00 applied to this invoice · Dec 9, 2026' },
+    { id: 'cn_3', text: '$20.00 refunded · Dec 10, 2026' },
+    { id: 'cn_4', text: '$1.00 credited · Dec 11, 2026' },
+    { id: 'cn_5', text: '$32.70 issued as account credit · Dec 8, 2026' },
   ])
   expect(creditedAmount(credited)).toBe(3870)
   // An older server sends neither field.

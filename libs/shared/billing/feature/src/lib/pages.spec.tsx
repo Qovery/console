@@ -96,8 +96,8 @@ describe('InvoicesPage', () => {
     )
 
     expect(await screen.findByText('−$32.70 credited')).toBeInTheDocument()
-    expect(screen.getByText('Credited $32.70 on Dec 8, 2026, kept for your next invoices')).toBeInTheDocument()
-    expect(screen.getAllByText(/credited/i)).toHaveLength(2)
+    expect(screen.getByText('$32.70 issued as account credit · Dec 8, 2026')).toBeInTheDocument()
+    expect(screen.queryByText(/credit note issued/i)).not.toBeInTheDocument()
   })
 
   it('should show the credit notes in the invoice details, and nothing when none', async () => {
@@ -133,15 +133,15 @@ describe('InvoicesPage', () => {
     )
 
     await userEvent.click(await screen.findByRole('button', { name: 'Details of invoice INV-7' }))
-    expect(await screen.findByText('Qovery credited $32.70 on this invoice')).toBeInTheDocument()
-    expect(screen.getAllByText('Credited $32.70 on Dec 8, 2026, kept for your next invoices')).toHaveLength(2)
+    expect(await screen.findByText('1 credit note · $32.70')).toBeInTheDocument()
+    expect(screen.getAllByText('$32.70 issued as account credit · Dec 8, 2026')).toHaveLength(2)
 
     await userEvent.keyboard('{Escape}')
     await userEvent.click(await screen.findByRole('button', { name: 'Details of invoice INV-1' }))
     expect(await screen.findByRole('heading', { name: /Invoice INV-1/ })).toBeInTheDocument()
     // Its details are loaded (no lines in this fixture), so a missing callout means none, not not yet.
     expect(await screen.findByText(/This invoice has no line detail/)).toBeInTheDocument()
-    expect(screen.queryByText(/on this invoice$/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/^(?:\d+ credit notes?|Credit notes) · /i)).not.toBeInTheDocument()
   })
 
   it('should pass the next offset and avoid duplicate invoices across pages', async () => {
