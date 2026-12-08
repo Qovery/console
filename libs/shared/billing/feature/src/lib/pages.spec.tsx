@@ -100,6 +100,50 @@ describe('InvoicesPage', () => {
     expect(screen.getAllByText(/credited/i)).toHaveLength(2)
   })
 
+  it('should show the credit notes in the invoice details, and nothing when none', async () => {
+    const credited = {
+      ...invoice({ id: 'INV-7' }),
+      credited: 3270,
+      credit_notes: [{ id: 'CN-1', amount: 3270, date: '2026-12-08T10:00:00Z', status: 'refund_due' }],
+    }
+    const detailsOf = (inv: CustomerInvoice & { credited?: number; credit_notes?: unknown[] }) => ({
+      ...inv,
+      period_from: null,
+      period_to: null,
+      subtotal: inv.total,
+      discounts: 0,
+      discount_lines: [],
+      tax: 0,
+      lines: [],
+      billing_channel: 'chargebee',
+      actions_available: true,
+      notes: [],
+    })
+    const invoices = jest.fn().mockResolvedValue({ ...invoicePage, invoices: [credited, invoice({ id: 'INV-1' })] })
+    const details = jest.fn((_org: string, id: string) =>
+      Promise.resolve(detailsOf(id === 'INV-7' ? credited : invoice({ id: 'INV-1' })))
+    )
+    const { userEvent } = renderWithProviders(
+      <InvoicesPage
+        organizationId="org-1"
+        client={client({ invoices, invoice: details } as unknown as Partial<PricingClient>)}
+        access="billing"
+        alerts={false}
+      />
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Details of invoice INV-7' }))
+    expect(await screen.findByText('Qovery credited $32.70 on this invoice')).toBeInTheDocument()
+    expect(screen.getAllByText('Credited $32.70 on Dec 8, 2026, kept for your next invoices')).toHaveLength(2)
+
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(await screen.findByRole('button', { name: 'Details of invoice INV-1' }))
+    expect(await screen.findByRole('heading', { name: /Invoice INV-1/ })).toBeInTheDocument()
+    // Its details are loaded (no lines in this fixture), so a missing callout means none, not not yet.
+    expect(await screen.findByText(/This invoice has no line detail/)).toBeInTheDocument()
+    expect(screen.queryByText(/on this invoice$/)).not.toBeInTheDocument()
+  })
+
   it('should pass the next offset and avoid duplicate invoices across pages', async () => {
     const invoices = jest
       .fn()

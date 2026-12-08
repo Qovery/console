@@ -202,13 +202,18 @@ it('credit notes read as what happened to the money', () => {
     credit_notes: [
       { id: 'cn_1', amount: 3270, date: '2026-12-08T10:00:00Z', status: 'refund_due' },
       { id: 'cn_2', amount: 500, date: '2026-12-09T10:00:00Z', status: 'adjusted' },
-      { id: 'cn_3', amount: 100, date: '2026-12-10T10:00:00Z', status: 'something_new' },
+      { id: 'cn_3', amount: 2000, date: '2026-12-10T10:00:00Z', status: 'refunded' },
+      { id: 'cn_4', amount: 100, date: '2026-12-11T10:00:00Z', status: 'something_new' },
+      // The same amount, date and status as cn_1: told apart by its id.
+      { id: 'cn_5', amount: 3270, date: '2026-12-08T10:00:00Z', status: 'refund_due' },
     ],
   }
   expect(creditNoteLines(credited, 'en-US')).toEqual([
-    'Credited $32.70 on Dec 8, 2026, kept for your next invoices',
-    'Credited $5.00 on Dec 9, 2026, taken off this invoice',
-    'Credited $1.00 on Dec 10, 2026',
+    { id: 'cn_1', text: 'Credited $32.70 on Dec 8, 2026, kept for your next invoices' },
+    { id: 'cn_2', text: 'Credited $5.00 on Dec 9, 2026, taken off this invoice' },
+    { id: 'cn_3', text: 'Credited $20.00 on Dec 10, 2026, refunded' },
+    { id: 'cn_4', text: 'Credited $1.00 on Dec 11, 2026' },
+    { id: 'cn_5', text: 'Credited $32.70 on Dec 8, 2026, kept for your next invoices' },
   ])
   expect(creditedAmount(credited)).toBe(3870)
   // An older server sends neither field.

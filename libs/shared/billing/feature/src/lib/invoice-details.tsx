@@ -186,13 +186,13 @@ export function InvoiceDetailsModal({
               {creditedAmount(d) > 0 && (
                 <Callout.Root color="green">
                   <Callout.Text>
-                    <span className="font-medium">
-                      Qovery credited {amount(creditedAmount(d), cur)} on this invoice.
-                    </span>
+                    <Callout.TextHeading>
+                      Qovery credited {amount(creditedAmount(d), cur)} on this invoice
+                    </Callout.TextHeading>
                     {creditNoteLines(d).map((line) => (
-                      <span key={line} className="block">
-                        {line}
-                      </span>
+                      <Callout.TextDescription key={line.id} className="block">
+                        {line.text}
+                      </Callout.TextDescription>
                     ))}
                   </Callout.Text>
                 </Callout.Root>

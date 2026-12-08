@@ -553,9 +553,9 @@ function Invoices({ organizationId, client, onManagePaymentMethod }: Omit<Invoic
                       <TablePrimitives.Table.Row>
                         <TablePrimitives.Table.Cell colSpan={6} className="pt-0 text-sm text-neutral-subtle">
                           {credits.map((line) => (
-                            <p key={line} className="flex items-center gap-1.5">
+                            <p key={line.id} className="flex items-center gap-1.5">
                               <Icon iconName="receipt" iconStyle="regular" className="text-positive" />
-                              {line}
+                              {line.text}
                             </p>
                           ))}
                         </TablePrimitives.Table.Cell>

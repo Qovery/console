@@ -30,18 +30,21 @@ export function creditedAmount(inv: object): number {
   return (inv as WithCreditNotes).credited ?? 0
 }
 
-/** One line per credit note on an invoice: "Credited $32.70 on Dec 8, 2026, kept for your next invoices". */
-export function creditNoteLines(inv: object, locale?: string): string[] {
+/**
+ * One line per credit note on an invoice, with the note's id for a stable key:
+ * "Credited $32.70 on Dec 8, 2026, kept for your next invoices".
+ */
+export function creditNoteLines(inv: object, locale?: string): { id: string; text: string }[] {
   const { currency = 'USD', credit_notes = [] } = inv as WithCreditNotes
   const what: Record<string, string> = {
     adjusted: 'taken off this invoice',
     refund_due: 'kept for your next invoices',
     refunded: 'refunded',
   }
-  return credit_notes.map(
-    (cn) =>
-      `Credited ${amount(cn.amount, currency, locale)} on ${localDate(cn.date, locale)}${what[cn.status] ? `, ${what[cn.status]}` : ''}`
-  )
+  return credit_notes.map((cn) => ({
+    id: cn.id,
+    text: `Credited ${amount(cn.amount, currency, locale)} on ${localDate(cn.date, locale)}${what[cn.status] ? `, ${what[cn.status]}` : ''}`,
+  }))
 }
 
 /** How a customer reads an invoice's status, and the badge color. */
