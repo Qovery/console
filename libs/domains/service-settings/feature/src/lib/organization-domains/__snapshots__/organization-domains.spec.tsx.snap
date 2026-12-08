@@ -40,12 +40,6 @@ exports[`renders the domains list 1`] = `
               <div
                 class="flex min-w-0 flex-wrap items-center gap-2"
               >
-                <span
-                  class="whitespace-nowrap text-xs text-neutral-subtle"
-                >
-                  61
-                   domains
-                </span>
                 <div
                   aria-hidden="true"
                   class="flex items-center gap-2"
