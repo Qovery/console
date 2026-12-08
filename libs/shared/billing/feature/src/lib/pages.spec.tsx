@@ -241,6 +241,44 @@ describe('BillingSettingsPage', () => {
     expect(await screen.findByText(/Visa ending in 4242/)).toBeInTheDocument()
   })
 
+  it('should show a later failure to read billing instead of the unlinked page', async () => {
+    const promotion = {
+      code: 'AIHEALTHHACK2026',
+      summary: '3 months of Starter free',
+      plan: 'STARTER_2026',
+      plan_name: 'Starter',
+      percent_off: 100,
+      months: 3,
+      grants: [],
+      starts_at: '2026-12-07T10:00:00Z',
+      ends_at: '2027-03-07T10:00:00Z',
+      then: { kind: 'free' as const, plan: 'FREE_2026', plan_name: 'Free', detail: 'Then the Free plan.' },
+    }
+    let redeemed = false
+    const billingUsage = jest.fn(async () => {
+      if (redeemed) throw new BillingError(500, 'INTERNAL', 'pricing-api is down')
+      throw new BillingError(404, 'ORGANIZATION_NOT_LINKED', 'no billing plan')
+    })
+    const promo = client({
+      billingUsage,
+      previewPromoCode: jest.fn().mockResolvedValue({ eligible: true, promotion }),
+      redeemPromoCode: jest.fn(async () => {
+        redeemed = true
+        return { redeemed: true, promotion }
+      }),
+    })
+    const { userEvent } = renderWithProviders(
+      <BillingSettingsPage organizationId="org-1" client={promo} alerts={false} />
+    )
+
+    await userEvent.type(await screen.findByLabelText('Promo code'), 'AIHEALTHHACK2026')
+    await userEvent.click(screen.getByRole('button', { name: 'Check code' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Redeem' }))
+
+    expect(await screen.findByText('Billing access could not be loaded')).toBeInTheDocument()
+    expect(screen.queryByText(/Billing is not set up for this organization yet/)).not.toBeInTheDocument()
+  })
+
   it('should keep the promo code field from a read-only Qovery admin of an unlinked organization', async () => {
     const promo = client({
       billingUsage: jest.fn().mockRejectedValue(new BillingError(404, 'ORGANIZATION_NOT_LINKED', 'no billing plan')),

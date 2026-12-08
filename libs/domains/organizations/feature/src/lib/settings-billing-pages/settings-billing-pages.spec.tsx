@@ -7,9 +7,10 @@ import { BillingSettingsView, InvoicesView, SettingsBillingSettings, SettingsInv
 
 const mockNavigate = jest.fn()
 let mockIsQoveryAdmin = false
+let mockRoleLoading = false
 
 jest.mock('@qovery/shared/iam/feature', () => ({
-  useUserRole: () => ({ roles: [], loading: false, isQoveryAdminUser: mockIsQoveryAdmin }),
+  useUserRole: () => ({ roles: [], loading: mockRoleLoading, isQoveryAdminUser: mockIsQoveryAdmin }),
 }))
 
 jest.mock('posthog-js/react', () => ({
@@ -233,6 +234,21 @@ describe('BillingSettingsView', () => {
     expect(await screen.findByText(/Visa ending in 4242/)).toBeInTheDocument()
     expect(screen.queryByText('Redeem a code')).not.toBeInTheDocument()
     mockIsQoveryAdmin = false
+  })
+
+  it('should not offer the promo code field before the role is known', async () => {
+    mockRoleLoading = true
+    const client = mockPricingClient()
+    jest.mocked(usePricingClient).mockReturnValue({
+      ...client,
+      previewPromoCode: jest.fn(),
+      redeemPromoCode: jest.fn(),
+    })
+    renderWithProviders(<BillingSettingsView />)
+
+    expect(await screen.findByText(/Visa ending in 4242/)).toBeInTheDocument()
+    expect(screen.queryByText('Redeem a code')).not.toBeInTheDocument()
+    mockRoleLoading = false
   })
 
   it('should show members one line', async () => {
