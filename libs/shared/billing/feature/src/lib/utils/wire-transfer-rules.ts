@@ -1,22 +1,29 @@
 import { BillingError, type WireTransfer } from '@qovery/shared/billing/data-access'
 
-/**
- * What the "Pay by bank transfer" card shows. hidden: the organization does not pay by card or wire transfer,
- * or pays by card but cannot send a request (pricing-api's `available` is false, e.g. BILLING_NOT_LINKED).
- */
 export type WireCardState = 'hidden' | 'ask' | 'requested' | 'declined' | 'accepted'
 
 export const WIRE_MESSAGE_MAX = 1000
 
+/**
+ * What the "Pay by bank transfer" card shows. hidden: the organization does not pay by card or wire transfer,
+ * or pays by card with nothing to show and cannot send a request (pricing-api's `available` is false, e.g.
+ * BILLING_NOT_LINKED). Qovery's answer shows whatever `available` says; it only gates asking (wireCanAsk).
+ */
 export function wireCardState(view?: WireTransfer | null): WireCardState {
   if (!view) return 'hidden'
   if (view.payment_mode === 'wire_transfer') return 'accepted'
   if (view.payment_mode !== 'card') return 'hidden'
   if (view.request?.status === 'open') return 'requested'
-  // Nothing to ask for when pricing-api says a request cannot be sent (billing not linked yet).
-  if (!view.available.available) return 'hidden'
+  // Accepted while Chargebee still reads card: the customer has the email, so show the bank details.
+  if (view.request?.status === 'accepted') return 'accepted'
   if (view.request?.status === 'declined') return 'declined'
-  return 'ask'
+  return view.available.available ? 'ask' : 'hidden'
+}
+
+/** Whether "Pay by bank transfer instead" / "Ask again" is offered. */
+export function wireCanAsk(view?: WireTransfer | null): boolean {
+  const state = wireCardState(view)
+  return Boolean(view?.available.available) && (state === 'ask' || state === 'declined')
 }
 
 /** When an invoice is due, in the customer's words. */

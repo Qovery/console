@@ -1,5 +1,5 @@
 import { BillingError, type WireTransfer } from '@qovery/shared/billing/data-access'
-import { wireCardState, wireErrorText, wireTermsText } from './wire-transfer-rules'
+import { wireCanAsk, wireCardState, wireErrorText, wireTermsText } from './wire-transfer-rules'
 
 const view = (over: Partial<WireTransfer>): WireTransfer => ({
   payment_mode: 'card',
@@ -30,8 +30,23 @@ describe('wireCardState', () => {
     ).toBe('requested')
   })
 
-  it('should hide the card when pricing-api says a request cannot be sent', () => {
+  it('should hide the card when there is nothing to show and pricing-api says a request cannot be sent', () => {
     expect(wireCardState(view({ available: { available: false, code: 'BILLING_NOT_LINKED' } }))).toBe('hidden')
+  })
+
+  it("should show Qovery's answer whatever available says, and offer to ask only when available", () => {
+    const declined = view({ available: { available: false, code: 'COOLDOWN' }, request: request('declined') })
+    expect(wireCardState(declined)).toBe('declined')
+    expect(wireCanAsk(declined)).toBe(false)
+    expect(wireCanAsk(view({ request: request('declined') }))).toBe(true)
+    expect(wireCanAsk(view({}))).toBe(true)
+    expect(wireCanAsk(view({ request: request('open') }))).toBe(false)
+  })
+
+  it('should show an accepted request before Chargebee switches the account to bank transfer', () => {
+    expect(
+      wireCardState(view({ available: { available: false, code: 'REQUEST_OPEN' }, request: request('accepted') }))
+    ).toBe('accepted')
   })
 
   it('should show the bank details once the organization pays by transfer', () => {

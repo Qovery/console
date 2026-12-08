@@ -473,6 +473,37 @@ describe('SettingsBillingUsage', () => {
     expect(bodyOf(adapter, '/planChange')).toEqual([expect.objectContaining({ dry_run: true })])
   })
 
+  it('should confirm a plan change without a card once the bank transfer is accepted', async () => {
+    let wireAccepted = false
+    const adapter = mockUsage(baseUsage, {
+      ...journeyRoutes(),
+      // pricing-api counts an organization paying by bank transfer as having a payment method.
+      '/planOptions': () => jsonResponse(200, { ...planOptions(), payment_method_on_file: wireAccepted }),
+      '/wireTransferRequest': () => {
+        wireAccepted = true
+        return jsonResponse(200, {
+          ...wireOpen,
+          payment_mode: 'wire_transfer',
+          available: { available: false, code: 'ALREADY_WIRE_TRANSFER' },
+          request: { ...wireOpen.request, status: 'accepted' },
+        })
+      },
+    })
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Change plan' }))
+    await userEvent.click(await screen.findByRole('radio', { name: /scale/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Review' }))
+    expect(await screen.findByText(/You pay by bank transfer already/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
+
+    expect(bodyOf(adapter, '/planChange')).toEqual([
+      expect.objectContaining({ dry_run: true }),
+      expect.objectContaining({ plan: 'scale', dry_run: false }),
+    ])
+  })
+
   it('should not offer a second bank transfer request when one is already waiting', async () => {
     mockUsage(baseUsage, {
       ...journeyRoutes(),

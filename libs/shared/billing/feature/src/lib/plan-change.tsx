@@ -31,7 +31,7 @@ import { ProposalNote } from './proposals'
 import { date, money, monthly, valueText } from './utils/format'
 import { isProposalChange } from './utils/proposal-rules'
 import { changeBlockedText, changeKind, newIdempotencyKey } from './utils/subscription-rules'
-import { wireCardState } from './utils/wire-transfer-rules'
+import { wireCanAsk, wireCardState } from './utils/wire-transfer-rules'
 import { WireTransferRequestForm } from './wire-transfer'
 
 /** A labelled figure in a review (what changes, today, the next invoice). */
@@ -87,8 +87,7 @@ export function PlanChangeFlow({
     wireStep !== 'none' ? wireStep : known === 'accepted' ? 'accepted' : known === 'requested' ? 'open' : 'none'
   // Offered when a request can be sent; without a status to read (or when it failed), pricing-api answers the request.
   const canAskWire =
-    Boolean(client.requestWireTransfer) &&
-    (!client.wireTransfer || wireQuery.isError || known === 'ask' || known === 'declined')
+    Boolean(client.requestWireTransfer) && (!client.wireTransfer || wireQuery.isError || wireCanAsk(wireQuery.data))
   const [result, setResult] = useState<PlanChangeResult>()
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
@@ -193,8 +192,13 @@ export function PlanChangeFlow({
     try {
       const o = await client.planOptions!(organizationId)
       setOptions(o)
+      // pricing-api counts an organization paying by bank transfer as having a payment method.
       if (o.payment_method_on_file === false)
-        setError('No payment method yet. Add one on the page that opened, then try again.')
+        setError(
+          wire === 'accepted'
+            ? 'Your bank transfer is not active on your billing account yet. Try again in a minute, or contact us.'
+            : 'No payment method yet. Add one on the page that opened, then try again.'
+        )
       else setStep('review')
     } catch (e) {
       setError(errorText(e))
@@ -411,13 +415,7 @@ export function PlanChangeFlow({
                   <Icon iconName="credit-card" iconStyle="regular" />
                   Add a payment method
                 </Button>
-                <Button
-                  size="md"
-                  variant="outline"
-                  color="neutral"
-                  loading={busy}
-                  onClick={wire === 'accepted' ? () => setStep('review') : cardAdded}
-                >
+                <Button size="md" variant="outline" color="neutral" loading={busy} onClick={cardAdded}>
                   {wire === 'accepted' ? 'Continue' : 'I added it, continue'}
                 </Button>
               </div>

@@ -11,7 +11,7 @@ import { type PricingClient, type WireTransfer, billing } from '@qovery/shared/b
 import { Button, Callout, CopyButton, InputTextArea } from '@qovery/shared/ui'
 import { CardSkeleton, SectionCard, errorText, notifySuccess } from './parts'
 import { localDate } from './utils/format'
-import { WIRE_MESSAGE_MAX, wireCardState, wireErrorText, wireTermsText } from './utils/wire-transfer-rules'
+import { WIRE_MESSAGE_MAX, wireCanAsk, wireCardState, wireErrorText, wireTermsText } from './utils/wire-transfer-rules'
 
 export interface WireTransferRequestFormProps {
   organizationId: string
@@ -90,7 +90,7 @@ export function WireTransferCard({ organizationId, client }: WireTransferCardPro
 
   const accepted = state === 'accepted'
   const footer =
-    editing || !view ? undefined : state === 'ask' || state === 'declined' ? (
+    editing || !view ? undefined : wireCanAsk(view) ? (
       <Button size="md" variant="outline" color="neutral" onClick={() => setEditing(true)}>
         {state === 'declined' ? 'Ask again' : 'Pay by bank transfer instead'}
       </Button>

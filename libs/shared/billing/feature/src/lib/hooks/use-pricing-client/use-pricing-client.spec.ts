@@ -103,6 +103,28 @@ describe('usePricingClient', () => {
     expect(ask.headers.get('Authorization')).toBe('Bearer user-token')
   })
 
+  it('should reject a malformed bank transfer response instead of passing it to the page', async () => {
+    adapter.mockImplementation(async (config) => ({
+      config,
+      data: { payment_mode: 'wire_transfer', request: null, bank_details: { currency: 'EUR' } },
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+    }))
+    const { result } = renderHook(() => usePricingClient())
+
+    await expect(result.current.wireTransfer?.('org-1')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+    await expect(result.current.requestWireTransfer?.('org-1')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+  })
+
+  it('should read a payment mode it does not know as unknown', async () => {
+    const view = { payment_mode: 'direct_debit', available: { available: false }, request: null, bank_details: null }
+    adapter.mockImplementation(async (config) => ({ config, data: view, status: 200, statusText: 'OK', headers: {} }))
+    const { result } = renderHook(() => usePricingClient())
+
+    await expect(result.current.wireTransfer?.('org-1')).resolves.toMatchObject({ payment_mode: 'unknown' })
+  })
+
   it('should turn a refused bank transfer request into a billing error', async () => {
     adapter.mockImplementation(async (config) => ({
       config,

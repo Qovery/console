@@ -121,6 +121,7 @@ function BillingSettings({ organizationId, client, access, returnUrl, alerts, on
           access={access}
           onNavigate={onNavigate}
           paymentMethods={{ data: pm }}
+          hide={onWireTransfer ? ['card'] : undefined}
         />
       )}
       <PaymentMethodCard

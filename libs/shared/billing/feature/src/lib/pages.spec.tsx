@@ -205,6 +205,24 @@ describe('BillingSettingsPage', () => {
     expect(screen.getByRole('button', { name: 'Add a card (optional)' })).toBeInTheDocument()
   })
 
+  it('should not warn about an expired card for an organization paying by bank transfer', async () => {
+    const expired = { ...paymentMethods.payment_methods[0], expiry_year: 2020, status: 'expired' }
+    const wire = client({
+      invoices: jest.fn().mockResolvedValue({ ...invoicePage, invoices: [invoice({ id: 'INV-1' })] }),
+      paymentMethods: jest.fn().mockResolvedValue({ ...paymentMethods, payment_methods: [expired] }),
+      wireTransfer: jest.fn().mockResolvedValue({
+        payment_mode: 'wire_transfer',
+        available: { available: false, code: 'ALREADY_WIRE_TRANSFER' },
+        request: null,
+        bank_details: null,
+      }),
+    })
+    renderWithProviders(<BillingSettingsPage organizationId="org-1" client={wire} access="billing" />)
+
+    expect(await screen.findByText(/You pay by bank transfer, so this card is not charged/)).toBeInTheDocument()
+    expect(screen.queryByText('Your card has expired')).not.toBeInTheDocument()
+  })
+
   it('should not say a card is needed while the bank transfer status is unknown', async () => {
     const wire = client({
       paymentMethods: jest.fn().mockResolvedValue({ ...paymentMethods, payment_methods: [] }),
