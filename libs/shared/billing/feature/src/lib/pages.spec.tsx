@@ -201,6 +201,36 @@ describe('BillingAlerts on the invoices page', () => {
     await waitFor(() => expect(wireTransfer).toHaveBeenCalledWith('org-1'))
     expect(screen.queryByText('Your card has expired')).not.toBeInTheDocument()
   })
+
+  it('should warn about an expired card once the status says card, and when the status cannot be read', async () => {
+    const expired = { ...paymentMethods.payment_methods[0], expiry_year: 2020, status: 'expired' }
+    let answer: (v: unknown) => void = () => undefined
+    const pending = new Promise((resolve) => (answer = resolve))
+    const page = (wireTransfer: jest.Mock) =>
+      renderWithProviders(
+        <InvoicesPage
+          organizationId="org-1"
+          client={client({
+            invoices: jest.fn().mockResolvedValue({ ...invoicePage, invoices: [invoice({ id: 'INV-1' })] }),
+            paymentMethods: jest.fn().mockResolvedValue({ ...paymentMethods, payment_methods: [expired] }),
+            wireTransfer,
+          })}
+          access="billing"
+        />
+      )
+
+    const { unmount } = page(jest.fn().mockReturnValue(pending))
+    expect(await screen.findByText('INV-1')).toBeInTheDocument()
+    expect(screen.queryByText('Your card has expired')).not.toBeInTheDocument()
+    await act(async () =>
+      answer({ payment_mode: 'card', available: { available: true }, request: null, bank_details: null })
+    )
+    expect(await screen.findByText('Your card has expired')).toBeInTheDocument()
+    unmount()
+
+    page(jest.fn().mockRejectedValue(new Error('Network Error')))
+    expect(await screen.findByText('Your card has expired')).toBeInTheDocument()
+  })
 })
 
 describe('BillingSettingsPage', () => {

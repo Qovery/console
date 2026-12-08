@@ -75,8 +75,12 @@ export function BillingAlerts({
     : cardResult?.organizationId === organizationId
       ? cardResult.data
       : undefined
+  // Wait for the bank transfer status before warning about a card. If it cannot be read, warn as for any card:
+  // missing a real expired card is worse than a warning an organization paying by transfer can ignore.
+  const cardBilled =
+    !client.wireTransfer || wire.isError || (wire.isSuccess && wire.data?.payment_mode !== 'wire_transfer')
   const primary =
-    showCard && pm && pm.billing_channel !== 'aws_marketplace' && wire.data?.payment_mode !== 'wire_transfer'
+    showCard && pm && pm.billing_channel !== 'aws_marketplace' && cardBilled
       ? pm.payment_methods.find((m) => m.primary) ?? pm.payment_methods[0]
       : undefined
   const card = primary ? cardState(primary) : 'ok'
