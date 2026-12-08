@@ -49,7 +49,7 @@ export function StepConfigure() {
     defaultValues: {
       trigger: jobType === 'KEDA' ? 'KEDA' : 'CRON',
       keda: toJobKedaScheduleFields(undefined),
-      scalers: [],
+      scalers: jobType === 'KEDA' ? [{ type: '', config: '', configFormat: 'yaml', triggerAuthentication: '' }] : [],
       ...configureData,
     },
     mode: 'onChange',

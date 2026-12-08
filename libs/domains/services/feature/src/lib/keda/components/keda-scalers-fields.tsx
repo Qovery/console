@@ -1,7 +1,7 @@
 import posthog from 'posthog-js'
 import { useEffect } from 'react'
 import { type Control, Controller, type FieldValues, type UseFieldArrayReturn, useFormContext } from 'react-hook-form'
-import { Button, CodeEditor, ExternalLink, InputText, InputToggle } from '@qovery/shared/ui'
+import { Button, CodeEditor, ExternalLink, Icon, InputText, InputToggle } from '@qovery/shared/ui'
 import { parseScalerJsonConfig, validateInitialCooldownPeriod } from '@qovery/shared/util-services'
 
 export interface KedaScalersFieldsProps {
@@ -202,8 +202,8 @@ export interface KedaScalerListFieldsProps {
   isCompleteRowRequired?: (formValues: FieldValues) => boolean
 }
 
-const REQUIRED_SCALER_TYPE = 'A scaler type is required. Fill it in, or remove this scaler.'
-const REQUIRED_SCALER_CONFIG = 'A configuration is required. Fill it in, or remove this scaler.'
+const REQUIRED_SCALER_TYPE = 'A scaler type is required.'
+const REQUIRED_SCALER_CONFIG = 'A configuration is required.'
 
 /**
  * The KEDA scalers of a service, in the `scalers` field array: their type, configuration and trigger authentication.
@@ -237,41 +237,43 @@ export function KedaScalerListFields({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="mt-6 flex items-center justify-between">
-        <label className="text-base font-medium text-neutral">Scalers</label>
-        <Button size="xs" type="button" onClick={handleAddScaler} disabled={disabled}>
-          Add scaler
-        </Button>
+      <div className="mt-6 space-y-1">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-base font-medium text-neutral">Scalers</h3>
+          <Button size="md" type="button" onClick={handleAddScaler} disabled={disabled}>
+            Add scaler
+            <Icon iconName="circle-plus" iconStyle="regular" />
+          </Button>
+        </div>
+        <p className="text-sm text-neutral-subtle">
+          Choose which events or metrics trigger scaling.{' '}
+          <ExternalLink size="sm" href="https://www.qovery.com/docs/configuration/application#scaler-configuration">
+            Documentation
+          </ExternalLink>
+        </p>
       </div>
 
-      <p className="text-xs text-neutral-subtle">
-        <ExternalLink size="xs" href="https://www.qovery.com/docs/configuration/application#scaler-configuration">
-          Learn more about scaler configuration
-        </ExternalLink>
-      </p>
-
-      {scalers.length === 0 && (
-        <p className="text-xs text-neutral-subtle">No scalers configured. Click "Add scaler" to get started.</p>
-      )}
-
-      {scalers.map((_: unknown, index: number) => (
+      {scalers.map((scaler, index) => (
         <div
-          key={index}
+          key={scaler.id}
           className="flex flex-col gap-3 rounded border border-neutral bg-surface-neutral-subtle p-4"
           data-testid="scaler-row"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex min-h-6 items-center justify-between">
             <span className="text-sm font-medium text-neutral">Scaler #{index + 1}</span>
-            <Button
-              size="xs"
-              type="button"
-              variant="surface"
-              color="red"
-              onClick={() => handleRemoveScaler(index)}
-              disabled={disabled}
-            >
-              Remove
-            </Button>
+            {scalers.length > 1 && (
+              <Button
+                size="xs"
+                type="button"
+                variant="surface"
+                color="red"
+                className="transition-colors active:scale-100"
+                onClick={() => handleRemoveScaler(index)}
+                disabled={disabled}
+              >
+                Remove
+              </Button>
+            )}
           </div>
 
           <Controller
@@ -322,13 +324,15 @@ export function KedaScalerListFields({
                     }}
                   />
                   {error?.message ? (
-                    <p className="text-xs text-negative">{error.message}</p>
+                    <p className="px-3 text-xs text-negative">{error.message}</p>
                   ) : isInvalidJson ? (
-                    <p className="text-xs text-warning">
+                    <p className="px-3 text-xs text-warning">
                       Not a valid JSON object: this configuration will be saved as YAML
                     </p>
                   ) : (
-                    <p className="text-xs text-neutral-subtle">Paste raw {isJson ? 'JSON' : 'YAML'} for this scaler</p>
+                    <p className="px-3 text-xs text-neutral-subtle">
+                      Paste raw {isJson ? 'JSON' : 'YAML'} for this scaler
+                    </p>
                   )}
                 </div>
               )
@@ -345,7 +349,7 @@ export function KedaScalerListFields({
 
               return (
                 <div className="flex flex-col gap-1">
-                  <label className="text-sm font-medium text-neutral">Trigger Authentication (YAML) - Optional</label>
+                  <label className="text-sm font-medium text-neutral">Trigger Authentication (YAML)</label>
                   <CodeEditor
                     height={height}
                     language="yaml"
@@ -355,7 +359,7 @@ export function KedaScalerListFields({
                       readOnly: disabled,
                     }}
                   />
-                  <p className="text-xs text-neutral-subtle">
+                  <p className="px-3 text-xs text-neutral-subtle">
                     Paste raw YAML for the trigger authentication (optional)
                   </p>
                 </div>

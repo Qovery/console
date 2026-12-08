@@ -178,7 +178,7 @@ describe('JobConfigurationForm', () => {
       )
 
       expect(screen.queryByLabelText('Run this job')).not.toBeInTheDocument()
-      expect(screen.getByRole('heading', { name: 'KEDA' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'KEDA job scaling' })).toBeInTheDocument()
       expect(screen.getByLabelText('Max parallel jobs')).toBeInTheDocument()
     })
 

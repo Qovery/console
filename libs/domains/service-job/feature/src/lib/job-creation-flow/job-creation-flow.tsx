@@ -61,6 +61,9 @@ export const useJobCreateContext = () => {
 
 export type JobCreationType = 'CRON' | 'LIFECYCLE' | 'KEDA'
 
+export const getDefaultJobIconUri = (jobType: JobCreationType) =>
+  jobType === 'KEDA' ? 'app://qovery-console/keda' : undefined
+
 export const isJobCreationType = (value: unknown): value is JobCreationType =>
   value === 'CRON' || value === 'LIFECYCLE' || value === 'KEDA'
 

@@ -113,7 +113,7 @@ export function JobKedaTriggerFields() {
               label="Successful jobs kept (optional)"
               value={field.value ?? ''}
               onChange={field.onChange}
-              hint="Finished successful jobs kept for inspection. Default: 1"
+              hint="Kept for inspection. Default: 1"
               error={error?.message}
             />
           )}
@@ -131,7 +131,7 @@ export function JobKedaTriggerFields() {
               label="Failed jobs kept (optional)"
               value={field.value ?? ''}
               onChange={field.onChange}
-              hint="Failed jobs kept for inspection. Default: 1"
+              hint="Kept for inspection. Default: 1"
               error={error?.message}
             />
           )}

@@ -98,7 +98,7 @@ describe('Configure', () => {
     const submitButton = screen.getByRole('button', { name: /Continue/i })
     expect(submitButton).toBeDisabled()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add scaler' }))
+    expect(screen.getAllByTestId('scaler-row')).toHaveLength(1)
     await userEvent.type(screen.getByLabelText('Scaler Type'), 'aws-sqs-queue')
     // A type without a configuration is not enough
     expect(submitButton).toBeDisabled()

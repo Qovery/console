@@ -1,15 +1,14 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { StepIntroduction } from '@qovery/domains/service-job/feature'
-import { useDocumentTitle } from '@qovery/shared/util-hooks'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
 export const Route = createFileRoute(
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/job/introduction'
 )({
-  component: RouteComponent,
+  beforeLoad: ({ params, search }) => {
+    throw redirect({
+      to: '/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/job/general',
+      params,
+      search,
+      replace: true,
+    })
+  },
 })
-
-function RouteComponent() {
-  useDocumentTitle('Introduction - Create Job')
-
-  return <StepIntroduction />
-}

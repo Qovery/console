@@ -42,16 +42,22 @@ export function JobConfigurationForm(props: JobConfigurationFormProps) {
     <>
       {props.jobType === ServiceTypeEnum.CRON_JOB ? (
         <Section className="gap-4">
-          <div className="flex justify-between">
-            <Heading>{canChooseTrigger ? 'Trigger' : isKedaTrigger ? 'KEDA' : 'CRON'}</Heading>
-            {isKedaTrigger ? (
-              <ExternalLink href="https://keda.sh/docs/2.19/reference/scaledjob-spec/" size="sm">
-                KEDA ScaledJob reference
-              </ExternalLink>
-            ) : (
-              <ExternalLink href="https://crontab.guru" size="sm">
-                CRON expression builder
-              </ExternalLink>
+          <div className="space-y-1">
+            <div className="flex justify-between">
+              <Heading>{canChooseTrigger ? 'Trigger' : isKedaTrigger ? 'KEDA job scaling' : 'CRON'}</Heading>
+              {!isKedaTrigger && (
+                <ExternalLink href="https://crontab.guru" size="sm">
+                  CRON expression builder
+                </ExternalLink>
+              )}
+            </div>
+            {isKedaTrigger && (
+              <p className="text-sm text-neutral-subtle">
+                Set the polling interval, job limits, and history.{' '}
+                <ExternalLink href="https://keda.sh/docs/2.19/reference/scaledjob-spec/" size="sm">
+                  ScaledJob reference
+                </ExternalLink>
+              </p>
             )}
           </div>
           {canChooseTrigger && (
@@ -68,17 +74,10 @@ export function JobConfigurationForm(props: JobConfigurationFormProps) {
                     // The rules of the cron and KEDA fields depend on the trigger
                     trigger(['schedule', 'keda'])
                   }}
-                  hint={
-                    isKedaTrigger
-                      ? 'KEDA polls the scalers and starts one job per pending event'
-                      : 'Run the job at the times of a cron expression'
-                  }
+                  hint={isKedaTrigger ? undefined : 'Run the job at the times of a cron expression'}
                 />
               )}
             />
-          )}
-          {props.fixedTrigger === 'KEDA' && (
-            <p className="text-sm text-neutral-subtle">KEDA polls the scalers and starts one job per pending event.</p>
           )}
           {props.savedTrigger === 'KEDA' && !isKedaTrigger && (
             <Callout.Root color="yellow">

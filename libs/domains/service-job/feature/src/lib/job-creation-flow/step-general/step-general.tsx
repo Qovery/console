@@ -25,7 +25,13 @@ import { type JobGeneralData } from '@qovery/shared/interfaces'
 import { Button, FunnelFlowBody, Heading, Icon, RadioGroup, Section, useModal } from '@qovery/shared/ui'
 import { parseCmd } from '@qovery/shared/util-js'
 import { findTemplateData } from '../job-create-utils/job-create-utils'
-import { type JobCreationType, hasDockerfileStep, toServiceJobType, useJobCreateContext } from '../job-creation-flow'
+import {
+  type JobCreationType,
+  getDefaultJobIconUri,
+  hasDockerfileStep,
+  toServiceJobType,
+  useJobCreateContext,
+} from '../job-creation-flow'
 
 export interface StepGeneralContentProps {
   jobType: JobCreationType
@@ -254,10 +260,13 @@ function StepGeneralContent(props: StepGeneralContentProps) {
       )}
 
       <form className="space-y-10" onSubmit={props.onSubmit}>
+        {props.jobTypeSetting && <JobTypeSetting {...props.jobTypeSetting} />}
+
         <Section className="gap-4">
           <Heading>General</Heading>
           <GeneralSetting
             label="Service name"
+            defaultIconUri={getDefaultJobIconUri(props.jobType)}
             service={match(toServiceJobType(props.jobType))
               .with(
                 ServiceTypeEnum.LIFECYCLE_JOB,
@@ -312,8 +321,6 @@ function StepGeneralContent(props: StepGeneralContentProps) {
               .exhaustive()}
           />
         </Section>
-
-        {props.jobTypeSetting && <JobTypeSetting {...props.jobTypeSetting} />}
 
         <Section className="gap-4">
           <Heading>Source</Heading>

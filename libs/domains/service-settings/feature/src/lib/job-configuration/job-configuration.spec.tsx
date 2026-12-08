@@ -303,14 +303,35 @@ describe('JobConfiguration with a KEDA job', () => {
     ])
   })
 
+  it('keeps the second scaler’s values when the first scaler is removed', async () => {
+    const { userEvent } = render()
+    const auth = 'secretTargetRef: []'
+    await userEvent.click(screen.getAllByTestId('code-editor')[3])
+    await userEvent.paste(auth)
+    await userEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0])
+
+    expect(screen.getByLabelText('Scaler Type')).toHaveValue('prometheus')
+    const [configEditor, authEditor] = screen.getAllByTestId('code-editor')
+    expect(configEditor).toHaveValue('metadata:\n  queueURL: scaler-2')
+    expect(authEditor).toHaveValue(auth)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(mockEditService.mock.calls[0][0].payload.schedule.keda.scalers).toEqual([
+      expect.objectContaining({
+        id: 'scaler-2',
+        scaler_type: 'prometheus',
+        config_yaml: 'metadata:\n  queueURL: scaler-2',
+        trigger_authentication: { config_yaml: auth },
+      }),
+    ])
+  })
+
   it('should show an error on a scaler without a configuration, instead of dropping it', async () => {
     const { userEvent } = render()
 
     await userEvent.clear(screen.getAllByTestId('code-editor')[2])
 
-    expect(
-      await screen.findByText('A configuration is required. Fill it in, or remove this scaler.')
-    ).toBeInTheDocument()
+    expect(await screen.findByText('A configuration is required.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 })

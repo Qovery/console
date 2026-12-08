@@ -28,7 +28,12 @@ import {
   toJobKedaScheduleRequest,
 } from '@qovery/shared/util-services'
 import { type DockerfileSettingsData } from '../../dockerfile-settings/dockerfile-settings'
-import { type JobCreationType, useJobCreateContext } from '../job-creation-flow'
+import {
+  type JobCreationType,
+  getDefaultJobIconUri,
+  hasDockerfileStep,
+  useJobCreateContext,
+} from '../job-creation-flow'
 
 interface StepSummaryProps {
   onSubmit: (withDeploy: boolean) => void
@@ -79,7 +84,7 @@ function prepareJobRequest({
     name: generalData.name,
     port: Number(configureData.port),
     description: generalData.description || '',
-    icon_uri: generalData.icon_uri,
+    icon_uri: generalData.icon_uri ?? getDefaultJobIconUri(jobType),
     cpu,
     gpu,
     memory,
@@ -496,7 +501,7 @@ export function StepSummary() {
     templateType,
   } = useJobCreateContext()
 
-  const dockerfileData = dockerfileForm.getValues()
+  const dockerfileData = hasDockerfileStep(jobType, generalData?.serviceType) ? dockerfileForm.getValues() : undefined
 
   const navigate = useNavigate()
   const { organizationId = '', projectId = '', environmentId = '' } = useParams({ strict: false })
