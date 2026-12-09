@@ -29,6 +29,8 @@ export function OrganizationDomainRow({
   onSelectionChange,
   selectionDisabled,
   dnsStatus,
+  dnsChecking = false,
+  onCheckDns,
 }: {
   domain: OrganizationCustomDomainResponse
   selected?: boolean
@@ -36,6 +38,9 @@ export function OrganizationDomainRow({
   selectionDisabled?: boolean
   // `undefined` while the DNS checks of the domain load.
   dnsStatus?: DomainDnsStatusResult
+  // The domain is being checked on its own.
+  dnsChecking?: boolean
+  onCheckDns?: () => void
 }) {
   const { organizationId = '' } = useParams({ strict: false })
   const { openModal, closeModal } = useModal()
@@ -81,7 +86,7 @@ export function OrganizationDomainRow({
         </div>
       </Table.Cell>
       <Table.Cell className="h-12 border-r">
-        <OrganizationDomainStatusCell result={dnsStatus} />
+        <OrganizationDomainStatusCell result={dnsChecking ? undefined : dnsStatus} />
       </Table.Cell>
       <Table.Cell className="h-12 border-r">
         <Link
@@ -114,36 +119,39 @@ export function OrganizationDomainRow({
           <span className="truncate">{domain.environment.name}</span>
         </Link>
       </Table.Cell>
-      <Table.Cell className="h-12 border-r">
-        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto py-2">
-          {domain.routes.map((route) => (
-            <Tooltip
-              key={route.id}
-              content={`${route.service.name} ${route.path} · Port: ${route.port?.internal_port ?? 'No public port'}${route.path_rewrite === null ? '' : ` · Rewrite: ${route.path_rewrite}`}`}
-            >
-              <Link
-                color="neutral"
-                size="xs"
-                aria-label={`${route.service.name}: ${route.path}`}
-                className="min-w-0 shrink-0 gap-0 overflow-hidden rounded border border-neutral text-xs leading-4 focus-visible:outline-2 focus-visible:outline-brand-strong"
-                to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/settings/domain"
-                params={{
-                  organizationId,
-                  projectId: domain.project.id,
-                  environmentId: domain.environment_id,
-                  serviceId: route.service.id,
-                }}
+      {/* The routes scroll up to the cell's edges: the inset is on the scrolled content, not on the cell. */}
+      <Table.Cell className="h-12 border-r px-0">
+        <div className="no-scrollbar overflow-x-auto">
+          <div className="flex w-max items-center gap-1.5 px-4 py-2">
+            {domain.routes.map((route) => (
+              <Tooltip
+                key={route.id}
+                content={`${route.service.name} ${route.path} · Port: ${route.port?.internal_port ?? 'No public port'}${route.path_rewrite === null ? '' : ` · Rewrite: ${route.path_rewrite}`}`}
               >
-                <span className="flex min-w-0 items-center gap-1 px-1.5 py-[3px]">
-                  <Icon name={route.service.type} width="14" height="14" />
-                  <span className="max-w-32 truncate">{route.service.name}</span>
-                </span>
-                <span className="max-w-32 self-stretch truncate border-l border-neutral px-1.5 py-[3px] font-normal text-neutral-subtle">
-                  {route.path}
-                </span>
-              </Link>
-            </Tooltip>
-          ))}
+                <Link
+                  color="neutral"
+                  size="xs"
+                  aria-label={`${route.service.name}: ${route.path}`}
+                  className="min-w-0 shrink-0 gap-0 overflow-hidden rounded border border-neutral text-xs leading-4 focus-visible:outline-2 focus-visible:outline-brand-strong"
+                  to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/settings/domain"
+                  params={{
+                    organizationId,
+                    projectId: domain.project.id,
+                    environmentId: domain.environment_id,
+                    serviceId: route.service.id,
+                  }}
+                >
+                  <span className="flex min-w-0 items-center gap-1 px-1.5 py-[3px]">
+                    <Icon name={route.service.type} width="14" height="14" />
+                    <span className="max-w-32 truncate">{route.service.name}</span>
+                  </span>
+                  <span className="max-w-32 self-stretch truncate border-l border-neutral px-1.5 py-[3px] font-normal text-neutral-subtle">
+                    {route.path}
+                  </span>
+                </Link>
+              </Tooltip>
+            ))}
+          </div>
         </div>
       </Table.Cell>
       <Table.Cell className="h-12">
@@ -165,6 +173,20 @@ export function OrganizationDomainRow({
               }
             >
               <Icon iconName="pencil" />
+            </Button>
+          </Tooltip>
+          <Tooltip content="Check DNS record">
+            <Button
+              aria-label={`Check DNS of ${domain.domain}`}
+              iconOnly
+              variant="outline"
+              color="neutral"
+              size="xs"
+              // Only the services of the domain can be checked.
+              disabled={!onCheckDns || dnsChecking || !targets.length}
+              onClick={onCheckDns}
+            >
+              <Icon iconName="arrow-rotate-right" />
             </Button>
           </Tooltip>
           <Tooltip content="Delete domain">

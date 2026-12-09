@@ -105,6 +105,7 @@ function OrganizationDomainsSkeletonRows() {
         <div className="flex justify-end gap-1.5">
           <Skeleton width={24} height={24} />
           <Skeleton width={24} height={24} />
+          <Skeleton width={24} height={24} />
         </div>
       </Table.Cell>
     </Table.Row>
@@ -229,18 +230,21 @@ export function OrganizationDomainsContent() {
   // Rows of another search, page or filter are not shown as results while the new ones load, or while the search
   // waits for typing to pause. A background refresh of the same results keeps them.
   const isLoadingResults = isLoading || isPreviousData || searchInput.trim() !== search
-  // Non-blocking: the checks start with the list, so rows render right away and their status cells show a skeleton
+  // Non-blocking: the checks start with the list, so rows render right away and their status cells show a loading badge
   // until the checks arrive. Once the list of these filters is known to be empty or to have failed, there is nothing to
   // check: refreshes and re-checks are skipped.
   const hasNoDomainsToCheck = (isError && !data) || (Boolean(data) && !isPreviousData && !data?.results.length)
   const {
     getStatus: getDnsStatus,
     isChecking: isCheckingDns,
+    isCheckingDomain,
     refreshFailed: dnsRefreshFailed,
     recheck,
+    checkDomain,
   } = useOrganizationDomainDnsStatuses(listFilters, { enabled: !hasNoDomainsToCheck })
-  // While the checks run, the domains already checked keep their last status, in the cells as in the counts and the
-  // status filter: the "Checking DNS…" label says new results are coming.
+  // Every check of the page shows its statuses loading in the cells, hides the counts until they are known, and the
+  // status filter waits for them. A domain checked on its own only shows loading in its cell: the counts and the filter
+  // keep its last status.
   const getStatus = (domain: OrganizationCustomDomainResponse) => getDnsStatus(domain)?.status
   // `undefined` while the checks load: domains without a status are left out of status facets and filters.
   const statusCounts = pageDomains.some((domain) => !getStatus(domain))
@@ -396,140 +400,122 @@ export function OrganizationDomainsContent() {
               </Button>
             </Callout.Root>
           ) : null}
-          <div className="overflow-hidden rounded-lg border border-neutral">
-            {/* On narrow screens the search and DNS check wrap below the counts instead of squeezing them. */}
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-surface-neutral-subtle px-4 py-3">
+          <div className="flex flex-col">
+            {/* Back layer: the toolbar, whose bottom edge the table's rounded top overlaps. On narrow screens the
+                search wraps below the counts instead of squeezing them. */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-t-lg border-x border-t border-neutral bg-surface-neutral-subtle px-4 pb-5 pt-3">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <span className="whitespace-nowrap text-xs text-neutral-subtle">{data?.total_count ?? 0} domains</span>
                 <OrganizationDomainStatusSummary
-                  counts={pageDomains.length ? statusCounts : new Map()}
+                  counts={statusCounts}
                   status={filters.status}
                   onStatusChange={(status) => setFilters({ ...filters, status })}
                 />
-                {isCheckingDns && pageDomains.length ? (
-                  <span
-                    role="status"
-                    className="flex items-center gap-1.5 whitespace-nowrap text-xs text-neutral-subtle"
-                  >
-                    <LoaderSpinner classWidth="w-3" />
-                    Checking DNS…
-                  </span>
-                ) : null}
               </div>
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <TableFilterSearch
-                  aria-label="Search domains"
-                  placeholder="Search…"
-                  className="h-8"
-                  value={searchInput}
-                  onChange={(event) => setSearchInput(event.target.value)}
-                />
-                {/* The API checks the DNS of a page of domains at once, not of a single domain. */}
-                <Button
-                  type="button"
-                  size="md"
-                  variant="outline"
-                  color="neutral"
-                  disabled={isCheckingDns || !pageDomains.length}
-                  loading={isCheckingDns}
-                  onClick={() => recheck()}
-                >
-                  <Icon iconName="arrow-rotate-right" />
-                  Check DNS records
-                </Button>
-              </div>
+              <TableFilterSearch
+                aria-label="Search domains"
+                placeholder="Search…"
+                className="h-8"
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+              />
             </div>
-            <Table.Root className="w-full min-w-[1240px] table-fixed" containerClassName="rounded-none border-0">
-              <colgroup>
-                <col className="w-[30%]" />
-                <col className="w-[140px]" />
-                <col className="w-[180px]" />
-                <col className="w-[200px]" />
-                <col />
-                <col className="w-[88px]" />
-              </colgroup>
-              <Table.Header>
-                {table.getHeaderGroups().map((headerGroup) => (
-                  <Table.Row key={headerGroup.id} className="text-xs">
-                    {headerGroup.headers.map((header) => (
-                      <Table.ColumnHeaderCell
-                        key={header.id}
-                        className="border-r font-medium text-neutral-subtle last:border-r-0"
-                      >
-                        {header.column.id === 'domain' ? (
-                          <div className="flex items-center gap-3">
-                            <Checkbox
-                              aria-label="Select all domains on this page"
-                              className="h-3.5 w-3.5"
-                              checked={
-                                table.getIsAllPageRowsSelected()
-                                  ? true
-                                  : table.getIsSomePageRowsSelected()
-                                    ? 'indeterminate'
-                                    : false
+            <div className="relative -mt-2 overflow-hidden rounded-lg border border-neutral bg-surface-neutral">
+              <Table.Root className="w-full min-w-[1240px] table-fixed" containerClassName="rounded-none border-0">
+                <colgroup>
+                  <col className="w-[30%]" />
+                  <col className="w-[140px]" />
+                  <col className="w-[180px]" />
+                  <col className="w-[200px]" />
+                  <col />
+                  <col className="w-[118px]" />
+                </colgroup>
+                {/* The table's dividers start after the colgroup, so they would draw a line above the header, against
+                    the frame's top border. */}
+                <Table.Header className="!border-t-0">
+                  {table.getHeaderGroups().map((headerGroup) => (
+                    <Table.Row key={headerGroup.id} className="text-xs">
+                      {headerGroup.headers.map((header) => (
+                        <Table.ColumnHeaderCell
+                          key={header.id}
+                          className="border-r font-medium text-neutral-subtle last:border-r-0"
+                        >
+                          {header.column.id === 'domain' ? (
+                            <div className="flex items-center gap-3">
+                              <Checkbox
+                                aria-label="Select all domains on this page"
+                                className="h-3.5 w-3.5"
+                                checked={
+                                  table.getIsAllPageRowsSelected()
+                                    ? true
+                                    : table.getIsSomePageRowsSelected()
+                                      ? 'indeterminate'
+                                      : false
+                                }
+                                disabled={isFetching || !table.getRowModel().rows.some((row) => row.getCanSelect())}
+                                onCheckedChange={(checked) => table.toggleAllPageRowsSelected(checked === true)}
+                              />
+                              Domain
+                            </div>
+                          ) : header.column.getCanFilter() ? (
+                            <TableFilter
+                              column={header.column}
+                              multiple={false}
+                              // Nothing to choose: no project yet, or no DNS status known on this page, including while
+                              // the checks run. An active filter can still be cleared.
+                              disabled={
+                                (header.column.id === 'environmentId' && !filters.projectId) ||
+                                (header.column.id === 'status' && statusFacets.size === 0)
                               }
-                              disabled={isFetching || !table.getRowModel().rows.some((row) => row.getCanSelect())}
-                              onCheckedChange={(checked) => table.toggleAllPageRowsSelected(checked === true)}
                             />
-                            Domain
-                          </div>
-                        ) : header.column.getCanFilter() ? (
-                          <TableFilter
-                            column={header.column}
-                            multiple={false}
-                            // Nothing to choose: no project yet, or no DNS status known on this page, including while
-                            // the checks run. An active filter can still be cleared.
-                            disabled={
-                              (header.column.id === 'environmentId' && !filters.projectId) ||
-                              (header.column.id === 'status' && statusFacets.size === 0)
-                            }
-                          />
-                        ) : (
-                          flexRender(header.column.columnDef.header, header.getContext())
-                        )}
-                      </Table.ColumnHeaderCell>
-                    ))}
-                  </Table.Row>
-                ))}
-              </Table.Header>
-              <Table.Body>
-                {isError && !data ? (
-                  <Table.Row>
-                    <Table.Cell colSpan={6} className="py-8 text-center">
-                      <p className="mb-3 text-sm text-neutral-subtle">Unable to load domains.</p>
-                      <Button variant="outline" color="neutral" onClick={() => refetch()}>
-                        Retry
-                      </Button>
-                    </Table.Cell>
-                  </Table.Row>
-                ) : isLoadingResults || isWaitingForStatusFilter ? (
-                  <OrganizationDomainsSkeletonRows />
-                ) : !visibleDomains.length ? (
-                  <Table.Row>
-                    <Table.Cell colSpan={6} className="py-8 text-center text-sm text-neutral-subtle">
-                      {getEmptyMessage({
-                        status: pageDomains.length ? filters.status : '',
-                        filtered: Boolean(search || projectId),
-                        page: filters.page,
-                      })}
-                    </Table.Cell>
-                  </Table.Row>
-                ) : (
-                  table
-                    .getRowModel()
-                    .rows.map((row) => (
-                      <OrganizationDomainRow
-                        key={row.id}
-                        domain={row.original}
-                        selected={row.getIsSelected()}
-                        selectionDisabled={isFetching || !row.getCanSelect()}
-                        dnsStatus={getDnsStatus(row.original)}
-                        onSelectionChange={(selected) => row.toggleSelected(selected)}
-                      />
-                    ))
-                )}
-              </Table.Body>
-            </Table.Root>
+                          ) : (
+                            flexRender(header.column.columnDef.header, header.getContext())
+                          )}
+                        </Table.ColumnHeaderCell>
+                      ))}
+                    </Table.Row>
+                  ))}
+                </Table.Header>
+                <Table.Body>
+                  {isError && !data ? (
+                    <Table.Row>
+                      <Table.Cell colSpan={6} className="py-8 text-center">
+                        <p className="mb-3 text-sm text-neutral-subtle">Unable to load domains.</p>
+                        <Button variant="outline" color="neutral" onClick={() => refetch()}>
+                          Retry
+                        </Button>
+                      </Table.Cell>
+                    </Table.Row>
+                  ) : isLoadingResults || isWaitingForStatusFilter ? (
+                    <OrganizationDomainsSkeletonRows />
+                  ) : !visibleDomains.length ? (
+                    <Table.Row>
+                      <Table.Cell colSpan={6} className="py-8 text-center text-sm text-neutral-subtle">
+                        {getEmptyMessage({
+                          status: pageDomains.length ? filters.status : '',
+                          filtered: Boolean(search || projectId),
+                          page: filters.page,
+                        })}
+                      </Table.Cell>
+                    </Table.Row>
+                  ) : (
+                    table
+                      .getRowModel()
+                      .rows.map((row) => (
+                        <OrganizationDomainRow
+                          key={row.id}
+                          domain={row.original}
+                          selected={row.getIsSelected()}
+                          selectionDisabled={isFetching || !row.getCanSelect()}
+                          dnsStatus={getDnsStatus(row.original)}
+                          dnsChecking={isCheckingDomain(row.original)}
+                          onCheckDns={() => checkDomain(row.original)}
+                          onSelectionChange={(selected) => row.toggleSelected(selected)}
+                        />
+                      ))
+                  )}
+                </Table.Body>
+              </Table.Root>
+            </div>
           </div>
           <Pagination
             pageSize={String(filters.pageSize)}

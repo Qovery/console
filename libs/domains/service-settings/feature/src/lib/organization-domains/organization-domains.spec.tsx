@@ -48,6 +48,8 @@ jest.mock('@qovery/shared/util-hooks', () => {
   }
 })
 const mockRecheck = jest.fn()
+const mockCheckDomain = jest.fn()
+let mockCheckingDomains = new Set<string>()
 let mockIsCheckingDns = false
 let mockDnsRefreshFailed = false
 let mockDnsStatuses = new Map<string, { status: string; details: string[] }>()
@@ -59,8 +61,10 @@ jest.mock('../hooks/use-organization-domain-dns-statuses/use-organization-domain
       getStatus: ({ environment_id, domain }: OrganizationCustomDomainResponse) =>
         mockDnsStatuses.get(`${environment_id}:${domain}`),
       isChecking: mockIsCheckingDns,
+      isCheckingDomain: ({ domain }: OrganizationCustomDomainResponse) => mockCheckingDomains.has(domain),
       refreshFailed: mockDnsRefreshFailed,
       recheck: mockRecheck,
+      checkDomain: mockCheckDomain,
     }
   },
 }))
@@ -73,11 +77,15 @@ jest.mock('./organization-domain-row', () => ({
     selected,
     onSelectionChange,
     dnsStatus,
+    dnsChecking,
+    onCheckDns,
   }: {
     domain: OrganizationCustomDomainResponse
     selected: boolean
     onSelectionChange: (selected: boolean) => void
     dnsStatus?: { status: string }
+    dnsChecking?: boolean
+    onCheckDns?: () => void
   }) => (
     <tr>
       <td>
@@ -88,7 +96,10 @@ jest.mock('./organization-domain-row', () => ({
         />
         {domain.domain}
       </td>
-      <td>{`DNS of ${domain.domain}: ${dnsStatus?.status ?? 'loading'}`}</td>
+      <td>{`DNS of ${domain.domain}: ${dnsChecking ? 'checking' : dnsStatus?.status ?? 'loading'}`}</td>
+      <td>
+        <button type="button" onClick={onCheckDns}>{`Check DNS of ${domain.domain}`}</button>
+      </td>
     </tr>
   ),
 }))
@@ -116,6 +127,8 @@ let mockState = { data: result, isLoading: false, isFetching: false, isPreviousD
 beforeEach(() => {
   mockList.mockClear()
   mockDnsStatuses = new Map()
+  mockCheckDomain.mockReset()
+  mockCheckingDomains = new Set()
   mockIsCheckingDns = false
   mockDnsRefreshFailed = false
   mockSearch = {}
@@ -368,19 +381,20 @@ it('does not bring back the selection of a page when returning to it', async () 
   expect(actionBar()).not.toBeInTheDocument()
 })
 
-it('rechecks the DNS of the page from the table header', async () => {
-  const { userEvent } = renderWithProviders(<OrganizationDomainsContent />)
-  await userEvent.click(screen.getByRole('button', { name: 'Check DNS records' }))
-  expect(mockRecheck).toHaveBeenCalledTimes(1)
+it('shows the statuses loading and no counts while the page is checked', () => {
+  // The hook gives no status while the page is checked.
+  mockIsCheckingDns = true
+  renderWithProviders(<OrganizationDomainsContent />)
+  expect(screen.getByText('DNS of app.example.com: loading')).toBeInTheDocument()
+  expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
+  expect(screen.queryByRole('group', { name: 'DNS status on this page' })).not.toBeInTheDocument()
 })
 
-it('says the DNS check runs and keeps the statuses already known meanwhile', () => {
-  mockIsCheckingDns = true
+it('keeps the counts of a domain checked on its own until its result arrives', () => {
   mockDnsStatuses = new Map([['env:app.example.com', { status: 'failing', details: [] }]])
+  mockCheckingDomains = new Set(['app.example.com'])
   renderWithProviders(<OrganizationDomainsContent />)
-  expect(screen.getByRole('button', { name: 'Check DNS records' })).toBeDisabled()
-  expect(screen.getByRole('status')).toHaveTextContent('Checking DNS…')
-  expect(screen.getByText('DNS of app.example.com: failing')).toBeInTheDocument()
+  expect(screen.getByText('DNS of app.example.com: checking')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: '1 failing' })).toBeInTheDocument()
 })
 
@@ -396,10 +410,21 @@ it.each([
   expect(mockDnsStatusesOptions).toHaveBeenLastCalledWith({ enabled })
 })
 
-it('disables the DNS check on a page without domains', () => {
-  mockState = { ...mockState, data: { results: [], total_count: 0 } }
+it('has no page-wide DNS check: domains are checked from their row', () => {
   renderWithProviders(<OrganizationDomainsContent />)
-  expect(screen.getByRole('button', { name: 'Check DNS records' })).toBeDisabled()
+  expect(screen.queryByRole('button', { name: 'Check DNS records' })).not.toBeInTheDocument()
+})
+
+it('checks the DNS of one domain from its row', async () => {
+  mockDnsStatuses = new Map([['env:app.example.com', { status: 'failing', details: [] }]])
+  const { rerender, userEvent } = renderWithProviders(<OrganizationDomainsContent />)
+  await userEvent.click(screen.getByRole('button', { name: 'Check DNS of app.example.com' }))
+  expect(mockCheckDomain).toHaveBeenCalledWith(result.results[0])
+  expect(mockRecheck).not.toHaveBeenCalled()
+
+  mockCheckingDomains = new Set(['app.example.com'])
+  rerender(<OrganizationDomainsContent />)
+  expect(screen.getByText('DNS of app.example.com: checking')).toBeInTheDocument()
 })
 
 it('shows an indeterminate page checkbox for partial selection and selects only visible rows', async () => {

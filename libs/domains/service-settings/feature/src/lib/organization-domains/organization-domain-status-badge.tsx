@@ -16,8 +16,18 @@ export function OrganizationDomainStatusBadge({ status, className }: { status: D
   const { label, color, iconName } = DOMAIN_DNS_STATUS_DISPLAY[status]
   return (
     <Badge variant="surface" color={color} className={twMerge('gap-1 rounded-md font-medium', className)}>
-      <Icon iconName={iconName} iconStyle="solid" className="text-[12px]" />
+      <Icon iconName={iconName} iconStyle="regular" className="text-[12px]" />
       {label}
+    </Badge>
+  )
+}
+
+// Shown in place of a status while the DNS is checked.
+export function OrganizationDomainLoadingBadge() {
+  return (
+    <Badge variant="surface" color="sky" className="gap-1 rounded-md font-medium">
+      <Icon iconName="loader" iconStyle="regular" className="animate-spin text-[12px]" />
+      Loading…
     </Badge>
   )
 }
