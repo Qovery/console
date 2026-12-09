@@ -16,7 +16,7 @@ import {
   discountsUpTo,
   toggleDiscount,
 } from './discount-rules'
-import { amount, localDate } from './format'
+import { amount, invoiceAmount, localDate } from './format'
 import { invoiceDetailsCSV, lineKindLabel, matchesStatus, usageCoverageText, usageDays } from './invoice-rules'
 import { changeKind } from './subscription-rules'
 import { buildDuration, buildRange, buildServiceRows, buildSizeColor } from './usage-rules'
@@ -194,6 +194,12 @@ describe('dates, amounts and plan changes', () => {
     expect(localDate('2026-11-01T00:00:00Z', 'en-US')).toBe('Nov 1, 2026')
     expect(localDate(null)).toBe('')
     expect(amount(98144, 'USD', 'en-US')).toBe('$981.44')
+  })
+
+  it('should show USD as $ on invoices and preserve local formatting and other currency symbols', () => {
+    expect(invoiceAmount(123456, 'USD', 'en-GB')).toBe('$1,234.56')
+    expect(invoiceAmount(-3270, 'USD', 'de-DE')).toBe('-32,70\u00a0$')
+    expect(invoiceAmount(3270, 'CAD', 'en-GB')).toBe('CA$32.70')
   })
 
   it('should describe a plan or billing period change', () => {
