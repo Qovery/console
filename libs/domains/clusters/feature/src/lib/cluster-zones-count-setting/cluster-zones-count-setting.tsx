@@ -124,39 +124,34 @@ export function ClusterZonesCountSetting({ cloudProvider, isProduction }: Cluste
                   const isOptionDisabled = isProduction && option.value === '1'
                   const itemId = `${titleId}-${option.value}`
                   const descriptionId = `${itemId}-description`
-                  // The tooltip trigger stays outside the <label>, so the radio is named by its option text only
                   return (
                     <div
                       key={option.value}
-                      className={`flex items-start gap-3 ${isOptionDisabled ? 'opacity-70' : ''}`}
+                      className={`relative flex items-start gap-3 ${isOptionDisabled ? 'cursor-default opacity-70' : ''}`}
                     >
                       <RadioGroup.Item
                         id={itemId}
                         value={option.value}
                         disabled={isOptionDisabled}
                         aria-describedby={descriptionId}
-                        className="mt-0.5 shrink-0"
+                        className="mt-0.5 shrink-0 disabled:pointer-events-none"
                       />
                       <div className="flex flex-col gap-0.5 text-sm">
-                        <div className="flex items-center gap-1">
+                        <Tooltip
+                          content={PRODUCTION_MIN_ZONES_REASON}
+                          disabled={!isOptionDisabled}
+                          side="right"
+                          classNameTrigger="after:absolute after:inset-0"
+                          classNameContent="max-w-[min(18rem,calc(100vw-2rem))]"
+                        >
                           <label
                             htmlFor={itemId}
-                            className={`font-medium text-neutral ${isOptionDisabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+                            tabIndex={isOptionDisabled ? 0 : undefined}
+                            className={`self-start font-medium text-neutral ${isOptionDisabled ? 'cursor-default' : 'cursor-pointer'}`}
                           >
                             {option.label}
                           </label>
-                          {isOptionDisabled && (
-                            <Tooltip content={PRODUCTION_MIN_ZONES_REASON}>
-                              <button
-                                type="button"
-                                aria-label={`Why ${option.label} is not available`}
-                                className="shrink-0 cursor-help text-neutral-subtle"
-                              >
-                                <Icon iconName="info-circle" iconStyle="regular" />
-                              </button>
-                            </Tooltip>
-                          )}
-                        </div>
+                        </Tooltip>
                         <span id={descriptionId} className="text-neutral-subtle">
                           {option.description}
                         </span>

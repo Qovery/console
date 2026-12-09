@@ -55,7 +55,7 @@ describe('ClusterZonesCountSetting', () => {
     expect(screen.getByRole('radio', { name: /3 zones/ })).toBeChecked()
     expect(screen.getByRole('radio', { name: '1 zone' })).toBeDisabled()
     expect(screen.getByText('Production clusters run in at least 2 zones.')).toBeInTheDocument()
-    await userEvent.hover(screen.getByRole('button', { name: 'Why 1 zone is not available' }))
+    await userEvent.hover(screen.getByText('1 zone', { exact: true }))
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
       'Production clusters need at least 2 zones so they can keep running if one zone goes down.'
     )
