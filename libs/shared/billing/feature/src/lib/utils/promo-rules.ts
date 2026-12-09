@@ -12,8 +12,10 @@ export function promotionLine(p: Pick<Promotion, 'summary' | 'ends_at'>, locale?
  */
 export function promoErrorText(code: string, message: string, retryAfter?: number): string {
   switch (code) {
-    case 'PROMO_CODE_RATE_LIMITED':
-      return `Too many codes that do not exist were tried. Try again in ${Math.max(1, Math.ceil((retryAfter ?? 900) / 60))} minutes.`
+    case 'PROMO_CODE_RATE_LIMITED': {
+      const minutes = Math.max(1, Math.ceil((retryAfter ?? 900) / 60))
+      return `Too many codes that do not exist were tried. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`
+    }
     case 'BILLING_ROLE_REQUIRED':
       return 'Only an Owner, Admin or Billing Manager of this organization can use a promo code.'
     case 'QOVERY_ADMIN_READ_ONLY':

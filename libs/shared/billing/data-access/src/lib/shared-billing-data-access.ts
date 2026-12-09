@@ -45,6 +45,8 @@ import {
   type PlanOptions,
   type PromoCodePreview,
   type PromoCodeRedeemed,
+  type Promotion,
+  PromotionThenKindEnum,
   type Proposals,
   type PublicPlans,
   type Reactivation,
@@ -75,7 +77,26 @@ export class BillingError extends Error {
   }
 }
 
+const promotionSchema = z.object({
+  code: z.string(),
+  summary: z.string(),
+  plan: z.string(),
+  plan_name: z.string(),
+  percent_off: z.number(),
+  months: z.number(),
+  grants: z.array(
+    z.object({ sku: z.string(), name: z.string(), value: z.union([z.boolean(), z.number(), z.string()]) })
+  ),
+  starts_at: z.string(),
+  ends_at: z.string(),
+  then: z.object({ kind: z.enum(PromotionThenKindEnum), plan: z.string(), plan_name: z.string(), detail: z.string() }),
+}) satisfies z.ZodType<Promotion>
+
+const promoPreviewSchema = z.object({ eligible: z.boolean(), promotion: promotionSchema })
+const promoRedeemedSchema = z.object({ redeemed: z.boolean(), promotion: promotionSchema })
+
 const billingUsageSchema = z.object({
+  promotion: promotionSchema.nullish(),
   access: z.enum(['member', 'billing', 'demo']),
   plan: z.object({ name: z.string() }),
   billing: z.object({
@@ -283,6 +304,16 @@ async function billingData<T>(request: Promise<AxiosResponse<T>>): Promise<T> {
   )
 }
 
+async function validatedBillingData<T>(
+  request: Promise<AxiosResponse<T>>,
+  schema: z.ZodType,
+  label: string
+): Promise<T> {
+  const data = await billingData(request)
+  if (!schema.safeParse(data).success) throw new BillingError(502, 'INVALID_RESPONSE', `Invalid ${label} response`)
+  return data
+}
+
 export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOptions): PricingClient {
   const basePath = pricingApiUrl.replace(/\/$/, '')
   const configuration = new Configuration({ basePath, accessToken: getToken ? async () => getToken() : undefined })
@@ -291,13 +322,8 @@ export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOp
   return {
     mode: 'live',
     publicPlans: () => billingData(api.publicPlans()),
-    async billingUsage(organizationId) {
-      const data = await billingData(api.billingUsage({ organizationId }))
-      if (!billingUsageSchema.safeParse(data).success) {
-        throw new BillingError(502, 'INVALID_RESPONSE', 'Invalid billing usage response')
-      }
-      return data
-    },
+    billingUsage: (organizationId) =>
+      validatedBillingData(api.billingUsage({ organizationId }), billingUsageSchema, 'billing usage'),
     spendLimits: (org) => billingData(api.spendLimits({ organizationId: org })),
     planOptions: (org) => billingData(api.planOptions({ organizationId: org })),
     quotePlanChange: (org, plan, period) =>
@@ -312,9 +338,17 @@ export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOp
         api.keepSignupTrial({ organizationId: org, keepSignupTrialRequest: { keep, accept_auto_charge: accept } })
       ),
     previewPromoCode: (org, code) =>
-      billingData(api.previewPromoCode({ organizationId: org, promoCodeRequest: { code } })),
+      validatedBillingData(
+        api.previewPromoCode({ organizationId: org, promoCodeRequest: { code } }),
+        promoPreviewSchema,
+        'promo code preview'
+      ),
     redeemPromoCode: (org, code) =>
-      billingData(api.redeemPromoCode({ organizationId: org, promoCodeRequest: { code } })),
+      validatedBillingData(
+        api.redeemPromoCode({ organizationId: org, promoCodeRequest: { code } }),
+        promoRedeemedSchema,
+        'promo code redemption'
+      ),
     cancellation: (org) => billingData(api.cancellation({ organizationId: org })),
     cancel: (org, request) => billingData(api.cancel({ organizationId: org, cancelRequest: request })),
     keepSubscription: (org) => billingData(api.keepSubscription({ organizationId: org })),

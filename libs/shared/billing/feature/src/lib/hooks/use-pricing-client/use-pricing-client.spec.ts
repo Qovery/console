@@ -46,7 +46,16 @@ describe('usePricingClient', () => {
   it('should keep the promo code calls for the billing settings', async () => {
     const { result } = renderHook(() => usePricingClient())
 
-    await result.current.previewPromoCode?.('org-1', 'ALANHACK2026')
+    adapter.mockImplementationOnce(async (config) => ({
+      config,
+      status: 404,
+      statusText: 'Not Found',
+      headers: {},
+      data: { code: 'PROMO_CODE_NOT_FOUND' },
+    }))
+    await expect(result.current.previewPromoCode?.('org-1', 'ALANHACK2026')).rejects.toMatchObject({
+      code: 'PROMO_CODE_NOT_FOUND',
+    })
 
     const [config] = adapter.mock.calls[0]
     expect(result.current.redeemPromoCode).toEqual(expect.any(Function))
