@@ -16,7 +16,9 @@ export function ClusterGeneralSettings(props: ClusterGeneralSettingsProps) {
 
   const metricsEnabled = watch('metrics_parameters.enabled')
   const cloudProvider = watch('cloud_provider')
-  const showZonesCountHint = !fromDetail && isZonesCountProvider(cloudProvider)
+  const installationType = watch('installation_type')
+  // Only managed clusters get the zones count setting (EKS Anywhere and self-managed never ask for it)
+  const showZonesCountHint = !fromDetail && installationType === 'MANAGED' && isZonesCountProvider(cloudProvider)
 
   return (
     <div>

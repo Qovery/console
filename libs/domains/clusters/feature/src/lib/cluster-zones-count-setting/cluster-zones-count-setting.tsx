@@ -2,7 +2,7 @@ import { type CloudProviderEnum } from 'qovery-typescript-axios'
 import { useId } from 'react'
 import { Controller, useFormContext } from 'react-hook-form'
 import { type ClusterResourcesData } from '@qovery/shared/interfaces'
-import { BlockContent, Callout, Icon, RadioGroup } from '@qovery/shared/ui'
+import { BlockContent, Callout, Icon, RadioGroup, Tooltip } from '@qovery/shared/ui'
 
 type ZonesCount = '1' | '2' | '3'
 
@@ -11,6 +11,8 @@ export const DEFAULT_NON_PRODUCTION_ZONES_COUNT = '2'
 // Production clusters start on 3 zones and can go down to 2, never 1: a zone outage would stop them
 export const DEFAULT_PRODUCTION_ZONES_COUNT = '3'
 const MAX_ZONES_COUNT = '3'
+const PRODUCTION_MIN_ZONES_REASON =
+  'Production clusters need at least 2 zones so they can keep running if one zone goes down.'
 
 const ZONES_COUNT_OPTIONS: { value: ZonesCount; label: string; description: string }[] = [
   {
@@ -85,8 +87,8 @@ export interface ClusterZonesCountSettingProps {
 
 /**
  * Number of availability zones the cluster nodes run in (`cluster.zones_count`). Production clusters run in 2 or 3 zones
- * (1 zone is disabled, with the reason); when fewer zones are not possible at all, the choice stays visible but
- * disabled, with the reason.
+ * (1 zone is disabled, with the reason). Hidden where the number of zones can't change: providers without the setting,
+ * and AWS without Karpenter.
  */
 export function ClusterZonesCountSetting({ cloudProvider, isProduction }: ClusterZonesCountSettingProps) {
   const { control, watch } = useFormContext<ClusterResourcesData>()
@@ -94,14 +96,9 @@ export function ClusterZonesCountSetting({ cloudProvider, isProduction }: Cluste
   const titleId = useId()
   const reasonId = useId()
 
-  if (!isZonesCountProvider(cloudProvider)) {
+  if (!supportsFewerZones(cloudProvider, isKarpenterEnabled)) {
     return null
   }
-
-  const lockedReason = !supportsFewerZones(cloudProvider, isKarpenterEnabled)
-    ? 'Fewer zones require Karpenter. Enable it above to choose another number of zones.'
-    : undefined
-  const reason = lockedReason ?? (isProduction ? 'Production clusters run in at least 2 zones.' : undefined)
 
   return (
     <BlockContent title="Availability zones" className="mb-0">
@@ -118,14 +115,13 @@ export function ClusterZonesCountSetting({ cloudProvider, isProduction }: Cluste
               </p>
               <RadioGroup.Root
                 aria-labelledby={titleId}
-                aria-describedby={reason ? reasonId : undefined}
-                value={lockedReason ? MAX_ZONES_COUNT : selected}
+                aria-describedby={isProduction ? reasonId : undefined}
+                value={selected}
                 onValueChange={field.onChange}
-                disabled={Boolean(lockedReason)}
                 className="flex flex-col gap-3"
               >
                 {ZONES_COUNT_OPTIONS.map((option) => {
-                  const isOptionDisabled = Boolean(lockedReason) || (isProduction && option.value === '1')
+                  const isOptionDisabled = isProduction && option.value === '1'
                   return (
                     <label
                       key={option.value}
@@ -133,39 +129,54 @@ export function ClusterZonesCountSetting({ cloudProvider, isProduction }: Cluste
                     >
                       <RadioGroup.Item value={option.value} disabled={isOptionDisabled} className="mt-0.5 shrink-0" />
                       <span className="flex flex-col gap-0.5 text-sm">
-                        <span className="font-medium text-neutral">{option.label}</span>
+                        <span className="flex items-center gap-1 font-medium text-neutral">
+                          {option.label}
+                          {isOptionDisabled && (
+                            <Tooltip content={PRODUCTION_MIN_ZONES_REASON}>
+                              <button
+                                type="button"
+                                aria-label={`Why ${option.label} is not available`}
+                                className="shrink-0 cursor-help font-normal text-neutral-subtle"
+                                onClick={(e) => {
+                                  e.preventDefault()
+                                  e.stopPropagation()
+                                }}
+                              >
+                                <Icon iconName="info-circle" iconStyle="regular" />
+                              </button>
+                            </Tooltip>
+                          )}
+                        </span>
                         <span className="text-neutral-subtle">{option.description}</span>
                       </span>
                     </label>
                   )
                 })}
               </RadioGroup.Root>
-              {reason && (
+              {isProduction && (
                 <p id={reasonId} className="text-sm text-neutral-subtle">
-                  {reason}
+                  Production clusters run in at least 2 zones.
                 </p>
               )}
-              {(cloudProvider === 'AZURE' || (cloudProvider === 'AWS' && !lockedReason)) && (
+              {(cloudProvider === 'AZURE' || cloudProvider === 'AWS') && (
                 <p className="text-sm text-neutral-subtle">
                   {cloudProvider === 'AWS'
                     ? 'With static IPs on a VPC managed by Qovery (next step), each zone also gets its own NAT gateway and egress IP.'
                     : 'Each zone gets its own NAT gateway and egress IP.'}
                 </p>
               )}
-              {!lockedReason && (
-                <Callout.Root color="yellow">
-                  <Callout.Icon>
-                    <Icon iconName="triangle-exclamation" iconStyle="regular" />
-                  </Callout.Icon>
-                  <Callout.Text>
-                    <Callout.TextDescription>
-                      {selected === '1'
-                        ? "You can't change the number of zones after the cluster is created, and a cluster with 1 zone can't become a production cluster. Either change means creating a new cluster."
-                        : "You can't change the number of zones after the cluster is created. Changing it means creating a new cluster."}
-                    </Callout.TextDescription>
-                  </Callout.Text>
-                </Callout.Root>
-              )}
+              <Callout.Root color="yellow">
+                <Callout.Icon>
+                  <Icon iconName="triangle-exclamation" iconStyle="regular" />
+                </Callout.Icon>
+                <Callout.Text>
+                  <Callout.TextDescription>
+                    {selected === '1'
+                      ? "You can't change the number of zones after the cluster is created, and a cluster with 1 zone can't become a production cluster. Either change means creating a new cluster."
+                      : "You can't change the number of zones after the cluster is created. Changing it means creating a new cluster."}
+                  </Callout.TextDescription>
+                </Callout.Text>
+              </Callout.Root>
             </div>
           )
         }}

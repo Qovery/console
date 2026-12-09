@@ -67,7 +67,12 @@ describe('ClusterGeneralSettings', () => {
     (cloudProvider) => {
       renderWithProviders(
         wrapWithReactHookForm<ClusterGeneralData>(<ClusterGeneralSettings {...props} />, {
-          defaultValues: { name: 'test', production: false, cloud_provider: cloudProvider } as ClusterGeneralData,
+          defaultValues: {
+            name: 'test',
+            production: false,
+            cloud_provider: cloudProvider,
+            installation_type: 'MANAGED',
+          } as ClusterGeneralData,
         })
       )
       expect(screen.getByText(/Production clusters run in at least 2 availability zones/)).toBeInTheDocument()
@@ -77,10 +82,33 @@ describe('ClusterGeneralSettings', () => {
   it('should keep the original production description on GCP', () => {
     renderWithProviders(
       wrapWithReactHookForm<ClusterGeneralData>(<ClusterGeneralSettings {...props} />, {
-        defaultValues: { name: 'test', production: false, cloud_provider: 'GCP' } as ClusterGeneralData,
+        defaultValues: {
+          name: 'test',
+          production: false,
+          cloud_provider: 'GCP',
+          installation_type: 'MANAGED',
+        } as ClusterGeneralData,
       })
     )
     expect(screen.getByText('Actions on productions clusters will be more restricted')).toBeInTheDocument()
     expect(screen.queryByText(/availability zones/)).not.toBeInTheDocument()
   })
+
+  it.each(['PARTIALLY_MANAGED', 'SELF_MANAGED'] as const)(
+    'should keep the original production description on an AWS %s cluster',
+    (installationType) => {
+      renderWithProviders(
+        wrapWithReactHookForm<ClusterGeneralData>(<ClusterGeneralSettings {...props} />, {
+          defaultValues: {
+            name: 'test',
+            production: false,
+            cloud_provider: 'AWS',
+            installation_type: installationType,
+          } as ClusterGeneralData,
+        })
+      )
+      expect(screen.getByText('Actions on productions clusters will be more restricted')).toBeInTheDocument()
+      expect(screen.queryByText(/availability zones/)).not.toBeInTheDocument()
+    }
+  )
 })

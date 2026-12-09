@@ -55,16 +55,18 @@ describe('ClusterZonesCountSetting', () => {
     expect(screen.getByRole('radio', { name: /3 zones/ })).toBeChecked()
     expect(screen.getByRole('radio', { name: /1 zone/ })).toBeDisabled()
     expect(screen.getByText('Production clusters run in at least 2 zones.')).toBeInTheDocument()
+    await userEvent.hover(screen.getByRole('button', { name: 'Why 1 zone is not available' }))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Production clusters need at least 2 zones so they can keep running if one zone goes down.'
+    )
     await userEvent.click(screen.getByRole('radio', { name: /2 zones/ }))
     expect(screen.getByRole('radio', { name: /2 zones/ })).toBeChecked()
     expect(screen.queryByText(/can't become a production cluster/)).not.toBeInTheDocument()
   })
 
-  it('should show 3 zones, disabled, on AWS without Karpenter', () => {
+  it('should hide on AWS without Karpenter and show once Karpenter is on', () => {
     const { unmount } = renderWithProviders(<Form cloudProvider="AWS" />)
-    expect(screen.getByRole('radio', { name: /3 zones/ })).toBeChecked()
-    expect(screen.getByRole('radio', { name: /2 zones/ })).toBeDisabled()
-    expect(screen.getByText(/Fewer zones require Karpenter/)).toBeInTheDocument()
+    expect(screen.queryByText('Availability zones')).not.toBeInTheDocument()
     unmount()
     renderWithProviders(<Form cloudProvider="AWS" karpenterEnabled />)
     expect(screen.getByRole('radio', { name: /2 zones/ })).toBeChecked()
