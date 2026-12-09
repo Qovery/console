@@ -93,7 +93,9 @@ exports[`renders the domains list 1`] = `
                       class="w-[118px]"
                     />
                   </colgroup>
-                  <thead>
+                  <thead
+                    class="!border-t-0"
+                  >
                     <tr
                       class="text-xs"
                     >

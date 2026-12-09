@@ -428,7 +428,9 @@ export function OrganizationDomainsContent() {
                   <col />
                   <col className="w-[118px]" />
                 </colgroup>
-                <Table.Header>
+                {/* The table's dividers start after the colgroup, so they would draw a line above the header, against
+                    the frame's top border. */}
+                <Table.Header className="!border-t-0">
                   {table.getHeaderGroups().map((headerGroup) => (
                     <Table.Row key={headerGroup.id} className="text-xs">
                       {headerGroup.headers.map((header) => (
