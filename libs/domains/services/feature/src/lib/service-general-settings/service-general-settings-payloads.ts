@@ -31,7 +31,12 @@ import {
 import { isJobGitSource } from '@qovery/shared/enums'
 import { type ApplicationGeneralData, type JobGeneralData } from '@qovery/shared/interfaces'
 import { parseCmd } from '@qovery/shared/util-js'
-import { buildEditServicePayload, convertAutoscalingResponseToRequest } from '@qovery/shared/util-services'
+import {
+  buildEditServicePayload,
+  convertAutoscalingResponseToRequest,
+  toJobKedaScheduleRequestFromResponse,
+  toJobScheduleRequest,
+} from '@qovery/shared/util-services'
 
 export interface HelmGeneralData
   extends Omit<HelmRequest, 'source' | 'ports' | 'values_override' | 'arguments' | 'timeout_sec'> {
@@ -261,6 +266,18 @@ export const handleJobSubmit = (
       return {
         cronjob: {
           ...cronjob,
+          entrypoint: data.image_entry_point,
+          arguments: data.cmd_arguments?.length ? parseCmd(data.cmd_arguments) : [],
+        },
+      }
+    })
+    .with({ job_type: 'KEDA' }, (kedaJob): JobRequest['schedule'] => {
+      const { keda } = kedaJob.schedule
+      // The KEDA settings must be sent back, or the API removes them
+      if (!keda) return toJobScheduleRequest(kedaJob)
+      return {
+        keda: {
+          ...toJobKedaScheduleRequestFromResponse(keda),
           entrypoint: data.image_entry_point,
           arguments: data.cmd_arguments?.length ? parseCmd(data.cmd_arguments) : [],
         },

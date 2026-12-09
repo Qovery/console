@@ -968,7 +968,7 @@ describe('SettingsBillingUsage', () => {
 })
 
 describe('pickConsoleCalls', () => {
-  it('should mount plan changes, cancellation, reactivation, prepaid credits, usage history, build usage, invoice details, discounts, paywalls, plan proposals, email preferences and bank transfer requests, and leave offers out', () => {
+  it('should mount plan changes, promo codes, cancellation, reactivation, prepaid credits, usage history, build usage, invoice details, discounts, paywalls, plan proposals, email preferences and bank transfer requests, and leave offers out', () => {
     const calls = pickConsoleCalls(
       createPricingClient({
         pricingApiUrl: 'https://billing-api.qovery.com',
@@ -981,6 +981,8 @@ describe('pickConsoleCalls', () => {
       'quotePlanChange',
       'changePlan',
       'keepPlan',
+      'previewPromoCode',
+      'redeemPromoCode',
       'cancellation',
       'cancel',
       'keepSubscription',

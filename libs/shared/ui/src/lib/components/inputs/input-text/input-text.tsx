@@ -21,6 +21,7 @@ export interface InputTextProps {
   onBlur?: FocusEventHandler<HTMLInputElement>
   hint?: ReactNode
   error?: string
+  errorId?: string
   disabled?: boolean
   readOnly?: boolean
   dataTestId?: string
@@ -40,6 +41,7 @@ export const InputText = forwardRef<HTMLInputElement, InputTextProps>(function I
     type = 'text',
     hint,
     error,
+    errorId,
     className = '',
     disabled,
     readOnly,
@@ -127,6 +129,8 @@ export const InputText = forwardRef<HTMLInputElement, InputTextProps>(function I
               ref={ref}
               name={name}
               id={label}
+              aria-describedby={error ? errorId : undefined}
+              aria-invalid={error ? true : undefined}
               className={twMerge(
                 'input__value',
                 !!rightElement && '!pr-9',
@@ -175,7 +179,11 @@ export const InputText = forwardRef<HTMLInputElement, InputTextProps>(function I
         )}
       </div>
       {hint && !error && <p className="mt-0.5 px-3 text-xs text-neutral-subtle">{hint}</p>}
-      {error && <p className="mt-0.5 px-3 text-xs text-negative">{error}</p>}
+      {error && (
+        <p id={errorId} className="mt-0.5 px-3 text-xs text-negative">
+          {error}
+        </p>
+      )}
     </div>
   )
 })

@@ -510,6 +510,43 @@ const mapping = {
       label: 'Create a new cronjob',
     },
   ],
+  // The Job card: the job runs on a schedule (cron) or on environment changes (lifecycle)
+  '/organization/:organizationId/project/:projectId/environment/:environmentId/create/job/general': [
+    {
+      link: 'https://www.qovery.com/docs/configuration/cronjob#creating-a-cron-job',
+      label: 'Create a new cronjob',
+    },
+    {
+      link: 'https://www.qovery.com/docs/configuration/lifecycle-job#creating-a-lifecycle-job',
+      label: 'Create a new lifecycle job',
+    },
+    {
+      link: 'https://www.qovery.com/docs/configuration/organization/labels-annotations/',
+      label: 'How to create and apply my annotations and labels?',
+    },
+  ],
+  '/organization/:organizationId/project/:projectId/environment/:environmentId/create/job/configure': [
+    {
+      link: 'https://www.qovery.com/docs/configuration/cronjob/#job-configuration',
+      label: 'Configure my cronjob',
+    },
+    {
+      link: 'https://www.qovery.com/docs/configuration/lifecycle-job/#job-configuration',
+      label: 'Configure my lifecycle job',
+    },
+  ],
+  '/organization/:organizationId/project/:projectId/environment/:environmentId/create/job/resources': [
+    {
+      link: 'https://www.qovery.com/docs/configuration/cronjob/#resources',
+      label: 'Configure the number of CPUs and the amount of RAM that your job needs',
+    },
+  ],
+  '/organization/:organizationId/project/:projectId/environment/:environmentId/create/job/variable': [
+    {
+      link: 'https://www.qovery.com/docs/configuration/environment-variables#environment-variables',
+      label: 'How to manage my environment variables?',
+    },
+  ],
   '/organization/:organizationId/project/:projectId/environment/:environmentId/create/helm/general': [
     {
       link: 'https://www.qovery.com/docs/configuration/helm#creating-a-helm-service',
@@ -1040,6 +1077,22 @@ const tanstackRouteAliases: Array<{ pattern: string; target: MappingPath }> = [
     pattern:
       '/organization/:organizationId/project/:projectId/environment/:environmentId/service/create/cron-job/summary',
     target: '/organization/:organizationId/project/:projectId/environment/:environmentId/create/cron-job/post',
+  },
+  {
+    pattern: '/organization/:organizationId/project/:projectId/environment/:environmentId/service/create/job/general',
+    target: '/organization/:organizationId/project/:projectId/environment/:environmentId/create/job/general',
+  },
+  {
+    pattern: '/organization/:organizationId/project/:projectId/environment/:environmentId/service/create/job/configure',
+    target: '/organization/:organizationId/project/:projectId/environment/:environmentId/create/job/configure',
+  },
+  {
+    pattern: '/organization/:organizationId/project/:projectId/environment/:environmentId/service/create/job/resources',
+    target: '/organization/:organizationId/project/:projectId/environment/:environmentId/create/job/resources',
+  },
+  {
+    pattern: '/organization/:organizationId/project/:projectId/environment/:environmentId/service/create/job/variables',
+    target: '/organization/:organizationId/project/:projectId/environment/:environmentId/create/job/variable',
   },
   {
     pattern: '/organization/:organizationId/project/:projectId/environment/:environmentId/service/create/helm/general',

@@ -83,6 +83,68 @@ describe('InvoicesPage', () => {
     expect(screen.getByText('INV-1')).toBeInTheDocument()
   })
 
+  it('should show what Qovery credited on an invoice, and when', async () => {
+    // credit_notes and credited come with pricing-api SDK 0.1.8: spread in so an older pin still compiles.
+    const credited = {
+      ...invoice({ id: 'INV-7' }),
+      credited: 3270,
+      credit_notes: [{ id: 'CN-1', amount: 3270, date: '2026-12-08T10:00:00Z', status: 'refund_due' }],
+    }
+    const invoices = jest.fn().mockResolvedValue({ ...invoicePage, invoices: [credited, invoice({ id: 'INV-1' })] })
+    renderWithProviders(
+      <InvoicesPage organizationId="org-1" client={client({ invoices })} access="billing" alerts={false} />
+    )
+
+    expect(await screen.findByText('−$32.70 credited')).toBeInTheDocument()
+    expect(screen.getByText('$32.70 issued as account credit · Dec 8, 2026')).toBeInTheDocument()
+    // Only the credited invoice has a credit line: the other one (INV-1) shows none.
+    expect(screen.getAllByText(/issued as account credit/)).toHaveLength(1)
+  })
+
+  it('should show the credit notes in the invoice details, and nothing when none', async () => {
+    const credited = {
+      ...invoice({ id: 'INV-7' }),
+      credited: 3270,
+      credit_notes: [{ id: 'CN-1', amount: 3270, date: '2026-12-08T10:00:00Z', status: 'refund_due' }],
+    }
+    const detailsOf = (inv: CustomerInvoice & { credited?: number; credit_notes?: unknown[] }) => ({
+      ...inv,
+      period_from: null,
+      period_to: null,
+      subtotal: inv.total,
+      discounts: 0,
+      discount_lines: [],
+      tax: 0,
+      lines: [],
+      billing_channel: 'chargebee',
+      actions_available: true,
+      notes: [],
+    })
+    const invoices = jest.fn().mockResolvedValue({ ...invoicePage, invoices: [credited, invoice({ id: 'INV-1' })] })
+    const details = jest.fn((_org: string, id: string) =>
+      Promise.resolve(detailsOf(id === 'INV-7' ? credited : invoice({ id: 'INV-1' })))
+    )
+    const { userEvent } = renderWithProviders(
+      <InvoicesPage
+        organizationId="org-1"
+        client={client({ invoices, invoice: details } as unknown as Partial<PricingClient>)}
+        access="billing"
+        alerts={false}
+      />
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Details of invoice INV-7' }))
+    expect(await screen.findByText('1 credit note · $32.70')).toBeInTheDocument()
+    expect(screen.getAllByText('$32.70 issued as account credit · Dec 8, 2026')).toHaveLength(2)
+
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(await screen.findByRole('button', { name: 'Details of invoice INV-1' }))
+    expect(await screen.findByRole('heading', { name: /Invoice INV-1/ })).toBeInTheDocument()
+    // Its details are loaded (no lines in this fixture), so a missing callout means none, not not yet.
+    expect(await screen.findByText(/This invoice has no line detail/)).toBeInTheDocument()
+    expect(screen.queryByText(/^(?:\d+ credit notes?|Credit notes) · /i)).not.toBeInTheDocument()
+  })
+
   it('should pass the next offset and avoid duplicate invoices across pages', async () => {
     const invoices = jest
       .fn()
@@ -291,6 +353,111 @@ describe('BillingSettingsPage', () => {
     expect(screen.getByText('No payment method on file.')).toBeInTheDocument()
     expect(screen.queryByText(/Add a card so invoices are paid automatically/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add a payment method' })).toBeInTheDocument()
+  })
+
+  it('should read the usage once for the access and the promo code card', async () => {
+    const billingUsage = jest.fn().mockResolvedValue({ access: 'billing' })
+    const promo = client({
+      billingUsage,
+      previewPromoCode: jest.fn(),
+      redeemPromoCode: jest.fn(),
+    })
+    renderWithProviders(<BillingSettingsPage organizationId="org-1" client={promo} alerts={false} />)
+
+    expect(await screen.findByText('Redeem a code')).toBeInTheDocument()
+    expect(billingUsage).toHaveBeenCalledTimes(1)
+  })
+
+  it('should let the owner of an organization with no billing account yet redeem a first code', async () => {
+    const promotion = {
+      code: 'AIHEALTHHACK2026',
+      summary: '3 months of Starter free',
+      plan: 'STARTER_2026',
+      plan_name: 'Starter',
+      percent_off: 100,
+      months: 3,
+      grants: [],
+      starts_at: '2026-12-07T10:00:00Z',
+      ends_at: '2027-03-07T10:00:00Z',
+      then: { kind: 'free' as const, plan: 'FREE_2026', plan_name: 'Free', detail: 'Then the Free plan.' },
+    }
+    let linked = false
+    const billingUsage = jest.fn(async () => {
+      if (!linked) throw new BillingError(404, 'ORGANIZATION_NOT_LINKED', 'organization org-1 has no billing plan yet')
+      return { access: 'billing', promotion }
+    })
+    const redeemPromoCode = jest.fn(async () => {
+      linked = true
+      return { redeemed: true, promotion }
+    })
+    const promo = client({
+      billingUsage,
+      previewPromoCode: jest.fn().mockResolvedValue({ eligible: true, promotion }),
+      redeemPromoCode,
+    })
+    const { userEvent } = renderWithProviders(
+      <BillingSettingsPage organizationId="org-1" client={promo} alerts={false} />
+    )
+
+    expect(await screen.findByText(/Billing is not set up for this organization yet/)).toBeInTheDocument()
+    expect(screen.queryByText('Billing access could not be loaded')).not.toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Promo code'), 'AIHEALTHHACK2026')
+    await userEvent.click(screen.getByRole('button', { name: 'Check code' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Redeem' }))
+
+    expect(redeemPromoCode).toHaveBeenCalledWith('org-1', 'AIHEALTHHACK2026')
+    expect(await screen.findByText('Active promotion')).toBeInTheDocument()
+    expect(await screen.findByText(/Visa ending in 4242/)).toBeInTheDocument()
+  })
+
+  it('should show a later failure to read billing instead of the unlinked page', async () => {
+    const promotion = {
+      code: 'AIHEALTHHACK2026',
+      summary: '3 months of Starter free',
+      plan: 'STARTER_2026',
+      plan_name: 'Starter',
+      percent_off: 100,
+      months: 3,
+      grants: [],
+      starts_at: '2026-12-07T10:00:00Z',
+      ends_at: '2027-03-07T10:00:00Z',
+      then: { kind: 'free' as const, plan: 'FREE_2026', plan_name: 'Free', detail: 'Then the Free plan.' },
+    }
+    let redeemed = false
+    const billingUsage = jest.fn(async () => {
+      if (redeemed) throw new BillingError(500, 'INTERNAL', 'pricing-api is down')
+      throw new BillingError(404, 'ORGANIZATION_NOT_LINKED', 'no billing plan')
+    })
+    const promo = client({
+      billingUsage,
+      previewPromoCode: jest.fn().mockResolvedValue({ eligible: true, promotion }),
+      redeemPromoCode: jest.fn(async () => {
+        redeemed = true
+        return { redeemed: true, promotion }
+      }),
+    })
+    const { userEvent } = renderWithProviders(
+      <BillingSettingsPage organizationId="org-1" client={promo} alerts={false} />
+    )
+
+    await userEvent.type(await screen.findByLabelText('Promo code'), 'AIHEALTHHACK2026')
+    await userEvent.click(screen.getByRole('button', { name: 'Check code' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Redeem' }))
+
+    expect(await screen.findByText('Billing access could not be loaded')).toBeInTheDocument()
+    expect(screen.queryByText(/Billing is not set up for this organization yet/)).not.toBeInTheDocument()
+  })
+
+  it('should keep the promo code field from a read-only Qovery admin of an unlinked organization', async () => {
+    const promo = client({
+      billingUsage: jest.fn().mockRejectedValue(new BillingError(404, 'ORGANIZATION_NOT_LINKED', 'no billing plan')),
+      previewPromoCode: jest.fn(),
+      redeemPromoCode: jest.fn(),
+    })
+    renderWithProviders(<BillingSettingsPage organizationId="org-1" client={promo} alerts={false} readOnly />)
+
+    expect(await screen.findByText('This organization is not linked to a billing account.')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Promo code')).not.toBeInTheDocument()
   })
 
   it('should say an internal organization has nothing to manage', async () => {

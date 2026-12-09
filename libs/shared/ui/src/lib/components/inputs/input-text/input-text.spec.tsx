@@ -24,6 +24,7 @@ describe('InputText', () => {
     let inputContainer = screen.getByLabelText('input-container')
 
     expect(inputContainer).toHaveClass('input--error')
+    expect(screen.getByRole('textbox')).toBeInvalid()
 
     props.error = ''
 
@@ -35,6 +36,7 @@ describe('InputText', () => {
     await userEvent.type(input, 'some new text value')
 
     expect(inputContainer).not.toHaveClass('input--error')
+    expect(input).toBeValid()
   })
 
   it('should update the value when typing', async () => {

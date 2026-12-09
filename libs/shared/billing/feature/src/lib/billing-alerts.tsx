@@ -13,7 +13,7 @@ import { Button, Callout, Icon } from '@qovery/shared/ui'
 import { useWireTransfer } from './hooks/use-wire-transfer/use-wire-transfer'
 import { type Access, isBillingAccess, useAccess } from './parts'
 import { cardState } from './utils/billing-settings-rules'
-import { amount } from './utils/format'
+import { invoiceAmount } from './utils/format'
 import { amountDue } from './utils/invoice-rules'
 
 export interface BillingAlertsProps {
@@ -83,7 +83,9 @@ export function BillingAlerts({
             <Icon iconName="circle-exclamation" iconStyle="regular" />
           </Callout.Icon>
           <Callout.Text>
-            <Callout.TextHeading>{due.map((d) => amount(d.amount, d.currency)).join(' + ')} is due</Callout.TextHeading>
+            <Callout.TextHeading>
+              {due.map((d) => invoiceAmount(d.amount, d.currency)).join(' + ')} is due
+            </Callout.TextHeading>
             Pay the unpaid invoice{due.reduce((n, d) => n + d.count, 0) > 1 ? 's' : ''} to keep deploying without
             interruption.
             {onNavigate && (

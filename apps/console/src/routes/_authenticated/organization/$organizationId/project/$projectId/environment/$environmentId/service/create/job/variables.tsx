@@ -3,13 +3,13 @@ import { StepVariables } from '@qovery/domains/service-job/feature'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
 
 export const Route = createFileRoute(
-  '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/cron-job/variables'
+  '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/job/variables'
 )({
   component: RouteComponent,
 })
 
 function RouteComponent() {
-  useDocumentTitle('Variables - Create Cron Job')
+  useDocumentTitle('Variables - Create Job')
 
   return <StepVariables />
 }

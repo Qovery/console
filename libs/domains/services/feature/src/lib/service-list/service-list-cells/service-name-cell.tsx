@@ -54,6 +54,10 @@ export function ServiceNameCell({ service, environment }: { service: AnyService;
                   ({ schedule }) =>
                     `Triggered: ${formatCronExpression(schedule.cronjob?.scheduled_at)} (${schedule.cronjob?.timezone})`
                 )
+                .with({ job_type: 'KEDA' }, ({ schedule }) => {
+                  const scalerTypes = (schedule.keda?.scalers ?? []).map(({ scaler_type }) => scaler_type).join(', ')
+                  return scalerTypes ? `Triggered by KEDA: ${scalerTypes}` : 'Triggered by KEDA'
+                })
                 .with({ job_type: 'LIFECYCLE' }, ({ schedule }) => {
                   const actions = [
                     schedule.on_start && 'Deploy',

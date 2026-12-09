@@ -43,6 +43,26 @@ describe('usePricingClient', () => {
     expect(config.headers.get('Authorization')).toBe('Bearer user-token')
   })
 
+  it('should keep the promo code calls for the billing settings', async () => {
+    const { result } = renderHook(() => usePricingClient())
+
+    adapter.mockImplementationOnce(async (config) => ({
+      config,
+      status: 404,
+      statusText: 'Not Found',
+      headers: {},
+      data: { code: 'PROMO_CODE_NOT_FOUND' },
+    }))
+    await expect(result.current.previewPromoCode?.('org-1', 'ALANHACK2026')).rejects.toMatchObject({
+      code: 'PROMO_CODE_NOT_FOUND',
+    })
+
+    const [config] = adapter.mock.calls[0]
+    expect(result.current.redeemPromoCode).toEqual(expect.any(Function))
+    expect(axios.getUri(config)).toMatch(/\/organization\/org-1\/promoCode\/preview$/)
+    expect(config.headers.get('Authorization')).toBe('Bearer user-token')
+  })
+
   it('should use the E2E token and encode the organization path segment', async () => {
     window.localStorage.setItem(e2eTokenKey, 'e2e-token')
     const { result } = renderHook(() => usePricingClient())

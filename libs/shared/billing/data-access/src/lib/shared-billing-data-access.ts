@@ -8,7 +8,6 @@ import {
   type BillingApiBuildUsageRequest,
   type BillingApiInvoicesRequest,
   type BillingApiUsageHistoryRequest,
-  type BillingInfo,
   type BillingInfoView,
   type BillingProblem,
   type BillingUsage,
@@ -44,6 +43,10 @@ import {
   type Period,
   type PlanChangeResult,
   type PlanOptions,
+  type PromoCodePreview,
+  type PromoCodeRedeemed,
+  type Promotion,
+  PromotionThenKindEnum,
   type Proposals,
   type PublicPlans,
   type Reactivation,
@@ -52,6 +55,7 @@ import {
   type RequestDiscountsRequest,
   type RequestUpgradeRequest,
   type RequestUpgradeResponse,
+  type SaveBillingInfoRequest,
   type SetTrialContinueRequest,
   type SnoozeProposalResponse,
   type Spend,
@@ -118,7 +122,26 @@ export class BillingError extends Error {
   }
 }
 
+const promotionSchema = z.object({
+  code: z.string(),
+  summary: z.string(),
+  plan: z.string(),
+  plan_name: z.string(),
+  percent_off: z.number(),
+  months: z.number(),
+  grants: z.array(
+    z.object({ sku: z.string(), name: z.string(), value: z.union([z.boolean(), z.number(), z.string()]) })
+  ),
+  starts_at: z.string(),
+  ends_at: z.string(),
+  then: z.object({ kind: z.enum(PromotionThenKindEnum), plan: z.string(), plan_name: z.string(), detail: z.string() }),
+}) satisfies z.ZodType<Promotion>
+
+const promoPreviewSchema = z.object({ eligible: z.boolean(), promotion: promotionSchema })
+const promoRedeemedSchema = z.object({ redeemed: z.boolean(), promotion: promotionSchema })
+
 const billingUsageSchema = z.object({
+  promotion: promotionSchema.nullish(),
   access: z.enum(['member', 'billing', 'demo']),
   plan: z.object({ name: z.string() }),
   billing: z.object({
@@ -183,6 +206,10 @@ export interface PricingClient {
   keepPlan?(organizationId: string): Promise<KeepPlanResponse>
   /** A new organization's trial: keep its plan at the end (with the consent, a card on file), or stop keeping it. */
   keepSignupTrial?(organizationId: string, keep: boolean, acceptAutoCharge: boolean): Promise<KeepSignupTrialResponse>
+  // Optional: promo codes (billing roles). Preview says what a code gives, or why not (a
+  // BillingError with a PROMO_CODE_* code and a message to show); redeem applies it.
+  previewPromoCode?(organizationId: string, code: string): Promise<PromoCodePreview>
+  redeemPromoCode?(organizationId: string, code: string): Promise<PromoCodeRedeemed>
   // Optional: cancellation at the end of the term (billing roles only).
   cancellation?(organizationId: string): Promise<Cancellation>
   cancel?(organizationId: string, req: CancelRequest): Promise<CancellationResult>
@@ -264,7 +291,7 @@ export interface PricingClient {
   /** Chargebee's page to add or replace a card. redirectUrl is used only when it is a Qovery origin. */
   paymentMethodSession?(organizationId: string, redirectUrl?: string): Promise<PaymentSession>
   billingInfo?(organizationId: string): Promise<BillingInfoView>
-  saveBillingInfo?(organizationId: string, info: BillingInfo): Promise<BillingInfoView>
+  saveBillingInfo?(organizationId: string, info: SaveBillingInfoRequest): Promise<BillingInfoView>
   awsMarketplace?(organizationId: string): Promise<AwsMarketplace>
   requestAwsOffer?(organizationId: string, req: RequestAwsOfferRequest): Promise<AwsMarketplace>
   // Optional: paying by bank transfer instead of by card (billing roles). Qovery accepts or declines the request.
@@ -326,6 +353,16 @@ async function billingData<T>(request: Promise<AxiosResponse<T>>): Promise<T> {
   )
 }
 
+async function validatedBillingData<T>(
+  request: Promise<AxiosResponse<T>>,
+  schema: z.ZodType,
+  label: string
+): Promise<T> {
+  const data = await billingData(request)
+  if (!schema.safeParse(data).success) throw new BillingError(502, 'INVALID_RESPONSE', `Invalid ${label} response`)
+  return data
+}
+
 export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOptions): PricingClient {
   const basePath = pricingApiUrl.replace(/\/$/, '')
   const configuration = new Configuration({ basePath, accessToken: getToken ? async () => getToken() : undefined })
@@ -340,13 +377,8 @@ export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOp
   return {
     mode: 'live',
     publicPlans: () => billingData(api.publicPlans()),
-    async billingUsage(organizationId) {
-      const data = await billingData(api.billingUsage({ organizationId }))
-      if (!billingUsageSchema.safeParse(data).success) {
-        throw new BillingError(502, 'INVALID_RESPONSE', 'Invalid billing usage response')
-      }
-      return data
-    },
+    billingUsage: (organizationId) =>
+      validatedBillingData(api.billingUsage({ organizationId }), billingUsageSchema, 'billing usage'),
     spendLimits: (org) => billingData(api.spendLimits({ organizationId: org })),
     planOptions: (org) => billingData(api.planOptions({ organizationId: org })),
     quotePlanChange: (org, plan, period) =>
@@ -359,6 +391,18 @@ export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOp
     keepSignupTrial: (org, keep, accept) =>
       billingData(
         api.keepSignupTrial({ organizationId: org, keepSignupTrialRequest: { keep, accept_auto_charge: accept } })
+      ),
+    previewPromoCode: (org, code) =>
+      validatedBillingData(
+        api.previewPromoCode({ organizationId: org, promoCodeRequest: { code } }),
+        promoPreviewSchema,
+        'promo code preview'
+      ),
+    redeemPromoCode: (org, code) =>
+      validatedBillingData(
+        api.redeemPromoCode({ organizationId: org, promoCodeRequest: { code } }),
+        promoRedeemedSchema,
+        'promo code redemption'
       ),
     cancellation: (org) => billingData(api.cancellation({ organizationId: org })),
     cancel: (org, request) => billingData(api.cancel({ organizationId: org, cancelRequest: request })),
@@ -428,7 +472,8 @@ export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOp
         })
       ),
     billingInfo: (org) => billingData(api.billingInfo({ organizationId: org })),
-    saveBillingInfo: (org, request) => billingData(api.saveBillingInfo({ organizationId: org, body: request })),
+    saveBillingInfo: (org, request) =>
+      billingData(api.saveBillingInfo({ organizationId: org, saveBillingInfoRequest: request })),
     awsMarketplace: (org) => billingData(api.awsMarketplace({ organizationId: org })),
     requestAwsOffer: (org, request) =>
       billingData(api.requestAwsOffer({ organizationId: org, requestAwsOfferRequest: request })),

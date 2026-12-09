@@ -212,7 +212,7 @@ function InstanceMetricsTable({
     return match(service)
       .with({ serviceType: ServiceTypeEnum.JOB }, (job) => {
         return match(job)
-          .with({ job_type: 'CRON' }, () => [
+          .with({ job_type: 'CRON' }, { job_type: 'KEDA' }, () => [
             startedAtColumn(`Job executions`, 'absolute'),
             statusColumn,
             versionColumn,

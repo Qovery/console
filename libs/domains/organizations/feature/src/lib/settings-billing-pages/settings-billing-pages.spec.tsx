@@ -1,10 +1,16 @@
 import type { BillingUsage, CustomerInvoice, InvoiceDetails } from 'qovery-pricing-typescript-axios'
-import { type PricingClient } from '@qovery/shared/billing/data-access'
+import { BillingError, type PricingClient } from '@qovery/shared/billing/data-access'
 import { usePricingClient } from '@qovery/shared/billing/feature'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { SettingsBillingSettings, SettingsInvoices } from './settings-billing-pages'
 
 const mockNavigate = jest.fn()
+let mockRoles: string[] = []
+let mockRoleLoading = false
+
+jest.mock('@qovery/shared/iam/feature', () => ({
+  useUserRole: () => ({ roles: mockRoles, loading: mockRoleLoading, isQoveryAdminUser: mockRoles.includes('admin') }),
+}))
 
 jest.mock('@qovery/shared/billing/feature', () => ({
   ...jest.requireActual('@qovery/shared/billing/feature'),
@@ -168,7 +174,11 @@ describe('SettingsInvoices', () => {
 })
 
 describe('SettingsBillingSettings', () => {
-  beforeEach(() => mockNavigate.mockClear())
+  beforeEach(() => {
+    mockNavigate.mockClear()
+    mockRoles = ['organization:org-northwind:owner']
+    mockRoleLoading = false
+  })
 
   it('should link the overdue alert to the invoices page', async () => {
     mockPricingClient()
@@ -180,6 +190,57 @@ describe('SettingsBillingSettings', () => {
       to: '/organization/$organizationId/settings/invoices',
       params: { organizationId: 'org-northwind' },
     })
+  })
+
+  it('should not offer a Qovery admin, who reads billing only, the promo code field', async () => {
+    mockRoles = ['admin']
+    const client = mockPricingClient()
+    jest.mocked(usePricingClient).mockReturnValue({
+      ...client,
+      previewPromoCode: jest.fn(),
+      redeemPromoCode: jest.fn(),
+    })
+    renderWithProviders(<SettingsBillingSettings />)
+
+    expect(await screen.findByText(/Visa ending in 4242/)).toBeInTheDocument()
+    expect(screen.queryByText('Redeem a code')).not.toBeInTheDocument()
+  })
+
+  it('should not offer the promo code field before the role is known', async () => {
+    mockRoleLoading = true
+    const client = mockPricingClient()
+    jest.mocked(usePricingClient).mockReturnValue({
+      ...client,
+      previewPromoCode: jest.fn(),
+      redeemPromoCode: jest.fn(),
+    })
+    renderWithProviders(<SettingsBillingSettings />)
+
+    expect(await screen.findByText(/Visa ending in 4242/)).toBeInTheDocument()
+    expect(screen.queryByText('Redeem a code')).not.toBeInTheDocument()
+  })
+
+  function renderUnlinkedBillingSettings() {
+    const client = mockPricingClient()
+    client.billingUsage.mockRejectedValue(new BillingError(404, 'ORGANIZATION_NOT_LINKED', 'No billing account'))
+    jest
+      .mocked(usePricingClient)
+      .mockReturnValue({ ...client, previewPromoCode: jest.fn(), redeemPromoCode: jest.fn() })
+    renderWithProviders(<SettingsBillingSettings />)
+  }
+
+  it('should offer the first promo code to the owner of an unlinked organization', async () => {
+    renderUnlinkedBillingSettings()
+
+    expect(await screen.findByLabelText('Promo code')).toBeInTheDocument()
+  })
+
+  it('should hide the promo code on a direct visit by a member who owns another organization', async () => {
+    mockRoles = ['organization:org-northwind:member', 'organization:org-elsewhere:owner']
+    renderUnlinkedBillingSettings()
+
+    expect(await screen.findByText(/Only Owners, Admins and Billing Managers/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Promo code')).not.toBeInTheDocument()
   })
 
   it('should show members one line', async () => {
