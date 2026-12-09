@@ -1,6 +1,6 @@
 import type { BuildServiceUsage, BuildUsageData } from 'qovery-pricing-typescript-axios'
 import { BillingError } from '@qovery/shared/billing/data-access'
-import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
+import { renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
 import { BuildUsage } from './build-usage'
 
 it('paginates all services, including deploy-only services under the default build ranking', async () => {
@@ -163,3 +163,37 @@ it.each(['services', 'summary'] as const)(
     expect(screen.queryByText(/\$/)).not.toBeInTheDocument()
   }
 )
+
+it('names the amounts value without plan in the builder breakdown and in a service drill', async () => {
+  const usage = usageWithAmount(true)
+  const data: BuildUsageData = {
+    ...usage,
+    by_size: [
+      {
+        size: 'standard',
+        name: 'Standard',
+        multiplier: 1,
+        builds: 4,
+        build_minutes: 1180,
+        counted_build_minutes: 1180,
+        cost: 2360,
+        share: 1,
+      },
+    ],
+  }
+  const load = jest.fn((range: { service?: string }) => Promise.resolve(range.service ? { ...data, builds: [] } : data))
+  const { userEvent } = renderWithProviders(<BuildUsage organizationId="org" load={load} view="all" />)
+  const valueHeaders = () => screen.queryAllByRole('columnheader', { name: 'Value without plan' }).length
+  // The services table shows from the start; opening the builder breakdown adds its own column.
+  expect(await screen.findByRole('columnheader', { name: 'Value without plan' })).toBeInTheDocument()
+  expect(valueHeaders()).toBe(1)
+  await userEvent.click(screen.getByRole('button', { name: 'Builder breakdown and optimization' }))
+  await waitFor(() => expect(valueHeaders()).toBe(2))
+
+  await userEvent.click(screen.getByRole('button', { name: 'Frontend-New' }))
+  expect(await screen.findByText(/\$27\.75 value without plan/)).toBeInTheDocument()
+  expect(await screen.findByText('No build in this period.')).toBeInTheDocument()
+  expect(
+    within(screen.getByRole('dialog')).getByRole('columnheader', { name: 'Value without plan' })
+  ).toBeInTheDocument()
+})
