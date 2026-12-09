@@ -242,8 +242,9 @@ export function OrganizationDomainsContent() {
     recheck,
     checkDomain,
   } = useOrganizationDomainDnsStatuses(listFilters, { enabled: !hasNoDomainsToCheck })
-  // Every check of the page shows its statuses loading, in the cells as in the counts, and the status filter waits for
-  // them. A domain checked on its own only shows loading in its cell: the counts and the filter keep its last status.
+  // Every check of the page shows its statuses loading in the cells, hides the counts until they are known, and the
+  // status filter waits for them. A domain checked on its own only shows loading in its cell: the counts and the filter
+  // keep its last status.
   const getStatus = (domain: OrganizationCustomDomainResponse) => getDnsStatus(domain)?.status
   // `undefined` while the checks load: domains without a status are left out of status facets and filters.
   const statusCounts = pageDomains.some((domain) => !getStatus(domain))
@@ -405,7 +406,7 @@ export function OrganizationDomainsContent() {
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-t-lg border-x border-t border-neutral bg-surface-neutral-subtle px-4 pb-5 pt-3">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <OrganizationDomainStatusSummary
-                  counts={pageDomains.length ? statusCounts : new Map()}
+                  counts={statusCounts}
                   status={filters.status}
                   onStatusChange={(status) => setFilters({ ...filters, status })}
                 />

@@ -27,12 +27,12 @@ it('explains a status from the keyboard too', async () => {
   expect(await screen.findByRole('tooltip')).toHaveTextContent('Wrong CNAME target.')
 })
 
-it('says the summary is loading until the checks load', async () => {
+it('shows no summary until the checks load', async () => {
   const onStatusChange = jest.fn()
   const { rerender, userEvent } = renderWithProviders(
     <OrganizationDomainStatusSummary status="" onStatusChange={onStatusChange} />
   )
-  expect(screen.getByText('Loading…')).toBeInTheDocument()
+  expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
   expect(screen.queryByRole('group', { name: 'DNS status on this page' })).not.toBeInTheDocument()
 
   rerender(

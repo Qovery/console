@@ -381,12 +381,12 @@ it('does not bring back the selection of a page when returning to it', async () 
   expect(actionBar()).not.toBeInTheDocument()
 })
 
-it('shows the statuses and their counts loading while the page is checked', () => {
+it('shows the statuses loading and no counts while the page is checked', () => {
   // The hook gives no status while the page is checked.
   mockIsCheckingDns = true
   renderWithProviders(<OrganizationDomainsContent />)
   expect(screen.getByText('DNS of app.example.com: loading')).toBeInTheDocument()
-  expect(screen.getByText('Loading…')).toBeInTheDocument()
+  expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
   expect(screen.queryByRole('group', { name: 'DNS status on this page' })).not.toBeInTheDocument()
 })
 

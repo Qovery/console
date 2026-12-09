@@ -23,9 +23,9 @@ export function OrganizationDomainStatusBadge({ status, className }: { status: D
 }
 
 // Shown in place of a status while the DNS is checked.
-export function OrganizationDomainLoadingBadge({ className }: { className?: string }) {
+export function OrganizationDomainLoadingBadge() {
   return (
-    <Badge variant="surface" color="sky" className={twMerge('gap-1 rounded-md font-medium', className)}>
+    <Badge variant="surface" color="sky" className="gap-1 rounded-md font-medium">
       <Icon iconName="loader" iconStyle="regular" className="animate-spin text-[12px]" />
       Loading…
     </Badge>

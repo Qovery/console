@@ -39,18 +39,7 @@ exports[`renders the domains list 1`] = `
             >
               <div
                 class="flex min-w-0 flex-wrap items-center gap-2"
-              >
-                <span
-                  class="inline-flex items-center shrink-0 px-1.5 h-6 border-info-subtle border bg-surface-info-subtle text-info gap-1 font-medium whitespace-nowrap rounded-full text-ssm"
-                  data-accent-color="sky"
-                >
-                  <i
-                    aria-hidden="true"
-                    class="fa-regular fa-loader animate-spin text-[12px]"
-                  />
-                  Loading…
-                </span>
-              </div>
+              />
               <span
                 class="group relative"
               >

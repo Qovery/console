@@ -31,16 +31,15 @@ export function OrganizationDomainStatusCell({ result }: { result?: DomainDnsSta
 }
 
 interface StatusSummaryProps {
-  // `undefined` while the DNS checks load.
+  // `undefined` while the DNS checks load: the counts only show once they are known.
   counts?: Map<DomainDnsStatus, number>
   status: DomainDnsStatus | ''
   onStatusChange: (status: DomainDnsStatus | '') => void
 }
 
 export function OrganizationDomainStatusSummary({ counts, status: activeStatus, onStatusChange }: StatusSummaryProps) {
-  if (!counts) return <OrganizationDomainLoadingBadge className="whitespace-nowrap rounded-full text-ssm" />
   const entries = DOMAIN_DNS_STATUSES.flatMap((status) => {
-    const count = counts.get(status) ?? 0
+    const count = counts?.get(status) ?? 0
     return count > 0 ? [[status, count] as const] : []
   })
   if (!entries.length) return null
