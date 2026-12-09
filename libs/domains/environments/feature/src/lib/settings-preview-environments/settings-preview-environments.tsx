@@ -51,7 +51,7 @@ export function PageSettingsPreviewEnvironments(props: PageSettingsPreviewEnviro
 
   const getIconName = (service: AnyService) =>
     match(service)
-      .with({ serviceType: 'JOB', job_type: 'CRON' }, () => IconEnum.CRON_JOB)
+      .with({ serviceType: 'JOB', job_type: 'CRON' }, { serviceType: 'JOB', job_type: 'KEDA' }, () => IconEnum.CRON_JOB)
       .with({ serviceType: 'JOB', job_type: 'LIFECYCLE' }, () => IconEnum.LIFECYCLE_JOB)
       .with({ serviceType: 'HELM' }, () => IconEnum.HELM)
       .otherwise(() => IconEnum.APPLICATION)

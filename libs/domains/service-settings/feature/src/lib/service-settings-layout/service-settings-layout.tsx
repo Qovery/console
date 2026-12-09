@@ -86,7 +86,11 @@ export function ServiceSettingsLayout({ children }: ServiceSettingsLayoutProps) 
 
   const configureJobLink: SidebarSettingsLinkItem = {
     title: match(service)
-      .with({ serviceType: 'JOB', job_type: 'CRON' }, () => 'Job configuration')
+      .with(
+        { serviceType: 'JOB', job_type: 'CRON' },
+        { serviceType: 'JOB', job_type: 'KEDA' },
+        () => 'Job configuration'
+      )
       .with({ serviceType: 'JOB', job_type: 'LIFECYCLE' }, () => 'Triggers')
       .otherwise(() => 'Configuration'),
     to: toSettingsPath(pathSettings, '/configure'),

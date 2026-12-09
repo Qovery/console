@@ -74,6 +74,7 @@ const expectedServiceIcons = [
   ['app://qovery-console/datadog', 'Datadog'],
   ['app://qovery-console/ec2', 'EC2'],
   ['app://qovery-console/kafka', 'Kafka'],
+  ['app://qovery-console/keda', 'KEDA'],
   ['app://qovery-console/kubecost', 'Kubecost'],
   ['app://qovery-console/neon', 'Neon'],
   ['app://qovery-console/newrelic', 'New Relic'],

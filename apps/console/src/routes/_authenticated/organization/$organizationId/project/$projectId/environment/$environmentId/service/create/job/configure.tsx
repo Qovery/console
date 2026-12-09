@@ -3,13 +3,13 @@ import { StepConfigure } from '@qovery/domains/service-job/feature'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
 
 export const Route = createFileRoute(
-  '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/cron-job/configure'
+  '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/job/configure'
 )({
   component: RouteComponent,
 })
 
 function RouteComponent() {
-  useDocumentTitle('Configure - Create Cron Job')
+  useDocumentTitle('Configure - Create Job')
 
   return <StepConfigure />
 }

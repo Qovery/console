@@ -23,7 +23,7 @@ interface VersionedServiceBase {
   name: string
   iconUri: string
   currentVersion?: string
-  jobType?: 'CRON' | 'LIFECYCLE'
+  jobType?: 'CRON' | 'LIFECYCLE' | 'KEDA'
 }
 
 export type GitVersionedService = VersionedServiceBase & {

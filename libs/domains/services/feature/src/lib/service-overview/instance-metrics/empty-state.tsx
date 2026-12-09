@@ -68,6 +68,16 @@ export function EmptyState({ environmentId, serviceId }: EmptyStateProps) {
         description="It will be executed based on the configured scheduling."
       />
     ))
+    .with({ service: { serviceType: 'JOB', job_type: 'KEDA' }, serviceDeploymentState: 'NEVER_DEPLOYED' }, () => (
+      <Box title="Job not deployed" description="Deploy it first" />
+    ))
+    .with({ service: { serviceType: 'JOB', job_type: 'KEDA' } }, () => (
+      // A KEDA job scales back to zero after its runs: no running job doesn't mean it never ran
+      <Box
+        title="No jobs are currently running"
+        description="KEDA starts a job when its scalers report pending events."
+      />
+    ))
     .otherwise((s) => {
       const serviceType = s.service?.serviceType ?? 'Service'
       return (
