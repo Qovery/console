@@ -62,37 +62,24 @@ import {
   type TrialStartRequest,
   type TrialStartResult,
   type UsageHistoryData,
+  type WireTransfer,
 } from 'qovery-pricing-typescript-axios'
 import { z } from 'zod'
 
-/** How the organization pays today (pricing-api docs/INTEGRATION.md 3.4n). A mode this console does not know reads as unknown. */
-const WIRE_PAYMENT_MODES = ['card', 'wire_transfer', 'invoice', 'aws_marketplace', 'internal', 'unknown'] as const
-export type WirePaymentMode = (typeof WIRE_PAYMENT_MODES)[number]
-const wirePaymentModeSchema = z
-  .string()
-  .transform(
-    (m): WirePaymentMode => (WIRE_PAYMENT_MODES.includes(m as WirePaymentMode) ? (m as WirePaymentMode) : 'unknown')
-  )
-
-/** Paying by bank transfer instead of by card: how the organization pays, its request, and the bank details
- * once Qovery accepted it. Declared and checked here until qovery-pricing-typescript-axios publishes it. */
+/** The bank transfer view, checked like the promo code calls so a page never reads a field that is not there. A
+ * payment mode this console does not know stays a string: the pages hide the card for it. */
 const wireTransferSchema = z.object({
-  payment_mode: wirePaymentModeSchema,
-  /** Whether a billing role can ask now; code says why not (REQUEST_OPEN, ALREADY_WIRE_TRANSFER, ...). */
-  available: z.object({ available: z.boolean(), code: z.string().optional(), detail: z.string().optional() }),
+  payment_mode: z.string(),
+  available: z.object({ available: z.boolean() }),
   request: z
     .object({
       id: z.number(),
-      status: z.enum(['open', 'accepted', 'declined', 'ended']),
-      message: z.string(),
+      status: z.string(),
       requested_by: z.string(),
       requested_at: z.string(),
-      decided_at: z.string().nullable(),
-      /** What Qovery wrote back: why it was declined, or a word on accepting. */
       note: z.string(),
     })
     .nullable(),
-  /** Where to send transfers, once accepted: the rows end with the reference to put on each transfer. */
   bank_details: z
     .object({
       currency: z.string(),
@@ -101,14 +88,6 @@ const wireTransferSchema = z.object({
     })
     .nullable(),
 })
-export type WireTransfer = z.infer<typeof wireTransferSchema>
-
-/** The bank transfer view, checked once here so the pages never read a field that is not there. */
-async function wireTransferData(request: Promise<AxiosResponse<unknown>>): Promise<WireTransfer> {
-  const parsed = wireTransferSchema.safeParse(await billingData(request))
-  if (!parsed.success) throw new BillingError(502, 'INVALID_RESPONSE', 'Invalid bank transfer response')
-  return parsed.data
-}
 
 export class BillingError extends Error {
   constructor(
@@ -368,12 +347,6 @@ export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOp
   const configuration = new Configuration({ basePath, accessToken: getToken ? async () => getToken() : undefined })
   const http = axios.create({ baseURL: basePath, validateStatus: () => true })
   const api = new BillingApi(configuration, basePath, http)
-  // For the calls the published SDK does not have yet (wireTransfer, requestWireTransfer).
-  const authHeaders = async (): Promise<Record<string, string>> => {
-    const token = getToken ? await getToken() : ''
-    return token ? { Authorization: `Bearer ${token}` } : {}
-  }
-  const wirePath = (org: string) => `/organization/${encodeURIComponent(org)}/wireTransferRequest`
   return {
     mode: 'live',
     publicPlans: () => billingData(api.publicPlans()),
@@ -477,12 +450,13 @@ export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOp
     awsMarketplace: (org) => billingData(api.awsMarketplace({ organizationId: org })),
     requestAwsOffer: (org, request) =>
       billingData(api.requestAwsOffer({ organizationId: org, requestAwsOfferRequest: request })),
-    wireTransfer: async (org) => wireTransferData(http.get(wirePath(org), { headers: await authHeaders() })),
-    requestWireTransfer: async (org, message) =>
-      wireTransferData(
-        http.post(wirePath(org), message ? { message } : {}, {
-          headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
-        })
+    wireTransfer: (org) =>
+      validatedBillingData(api.wireTransfer({ organizationId: org }), wireTransferSchema, 'bank transfer'),
+    requestWireTransfer: (org, message) =>
+      validatedBillingData(
+        api.requestWireTransfer({ organizationId: org, requestWireTransferRequest: message ? { message } : {} }),
+        wireTransferSchema,
+        'bank transfer'
       ),
     discounts: (org) => billingData(api.discounts({ organizationId: org })),
     quoteDiscounts: (org, ids) =>

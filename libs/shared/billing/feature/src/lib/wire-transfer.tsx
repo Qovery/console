@@ -6,9 +6,10 @@
  *   <WireTransferCard organizationId={id} client={client} />
  */
 import { useQueryClient } from '@tanstack/react-query'
+import type { WireTransfer } from 'qovery-pricing-typescript-axios'
 import { useState } from 'react'
 import { match } from 'ts-pattern'
-import { type PricingClient, type WireTransfer, billing } from '@qovery/shared/billing/data-access'
+import { type PricingClient, billing } from '@qovery/shared/billing/data-access'
 import { Button, Callout, CopyButton, InputTextArea } from '@qovery/shared/ui'
 import { useWireTransfer } from './hooks/use-wire-transfer/use-wire-transfer'
 import { CardSkeleton, SectionCard, errorText, notifySuccess } from './parts'

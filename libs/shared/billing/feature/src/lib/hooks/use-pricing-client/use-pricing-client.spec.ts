@@ -145,12 +145,12 @@ describe('usePricingClient', () => {
     await expect(result.current.wireTransfer?.('org-1')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
   })
 
-  it('should read a payment mode it does not know as unknown', async () => {
+  it('should pass a payment mode it does not know through (the card hides it)', async () => {
     const view = { payment_mode: 'direct_debit', available: { available: false }, request: null, bank_details: null }
     adapter.mockImplementation(async (config) => ({ config, data: view, status: 200, statusText: 'OK', headers: {} }))
     const { result } = renderHook(() => usePricingClient())
 
-    await expect(result.current.wireTransfer?.('org-1')).resolves.toMatchObject({ payment_mode: 'unknown' })
+    await expect(result.current.wireTransfer?.('org-1')).resolves.toMatchObject({ payment_mode: 'direct_debit' })
   })
 
   it('should turn a refused bank transfer request into a billing error', async () => {

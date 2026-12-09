@@ -1,4 +1,5 @@
-import { BillingError, type WireTransfer } from '@qovery/shared/billing/data-access'
+import type { WireTransfer } from 'qovery-pricing-typescript-axios'
+import { BillingError } from '@qovery/shared/billing/data-access'
 import {
   type WireStatus,
   planCardWire,

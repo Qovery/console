@@ -1,4 +1,5 @@
-import { type PricingClient, type WireTransfer } from '@qovery/shared/billing/data-access'
+import type { WireTransfer } from 'qovery-pricing-typescript-axios'
+import { type PricingClient } from '@qovery/shared/billing/data-access'
 import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { WireTransferCard } from './wire-transfer'
 

@@ -1,5 +1,6 @@
+import type { WireTransfer } from 'qovery-pricing-typescript-axios'
 import { match } from 'ts-pattern'
-import { BillingError, type WireTransfer } from '@qovery/shared/billing/data-access'
+import { BillingError } from '@qovery/shared/billing/data-access'
 import { pluralize } from '@qovery/shared/util-js'
 
 export type WireCardState = 'hidden' | 'ask' | 'requested' | 'declined' | 'accepted'
