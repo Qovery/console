@@ -59,9 +59,22 @@ describe('ClusterZonesCountSetting', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
       'Production clusters need at least 2 zones so they can keep running if one zone goes down.'
     )
-    await userEvent.click(screen.getByRole('radio', { name: /2 zones/ }))
+    await userEvent.click(screen.getByText('Keeps running if a zone fails, with half of its capacity.'))
     expect(screen.getByRole('radio', { name: /2 zones/ })).toBeChecked()
     expect(screen.queryByText(/can't become a production cluster/)).not.toBeInTheDocument()
+  })
+
+  it('explains the disabled option on keyboard focus', async () => {
+    const { userEvent } = renderWithProviders(<Form cloudProvider="AWS" isProduction karpenterEnabled />)
+    const trigger = screen.getByRole('button', { name: 'Why 1 zone is unavailable' })
+    await userEvent.tab()
+    expect(screen.getByRole('radio', { name: '3 zones' })).toHaveFocus()
+    await userEvent.tab({ shift: true })
+    expect(trigger).toHaveFocus()
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Production clusters need at least 2 zones so they can keep running if one zone goes down.'
+    )
+    expect(screen.getByRole('radio', { name: '3 zones' })).toBeChecked()
   })
 
   it('should hide on AWS without Karpenter and show once Karpenter is on', () => {

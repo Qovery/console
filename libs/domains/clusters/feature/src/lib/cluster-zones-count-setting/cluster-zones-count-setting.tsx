@@ -123,40 +123,48 @@ export function ClusterZonesCountSetting({ cloudProvider, isProduction }: Cluste
                 {ZONES_COUNT_OPTIONS.map((option) => {
                   const isOptionDisabled = isProduction && option.value === '1'
                   const itemId = `${titleId}-${option.value}`
+                  const labelId = `${itemId}-label`
                   const descriptionId = `${itemId}-description`
+                  const Row = isOptionDisabled ? 'div' : 'label'
                   return (
-                    <div
+                    <Row
                       key={option.value}
-                      className={`relative flex items-start gap-3 ${isOptionDisabled ? 'cursor-default opacity-70' : ''}`}
+                      htmlFor={isOptionDisabled ? undefined : itemId}
+                      className={`relative flex items-start gap-3 ${isOptionDisabled ? 'cursor-default opacity-70' : 'cursor-pointer'}`}
                     >
                       <RadioGroup.Item
                         id={itemId}
                         value={option.value}
                         disabled={isOptionDisabled}
+                        aria-labelledby={labelId}
                         aria-describedby={descriptionId}
                         className="mt-0.5 shrink-0 disabled:pointer-events-none"
                       />
-                      <div className="flex flex-col gap-0.5 text-sm">
-                        <Tooltip
-                          content={PRODUCTION_MIN_ZONES_REASON}
-                          disabled={!isOptionDisabled}
-                          side="right"
-                          classNameTrigger="after:absolute after:inset-0"
-                          classNameContent="max-w-[min(18rem,calc(100vw-2rem))]"
-                        >
-                          <label
-                            htmlFor={itemId}
-                            tabIndex={isOptionDisabled ? 0 : undefined}
-                            className={`self-start font-medium text-neutral ${isOptionDisabled ? 'cursor-default' : 'cursor-pointer'}`}
+                      <span className="flex flex-col gap-0.5 text-sm">
+                        {isOptionDisabled ? (
+                          <Tooltip
+                            content={PRODUCTION_MIN_ZONES_REASON}
+                            side="right"
+                            classNameContent="max-w-[min(18rem,calc(100vw-2rem))]"
                           >
+                            <button
+                              type="button"
+                              aria-label="Why 1 zone is unavailable"
+                              className="cursor-default self-start font-medium text-neutral after:absolute after:inset-0"
+                            >
+                              <span id={labelId}>{option.label}</span>
+                            </button>
+                          </Tooltip>
+                        ) : (
+                          <span id={labelId} className="font-medium text-neutral">
                             {option.label}
-                          </label>
-                        </Tooltip>
+                          </span>
+                        )}
                         <span id={descriptionId} className="text-neutral-subtle">
                           {option.description}
                         </span>
-                      </div>
-                    </div>
+                      </span>
+                    </Row>
                   )
                 })}
               </RadioGroup.Root>
