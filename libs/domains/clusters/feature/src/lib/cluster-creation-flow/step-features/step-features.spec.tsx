@@ -1,4 +1,3 @@
-import { useFeatureFlagEnabled } from 'posthog-js/react'
 import { CloudProviderEnum } from 'qovery-typescript-axios'
 import { type PropsWithChildren } from 'react'
 import * as cloudProvidersDomain from '@qovery/domains/cloud-providers/feature'
@@ -73,10 +72,6 @@ jest.mock('@tanstack/react-router', () => {
   }
 })
 
-jest.mock('posthog-js/react', () => ({
-  useFeatureFlagEnabled: jest.fn(() => false),
-}))
-
 const useCloudProviderFeaturesMockSpy = jest.spyOn(cloudProvidersDomain, 'useCloudProviderFeatures') as jest.Mock
 
 const defaultProps: StepFeaturesProps = {
@@ -107,8 +102,7 @@ describe('StepFeatures', () => {
     })
   })
 
-  it('should show how many egress IPs and NAT gateways static IPs give, with the zones count setting', async () => {
-    ;(useFeatureFlagEnabled as jest.Mock).mockReturnValue(true)
+  it('should show how many egress IPs and NAT gateways static IPs give', async () => {
     renderWithProviders(<StepFeatures {...defaultProps} />, {
       wrapper: getWrapper({
         ...mockContextValue,
@@ -127,16 +121,16 @@ describe('StepFeatures', () => {
     expect(await screen.findByTestId('static-ip-zones-count')).toHaveTextContent(
       'This cluster will have 2 egress IPs, one per availability zone, through 2 NAT gateways.'
     )
-    ;(useFeatureFlagEnabled as jest.Mock).mockReturnValue(false)
   })
 
-  it('should not mention zones without the zones count setting', async () => {
+  it('should count 3 egress IPs on AWS without Karpenter', async () => {
     renderWithProviders(<StepFeatures {...defaultProps} />, {
       wrapper: getWrapper({ ...mockContextValue, featuresData: { vpc_mode: 'DEFAULT', features: {} } }),
     })
 
-    await screen.findByText('Network configuration')
-    expect(screen.queryByTestId('static-ip-zones-count')).not.toBeInTheDocument()
+    expect(await screen.findByTestId('static-ip-zones-count')).toHaveTextContent(
+      'This cluster will have 3 egress IPs, one per availability zone, through 3 NAT gateways.'
+    )
   })
 
   it('should set current step on mount', async () => {

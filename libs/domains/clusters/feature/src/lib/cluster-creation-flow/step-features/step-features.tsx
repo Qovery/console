@@ -28,7 +28,6 @@ import { ClusterCardFeature } from '../../cluster-card-feature/cluster-card-feat
 import {
   effectiveZonesCount,
   isZonesCountProvider,
-  useIsZonesCountFeatureEnabled,
 } from '../../cluster-zones-count-setting/cluster-zones-count-setting'
 import { GcpStaticIp } from '../../gcp-static-ip/gcp-static-ip'
 import { ScalewayStaticIp } from '../../scaleway-static-ip/scaleway-static-ip'
@@ -58,7 +57,7 @@ interface StepFeaturesFormProps {
   onSubmit: FormEventHandler<HTMLFormElement>
   isKarpenter?: boolean
   isProduction?: boolean
-  // Number of zones (and so of NAT gateways and egress IPs) the cluster gets, when the zones count setting is enabled
+  // Number of zones (and so of NAT gateways and egress IPs) the cluster gets, on providers with the zones count setting
   zonesCount?: number
 }
 
@@ -313,7 +312,6 @@ function StepFeaturesForm({
 export function StepFeatures({ organizationId, onSubmit }: StepFeaturesProps) {
   const { setFeaturesData, generalData, featuresData, resourcesData, setCurrentStep } =
     useClusterContainerCreateContext()
-  const isZonesCountFeatureEnabled = useIsZonesCountFeatureEnabled()
   const { data: features } = useCloudProviderFeatures({
     cloudProvider: generalData?.cloud_provider ?? 'AWS',
   })
@@ -433,7 +431,7 @@ export function StepFeatures({ organizationId, onSubmit }: StepFeaturesProps) {
           isKarpenter={resourcesData?.karpenter?.enabled}
           isProduction={generalData?.production}
           zonesCount={
-            isZonesCountFeatureEnabled && isZonesCountProvider(generalData?.cloud_provider)
+            isZonesCountProvider(generalData?.cloud_provider)
               ? effectiveZonesCount({
                   zonesCount: resourcesData?.zones_count,
                   cloudProvider: generalData?.cloud_provider,
