@@ -264,6 +264,7 @@ export function PlanChangeFlow({
                     'open',
                     () => 'Your bank transfer request is waiting for Qovery. To change the plan now, add a card.'
                   )
+                  .with('form', () => 'Pay the new plan by card, or ask Qovery to let you pay by bank transfer.')
                   .otherwise(() => 'The new plan is paid by card. Add one, then come back here.')}
               {step === 'review' && 'Check what changes and what you pay before you confirm.'}
             </p>
@@ -615,7 +616,16 @@ export function PlanChangeFlow({
             </>
           )}
           {step === 'card' && (
-            <Button size="lg" variant="plain" color="neutral" onClick={() => setStep('choose')}>
+            <Button
+              size="lg"
+              variant="plain"
+              color="neutral"
+              onClick={() => {
+                // Leaving the card step closes the request form: it opens again only when asked.
+                setWireForm(false)
+                setStep('choose')
+              }}
+            >
               Back
             </Button>
           )}

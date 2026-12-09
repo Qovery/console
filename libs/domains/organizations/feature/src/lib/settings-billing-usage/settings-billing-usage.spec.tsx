@@ -562,6 +562,29 @@ describe('SettingsBillingUsage', () => {
     expect(await screen.findByRole('button', { name: 'Pay by bank transfer instead' })).toBeInTheDocument()
   })
 
+  it('should close the bank transfer form when going back from the card step', async () => {
+    mockUsage(baseUsage, {
+      ...journeyRoutes(),
+      '/planOptions': () => jsonResponse(200, { ...planOptions(), payment_method_on_file: false }),
+      '/wireTransferRequest': () =>
+        jsonResponse(200, { payment_mode: 'card', available: { available: true }, request: null, bank_details: null }),
+    })
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Change plan' }))
+    await userEvent.click(await screen.findByRole('radio', { name: /scale/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Review' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Pay by bank transfer instead' }))
+    expect(
+      screen.getByText('Pay the new plan by card, or ask Qovery to let you pay by bank transfer.')
+    ).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Review' }))
+
+    expect(await screen.findByRole('button', { name: 'Pay by bank transfer instead' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Send request' })).not.toBeInTheDocument()
+  })
+
   it('should not offer a second bank transfer request when one is already waiting', async () => {
     mockUsage(baseUsage, {
       ...journeyRoutes(),
