@@ -2,10 +2,14 @@ import {
   ApplicationBuildAnalysisApi,
   ApplicationDeploymentRestrictionApi,
   ContainerMainCallsApi,
+  DatabaseActionsApi,
+  DatabaseMainCallsApi,
   DatabaseTypeEnum,
   DeploymentRestrictionModeEnum,
   DeploymentRestrictionTypeEnum,
+  HelmActionsApi,
   JobBuildAnalysisApi,
+  JobForceEvent,
   ServiceMainCallsApi,
 } from 'qovery-typescript-axios'
 import {
@@ -216,5 +220,110 @@ describe('commit list', () => {
       services.listCommits({ serviceId: 'container-1', serviceType: 'CONTAINER' }).queryFn({} as never)
     ).resolves.toEqual(commits)
     expect(listCommits).toHaveBeenCalledWith('container-1')
+  })
+})
+
+describe('service actions', () => {
+  const status = { id: 'service-1', state: 'DEPLOYED' }
+  const response = <T>(data: T) => Promise.resolve({ data }) as never
+
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  it.each(['APPLICATION', 'CONTAINER', 'JOB', 'CRON_JOB', 'LIFECYCLE_JOB'] as const)(
+    'reads the status of a %s from the service endpoint',
+    async (serviceType) => {
+      const getStatus = jest.spyOn(ServiceMainCallsApi.prototype, 'getServiceStatus').mockReturnValue(response(status))
+
+      await expect(services.status({ id: 'service-1', serviceType }).queryFn({} as never)).resolves.toBe(status)
+      expect(getStatus).toHaveBeenCalledWith('service-1')
+    }
+  )
+
+  it('keeps reading the status of a database from the database endpoint', async () => {
+    const getStatus = jest.spyOn(DatabaseMainCallsApi.prototype, 'getDatabaseStatus').mockReturnValue(response(status))
+
+    await expect(services.status({ id: 'database-1', serviceType: 'DATABASE' }).queryFn({} as never)).resolves.toBe(
+      status
+    )
+    expect(getStatus).toHaveBeenCalledWith('database-1')
+  })
+
+  it.each(['APPLICATION', 'CONTAINER'] as const)(
+    'deploys the given version of a %s from the service endpoint',
+    async (serviceType) => {
+      const deploy = jest.spyOn(ServiceMainCallsApi.prototype, 'deployService').mockReturnValue(response(status))
+
+      await expect(
+        mutations.deployService({ serviceId: 'service-1', serviceType, request: { git_commit_id: 'commit-1' } })
+      ).resolves.toBe(status)
+      expect(deploy).toHaveBeenCalledWith('service-1', undefined, { git_commit_id: 'commit-1' })
+    }
+  )
+
+  it('deploys a job with its force event from the service endpoint', async () => {
+    const deploy = jest.spyOn(ServiceMainCallsApi.prototype, 'deployService').mockReturnValue(response(status))
+
+    await expect(
+      mutations.deployService({
+        serviceId: 'job-1',
+        serviceType: 'JOB',
+        forceEvent: JobForceEvent.START,
+        request: { image_tag: 'v1' },
+      })
+    ).resolves.toBe(status)
+    expect(deploy).toHaveBeenCalledWith('job-1', JobForceEvent.START, { image_tag: 'v1' })
+  })
+
+  it('keeps deploying a helm chart from the helm endpoint', async () => {
+    const deploy = jest.spyOn(HelmActionsApi.prototype, 'deployHelm').mockReturnValue(response(status))
+
+    await mutations.deployService({ serviceId: 'helm-1', serviceType: 'HELM', request: { chart_version: '1.0.0' } })
+    expect(deploy).toHaveBeenCalledWith('helm-1', undefined, { chart_version: '1.0.0' })
+  })
+
+  it.each(['JOB', 'CRON_JOB', 'LIFECYCLE_JOB'] as const)(
+    'restarts a %s by redeploying it from the service endpoint',
+    async (serviceType) => {
+      const redeploy = jest.spyOn(ServiceMainCallsApi.prototype, 'redeployService').mockReturnValue(response(status))
+
+      await expect(mutations.restartService({ serviceId: 'job-1', serviceType })).resolves.toBe(status)
+      expect(redeploy).toHaveBeenCalledWith('job-1')
+    }
+  )
+
+  it.each(['APPLICATION', 'CONTAINER', 'JOB', 'CRON_JOB', 'LIFECYCLE_JOB'] as const)(
+    'stops a %s from the service endpoint',
+    async (serviceType) => {
+      const stop = jest.spyOn(ServiceMainCallsApi.prototype, 'stopService').mockReturnValue(response(status))
+
+      await expect(mutations.stopService({ serviceId: 'service-1', serviceType })).resolves.toBe(status)
+      expect(stop).toHaveBeenCalledWith('service-1')
+    }
+  )
+
+  it('keeps stopping a database from the database endpoint', async () => {
+    const stop = jest.spyOn(DatabaseActionsApi.prototype, 'stopDatabase').mockReturnValue(response(status))
+
+    await mutations.stopService({ serviceId: 'database-1', serviceType: 'DATABASE' })
+    expect(stop).toHaveBeenCalledWith('database-1')
+  })
+
+  it.each(['APPLICATION', 'CONTAINER', 'JOB', 'CRON_JOB', 'LIFECYCLE_JOB'] as const)(
+    'uninstalls a %s from the service endpoint',
+    async (serviceType) => {
+      const uninstall = jest.spyOn(ServiceMainCallsApi.prototype, 'uninstallService').mockReturnValue(response(status))
+
+      await expect(mutations.uninstallService({ serviceId: 'service-1', serviceType })).resolves.toBe(status)
+      expect(uninstall).toHaveBeenCalledWith('service-1')
+    }
+  )
+
+  it('keeps uninstalling a database from the database endpoint', async () => {
+    const uninstall = jest.spyOn(DatabaseActionsApi.prototype, 'uninstallDatabase').mockReturnValue(response(status))
+
+    await mutations.uninstallService({ serviceId: 'database-1', serviceType: 'DATABASE' })
+    expect(uninstall).toHaveBeenCalledWith('database-1')
   })
 })
