@@ -122,34 +122,46 @@ export function ClusterZonesCountSetting({ cloudProvider, isProduction }: Cluste
               >
                 {ZONES_COUNT_OPTIONS.map((option) => {
                   const isOptionDisabled = isProduction && option.value === '1'
+                  const itemId = `${titleId}-${option.value}`
+                  const descriptionId = `${itemId}-description`
+                  // The tooltip trigger stays outside the <label>, so the radio is named by its option text only
                   return (
-                    <label
+                    <div
                       key={option.value}
-                      className={`flex items-start gap-3 ${isOptionDisabled ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}
+                      className={`flex items-start gap-3 ${isOptionDisabled ? 'opacity-70' : ''}`}
                     >
-                      <RadioGroup.Item value={option.value} disabled={isOptionDisabled} className="mt-0.5 shrink-0" />
-                      <span className="flex flex-col gap-0.5 text-sm">
-                        <span className="flex items-center gap-1 font-medium text-neutral">
-                          {option.label}
+                      <RadioGroup.Item
+                        id={itemId}
+                        value={option.value}
+                        disabled={isOptionDisabled}
+                        aria-describedby={descriptionId}
+                        className="mt-0.5 shrink-0"
+                      />
+                      <div className="flex flex-col gap-0.5 text-sm">
+                        <div className="flex items-center gap-1">
+                          <label
+                            htmlFor={itemId}
+                            className={`font-medium text-neutral ${isOptionDisabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+                          >
+                            {option.label}
+                          </label>
                           {isOptionDisabled && (
                             <Tooltip content={PRODUCTION_MIN_ZONES_REASON}>
                               <button
                                 type="button"
                                 aria-label={`Why ${option.label} is not available`}
-                                className="shrink-0 cursor-help font-normal text-neutral-subtle"
-                                onClick={(e) => {
-                                  e.preventDefault()
-                                  e.stopPropagation()
-                                }}
+                                className="shrink-0 cursor-help text-neutral-subtle"
                               >
                                 <Icon iconName="info-circle" iconStyle="regular" />
                               </button>
                             </Tooltip>
                           )}
+                        </div>
+                        <span id={descriptionId} className="text-neutral-subtle">
+                          {option.description}
                         </span>
-                        <span className="text-neutral-subtle">{option.description}</span>
-                      </span>
-                    </label>
+                      </div>
+                    </div>
                   )
                 })}
               </RadioGroup.Root>

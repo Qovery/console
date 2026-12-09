@@ -53,7 +53,7 @@ describe('ClusterZonesCountSetting', () => {
   it('should preselect 3 zones on a production cluster and let the user pick 2, not 1', async () => {
     const { userEvent } = renderWithProviders(<Form cloudProvider="SCW" isProduction />)
     expect(screen.getByRole('radio', { name: /3 zones/ })).toBeChecked()
-    expect(screen.getByRole('radio', { name: /1 zone/ })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: '1 zone' })).toBeDisabled()
     expect(screen.getByText('Production clusters run in at least 2 zones.')).toBeInTheDocument()
     await userEvent.hover(screen.getByRole('button', { name: 'Why 1 zone is not available' }))
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
