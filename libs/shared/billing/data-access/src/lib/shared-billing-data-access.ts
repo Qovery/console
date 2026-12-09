@@ -8,7 +8,6 @@ import {
   type BillingApiBuildUsageRequest,
   type BillingApiInvoicesRequest,
   type BillingApiUsageHistoryRequest,
-  type BillingInfo,
   type BillingInfoView,
   type BillingProblem,
   type BillingUsage,
@@ -44,6 +43,8 @@ import {
   type Period,
   type PlanChangeResult,
   type PlanOptions,
+  type PromoCodePreview,
+  type PromoCodeRedeemed,
   type Proposals,
   type PublicPlans,
   type Reactivation,
@@ -52,6 +53,7 @@ import {
   type RequestDiscountsRequest,
   type RequestUpgradeRequest,
   type RequestUpgradeResponse,
+  type SaveBillingInfoRequest,
   type SetTrialContinueRequest,
   type SnoozeProposalResponse,
   type Spend,
@@ -60,34 +62,6 @@ import {
   type UsageHistoryData,
 } from 'qovery-pricing-typescript-axios'
 import { z } from 'zod'
-
-/**
- * A promo code's offer as the customer sees it: what it gives, from when to when, and what follows
- * (`then.detail` is a sentence to show as is). SDK 0.1.5 generates `Promotion`, `PromoCodePreview`
- * and `PromoCodeRedeemed`; the Console still pins 0.1.2, so they are declared here until it moves.
- */
-export interface Promotion {
-  code: string
-  summary: string
-  plan: string
-  plan_name: string
-  percent_off: number
-  months: number
-  grants: { sku: string; name: string; value: boolean | number | string }[]
-  starts_at: string
-  ends_at: string
-  then: { kind: 'free' | 'previous' | 'continue'; plan: string; plan_name: string; detail: string }
-}
-export interface PromoCodePreview {
-  eligible: boolean
-  promotion: Promotion
-}
-export interface PromoCodeRedeemed {
-  redeemed: boolean
-  promotion: Promotion
-}
-/** billingUsage carries `promotion` while an offer runs (pricing-api 1 Dec 2026). */
-export type BillingUsageWithPromotion = BillingUsage & { promotion?: Promotion }
 
 export class BillingError extends Error {
   constructor(
@@ -251,7 +225,7 @@ export interface PricingClient {
   /** Chargebee's page to add or replace a card. redirectUrl is used only when it is a Qovery origin. */
   paymentMethodSession?(organizationId: string, redirectUrl?: string): Promise<PaymentSession>
   billingInfo?(organizationId: string): Promise<BillingInfoView>
-  saveBillingInfo?(organizationId: string, info: BillingInfo): Promise<BillingInfoView>
+  saveBillingInfo?(organizationId: string, info: SaveBillingInfoRequest): Promise<BillingInfoView>
   awsMarketplace?(organizationId: string): Promise<AwsMarketplace>
   requestAwsOffer?(organizationId: string, req: RequestAwsOfferRequest): Promise<AwsMarketplace>
   // Optional: discounts in exchange for counterparts (billing roles). A request is reviewed by
@@ -314,16 +288,6 @@ export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOp
   const configuration = new Configuration({ basePath, accessToken: getToken ? async () => getToken() : undefined })
   const http = axios.create({ baseURL: basePath, validateStatus: () => true })
   const api = new BillingApi(configuration, basePath, http)
-  // Routes the pinned SDK does not generate yet: the same request, with the user's token.
-  const post = async <T>(path: string, body: unknown) =>
-    billingData(
-      http.post<T>(path, body, {
-        headers: {
-          'Content-Type': 'application/json',
-          ...(getToken ? { Authorization: `Bearer ${await getToken()}` } : {}),
-        },
-      })
-    )
   return {
     mode: 'live',
     publicPlans: () => billingData(api.publicPlans()),
@@ -348,9 +312,9 @@ export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOp
         api.keepSignupTrial({ organizationId: org, keepSignupTrialRequest: { keep, accept_auto_charge: accept } })
       ),
     previewPromoCode: (org, code) =>
-      post<PromoCodePreview>(`/organization/${encodeURIComponent(org)}/promoCode/preview`, { code }),
+      billingData(api.previewPromoCode({ organizationId: org, promoCodeRequest: { code } })),
     redeemPromoCode: (org, code) =>
-      post<PromoCodeRedeemed>(`/organization/${encodeURIComponent(org)}/promoCode/redeem`, { code }),
+      billingData(api.redeemPromoCode({ organizationId: org, promoCodeRequest: { code } })),
     cancellation: (org) => billingData(api.cancellation({ organizationId: org })),
     cancel: (org, request) => billingData(api.cancel({ organizationId: org, cancelRequest: request })),
     keepSubscription: (org) => billingData(api.keepSubscription({ organizationId: org })),
@@ -419,7 +383,8 @@ export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOp
         })
       ),
     billingInfo: (org) => billingData(api.billingInfo({ organizationId: org })),
-    saveBillingInfo: (org, request) => billingData(api.saveBillingInfo({ organizationId: org, body: request })),
+    saveBillingInfo: (org, request) =>
+      billingData(api.saveBillingInfo({ organizationId: org, saveBillingInfoRequest: request })),
     awsMarketplace: (org) => billingData(api.awsMarketplace({ organizationId: org })),
     requestAwsOffer: (org, request) =>
       billingData(api.requestAwsOffer({ organizationId: org, requestAwsOfferRequest: request })),

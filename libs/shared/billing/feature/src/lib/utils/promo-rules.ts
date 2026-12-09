@@ -1,4 +1,4 @@
-import { type Promotion } from '@qovery/shared/billing/data-access'
+import { type Promotion } from 'qovery-pricing-typescript-axios'
 import { localDate } from './format'
 
 /** "3 months of Starter free, until Mar 1, 2027". */

@@ -5,14 +5,9 @@
  * pricing-api's message names the rule that failed.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { type BillingUsage, type Promotion } from 'qovery-pricing-typescript-axios'
 import { useState } from 'react'
-import {
-  BillingError,
-  type BillingUsageWithPromotion,
-  type PricingClient,
-  type Promotion,
-  billing,
-} from '@qovery/shared/billing/data-access'
+import { BillingError, type PricingClient, billing } from '@qovery/shared/billing/data-access'
 import { Button, Callout, Icon, InputText } from '@qovery/shared/ui'
 import { CardSkeleton, SectionCard, errorText, notifySuccess } from './parts'
 import { Fact } from './plan-change'
@@ -192,16 +187,12 @@ export function PromotionCard({
     staleTime: 30_000,
   })
   if (!canRedeem) return null
-  const promotion = notLinked
-    ? redeemed ?? null
-    : usage.data
-      ? (usage.data as BillingUsageWithPromotion).promotion ?? null
-      : undefined
+  const promotion = notLinked ? redeemed ?? null : usage.data ? usage.data.promotion ?? null : undefined
   // Once redeemed, the plan and the offer change: show the offer now, then read the usage again.
   const onRedeemed = (p: Promotion) => {
     const { queryKey } = billing.usage({ client, organizationId })
     setRedeemed(p)
-    queryClient.setQueryData(queryKey, (u?: BillingUsageWithPromotion) => (u ? { ...u, promotion: p } : u))
+    queryClient.setQueryData<BillingUsage>(queryKey, (u) => (u ? { ...u, promotion: p } : u))
     void queryClient.invalidateQueries({ queryKey })
   }
   if (!notLinked && usage.isError && promotion === undefined)

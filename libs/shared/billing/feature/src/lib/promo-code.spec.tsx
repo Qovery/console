@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { BillingError, type PricingClient, type Promotion, billing } from '@qovery/shared/billing/data-access'
+import { type PromoCodePreview, type PromoCodeRedeemed, type Promotion } from 'qovery-pricing-typescript-axios'
+import { BillingError, type PricingClient, billing } from '@qovery/shared/billing/data-access'
 import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { PromotionCard } from './promo-code'
 import { localDate } from './utils/format'
@@ -23,13 +24,13 @@ const promotion: Promotion = {
 }
 
 // billingUsage carries the promotion once a code is redeemed, like pricing-api.
-function client(running: Promotion | null, preview?: () => Promise<{ eligible: boolean; promotion: Promotion }>) {
+function client(running: Promotion | null, preview?: () => Promise<PromoCodePreview>) {
   let current = running
   return {
     mode: 'preview',
     billingUsage: jest.fn(async () => ({ access: 'billing', promotion: current ?? undefined })),
     previewPromoCode: jest.fn(preview ?? (async () => ({ eligible: true, promotion }))),
-    redeemPromoCode: jest.fn(async (): Promise<{ redeemed: boolean; promotion: Promotion }> => {
+    redeemPromoCode: jest.fn(async (): Promise<PromoCodeRedeemed> => {
       current = promotion
       return { redeemed: true, promotion }
     }),
@@ -118,7 +119,7 @@ describe('PromotionCard', () => {
   })
 
   it('keeps the code field disabled while a code is checked, and the Redeem button while it is redeemed', async () => {
-    let answerPreview: (v: { eligible: boolean; promotion: Promotion }) => void = () => undefined
+    let answerPreview: (v: PromoCodePreview) => void = () => undefined
     const c = client(
       null,
       () =>
@@ -126,7 +127,7 @@ describe('PromotionCard', () => {
           answerPreview = resolve
         })
     )
-    let answerRedeem: (v: { redeemed: boolean; promotion: Promotion }) => void = () => undefined
+    let answerRedeem: (v: PromoCodeRedeemed) => void = () => undefined
     c.redeemPromoCode.mockImplementation(
       () =>
         new Promise((resolve) => {
