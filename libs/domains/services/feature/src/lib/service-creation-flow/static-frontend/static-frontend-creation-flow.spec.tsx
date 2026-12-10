@@ -93,15 +93,39 @@ describe('StaticFrontendCreationFlow', () => {
   })
 
   it('stays on the page and explains why when the deploy fails', async () => {
-    mockDeployStaticFrontend.mockRejectedValue(new Error(STATIC_FRONTEND_API_UNAVAILABLE_MESSAGE))
-    mockUseDeployStaticFrontend.mockReturnValue({
-      mutateAsync: mockDeployStaticFrontend,
-      isLoading: false,
-      error: new Error(STATIC_FRONTEND_API_UNAVAILABLE_MESSAGE),
-    })
-    renderWithProviders(<StaticFrontendCreationFlow onExit={jest.fn()} />)
+    // The real hook: its mutation fails until the static frontend API exists.
+    mockUseDeployStaticFrontend.mockImplementation(() =>
+      jest.requireActual('../../hooks/use-deploy-static-frontend/use-deploy-static-frontend').useDeployStaticFrontend()
+    )
+    const { userEvent } = renderWithProviders(<StaticFrontendCreationFlow onExit={jest.fn()} />)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Pick acme/portfolio' }))
+    const deployButton = await screen.findByRole('button', { name: /Deploy/ })
+    await waitFor(() => expect(deployButton).toBeEnabled())
+    expect(screen.queryByText('Not deployed')).not.toBeInTheDocument()
+    await userEvent.click(deployButton)
 
     expect(await screen.findByText('Not deployed')).toBeInTheDocument()
+    expect(screen.getByText(new RegExp(STATIC_FRONTEND_API_UNAVAILABLE_MESSAGE))).toBeInTheDocument()
     expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
+  it('keeps Deploy disabled while the custom domain is not a bare hostname', async () => {
+    const { userEvent } = renderWithProviders(<StaticFrontendCreationFlow onExit={jest.fn()} />)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Pick acme/portfolio' }))
+    const deployButton = await screen.findByRole('button', { name: /Deploy/ })
+    await waitFor(() => expect(deployButton).toBeEnabled())
+
+    await userEvent.click(screen.getByRole('heading', { name: 'Domain' }))
+    await userEvent.type(screen.getByLabelText('Custom domain (optional)'), 'https://app.example.com')
+
+    expect(screen.getByText(/Enter a domain name only/)).toBeInTheDocument()
+    expect(deployButton).toBeDisabled()
+
+    await userEvent.clear(screen.getByLabelText('Custom domain (optional)'))
+    await userEvent.type(screen.getByLabelText('Custom domain (optional)'), 'app.example.com')
+
+    expect(deployButton).toBeEnabled()
   })
 })

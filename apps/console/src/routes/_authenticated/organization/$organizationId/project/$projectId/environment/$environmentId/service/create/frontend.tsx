@@ -23,6 +23,8 @@ function RouteComponent() {
       navigate({
         to: '/organization/$organizationId/project/$projectId/environment/$environmentId/service/new',
         params: { organizationId, projectId, environmentId },
+        // Replace the gated URL, or Back would land on it and redirect again.
+        replace: true,
       })
     }
   }, [environmentId, isStaticFrontendEnabled, navigate, organizationId, projectId])

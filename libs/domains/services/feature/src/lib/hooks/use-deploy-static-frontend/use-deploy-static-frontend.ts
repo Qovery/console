@@ -19,7 +19,8 @@ export interface StaticFrontendDeployRequest {
     outputDirectory: string
     nodeVersion: string
   }
-  variables: { key: string; value: string; isSecret: boolean }[]
+  /** `mountPath` is set for a variable mounted as a file. */
+  variables: { key: string; value: string; isSecret: boolean; mountPath?: string }[]
   customDomain?: string
 }
 
@@ -38,12 +39,9 @@ async function deployStaticFrontend(_request: StaticFrontendDeployRequest): Prom
   throw new Error(STATIC_FRONTEND_API_UNAVAILABLE_MESSAGE)
 }
 
+// No error toast: the creation flow shows the error in its own callout.
 export function useDeployStaticFrontend() {
-  return useMutation(deployStaticFrontend, {
-    meta: {
-      notifyOnError: true,
-    },
-  })
+  return useMutation(deployStaticFrontend)
 }
 
 export default useDeployStaticFrontend
