@@ -2,7 +2,7 @@ import { useAuth0 } from '@auth0/auth0-react'
 import { BillingApi, type Gate } from 'qovery-pricing-typescript-axios'
 import { type ReactNode } from 'react'
 import { inviteMembersMock, membersMock, organizationFactoryMock } from '@qovery/shared/factories'
-import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
+import { renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
 import * as useAvailableRolesHook from '../hooks/use-available-roles/use-available-roles'
 import * as useCreateInviteMemberHook from '../hooks/use-create-invite-member/use-create-invite-member'
 import * as useDeleteInviteMemberHook from '../hooks/use-delete-invite-member/use-delete-invite-member'
@@ -13,6 +13,7 @@ import * as useMembersHook from '../hooks/use-members/use-members'
 import * as useOrganizationsHook from '../hooks/use-organizations/use-organizations'
 import * as useTransferOwnershipMemberRoleHook from '../hooks/use-transfer-ownership-member-role/use-transfer-ownership-member-role'
 import CreateModal from './create-modal/create-modal'
+import { EditRolesModal } from './edit-roles-modal'
 import { SettingsMembers } from './settings-members'
 
 const mockOpenModal = jest.fn()
@@ -261,28 +262,117 @@ describe('SettingsMembers', () => {
     expect(screen.queryByRole('button', { name: /add member/i })).not.toBeInTheDocument()
   })
 
-  it('should update member role when selecting a new role', async () => {
+  it('opens the role editor for the selected member', async () => {
     const { userEvent } = renderWithProviders(<SettingsMembers />)
+    await userEvent.click(screen.getByRole('button', { name: 'Edit roles for ' + adminMember.name }))
+    const [{ content }] = mockOpenModal.mock.calls[0]
+    expect(content.type).toBe(EditRolesModal)
+    expect(content.props.member).toBe(adminMember)
+  })
 
-    const roleButtons = screen.getAllByRole('button', { name: /member role/i })
-    const editableButton = roleButtons.find((button) => !button.hasAttribute('disabled'))
-
-    if (!editableButton) {
-      throw new Error('No editable role button found')
-    }
-
-    await userEvent.click(editableButton)
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Owner' }))
-
-    await waitFor(() => {
-      expect(editMemberRoleMock).toHaveBeenCalledWith({
-        organizationId: 'org-1',
-        memberRoleUpdateRequest: {
-          user_id: adminMember.id,
-          role_id: 'role-owner',
-        },
-      })
+  it('lists the owner first by default and respects an explicit activity sort', async () => {
+    useMembersMock.mockReturnValue({
+      data: [
+        { ...adminMember, last_activity_at: '2026-12-01T10:00:00Z' },
+        { ...ownerMember, last_activity_at: '2026-11-01T10:00:00Z' },
+      ],
+      isSuccess: true,
     })
+    const { userEvent } = renderWithProviders(<SettingsMembers />)
+    const membersTable = within(screen.getAllByRole('table')[0])
+    expect(membersTable.getAllByRole('row')[1]).toHaveTextContent(ownerMember.email)
+    const activity = membersTable.getByRole('button', { name: 'Last activity' })
+    await userEvent.click(activity)
+    expect(membersTable.getAllByRole('row')[1]).toHaveTextContent(adminMember.email)
+    await userEvent.click(activity)
+    await userEvent.click(activity)
+    expect(membersTable.getAllByRole('row')[1]).toHaveTextContent(ownerMember.email)
+  })
+
+  it('filters members by roles hidden behind the overflow badge', async () => {
+    const roles = ['Admin', 'Build', 'Deploy', 'auditQA'].map((name) => ({ id: name, name }))
+    useMembersMock.mockReturnValue({ data: [ownerMember, { ...adminMember, roles }], isSuccess: true })
+    const { userEvent } = renderWithProviders(<SettingsMembers />)
+    await userEvent.click(screen.getByRole('button', { name: 'Roles' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'auditQA' }))
+    expect(screen.getByRole('button', { name: 'auditQA' })).toBeInTheDocument()
+    expect(screen.getByText(adminMember.email)).toBeInTheDocument()
+    expect(screen.queryByText(ownerMember.email)).not.toBeInTheDocument()
+  })
+
+  it('shows last activity and edit actions for an active member', () => {
+    const member = { ...adminMember, last_activity_at: '2026-08-03T10:15:00Z' }
+    useMembersMock.mockReturnValue({ data: [member], isSuccess: true })
+    renderWithProviders(<SettingsMembers />)
+
+    const row = within(within(screen.getAllByRole('table')[0]).getAllByRole('row')[1])
+    expect(row.getByTestId('last-activity')).toHaveTextContent(/ago/)
+    expect(row.getByRole('button', { name: 'Edit roles for ' + member.name })).toBeInTheDocument()
+    expect(row.queryByRole('button', { name: /invite actions/i })).not.toBeInTheDocument()
+  })
+
+  it.each([true, false])(
+    'keeps Owner distinct from Admin when they share an ID (multi-role response: %s)',
+    async (multiRole) => {
+      const adminId = '11111111-1111-1111-1111-111111111111'
+      const owner = {
+        ...ownerMember,
+        role_id: adminId,
+        roles: multiRole ? [{ id: adminId, name: 'Owner' }] : undefined,
+      }
+      const admin = { ...adminMember, role_id: adminId }
+      useAvailableRolesMock.mockReturnValue({ data: [{ id: adminId, name: 'admin' }] })
+      useMembersMock.mockReturnValue({ data: [admin, owner], isSuccess: true })
+      const { userEvent } = renderWithProviders(<SettingsMembers />)
+      const table = within(screen.getAllByRole('table')[0])
+      const ownerRow = within(table.getAllByRole('row')[1])
+      expect(ownerRow.getByText('Owner')).toBeInTheDocument()
+      expect(ownerRow.getByRole('button', { name: /remove member/i })).toBeDisabled()
+      await userEvent.click(table.getByRole('button', { name: 'Roles' }))
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Owner' }))
+      expect(table.getByText(owner.email)).toBeInTheDocument()
+      expect(table.queryByText(admin.email)).not.toBeInTheDocument()
+    }
+  )
+
+  it('resolves a legacy owner by role ID for ordering, protected actions and transfer', () => {
+    const ownerWithRoleId = {
+      ...ownerMember,
+      roles: [],
+      role: undefined,
+      role_name: undefined,
+    }
+    useMembersMock.mockReturnValue({ data: [adminMember, ownerWithRoleId], isSuccess: true })
+    renderWithProviders(<SettingsMembers />)
+
+    const firstMember = within(screen.getAllByRole('table')[0]).getAllByRole('row')[1]
+    expect(firstMember).toHaveTextContent(ownerMember.email)
+    expect(firstMember).toHaveTextContent('Owner')
+    expect(within(firstMember).getByRole('button', { name: /remove member/i })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Edit roles for ' + ownerMember.name })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Member actions for ' + adminMember.name })).toBeInTheDocument()
+  })
+
+  it('shows only disabled removal on the owner row and both menu actions on a successor row', async () => {
+    const successor = { ...adminMember, name: undefined }
+    useMembersMock.mockReturnValue({ data: [ownerMember, successor], isSuccess: true })
+    const { userEvent } = renderWithProviders(<SettingsMembers />)
+    const [, owner, other] = within(screen.getAllByRole('table')[0]).getAllByRole('row')
+    expect(within(owner).getByRole('button')).toBeDisabled()
+    const [editButton, menuButton] = within(other).getAllByRole('button')
+    expect(within(other).getAllByRole('button')).toHaveLength(2)
+    expect(menuButton).toHaveAccessibleName('Member actions for ' + successor.email)
+    expect(editButton).toHaveAccessibleName('Edit roles for ' + successor.email)
+    await userEvent.click(menuButton)
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Transfer ownership',
+      'Remove member',
+    ])
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Transfer ownership' }))
+    expect(transferOwnershipMemberRoleMock).not.toHaveBeenCalled()
+    expect(mockOpenModalConfirmation).toHaveBeenCalledWith(expect.objectContaining({ name: successor.email }))
+    await mockOpenModalConfirmation.mock.calls[0][0].action()
+    expect(transferOwnershipMemberRoleMock).toHaveBeenCalledWith({ organizationId: 'org-1', userId: successor.id })
   })
 
   it('should open confirmation and transfer ownership', async () => {

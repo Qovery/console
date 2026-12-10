@@ -6,6 +6,7 @@ import { PRICING_API_URL } from '@qovery/shared/util-node-env'
 // Only the calls the console mounts, all to pricing-api with the user's token (core relays none of them).
 // Offers wait for customer emails. Email preferences are mounted for Settings → Notifications → Billing.
 // Upgrade requests are mounted for the paywall's "Ask an admin" (members asking their admins for a gated feature).
+// Promo codes are mounted for the billing settings' promotion card.
 export function pickConsoleCalls(client: PricingClient): PricingClient {
   return {
     mode: client.mode,
@@ -16,6 +17,8 @@ export function pickConsoleCalls(client: PricingClient): PricingClient {
     quotePlanChange: client.quotePlanChange,
     changePlan: client.changePlan,
     keepPlan: client.keepPlan,
+    previewPromoCode: client.previewPromoCode,
+    redeemPromoCode: client.redeemPromoCode,
     cancellation: client.cancellation,
     cancel: client.cancel,
     keepSubscription: client.keepSubscription,

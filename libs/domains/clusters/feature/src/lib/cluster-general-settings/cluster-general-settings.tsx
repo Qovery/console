@@ -2,6 +2,7 @@ import { Controller, useFormContext } from 'react-hook-form'
 import { useUserRole } from '@qovery/shared/iam/feature'
 import { type ClusterGeneralData } from '@qovery/shared/interfaces'
 import { InputText, InputTextArea, InputToggle } from '@qovery/shared/ui'
+import { isZonesCountProvider } from '../cluster-zones-count-setting/cluster-zones-count-setting'
 import { GkeKmsKey } from '../gcp-kms-key/gke-kms-key'
 
 export interface ClusterGeneralSettingsProps {
@@ -15,6 +16,9 @@ export function ClusterGeneralSettings(props: ClusterGeneralSettingsProps) {
 
   const metricsEnabled = watch('metrics_parameters.enabled')
   const cloudProvider = watch('cloud_provider')
+  const installationType = watch('installation_type')
+  // Only managed clusters get the zones count setting (EKS Anywhere and self-managed never ask for it)
+  const showZonesCountHint = !fromDetail && installationType === 'MANAGED' && isZonesCountProvider(cloudProvider)
 
   return (
     <div>
@@ -71,7 +75,11 @@ export function ClusterGeneralSettings(props: ClusterGeneralSettingsProps) {
               value={field.value}
               onChange={field.onChange}
               title="Production cluster"
-              description="Actions on productions clusters will be more restricted"
+              description={
+                showZonesCountHint
+                  ? "Actions on productions clusters will be more restricted. Production clusters run in at least 2 availability zones: a cluster created with a single zone can't be switched to production later."
+                  : 'Actions on productions clusters will be more restricted'
+              }
               align="top"
               small
             />

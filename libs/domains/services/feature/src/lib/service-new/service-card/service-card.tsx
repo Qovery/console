@@ -49,7 +49,7 @@ export function BaseServiceCard({ title, description, icon, link, search, onClic
         <span className="min-w-0">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate text-sm font-medium leading-5 text-neutral">{title}</span>
-            {(title === 'Lifecycle Job' || title === 'Cron Job') && (
+            {title === 'Job' && (
               <Tooltip content={description}>
                 <span role="img" aria-label={`${title} details`} className="inline-flex shrink-0">
                   <Icon iconName="circle-info" iconStyle="regular" className="text-sm text-neutral-subtle" />

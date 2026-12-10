@@ -5,6 +5,8 @@
  *    never reaches Qovery), and paying through AWS Marketplace as the alternative.
  *  - Billing information: what invoices carry and where they are sent.
  *  - Billing contacts: who else receives the invoices, when Chargebee has some.
+ *  - Promo code: the offer running, or the field to redeem a code (promo-code.tsx). An organization
+ *    with no billing account yet sees only this card: a free offer creates its account.
  *
  *   <BillingSettingsPage organizationId={id} client={client} />
  */
@@ -27,6 +29,7 @@ import {
   openExternal,
   useAccess,
 } from './parts'
+import { PromotionCard } from './promo-code'
 import {
   cardState,
   emptyBillingInfo,
@@ -50,6 +53,8 @@ export interface BillingSettingsPageProps {
   alerts?: boolean
   /** Where the alerts' buttons go. */
   onNavigate?: (to: 'invoices' | 'billing') => void
+  /** The person can read billing but not change it (a Qovery admin): no promo code field. */
+  readOnly?: boolean
 }
 
 export function BillingSettingsPage({
@@ -59,8 +64,18 @@ export function BillingSettingsPage({
   returnUrl,
   alerts = true,
   onNavigate,
+  readOnly,
 }: BillingSettingsPageProps) {
-  const { access, error: accessError, retry: retryAccess } = useAccess(client, organizationId, given)
+  const { access, error: accessError, notLinked, retry: retryAccess } = useAccess(client, organizationId, given)
+  if (notLinked && !readOnly && client.previewPromoCode && client.redeemPromoCode)
+    return (
+      <div className="flex flex-col gap-6">
+        <p className="rounded border border-neutral bg-surface-neutral px-5 py-4 text-sm text-neutral-subtle">
+          Billing is not set up for this organization yet. Got a promo code from Qovery? Redeem it below.
+        </p>
+        <PromotionCard organizationId={organizationId} client={client} notLinked />
+      </div>
+    )
   if (accessError && !isBillingAccess(access)) return <BillingAccessError error={accessError} onRetry={retryAccess} />
   if (!access)
     return (
@@ -72,12 +87,23 @@ export function BillingSettingsPage({
   return (
     <div className="flex flex-col gap-6">
       {accessError && <BillingAccessError error={accessError} onRetry={retryAccess} refreshing />}
-      <BillingSettings key={organizationId} {...{ organizationId, client, access, returnUrl, alerts, onNavigate }} />
+      <BillingSettings
+        key={organizationId}
+        {...{ organizationId, client, access, returnUrl, alerts, onNavigate, readOnly }}
+      />
     </div>
   )
 }
 
-function BillingSettings({ organizationId, client, access, returnUrl, alerts, onNavigate }: BillingSettingsPageProps) {
+function BillingSettings({
+  organizationId,
+  client,
+  access,
+  returnUrl,
+  alerts,
+  onNavigate,
+  readOnly,
+}: BillingSettingsPageProps) {
   const { pm, paymentError, setPaymentError, loadPaymentMethods } = usePaymentMethods(client, organizationId)
   const [aws, setAws] = useState<AwsMarketplace>()
   const [awsError, setAwsError] = useState('')
@@ -109,6 +135,7 @@ function BillingSettings({ organizationId, client, access, returnUrl, alerts, on
           paymentMethods={{ data: pm }}
         />
       )}
+      <PromotionCard organizationId={organizationId} client={client} readOnly={readOnly} />
       <PaymentMethodCard
         {...{ organizationId, client, onAws, returnUrl, pm, paymentError, setPaymentError, loadPaymentMethods }}
       />

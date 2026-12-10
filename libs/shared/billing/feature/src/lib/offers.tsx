@@ -16,7 +16,7 @@ import type { PricingClient } from '@qovery/shared/billing/data-access'
 import { Badge, Banner, Button, Callout, Heading, Icon, InputTextArea, Modal } from '@qovery/shared/ui'
 import { useProposal } from './hooks/use-proposal/use-proposal'
 import { errorText } from './parts'
-import { ProposalBanner, ProposalHost, ProposalLoadError } from './proposals'
+import { ProposalBanner, ProposalHost } from './proposals'
 import { date } from './utils/format'
 import { BAR_TEXT, barBanner, barClass } from './utils/proposal-rules'
 import { forgetReads, sharedRead } from './utils/reads'
@@ -526,7 +526,6 @@ export function OfferHost({
       )}
       {bar ? (
         <>
-          {pr.loadError && <ProposalLoadError retry={pr.retry} />}
           {one?.kind === 'proposal' && onReviewProposal && (
             <ProposalBanner proposal={one.proposal} variant="bar" onReview={onReviewProposal} />
           )}

@@ -1,5 +1,4 @@
 import axios, { type AxiosAdapter, type InternalAxiosRequestConfig } from 'axios'
-import { useFeatureFlagEnabled } from 'posthog-js/react'
 import type {
   BillingUsage,
   Cancellation,
@@ -10,30 +9,17 @@ import type {
   Reactivation,
   UsageHistoryData,
 } from 'qovery-pricing-typescript-axios'
-import { type ReactNode } from 'react'
 import { createPricingClient } from '@qovery/shared/billing/data-access'
 import { pickConsoleCalls, usePricingClient } from '@qovery/shared/billing/feature'
 import { renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
-import {
-  BILLING_USAGE_FEATURE_FLAG,
-  BillingUsageView,
-  SettingsBillingUsage,
-  getBillingSettingsLinks,
-  hasBillingRole,
-} from './settings-billing-usage'
+import { SettingsBillingUsage, getBillingSettingsLinks, hasBillingRole } from './settings-billing-usage'
 
 const mockShowChat = jest.fn()
 const mockNavigate = jest.fn()
 
-jest.mock('posthog-js/react', () => ({
-  useFeatureFlagEnabled: jest.fn(),
-}))
 jest.mock('@qovery/shared/billing/feature', () => ({
   ...jest.requireActual('@qovery/shared/billing/feature'),
   usePricingClient: jest.fn(),
-}))
-jest.mock('../settings-billing-summary/settings-billing-summary', () => ({
-  SettingsBillingSummary: () => <div>Billing summary page</div>,
 }))
 jest.mock('@qovery/shared/util-hooks', () => ({
   ...jest.requireActual('@qovery/shared/util-hooks'),
@@ -44,9 +30,6 @@ jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
   useParams: () => ({ organizationId: 'org-northwind' }),
   useNavigate: () => mockNavigate,
-  Link: ({ children, to, params }: { children: ReactNode; to: string; params: { organizationId: string } }) => (
-    <a href={to.replace('$organizationId', params.organizationId)}>{children}</a>
-  ),
 }))
 
 const originalAdapter = axios.defaults.adapter
@@ -345,10 +328,10 @@ const proposalRoutes = () => ({
 
 const bodyOf = (adapter: AdapterMock, suffix: string) => sentTo(adapter, suffix).map(({ body }) => body)
 
-describe('BillingUsageView', () => {
+describe('SettingsBillingUsage', () => {
   it('should call pricing-api with the user token', async () => {
     const adapter = mockUsage()
-    renderWithProviders(<BillingUsageView />)
+    renderWithProviders(<SettingsBillingUsage />)
 
     expect(await screen.findByText('Growth')).toBeInTheDocument()
     const config = adapter.mock.calls.find(([config]) => config.url?.endsWith('/billingUsage'))?.[0]
@@ -381,7 +364,7 @@ describe('BillingUsageView', () => {
           actions_available: true,
         }),
     })
-    renderWithProviders(<BillingUsageView />)
+    renderWithProviders(<SettingsBillingUsage />)
 
     // The same h1 as Invoices and Billing, in a SettingsHeading that holds the description and both buttons
     await screen.findByRole('button', { name: 'Change plan' })
@@ -398,7 +381,7 @@ describe('BillingUsageView', () => {
 
   it('should send plan, cancellation and history calls to pricing-api, never offers or email preferences', async () => {
     const adapter = mockUsage(baseUsage, journeyRoutes())
-    renderWithProviders(<BillingUsageView />)
+    renderWithProviders(<SettingsBillingUsage />)
 
     expect(await screen.findByRole('button', { name: 'Change plan' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /compare plans/i })).toBeInTheDocument()
@@ -421,7 +404,7 @@ describe('BillingUsageView', () => {
 
   it('should link to Settings, Notifications, Billing for the email preferences instead of showing the toggles', async () => {
     const adapter = mockUsage(memberUsage)
-    const { userEvent } = renderWithProviders(<BillingUsageView />)
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
 
     expect(await screen.findByText('Email notifications')).toBeInTheDocument()
     expect(screen.getByText('Choose which billing emails you receive.')).toBeInTheDocument()
@@ -438,7 +421,7 @@ describe('BillingUsageView', () => {
 
   it('should quote a plan change with a dry run before anything is applied', async () => {
     const adapter = mockUsage(baseUsage, journeyRoutes())
-    const { userEvent } = renderWithProviders(<BillingUsageView />)
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Change plan' }))
     await userEvent.click(await screen.findByRole('radio', { name: /scale/i }))
@@ -456,7 +439,7 @@ describe('BillingUsageView', () => {
         { available: false, code: 'SELF_SERVE_UNAVAILABLE' }
       )
     )
-    const { userEvent } = renderWithProviders(<BillingUsageView />)
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Contact us to cancel' }))
     expect(mockShowChat).toHaveBeenCalledTimes(1)
@@ -491,7 +474,7 @@ describe('BillingUsageView', () => {
           actions_available: true,
         }),
     })
-    const { userEvent } = renderWithProviders(<BillingUsageView />)
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
 
     // findByRole fails when the alert shows twice
     await userEvent.click(await screen.findByRole('button', { name: 'View invoices' }))
@@ -503,7 +486,7 @@ describe('BillingUsageView', () => {
 
   it('should not read plan options or the cancellation for members', async () => {
     const adapter = mockUsage(memberUsage, journeyRoutes())
-    renderWithProviders(<BillingUsageView />)
+    renderWithProviders(<SettingsBillingUsage />)
 
     expect(await screen.findByText('Growth')).toBeInTheDocument()
     const paths = calledPaths(adapter)
@@ -521,7 +504,7 @@ describe('BillingUsageView', () => {
           : jsonResponse(201, { applied: true, quote: creditQuote(body.quantity).quote, credits })
       },
     })
-    const { userEvent } = renderWithProviders(<BillingUsageView />)
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
 
     expect(await screen.findByText('Prepaid credits')).toBeInTheDocument()
     expect(screen.getByText('owner@northwind.example')).toBeInTheDocument()
@@ -588,7 +571,7 @@ describe('BillingUsageView', () => {
       '/discounts/quote': () => jsonResponse(200, discountQuote),
       '/discountRequests': () => jsonResponse(201, { ...view, discounts: [] }),
     })
-    const { userEvent } = renderWithProviders(<BillingUsageView />)
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
 
     const toggle = await screen.findByRole('button', { name: /Available discounts/ })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
@@ -613,7 +596,7 @@ describe('BillingUsageView', () => {
 
   it('should show a plan proposal to billing roles and review it through the proposal, with its concession', async () => {
     const adapter = mockUsage(baseUsage, proposalRoutes())
-    const { userEvent } = renderWithProviders(<BillingUsageView />)
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
 
     expect(
       await screen.findByText('Ada Lovelace from Qovery suggests Scale: about $2,400 less a year at your current usage')
@@ -634,7 +617,7 @@ describe('BillingUsageView', () => {
 
   it('should dismiss a plan proposal with a reason and hide it', async () => {
     const adapter = mockUsage(baseUsage, proposalRoutes())
-    const { userEvent } = renderWithProviders(<BillingUsageView />)
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Dismiss' }))
     await userEvent.click(screen.getByText('The price'))
@@ -646,7 +629,7 @@ describe('BillingUsageView', () => {
 
   it('should snooze a plan proposal for the chosen time and hide it', async () => {
     const adapter = mockUsage(baseUsage, proposalRoutes())
-    const { userEvent } = renderWithProviders(<BillingUsageView />)
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Remind me later' }))
     await userEvent.click(screen.getByRole('button', { name: '1 week' }))
@@ -657,7 +640,7 @@ describe('BillingUsageView', () => {
 
   it('should not read plan proposals for members', async () => {
     const adapter = mockUsage(memberUsage, proposalRoutes())
-    renderWithProviders(<BillingUsageView />)
+    renderWithProviders(<SettingsBillingUsage />)
 
     expect(await screen.findByText('Growth')).toBeInTheDocument()
     expect(calledPaths(adapter).some((path) => path.includes('/proposals'))).toBe(false)
@@ -668,7 +651,7 @@ describe('BillingUsageView', () => {
     window.history.pushState({}, '', '/organization/org-northwind/settings/usage?proposal=7')
     try {
       const adapter = mockUsage(baseUsage, proposalRoutes())
-      renderWithProviders(<BillingUsageView />)
+      renderWithProviders(<SettingsBillingUsage />)
 
       expect(await screen.findByText(/already taken off above/)).toBeInTheDocument()
       expect(bodyOf(adapter, '/proposals/7/accept')).toEqual([{ dry_run: true }])
@@ -686,7 +669,7 @@ describe('BillingUsageView', () => {
       ],
     }
     const adapter = mockUsage(usage, { '/credits': () => jsonResponse(200, credits) })
-    renderWithProviders(<BillingUsageView />)
+    renderWithProviders(<SettingsBillingUsage />)
 
     expect(await screen.findByText('Prepaid credits')).toBeInTheDocument()
     expect(screen.getByText(/4,200 minutes left/)).toBeInTheDocument()
@@ -705,7 +688,7 @@ describe('BillingUsageView', () => {
           : jsonResponse(200, { applied: true, status: 'reactivated', quote: reactivationQuote })
       },
     })
-    const { userEvent } = renderWithProviders(<BillingUsageView />)
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
 
     expect(await screen.findByText('Your subscription ended on Nov 17, 2026')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Change plan' })).not.toBeInTheDocument()
@@ -783,7 +766,7 @@ describe('BillingUsageView', () => {
         },
       },
     })
-    renderWithProviders(<BillingUsageView />)
+    renderWithProviders(<SettingsBillingUsage />)
 
     expect(await screen.findByText('Growth')).toBeInTheDocument()
     expect(screen.queryByText('At this pace')).not.toBeInTheDocument()
@@ -799,27 +782,25 @@ describe('BillingUsageView', () => {
     mockPricingApi(() =>
       Promise.resolve(jsonResponse(404, { code: 'ORGANIZATION_NOT_LINKED', detail: 'no plan', status: 404 }))
     )
-    renderWithProviders(<BillingUsageView />)
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
 
     expect(await screen.findByText('No plan details for this organization yet')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Open billing summary' })).toHaveAttribute(
-      'href',
-      '/organization/org-northwind/settings/billing-summary'
-    )
+    await userEvent.click(screen.getByRole('button', { name: 'Contact support' }))
+    expect(mockShowChat).toHaveBeenCalled()
   })
 
   it('should explain a user who is not a member', async () => {
     mockPricingApi(() =>
       Promise.resolve(jsonResponse(403, { code: 'NOT_AN_ORGANIZATION_MEMBER', detail: 'no access', status: 403 }))
     )
-    renderWithProviders(<BillingUsageView />)
+    renderWithProviders(<SettingsBillingUsage />)
 
     expect(await screen.findByText("You do not have access to this organization's usage")).toBeInTheDocument()
   })
 
   it('should explain an expired session', async () => {
     mockPricingApi(() => Promise.resolve(jsonResponse(401, { code: 'UNAUTHORIZED', detail: 'no token', status: 401 })))
-    renderWithProviders(<BillingUsageView />)
+    renderWithProviders(<SettingsBillingUsage />)
 
     expect(await screen.findByText('Your session has expired')).toBeInTheDocument()
   })
@@ -830,7 +811,7 @@ describe('BillingUsageView', () => {
       calls += 1
       return calls <= 3 ? Promise.reject(new Error('Network Error')) : Promise.resolve(jsonResponse(200, baseUsage))
     })
-    const { userEvent } = renderWithProviders(<BillingUsageView />)
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
 
     expect(await screen.findByText('Plan and usage could not be loaded', {}, { timeout: 10_000 })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
@@ -838,28 +819,8 @@ describe('BillingUsageView', () => {
   }, 15_000)
 })
 
-describe('SettingsBillingUsage', () => {
-  it.each([false, undefined])('should show the billing summary when the flag is %s', (flag) => {
-    jest.mocked(useFeatureFlagEnabled).mockReturnValue(flag)
-    mockUsage()
-    renderWithProviders(<SettingsBillingUsage />)
-
-    expect(useFeatureFlagEnabled).toHaveBeenCalledWith(BILLING_USAGE_FEATURE_FLAG)
-    expect(screen.getByText('Billing summary page')).toBeInTheDocument()
-  })
-
-  it('should show plan and usage when the flag is on', async () => {
-    jest.mocked(useFeatureFlagEnabled).mockReturnValue(true)
-    mockUsage()
-    renderWithProviders(<SettingsBillingUsage />)
-
-    expect(await screen.findByText('Growth')).toBeInTheDocument()
-    expect(screen.queryByText('Billing summary page')).not.toBeInTheDocument()
-  })
-})
-
 describe('pickConsoleCalls', () => {
-  it('should mount plan changes, cancellation, reactivation, prepaid credits, usage history, build usage, invoice details, discounts, paywalls, plan proposals and email preferences, and leave offers out', () => {
+  it('should mount plan changes, promo codes, cancellation, reactivation, prepaid credits, usage history, build usage, invoice details, discounts, paywalls, plan proposals and email preferences, and leave offers out', () => {
     const calls = pickConsoleCalls(
       createPricingClient({
         pricingApiUrl: 'https://billing-api.qovery.com',
@@ -872,6 +833,8 @@ describe('pickConsoleCalls', () => {
       'quotePlanChange',
       'changePlan',
       'keepPlan',
+      'previewPromoCode',
+      'redeemPromoCode',
       'cancellation',
       'cancel',
       'keepSubscription',
@@ -915,23 +878,16 @@ describe('pickConsoleCalls', () => {
 })
 
 describe('getBillingSettingsLinks', () => {
-  it('should keep billing summary and billing details when the flag is off', () => {
-    expect(getBillingSettingsLinks('/organization/1/settings', false, true)).toEqual([
-      { title: 'Billing summary', to: '/organization/1/settings/billing-summary' },
-      { title: 'Billing details', to: '/organization/1/settings/billing-details' },
-    ])
-  })
-
-  it('should list usage, invoices and billing for billing roles when the flag is on', () => {
-    expect(getBillingSettingsLinks('/organization/1/settings', true, true)).toEqual([
+  it('should list usage, invoices and billing for billing roles', () => {
+    expect(getBillingSettingsLinks('/organization/1/settings', true)).toEqual([
       { title: 'Usage', to: '/organization/1/settings/usage' },
       { title: 'Invoices', to: '/organization/1/settings/invoices' },
       { title: 'Billing', to: '/organization/1/settings/billing' },
     ])
   })
 
-  it('should only list usage for other roles when the flag is on', () => {
-    expect(getBillingSettingsLinks('/organization/1/settings', true, false)).toEqual([
+  it('should only list usage for other roles', () => {
+    expect(getBillingSettingsLinks('/organization/1/settings', false)).toEqual([
       { title: 'Usage', to: '/organization/1/settings/usage' },
     ])
   })
