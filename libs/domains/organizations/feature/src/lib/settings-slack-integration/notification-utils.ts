@@ -1,4 +1,4 @@
-import { OrganizationWebhookKindEnum, type OrganizationWebhookResponse } from 'qovery-typescript-axios'
+import { type OrganizationWebhookResponse } from 'qovery-typescript-axios'
 import { type AlertRule, type AlertRulePayload } from '@qovery/shared/slack-bot/data-access'
 
 export type UnifiedNotification =

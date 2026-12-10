@@ -1,11 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query'
 import posthog from 'posthog-js'
 import { useState } from 'react'
+import { mutations } from '@qovery/domains/organizations/data-access'
 import { slackBot, slackBotMutations } from '@qovery/shared/slack-bot/data-access'
 import { Button, Icon, toast, useModalConfirmation } from '@qovery/shared/ui'
 import { pluralize, twMerge } from '@qovery/shared/util-js'
-import { useDeleteWebhook } from '../hooks/use-delete-webhook/use-delete-webhook'
-import { useEditWebhook } from '../hooks/use-edit-webhook/use-edit-webhook'
+import { queries } from '@qovery/state/util-queries'
 import { type UnifiedNotification, buildSlackPayload, buildWebhookPayload } from './notification-utils'
 
 export function NotificationsActionBar({
@@ -24,9 +24,10 @@ export function NotificationsActionBar({
   const hasSelection = selectedNotifications.length > 0
   const { openModalConfirmation } = useModalConfirmation()
   const queryClient = useQueryClient()
-  const { mutateAsync: deleteWebhook } = useDeleteWebhook()
-  const { mutateAsync: editWebhook } = useEditWebhook()
   const [bulkPending, setBulkPending] = useState(false)
+
+  const invalidateWebhooks = () =>
+    queryClient.invalidateQueries({ queryKey: queries.organizations.webhooks({ organizationId }).queryKey })
 
   const invalidateSlackRules = () =>
     queryClient.invalidateQueries({ queryKey: slackBot.alertRules({ organizationId }).queryKey })
@@ -45,7 +46,7 @@ export function NotificationsActionBar({
           }
           const webhookRequest = buildWebhookPayload(n.webhook, enabled)
           if (!webhookRequest) return Promise.resolve()
-          return editWebhook({
+          return mutations.editWebhook({
             organizationId,
             webhookId: n.webhook.id,
             webhookRequest,
@@ -54,6 +55,7 @@ export function NotificationsActionBar({
       )
       const failedCount = results.filter((r) => r.status === 'rejected').length
       invalidateSlackRules()
+      invalidateWebhooks()
       if (failedCount > 0) {
         toast('error', `Failed to update ${failedCount} ${pluralize(failedCount, 'notification')}`)
       } else {
@@ -86,11 +88,12 @@ export function NotificationsActionBar({
             if (n.kind === 'slack') {
               return slackBotMutations.deleteAlertRule({ organizationId, ruleId: n.rule.id })
             }
-            return deleteWebhook({ organizationId, webhookId: n.webhook.id })
+            return mutations.deleteWebhook({ organizationId, webhookId: n.webhook.id })
           })
         )
         const failedCount = results.filter((r) => r.status === 'rejected').length
         invalidateSlackRules()
+        invalidateWebhooks()
         if (failedCount > 0) {
           toast('error', `Failed to delete ${failedCount} ${pluralize(failedCount, 'notification')}`)
         } else {

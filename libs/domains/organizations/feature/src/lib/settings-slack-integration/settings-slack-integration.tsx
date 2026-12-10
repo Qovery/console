@@ -70,7 +70,6 @@ function NotificationTable({
   })
 
   const isLoading = isLoadingWebhooks || (!!SLACK_BOT_API_URL && isLoadingAlertRules)
-  const isError = isErrorWebhooks || isErrorAlertRules
 
   const channelNameMap = useMemo(() => new Map(channels.map((ch) => [ch.id, ch.name])), [channels])
   const [search, setSearch] = useState('')
@@ -166,19 +165,7 @@ function NotificationTable({
     return <TableSkeleton />
   }
 
-  if (isError) {
-    return (
-      <div className="flex flex-col items-center justify-center overflow-hidden rounded border border-dashed border-neutral bg-surface-neutral p-10 text-center">
-        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg border border-dashed border-neutral">
-          <Icon iconName="triangle-exclamation" className="text-xl text-negative" />
-        </div>
-        <p className="font-medium">Failed to load notifications</p>
-        <p className="text-sm text-neutral-subtle">Something went wrong. Please refresh the page to try again.</p>
-      </div>
-    )
-  }
-
-  if (alertRules.length === 0 && webhooks.length === 0) {
+  if (!isErrorWebhooks && !isErrorAlertRules && alertRules.length === 0 && webhooks.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center overflow-hidden rounded border border-dashed border-neutral bg-surface-neutral p-10 text-center">
         <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg border border-dashed border-neutral">
@@ -192,6 +179,18 @@ function NotificationTable({
 
   return (
     <div className="flex flex-col gap-4">
+      {(isErrorWebhooks || isErrorAlertRules) && (
+        <div className="flex items-center gap-2 rounded border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm">
+          <Icon iconName="triangle-exclamation" className="text-yellow-600" />
+          <span>
+            {isErrorWebhooks && isErrorAlertRules
+              ? 'Failed to load notifications. Please refresh the page to try again.'
+              : isErrorWebhooks
+                ? 'Failed to load webhook notifications. Showing Slack notifications only.'
+                : 'Failed to load Slack notifications. Showing webhook notifications only.'}
+          </span>
+        </div>
+      )}
       <div className="flex items-center justify-between">
         <span className="text-base font-medium text-neutral">
           Active notifications ({alertRules.length + webhooks.length})
