@@ -53,12 +53,14 @@ function NotificationTable({
     data: webhooks = [],
     isLoading: isLoadingWebhooks,
     isError: isErrorWebhooks,
+    refetch: refetchWebhooks,
   } = useWebhooks({ organizationId })
 
   const {
     data: alertRules = [],
     isLoading: isLoadingAlertRules,
     isError: isErrorAlertRules,
+    refetch: refetchAlertRules,
   } = useQuery({
     ...queries.slackBot.alertRules({ organizationId }),
     enabled: !!SLACK_BOT_API_URL,
@@ -182,13 +184,26 @@ function NotificationTable({
       {(isErrorWebhooks || isErrorAlertRules) && (
         <div className="flex items-center gap-2 rounded border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm">
           <Icon iconName="triangle-exclamation" className="text-yellow-600" />
-          <span>
+          <span className="flex-1">
             {isErrorWebhooks && isErrorAlertRules
-              ? 'Failed to load notifications. Please refresh the page to try again.'
+              ? 'Failed to load notifications.'
               : isErrorWebhooks
                 ? 'Failed to load webhook notifications. Showing Slack notifications only.'
                 : 'Failed to load Slack notifications. Showing webhook notifications only.'}
           </span>
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            color="neutral"
+            onClick={() => {
+              if (isErrorWebhooks) refetchWebhooks()
+              if (isErrorAlertRules) refetchAlertRules()
+            }}
+          >
+            <Icon iconName="arrow-rotate-right" />
+            Retry
+          </Button>
         </div>
       )}
       <div className="flex items-center justify-between">

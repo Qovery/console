@@ -7,7 +7,7 @@ import {
 import { type ReactNode, useEffect, useState } from 'react'
 import { IconEnum } from '@qovery/shared/enums'
 import { type AlertRule } from '@qovery/shared/slack-bot/data-access'
-import { Button, Heading, Icon, InputSelect, InputTags, InputText, Section, Sheet } from '@qovery/shared/ui'
+import { Button, Heading, Icon, InputSelect, InputTags, InputText, InputTextArea, Section, Sheet } from '@qovery/shared/ui'
 import { SLACK_BOT_API_URL } from '@qovery/shared/util-node-env'
 import { useCreateWebhook } from '../hooks/use-create-webhook/use-create-webhook'
 import { useEditWebhook } from '../hooks/use-edit-webhook/use-edit-webhook'
@@ -20,6 +20,7 @@ import {
 } from './notification-events'
 import { WEBHOOK_SECRET_UNCHANGED } from './notification-utils'
 import { ENV_TYPES, SCOPE_OPTIONS } from './types'
+import { VariableDropdown } from './variable-dropdown'
 
 export type EditNotification =
   | { kind: 'slack'; rule: AlertRule }
@@ -106,6 +107,12 @@ export function NotificationSheet({
   const [webhookUrl, setWebhookUrl] = useState(editWebhook?.target_url ?? '')
   const [webhookSecret, setWebhookSecret] = useState('')
   const [webhookKind, setWebhookKind] = useState<string>(editWebhook?.kind ?? OrganizationWebhookKindEnum.STANDARD)
+
+  // Track whether URL or kind changed — API rejects the "keep secret" sentinel when either changes
+  const webhookConnectionChanged =
+    isEditing && editWebhook
+      ? webhookUrl.trim() !== (editWebhook.target_url ?? '') || webhookKind !== (editWebhook.kind ?? '')
+      : false
   const [projectNamesTags, setProjectNamesTags] = useState<string[]>(editWebhook?.project_names_filter ?? [])
   const [webhookEnvTypes, setWebhookEnvTypes] = useState<string[]>(
     editWebhook ? editWebhook.environment_types_filter ?? [] : []
@@ -140,7 +147,7 @@ export function NotificationSheet({
 
       const secretValue = webhookSecret
         ? webhookSecret
-        : editWebhook?.target_secret_set
+        : editWebhook?.target_secret_set && !webhookConnectionChanged
           ? WEBHOOK_SECRET_UNCHANGED
           : undefined
 
@@ -306,7 +313,9 @@ export function NotificationSheet({
                     onChange={(e) => setWebhookSecret(e.currentTarget.value)}
                     hint={
                       isEditing && editWebhook?.target_secret_set
-                        ? 'Leave empty to keep the existing secret. Fill to replace it.'
+                        ? webhookConnectionChanged
+                          ? 'URL or kind changed — please re-enter the secret.'
+                          : 'Leave empty to keep the existing secret. Fill to replace it.'
                         : 'Optional. Sent in the Qovery-Signature header of every request.'
                     }
                   />
@@ -412,6 +421,25 @@ export function NotificationSheet({
                 />
               )}
             </NotificationSection>
+
+            {notificationType === 'slack' && slack.scope === 'ENVIRONMENT' && (
+              <NotificationSection title="Failure event message">
+                <div className="relative">
+                  <InputTextArea
+                    label="Custom message (optional)"
+                    name="custom_message"
+                    value={slack.customMessage}
+                    onChange={(e) => slack.setCustomMessage(e.currentTarget.value)}
+                    ref={slack.textareaRef}
+                    className="pr-12"
+                  />
+                  <VariableDropdown onInsert={slack.insertVariable} />
+                </div>
+                <p className="-mt-2 ml-3 text-xs text-neutral-subtle">
+                  Customize the message sent when a deployment fails. Use the wand button to insert variables.
+                </p>
+              </NotificationSection>
+            )}
           </div>
 
           <div className="flex justify-end gap-2 border-t border-neutral p-4">

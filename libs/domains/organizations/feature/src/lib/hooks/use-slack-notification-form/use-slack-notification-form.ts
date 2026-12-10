@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useClusters } from '@qovery/domains/clusters/feature'
 import { useProjects } from '@qovery/domains/projects/feature'
 import { type AlertRule, type AlertRulePayload } from '@qovery/shared/slack-bot/data-access'
@@ -19,9 +19,15 @@ export function useSlackNotificationForm({
   defaultScope?: string
   onSuccess: () => void
 }) {
+  const DEFAULT_MESSAGE =
+    '🚨 Deployment failed on {{environment_name}} ({{environment_type}}) in {{project_name}}. Failed services: {{failed_services}}. Triggered by {{triggered_by}}.'
+
   const [scope, setScope] = useState(existingRule?.scope ?? defaultScope ?? 'ENVIRONMENT')
 
   const [selectedChannel, setSelectedChannel] = useState(existingRule?.slack_channel_id ?? '')
+  const customTextBlock = existingRule?.message_template?.find((b) => b.block_type === 'custom_text')
+  const [customMessage, setCustomMessage] = useState(customTextBlock?.custom_text ?? DEFAULT_MESSAGE)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [mentions, setMentions] = useState<string[]>(existingRule?.mentions ?? [])
 
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>(existingRule?.project_ids ?? [])
@@ -176,7 +182,13 @@ export function useSlackNotificationForm({
       alert_cluster_credentials: !isEnvScope ? slackClusterEvents.credentials : false,
       alert_cluster_maintenance: !isEnvScope ? slackClusterEvents.maintenance : false,
       environment_types: isEnvScope ? envTypes : [],
-      message_template: existingRule?.message_template ?? null,
+      message_template:
+        isEnvScope && customMessage.trim()
+          ? [
+              { block_type: 'custom_text', enabled: true, custom_text: customMessage.trim() },
+              { block_type: 'actions', enabled: true },
+            ]
+          : null,
     }
 
     if (existingRule) {
@@ -184,6 +196,24 @@ export function useSlackNotificationForm({
     } else {
       createMutation.mutate(payload, { onSuccess })
     }
+  }
+
+  const insertVariable = (variable: string) => {
+    const textarea = textareaRef.current
+    if (!textarea) {
+      setCustomMessage((prev) => `${prev}{{${variable}}}`)
+      return
+    }
+    const start = textarea.selectionStart
+    const end = textarea.selectionEnd
+    const insertion = `{{${variable}}}`
+    const next = customMessage.slice(0, start) + insertion + customMessage.slice(end)
+    setCustomMessage(next)
+    requestAnimationFrame(() => {
+      textarea.focus()
+      const cursor = start + insertion.length
+      textarea.setSelectionRange(cursor, cursor)
+    })
   }
 
   return {
@@ -212,6 +242,11 @@ export function useSlackNotificationForm({
     projectOptions,
     environmentOptions,
     clusterOptions,
+
+    customMessage,
+    setCustomMessage,
+    textareaRef,
+    insertVariable,
 
     handleScopeChange,
     handleSubmit,
