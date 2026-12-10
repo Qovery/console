@@ -84,6 +84,11 @@ describe('currency rules', () => {
       'Your invoices are now in EUR.'
     )
     expect(currencySavedText({ currency: 'EUR', applied: false, requested: true })).toMatch(/confirm the switch to EUR/)
+    expect(currencySavedText({ applied: false, requested: true })).toBe(
+      "We'll confirm the switch to the new currency before your next renewal."
+    )
+    expect(currencySavedText({ applied: true })).toBe('Your invoices are now in the new currency.')
+    expect(currencySavedText({})).toBe('Your next invoices use it.')
     expect(pickerCurrencyNote({ currency: 'EUR', mode: 'now' })).toBe('You will be billed in EUR from this change on.')
     expect(pickerCurrencyNote({ currency: 'EUR', mode: 'request' })).toMatch(/for comparison/)
     expect(pickerCurrencyNote(undefined)).toBe('')

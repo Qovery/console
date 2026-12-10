@@ -97,9 +97,9 @@ export function unavailableText(o: CurrencyOption): string {
 
 /** The success message after saving with a currency change. */
 export function currencySavedText(change: { currency?: string; applied?: boolean; requested?: boolean }): string {
-  if (!change.currency) return 'Your next invoices use it.'
-  if (change.applied) return `Your invoices are now in ${change.currency}.`
-  if (change.requested) return `We'll confirm the switch to ${change.currency} before your next renewal.`
+  const to = change.currency ?? 'the new currency'
+  if (change.applied) return `Your invoices are now in ${to}.`
+  if (change.requested) return `We'll confirm the switch to ${to} before your next renewal.`
   return 'Your next invoices use it.'
 }
 
