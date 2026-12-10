@@ -27,7 +27,8 @@ Treat violations of the documented Console conventions—including layout, spaci
 
 - **What is the person trying to do?** Compare the paths to that outcome. If they differ by one choice, keep the common work together and ask for the choice where it first changes what follows. Give a genuinely different task its own path.
 - **What will people already recognize?** Find where the Console asks for the same decision. Carry over the parts that make the action recognizable, including its name, placement and behavior. Keep a difference when you can explain what the user needs here that differs.
-- **What does the user need to know at this point?** Imagine the screen mid-interaction. If progress stalls or a choice is unavailable, can the person tell why and what they can do? Put the explanation beside the affected choice or result. Remove copy and controls that repeat what the surrounding UI already communicates.
+- **What does the user need to know at this point?** Imagine the screen mid-interaction. If progress stalls, explain why and what to do next beside the affected choice or result. Remove copy and controls that repeat what the surrounding UI already communicates.
+- **Can this person use the action here?** Hide controls that do not apply. If the person can meet a prerequisite, show the option disabled and explain how to enable it. Preserve access to information they can still view.
 
 ## Reviewing and improving existing UI
 

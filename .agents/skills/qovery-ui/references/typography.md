@@ -61,7 +61,7 @@ Do not add weight variations throughout descriptions, metadata, or labels simply
 
 Before adding visible content, identify what the user needs to understand or do here. Prioritize that information and challenge content that does not help with either.
 
-Keep visible descriptions concise and direct. Remove captions that repeat a title, label, selected filter, or obvious behavior. Do not compensate for excessive explanation by making the text smaller.
+Keep visible descriptions concise and direct. Omit wording the surrounding heading, label, summary or list already supplies. Keep details that distinguish items or explain a consequence. Do not compensate for excessive explanation by making the text smaller.
 
 Keep supplementary context secondary. Consider a detail view for longer explanations rather than displaying every piece of context in a row or card.
 
