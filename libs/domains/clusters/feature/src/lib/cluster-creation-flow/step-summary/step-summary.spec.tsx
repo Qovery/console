@@ -1,5 +1,4 @@
 import posthog from 'posthog-js'
-import { useFeatureFlagEnabled } from 'posthog-js/react'
 import { CloudProviderEnum } from 'qovery-typescript-axios'
 import { type PropsWithChildren } from 'react'
 import * as cloudProvidersDomain from '@qovery/domains/cloud-providers/feature'
@@ -18,10 +17,6 @@ const mockEditCloudProviderInfo = jest.fn()
 const mockEditClusterKubeconfig = jest.fn()
 const mockDeployCluster = jest.fn()
 const mockSetClusterZonesCount = jest.fn()
-
-jest.mock('posthog-js/react', () => ({
-  useFeatureFlagEnabled: jest.fn(() => true),
-}))
 
 const mockContextValue: ClusterContainerCreateContextInterface = {
   currentStep: 4,
@@ -100,7 +95,6 @@ const defaultProps: StepSummaryProps = {
 describe('StepSummary', () => {
   beforeEach(() => {
     jest.clearAllMocks()
-    ;(useFeatureFlagEnabled as jest.Mock).mockReturnValue(true)
     mockContextValue.generalData = {
       name: 'test-cluster',
       cloud_provider: CloudProviderEnum.AWS,
@@ -209,46 +203,6 @@ describe('StepSummary', () => {
     expect(mockSetClusterZonesCount).not.toHaveBeenCalled()
   })
 
-  it('should not set the zones count once the feature flag is off', async () => {
-    ;(useFeatureFlagEnabled as jest.Mock).mockReturnValue(false)
-    mockContextValue.generalData = {
-      name: 'test-cluster',
-      cloud_provider: CloudProviderEnum.AZURE,
-      region: 'westeurope',
-      installation_type: 'MANAGED',
-      production: false,
-    }
-    mockContextValue.resourcesData = { ...defaultResourcesData, zones_count: '1' }
-    mockCreateCluster.mockResolvedValue({ id: 'cluster-123' })
-    mockEditCloudProviderInfo.mockResolvedValue({})
-
-    const { userEvent } = renderWithProviders(<StepSummary {...defaultProps} />, { wrapper: Wrapper })
-    await userEvent.click(screen.getByTestId('button-create-deploy'))
-
-    await waitFor(() => expect(mockDeployCluster).toHaveBeenCalled())
-    expect(mockSetClusterZonesCount).not.toHaveBeenCalled()
-  })
-
-  it('should keep the API default when the flag is off and no zones count was picked', async () => {
-    ;(useFeatureFlagEnabled as jest.Mock).mockReturnValue(false)
-    mockContextValue.generalData = {
-      name: 'test-cluster',
-      cloud_provider: CloudProviderEnum.AZURE,
-      region: 'westeurope',
-      installation_type: 'MANAGED',
-      production: false,
-    }
-    mockContextValue.resourcesData = { ...defaultResourcesData, zones_count: undefined }
-    mockCreateCluster.mockResolvedValue({ id: 'cluster-123' })
-    mockEditCloudProviderInfo.mockResolvedValue({})
-
-    const { userEvent } = renderWithProviders(<StepSummary {...defaultProps} />, { wrapper: Wrapper })
-    await userEvent.click(screen.getByTestId('button-create-deploy'))
-
-    await waitFor(() => expect(mockDeployCluster).toHaveBeenCalled())
-    expect(mockSetClusterZonesCount).not.toHaveBeenCalled()
-  })
-
   it('should send the 2 zones default when nothing was picked on a non-production cluster', async () => {
     mockContextValue.generalData = {
       name: 'test-cluster',
@@ -293,9 +247,8 @@ describe('StepSummary', () => {
     })
   })
 
-  it('should not record the zones count when the flag is off or saving it fails', async () => {
+  it('should not record the zones count when saving it fails', async () => {
     const captureSpy = jest.spyOn(posthog, 'capture').mockImplementation(() => undefined)
-    ;(useFeatureFlagEnabled as jest.Mock).mockReturnValue(false)
     mockContextValue.generalData = {
       name: 'test-cluster',
       cloud_provider: CloudProviderEnum.AZURE,
@@ -307,16 +260,10 @@ describe('StepSummary', () => {
     mockCreateCluster.mockResolvedValue({ id: 'cluster-123' })
     mockEditCloudProviderInfo.mockResolvedValue({})
 
-    const { userEvent, unmount } = renderWithProviders(<StepSummary {...defaultProps} />, { wrapper: Wrapper })
-    await userEvent.click(screen.getByTestId('button-create-deploy'))
-    await waitFor(() => expect(mockDeployCluster).toHaveBeenCalled())
-    expect(captureSpy).not.toHaveBeenCalledWith('cluster-zones-count', expect.anything())
-    unmount()
-    ;(useFeatureFlagEnabled as jest.Mock).mockReturnValue(true)
     mockSetClusterZonesCount.mockRejectedValueOnce(new Error('boom'))
     jest.spyOn(console, 'error').mockImplementation(() => undefined)
-    const second = renderWithProviders(<StepSummary {...defaultProps} />, { wrapper: Wrapper })
-    await second.userEvent.click(screen.getByTestId('button-create-deploy'))
+    const { userEvent } = renderWithProviders(<StepSummary {...defaultProps} />, { wrapper: Wrapper })
+    await userEvent.click(screen.getByTestId('button-create-deploy'))
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith({ to: '/organization/org-123/clusters' }))
     expect(captureSpy).not.toHaveBeenCalledWith('cluster-zones-count', expect.anything())
   })

@@ -1,22 +1,14 @@
-import { useFeatureFlagEnabled } from 'posthog-js/react'
 import { type CloudProviderEnum } from 'qovery-typescript-axios'
 import { FormProvider, useForm } from 'react-hook-form'
 import { type ClusterResourcesData } from '@qovery/shared/interfaces'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import {
-  CLUSTER_ZONES_COUNT_FEATURE_FLAG,
   ClusterZonesCountSetting,
   effectiveZonesCount,
   resolveZonesCount,
   supportsFewerZones,
   zonesCountToApply,
 } from './cluster-zones-count-setting'
-
-jest.mock('posthog-js/react', () => ({
-  useFeatureFlagEnabled: jest.fn(),
-}))
-
-const mockUseFeatureFlagEnabled = useFeatureFlagEnabled as jest.MockedFunction<typeof useFeatureFlagEnabled>
 
 function Form({
   cloudProvider,
@@ -38,21 +30,9 @@ function Form({
 }
 
 describe('ClusterZonesCountSetting', () => {
-  beforeEach(() => {
-    mockUseFeatureFlagEnabled.mockReturnValue(true)
-  })
-
-  it('should render for a non-production Azure cluster when the flag is on', () => {
+  it('should render for a non-production Azure cluster', () => {
     renderWithProviders(<Form cloudProvider="AZURE" />)
-    expect(mockUseFeatureFlagEnabled).toHaveBeenCalledWith(CLUSTER_ZONES_COUNT_FEATURE_FLAG)
-    expect(CLUSTER_ZONES_COUNT_FEATURE_FLAG).toBe('cluster-zones-count')
     expect(screen.getByText('Availability zones')).toBeInTheDocument()
-  })
-
-  it('should not render when the flag is off', () => {
-    mockUseFeatureFlagEnabled.mockReturnValue(false)
-    renderWithProviders(<Form cloudProvider="AZURE" />)
-    expect(screen.queryByText('Availability zones')).not.toBeInTheDocument()
   })
 
   it('should preselect 2 zones on a non-production cluster', () => {
@@ -73,18 +53,33 @@ describe('ClusterZonesCountSetting', () => {
   it('should preselect 3 zones on a production cluster and let the user pick 2, not 1', async () => {
     const { userEvent } = renderWithProviders(<Form cloudProvider="SCW" isProduction />)
     expect(screen.getByRole('radio', { name: /3 zones/ })).toBeChecked()
-    expect(screen.getByRole('radio', { name: /1 zone/ })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: '1 zone' })).toBeDisabled()
     expect(screen.getByText('Production clusters run in at least 2 zones.')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('radio', { name: /2 zones/ }))
+    await userEvent.hover(screen.getByText('1 zone', { exact: true }))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Production clusters need at least 2 zones so they can keep running if one zone goes down.'
+    )
+    await userEvent.click(screen.getByText('Keeps running if a zone fails, with half of its capacity.'))
     expect(screen.getByRole('radio', { name: /2 zones/ })).toBeChecked()
     expect(screen.queryByText(/can't become a production cluster/)).not.toBeInTheDocument()
   })
 
-  it('should show 3 zones, disabled, on AWS without Karpenter', () => {
+  it('explains the disabled option on keyboard focus', async () => {
+    const { userEvent } = renderWithProviders(<Form cloudProvider="AWS" isProduction karpenterEnabled />)
+    const trigger = screen.getByRole('button', { name: 'Why 1 zone is unavailable' })
+    await userEvent.tab()
+    expect(screen.getByRole('radio', { name: '3 zones' })).toHaveFocus()
+    await userEvent.tab({ shift: true })
+    expect(trigger).toHaveFocus()
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Production clusters need at least 2 zones so they can keep running if one zone goes down.'
+    )
+    expect(screen.getByRole('radio', { name: '3 zones' })).toBeChecked()
+  })
+
+  it('should hide on AWS without Karpenter and show once Karpenter is on', () => {
     const { unmount } = renderWithProviders(<Form cloudProvider="AWS" />)
-    expect(screen.getByRole('radio', { name: /3 zones/ })).toBeChecked()
-    expect(screen.getByRole('radio', { name: /2 zones/ })).toBeDisabled()
-    expect(screen.getByText(/Fewer zones require Karpenter/)).toBeInTheDocument()
+    expect(screen.queryByText('Availability zones')).not.toBeInTheDocument()
     unmount()
     renderWithProviders(<Form cloudProvider="AWS" karpenterEnabled />)
     expect(screen.getByRole('radio', { name: /2 zones/ })).toBeChecked()

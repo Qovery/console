@@ -17,7 +17,6 @@ import { getWidePermissionsRequest } from '../../cluster-credentials-settings/sa
 import {
   effectiveZonesCount,
   isZonesCountProvider,
-  useIsZonesCountFeatureEnabled,
   zonesCountToApply,
 } from '../../cluster-zones-count-setting/cluster-zones-count-setting'
 import { useCreateCluster } from '../../hooks/use-create-cluster/use-create-cluster'
@@ -62,7 +61,6 @@ export function StepSummary({ organizationId }: StepSummaryProps) {
   const { mutateAsync: editClusterKubeconfig } = useEditClusterKubeconfig()
   const { mutateAsync: deployCluster, isLoading: isDeployClusterLoading } = useDeployCluster()
   const { mutateAsync: setClusterZonesCount, isLoading: isSetZonesCountLoading } = useSetClusterZonesCount()
-  const isZonesCountFeatureEnabled = useIsZonesCountFeatureEnabled()
 
   const { data: cloudProviderInstanceTypes } = useCloudProviderInstanceTypes(
     match(generalData)
@@ -462,14 +460,13 @@ export function StepSummary({ organizationId }: StepSummaryProps) {
         clusterId: cluster.id,
         cloudProviderInfoRequest: cloudProviderCredentials,
       })
-      // A value picked while the flag was on is ignored once the flag is off: the API default (3 zones) applies
       const zonesCountParams = {
         zonesCount: resourcesData.zones_count,
         cloudProvider: generalData.cloud_provider,
         isProduction: generalData.production,
         isKarpenterEnabled: resourcesData.karpenter?.enabled,
       }
-      const zonesCount = isZonesCountFeatureEnabled ? zonesCountToApply(zonesCountParams) : undefined
+      const zonesCount = zonesCountToApply(zonesCountParams)
       if (zonesCount) {
         try {
           await setClusterZonesCount({ organizationId, clusterId: cluster.id, zonesCount })
@@ -482,7 +479,7 @@ export function StepSummary({ organizationId }: StepSummaryProps) {
         }
       }
       // Recorded once the zones count is saved, so the event matches the cluster that was created
-      if (isZonesCountFeatureEnabled && isZonesCountProvider(generalData.cloud_provider)) {
+      if (isZonesCountProvider(generalData.cloud_provider)) {
         posthog.capture('cluster-zones-count', {
           cloud_provider: generalData.cloud_provider,
           production: generalData.production,
@@ -523,7 +520,7 @@ export function StepSummary({ organizationId }: StepSummaryProps) {
           goToAddons={goToAddons}
           goToKubeconfig={goToKubeconfig}
           goToEksConfig={goToEksConfig}
-          showZonesCount={isZonesCountFeatureEnabled && isZonesCountProvider(generalData.cloud_provider)}
+          showZonesCount={isZonesCountProvider(generalData.cloud_provider)}
         />
       )}
     </FunnelFlowBody>

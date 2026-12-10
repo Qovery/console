@@ -4,7 +4,9 @@ import * as Dialog from '@radix-ui/react-dialog'
  * minute), build against deploy time, the trend per day or month, what to optimize, then each
  * service (builds, minutes, average and p95 build time, builders used, cost, share, trend) with a
  * drill into its builds. Reads GET /organization/{id}/buildUsage; members see minutes, billing
- * roles also the costs. The back office passes its own `load` (staff endpoints, every field).
+ * roles also the value of the minutes without the plan (every minute at the price beyond the
+ * plan, before what the plan includes: not what is billed). The back office passes its own `load`
+ * (staff endpoints, every field).
  *
  *   <BuildUsage organizationId={id} client={client} />
  */
@@ -15,6 +17,7 @@ import {
   Accordion,
   Badge,
   Button,
+  Callout,
   Heading,
   Icon,
   InputSearch,
@@ -87,6 +90,14 @@ function Tile({ label, value, hint }: { label: string; value: React.ReactNode; h
 }
 
 const PAGE_SIZE = 10
+
+// The amounts here price every minute at the plan's price beyond the plan, before its included
+// minutes and prepaid credits: customers read them as extra charges. Plain words, short sentences:
+// many readers are not native English speakers.
+const NOT_BILL_HEADING = 'This is not your bill'
+const NOT_BILL_TEXT =
+  'Amounts here show what the minutes would cost without your plan. Your plan already includes minutes: you do not pay for them again. You pay only for minutes above your plan. To see what you pay, look at your usage and your invoices.'
+const VALUE_LABEL = 'Value without plan'
 
 const minutes = (n: number) => quantity(n >= 100 ? Math.round(n) : Math.round(n * 10) / 10, 'minutes')
 const pct = (x: number) => `${Math.round(x * 100)}%`
@@ -276,6 +287,19 @@ export function BuildUsage({
             </p>
           ) : (
             <>
+              {amounts && (
+                <div className={flush ? 'px-4' : ''}>
+                  <Callout.Root color="neutral">
+                    <Callout.Icon>
+                      <Icon iconName="circle-info" iconStyle="regular" />
+                    </Callout.Icon>
+                    <Callout.Text>
+                      <Callout.TextHeading>{NOT_BILL_HEADING}</Callout.TextHeading>
+                      {NOT_BILL_TEXT}
+                    </Callout.Text>
+                  </Callout.Root>
+                </div>
+              )}
               {view !== 'services' && (
                 <>
                   <div className={`grid grid-cols-1 gap-3 sm:grid-cols-3 ${flush ? 'px-4' : ''}`}>
@@ -284,7 +308,11 @@ export function BuildUsage({
                       value={minutes(t.counted_build_minutes)}
                       hint={
                         <>
-                          {amounts && <span>{money(t.build_cost ?? 0, cur)}</span>}
+                          {amounts && (
+                            <span>
+                              {money(t.build_cost ?? 0, cur)} {VALUE_LABEL.toLowerCase()}
+                            </span>
+                          )}
                           {t.build_minutes !== t.counted_build_minutes && (
                             <span className="block">{num(t.build_minutes)} min run</span>
                           )}
@@ -294,7 +322,7 @@ export function BuildUsage({
                     <Tile
                       label="Deploy minutes"
                       value={minutes(t.deploy_minutes)}
-                      hint={amounts ? money(t.deploy_cost ?? 0, cur) : undefined}
+                      hint={amounts ? `${money(t.deploy_cost ?? 0, cur)} ${VALUE_LABEL.toLowerCase()}` : undefined}
                     />
                     <Tile
                       label="Builds"
@@ -342,7 +370,7 @@ export function BuildUsage({
                                     </TablePrimitives.Table.ColumnHeaderCell>
                                     {amounts && (
                                       <TablePrimitives.Table.ColumnHeaderCell className="text-right font-normal">
-                                        Cost
+                                        {VALUE_LABEL}
                                       </TablePrimitives.Table.ColumnHeaderCell>
                                     )}
                                     <TablePrimitives.Table.ColumnHeaderCell className="font-normal">
@@ -470,7 +498,7 @@ export function BuildUsage({
                           <BuildTableHeader right>Build min</BuildTableHeader>
                           <BuildTableHeader right>Deploy min</BuildTableHeader>
                           <BuildTableHeader>Builder</BuildTableHeader>
-                          {amounts && <BuildTableHeader right>Cost</BuildTableHeader>}
+                          {amounts && <BuildTableHeader right>{VALUE_LABEL}</BuildTableHeader>}
                         </TablePrimitives.Table.Row>
                       </TablePrimitives.Table.Header>
                       <TablePrimitives.Table.Body className="divide-y divide-neutral">
@@ -632,7 +660,7 @@ function BuildDrill({
         <p className="mb-4 mt-1 text-sm text-neutral-subtle">
           {periodLabel(range.from, true)} to {periodLabel(range.to, true)} · {num(service.builds)} builds,{' '}
           {minutes(service.counted_build_minutes)} counted
-          {amounts && service.cost != null ? `, ${money(service.cost, cur)}` : ''}
+          {amounts && service.cost != null ? `, ${money(service.cost, cur)} ${VALUE_LABEL.toLowerCase()}` : ''}
           {service.builds
             ? ` · average ${buildDuration(service.avg_build_seconds)} · p95 ${buildDuration(service.p95_build_seconds)} · ${pct(service.share)} of build usage`
             : ''}
@@ -673,7 +701,7 @@ function BuildDrill({
                   </TablePrimitives.Table.ColumnHeaderCell>
                   {amounts && (
                     <TablePrimitives.Table.ColumnHeaderCell className="text-right font-normal">
-                      Cost
+                      {VALUE_LABEL}
                     </TablePrimitives.Table.ColumnHeaderCell>
                   )}
                 </TablePrimitives.Table.Row>

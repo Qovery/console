@@ -148,10 +148,22 @@ describe('SettingsSkillPresets', () => {
 
     const row = screen.getByTestId('skill-preset-preset-1')
     const editor = within(row).getByLabelText('Jamie Rossi')
-    expect(editor).toBeInTheDocument()
+    expect(await within(editor).findByText('JR')).toBeInTheDocument()
     expect(within(row).getByText(/ago$/)).toBeInTheDocument()
     await userEvent.hover(editor)
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Jamie Rossi (jamie.rossi@example.com)')
+  })
+
+  it.each([
+    ['Qovery (Antoine Promerova)', 'AP'],
+    ['@Élodie / #Durand', 'ÉD'],
+  ])('shows the initials of %s in the last editor avatar', async (editedBy, initials) => {
+    mockUseSkillPresets.mockReturnValue({ data: [preset], isLoading: false })
+    mockRevisionData = [{ skill_preset_id: preset.id, edited_by: editedBy, edited_at: preset.updated_at }]
+    renderWithProviders(<SettingsSkillPresets />)
+
+    expect(await within(screen.getByLabelText(editedBy)).findByText(initials)).toBeInTheDocument()
+    expect(screen.getByText(editedBy)).toBeInTheDocument()
   })
 
   it('reads the last editors of every preset from one request', () => {
