@@ -24,6 +24,8 @@ Reference these guidelines when:
 
 ## Make implementation decisions
 
+Ask these questions before writing code. The rules that follow from them are in [implementation-review.md](rules/implementation-review.md).
+
 - **Who owns this decision?** Trace a value from its source through editing to the request. Reuse the authoritative contract or state and derive the other representations from it. Check that the summary, the action offered and the saved result agree.
 - **What did the user intend to change?** Follow an edit beyond its first render. If someone goes back, switches modes or changes one field on an existing resource, preserve the choices that still apply. Make any consequential loss apparent before saving.
 - **Who else needs this behavior?** Inspect callers before moving logic or changing a shared default. Keep a rule with the feature that owns it. Share it when multiple callers need the same semantics, and check how the change affects each one.
@@ -78,6 +80,7 @@ Reference these guidelines when:
 ### Implementation & Review
 
 - Shared changes need a concrete caller; keep existing callers working
+- Edit `libs/shared/ui` only with the requester's explicit approval
 - Business transformations in domain hooks/helpers, not in rendering
 - Classify review findings: bug (trigger + consequence), convention, or optional suggestion
 

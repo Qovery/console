@@ -6,8 +6,9 @@ Before working on this repo, read the relevant skills in `.agents/skills/`. Star
 
 | Skill                         | Description                                                            |
 | ----------------------------- | ---------------------------------------------------------------------- |
-| `qovery-product`              | Feature scope, user outcome, and when to stop                          |
+| `qovery-feature-scope`        | Feature scope, user outcome, and when to stop                          |
 | `qovery-console-standards`    | Architecture, React/TS, styling, testing, naming, workflow, pre-commit |
+| `react-useeffect`             | When not to use an effect, and what to use instead                     |
 | `vercel-react-best-practices` | React performance optimization (57 rules)                              |
 | `web-design-guidelines`       | UI/UX and accessibility audit                                          |
 | `qovery-ui`                   | Design review, component selection, and UI generation for the console  |

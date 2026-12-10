@@ -266,6 +266,7 @@ Types: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`
 
 - Every new prop, abstraction, or shared-component change needs a concrete caller or behavior today. No props or tokens for hypothetical future needs.
 - Prefer the existing API when it covers the need. When extending, keep existing callers working and check the behavior in their flows, not only in the new screen.
+- Before editing `libs/shared/ui`, explain the limitation and the affected callers, then get the requester's explicit approval (see the `qovery-ui` skill). Without approval, compose the behavior in the feature and report the limitation.
 
 ### Separate Business Rules from Rendering
 

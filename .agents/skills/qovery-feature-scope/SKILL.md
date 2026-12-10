@@ -1,6 +1,6 @@
 ---
-name: qovery-product
-description: Use when scoping or implementing a Qovery Console feature to choose the smallest change that delivers the requested user outcome.
+name: qovery-feature-scope
+description: Use before planning a new Qovery Console feature or a change to a user flow, to define done and choose the smallest change that delivers the requested outcome. Not for code conventions (qovery-console-standards) or visual details (qovery-ui).
 ---
 
 # Scope a feature
