@@ -1,6 +1,7 @@
 import {
   getMockStaticFrontendDetection,
   guessStaticFrontendFramework,
+  isValidCustomDomain,
   mergeVariables,
   normalizeRootPath,
   parseDotEnv,
@@ -14,6 +15,9 @@ describe('guessStaticFrontendFramework', () => {
     ['acme/docs', 'astro'],
     ['acme/billing-api', null],
     ['acme/engine', null],
+    ['acme/cli', null],
+    ['acme/client-portal', 'other'],
+    ['acme/feedback-site', 'vite'],
     ['acme/something', 'other'],
   ])('maps %s to %s', (repositoryName, expected) => {
     expect(guessStaticFrontendFramework(repositoryName)).toBe(expected)
@@ -30,6 +34,13 @@ describe('getMockStaticFrontendDetection', () => {
       buildCommand: 'npx nx build console',
       outputDirectory: 'dist/apps/console',
     })
+  })
+
+  it('builds an app of the monorepo from its own folder', () => {
+    const detection = getMockStaticFrontendDetection({ repositoryName: 'Qovery/console', rootPath: '/apps/console/' })
+
+    expect(detection).toMatchObject({ buildCommand: 'yarn build', outputDirectory: 'dist' })
+    expect(detection.sources.framework).toBe('apps/console/vite.config.ts')
   })
 
   it('uses the framework output folder for a single-app repository', () => {
@@ -53,6 +64,16 @@ invalid line
       { variable: 'NPM_AUTH_TOKEN', value: 'abc=123', isSecret: true },
     ])
   })
+
+  it('drops inline comments after unquoted and quoted values', () => {
+    expect(
+      parseDotEnv(`FOO=bar # note
+QUOTED="a # b" # note`)
+    ).toEqual([
+      { variable: 'FOO', value: 'bar', isSecret: false },
+      { variable: 'QUOTED', value: 'a # b', isSecret: false },
+    ])
+  })
 })
 
 describe('mergeVariables', () => {
@@ -67,11 +88,41 @@ describe('mergeVariables', () => {
       )
     ).toEqual([{ variable: 'A', value: '2', isSecret: false }])
   })
+
+  it('keeps the last value when the paste repeats a key', () => {
+    expect(
+      mergeVariables(
+        [],
+        [
+          { variable: 'A', value: '1', isSecret: false },
+          { variable: 'A', value: '2', isSecret: false },
+        ]
+      )
+    ).toEqual([{ variable: 'A', value: '2', isSecret: false }])
+  })
 })
 
 describe('toServiceSlug', () => {
   it('builds a URL-safe service name', () => {
     expect(toServiceSlug('My Console_App!')).toBe('my-console-app')
+  })
+
+  it('never ends with a hyphen after truncating', () => {
+    expect(toServiceSlug(`${'a'.repeat(39)}-b`)).toBe('a'.repeat(39))
+  })
+})
+
+describe('isValidCustomDomain', () => {
+  it.each([
+    ['app.example.com', true],
+    ['my-app.example.co.uk', true],
+    ['https://app.example.com', false],
+    ['app.example.com/path', false],
+    ['app example.com', false],
+    ['localhost', false],
+    ['-app.example.com', false],
+  ])('%s is %s', (domain, expected) => {
+    expect(isValidCustomDomain(domain)).toBe(expected)
   })
 })
 

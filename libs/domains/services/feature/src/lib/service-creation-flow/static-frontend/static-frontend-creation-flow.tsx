@@ -20,6 +20,7 @@ import {
   type StaticFrontendFrameworkId,
   getMockStaticFrontendUrl,
   getStaticFrontendFramework,
+  isValidCustomDomain,
   toServiceSlug,
 } from './static-frontend-utils/static-frontend-utils'
 
@@ -53,11 +54,13 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
     mode: 'onChange',
     defaultValues: { repository: '', branch: '', root_path: '/', is_public_repository: false },
   })
-  const [repository = '', gitRepository, branch = '', rootPath = ''] = useWatch({
+  const [repository = '', branch = '', rootPath = ''] = useWatch({
     control: methods.control,
-    name: ['repository', 'git_repository', 'branch', 'root_path'],
+    name: ['repository', 'branch', 'root_path'],
   })
-  const repositoryFullName = gitRepository?.name ?? repository
+  // `repository` holds the selected repository name, or the URL typed for a public repository.
+  const repositoryFullName = repository
+  const isGitFormValid = methods.formState.isValid
   const [serviceNameOverride, setServiceNameOverride] = useState<string>()
   const [frameworkOverride, setFrameworkOverride] = useState<StaticFrontendFrameworkId>()
   const [commandOverrides, setCommandOverrides] = useState<Partial<Record<StaticFrontendCommandKey, string>>>({})
@@ -88,11 +91,16 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
   const nodeVersion = nodeVersionOverride ?? detection?.nodeVersion ?? '20'
   const defaultUrl = getMockStaticFrontendUrl({ serviceName: serviceName || 'frontend', environmentId })
 
-  const isRepositoryReady = Boolean(repositoryFullName && branch && rootPath.trim())
+  const isRepositoryReady = Boolean(repositoryFullName && branch && rootPath.trim() && isGitFormValid)
   const isConfigured = Boolean(isRepositoryReady && detection && !isDetecting)
-  const canDeploy = Boolean(
-    isConfigured && frameworkId && serviceName.trim() && buildCommand.trim() && outputDirectory.trim()
-  )
+  const isSectionValid: Record<StaticFrontendSectionId, boolean> = {
+    repository: isRepositoryReady,
+    project: Boolean(isConfigured && frameworkId && serviceName.trim()),
+    build: Boolean(isConfigured && buildCommand.trim() && outputDirectory.trim()),
+    variables: isConfigured,
+    domain: isConfigured && (!customDomain || isValidCustomDomain(customDomain)),
+  }
+  const canDeploy = Object.values(isSectionValid).every(Boolean)
 
   // A new repository, branch or root folder means a new detection: drop the values the user overrode.
   useEffect(() => {
@@ -111,45 +119,49 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
     setActiveSection(nextSection ?? null)
   }
 
-  const handleDeploy = async () => {
-    if (!isRepositoryReady || !detection || !framework) return
-    const { provider, git_token_id } = methods.getValues()
+  // Submitting through the form runs the Git field rules (a public repository URL, for example) one last time.
+  const handleDeploy = methods.handleSubmit(
+    async ({ provider, git_token_id }) => {
+      if (!canDeploy || !detection || !framework) return
 
-    try {
-      const { serviceId, executionId } = await deployStaticFrontend({
-        environmentId,
-        serviceName,
-        git: {
-          provider: provider ?? '',
-          gitTokenId: git_token_id ?? undefined,
-          repository: repositoryFullName,
-          branch,
-          rootPath,
-        },
-        build: {
-          framework: framework.id,
-          packageManager: detection.packageManager,
-          installCommand,
-          buildCommand,
-          outputDirectory,
-          nodeVersion,
-        },
-        variables: variables.map(({ variable, value, isSecret }) => ({
-          key: variable ?? '',
-          value: value ?? '',
-          isSecret,
-        })),
-        customDomain: customDomain || undefined,
-      })
+      try {
+        const { serviceId, executionId } = await deployStaticFrontend({
+          environmentId,
+          serviceName,
+          git: {
+            provider: provider ?? '',
+            gitTokenId: git_token_id ?? undefined,
+            repository: repositoryFullName,
+            branch,
+            rootPath,
+          },
+          build: {
+            framework: framework.id,
+            packageManager: detection.packageManager,
+            installCommand,
+            buildCommand,
+            outputDirectory,
+            nodeVersion,
+          },
+          variables: variables.map(({ variable, value, isSecret, file }) => ({
+            key: variable ?? '',
+            value: value ?? '',
+            isSecret,
+            mountPath: file?.path,
+          })),
+          customDomain: customDomain || undefined,
+        })
 
-      navigate({
-        to: '/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId',
-        params: { organizationId, projectId, environmentId, serviceId, executionId },
-      })
-    } catch {
-      // The mutation already shows the error in a toast; the callout below keeps it on the page.
-    }
-  }
+        navigate({
+          to: '/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId',
+          params: { organizationId, projectId, environmentId, serviceId, executionId },
+        })
+      } catch {
+        // The "Not deployed" callout below shows the error.
+      }
+    },
+    () => setActiveSection('repository')
+  )
 
   const renderSection = ({
     id,
@@ -165,7 +177,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
     children: ReactNode
   }) => {
     const isActive = activeSection === id && !isDeploying
-    const isCompleted = id === 'repository' ? isRepositoryReady : isConfigured
+    const isCompleted = isSectionValid[id]
     const isDisabled = isDeploying || (id !== 'repository' && !isConfigured)
 
     return (
@@ -310,7 +322,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
               className="w-full justify-center"
               disabled={!canDeploy}
               loading={isDeploying}
-              onClick={handleDeploy}
+              onClick={() => handleDeploy()}
             >
               Deploy
             </Button>

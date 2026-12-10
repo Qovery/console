@@ -31,7 +31,6 @@ export interface StaticFrontendFramework {
   id: StaticFrontendFrameworkId
   name: string
   icon?: string
-  buildCommand: string
   outputDirectory: string
 }
 
@@ -40,69 +39,59 @@ export const STATIC_FRONTEND_FRAMEWORKS: StaticFrontendFramework[] = [
     id: 'vite',
     name: 'Vite',
     icon: Vite,
-    buildCommand: 'vite build',
     outputDirectory: 'dist',
   },
   {
     id: 'create-react-app',
     name: 'Create React App',
     icon: React,
-    buildCommand: 'react-scripts build',
     outputDirectory: 'build',
   },
   {
     id: 'nextjs',
     name: 'Next.js (static export)',
     icon: NextJS,
-    buildCommand: 'next build',
     outputDirectory: 'out',
   },
   {
     id: 'astro',
     name: 'Astro',
     icon: Astro,
-    buildCommand: 'astro build',
     outputDirectory: 'dist',
   },
   {
     id: 'angular',
     name: 'Angular',
     icon: Angular,
-    buildCommand: 'ng build',
     outputDirectory: 'dist',
   },
   {
     id: 'vue',
     name: 'Vue',
     icon: Vue,
-    buildCommand: 'vue-cli-service build',
     outputDirectory: 'dist',
   },
   {
     id: 'nuxt',
     name: 'Nuxt (static)',
     icon: NuxtJS,
-    buildCommand: 'nuxt generate',
     outputDirectory: '.output/public',
   },
   {
     id: 'sveltekit',
     name: 'SvelteKit (static)',
     icon: Svelte,
-    buildCommand: 'vite build',
     outputDirectory: 'build',
   },
   {
     id: 'gatsby',
     name: 'Gatsby',
     icon: Gatsby,
-    buildCommand: 'gatsby build',
     outputDirectory: 'public',
   },
   {
     id: 'other',
     name: 'Other',
-    buildCommand: 'npm run build',
     outputDirectory: 'dist',
   },
 ]
@@ -137,6 +126,10 @@ function getRepositoryShortName(repositoryName: string) {
 
 const includesAny = (value: string, keywords: string[]) => keywords.some((keyword) => value.includes(keyword))
 
+// Short keywords like `cli` or `db` must match a whole word: `client-portal` is a frontend.
+const hasAnyToken = (value: string, keywords: string[]) =>
+  value.split(/[^a-z0-9]+/).some((token) => keywords.includes(token))
+
 export function guessStaticFrontendFramework(repositoryName: string): StaticFrontendFrameworkId | null {
   const name = getRepositoryShortName(repositoryName)
 
@@ -146,7 +139,7 @@ export function guessStaticFrontendFramework(repositoryName: string): StaticFron
       () => null
     )
     .when(
-      (value) => includesAny(value, ['operator', 'cli', 'agent', 'lambda', 'db', 'migration']),
+      (value) => hasAnyToken(value, ['operator', 'cli', 'agent', 'lambda', 'db', 'migration', 'migrations']),
       () => null
     )
     .when(
@@ -230,7 +223,8 @@ export function getMockStaticFrontendDetection({
     framework,
     packageManager: 'npm',
     installCommand: 'npm ci',
-    buildCommand: `npm run build`,
+    // Runs the repository's own build script, whatever the framework calls underneath.
+    buildCommand: 'npm run build',
     outputDirectory: frameworkDetails?.outputDirectory ?? 'dist',
     nodeVersion: '22',
     sources: {
@@ -248,20 +242,20 @@ export function parseDotEnv(content: string): VariableData[] {
     .filter((line) => line && !line.startsWith('#') && line.includes('='))
     .map((line) => {
       const [rawKey, ...rest] = line.replace(/^export\s+/, '').split('=')
-      const value = rest
-        .join('=')
-        .trim()
-        .replace(/^(['"])(.*)\1$/, '$2')
+      const rawValue = rest.join('=').trim()
+      const quoted = rawValue.match(/^(['"])(.*?)\1(\s+#.*)?$/)
+      // Unquoted values end at an inline comment: `FOO=bar # note` is `bar`.
+      const value = quoted ? quoted[2] : rawValue.replace(/\s+#.*$/, '')
       const key = rawKey.trim()
       return { variable: key, value, isSecret: /SECRET|TOKEN|PASSWORD|KEY/i.test(key) }
     })
     .filter(({ variable }) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(variable))
 }
 
-/** Pasted keys replace existing ones with the same name. */
+/** Pasted keys replace existing ones with the same name; within the paste, the last value wins. */
 export function mergeVariables(current: VariableData[], incoming: VariableData[]) {
-  const incomingKeys = new Set(incoming.map(({ variable }) => variable))
-  return [...current.filter(({ variable }) => variable && !incomingKeys.has(variable)), ...incoming]
+  const incomingByKey = new Map(incoming.map((variable) => [variable.variable, variable]))
+  return [...current.filter(({ variable }) => variable && !incomingByKey.has(variable)), ...incomingByKey.values()]
 }
 
 export function toServiceSlug(value: string) {
@@ -270,6 +264,12 @@ export function toServiceSlug(value: string) {
     .replace(/[^a-z0-9-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 40)
+    .replace(/-+$/, '')
+}
+
+/** A bare hostname such as `app.example.com`: no scheme, path, port or spaces. */
+export function isValidCustomDomain(domain: string) {
+  return /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(domain)
 }
 
 export function getMockStaticFrontendUrl({

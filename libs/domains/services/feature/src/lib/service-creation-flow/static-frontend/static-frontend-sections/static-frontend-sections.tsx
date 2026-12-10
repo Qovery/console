@@ -23,6 +23,7 @@ import {
   type StaticFrontendDetection,
   type StaticFrontendFrameworkId,
   getStaticFrontendFramework,
+  isValidCustomDomain,
   mergeVariables,
   parseDotEnv,
 } from '../static-frontend-utils/static-frontend-utils'
@@ -228,7 +229,9 @@ function toModalVariable(variable: VariableData, index: number): VariableRespons
     description: variable.description ?? '',
     is_secret: variable.isSecret,
     scope: 'APPLICATION',
-    variable_type: APIVariableTypeEnum.VALUE,
+    variable_type: variable.file ? APIVariableTypeEnum.FILE : APIVariableTypeEnum.VALUE,
+    mount_path: variable.file?.path ?? null,
+    enable_interpolation_in_file: variable.file?.enable_interpolation ?? false,
   } as VariableResponse
 }
 
@@ -236,8 +239,15 @@ function fromModalVariable(data: CreateUpdateVariableModalSubmitData): VariableD
   return {
     variable: data.key,
     value: data.value ?? '',
+    scope: data.scope,
     isSecret: data.isSecret,
     description: data.description?.trim() ? data.description : undefined,
+    file: data.isFile
+      ? {
+          path: data.mountPath ?? `/vault/secrets/${data.key.toLowerCase()}`,
+          enable_interpolation: data.enable_interpolation_in_file ?? false,
+        }
+      : undefined,
   }
 }
 
@@ -358,14 +368,26 @@ export function StaticFrontendVariablesFields({
                   key={`${variable.variable}-${index}`}
                   className="grid min-h-[60px] grid-cols-[minmax(0,1fr)_minmax(0,1fr)_88px] border-b border-neutral last:border-b-0"
                 >
-                  <div className="flex min-w-0 items-center gap-1.5 px-4 py-2">
-                    <span className="truncate text-sm font-medium text-neutral">{variable.variable}</span>
-                    {variable.description && (
-                      <Tooltip content={variable.description}>
-                        <span>
-                          <Icon iconName="circle-info" iconStyle="regular" className="text-neutral-subtle" />
-                        </span>
-                      </Tooltip>
+                  <div className="flex min-w-0 flex-col justify-center gap-1 px-4 py-2">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span className="truncate text-sm font-medium text-neutral">{variable.variable}</span>
+                      {variable.description && (
+                        <Tooltip content={variable.description}>
+                          <span>
+                            <Icon iconName="circle-info" iconStyle="regular" className="text-neutral-subtle" />
+                          </span>
+                        </Tooltip>
+                      )}
+                    </div>
+                    {variable.file?.path && (
+                      <div className="flex items-center gap-1 text-xs text-neutral-subtle">
+                        <Icon
+                          iconName={variable.isSecret ? 'file-lock' : 'file-lines'}
+                          iconStyle="regular"
+                          className="text-xs"
+                        />
+                        <span className="truncate">{variable.file.path}</span>
+                      </div>
                     )}
                   </div>
 
@@ -432,6 +454,11 @@ export function StaticFrontendDomainFields({
         placeholder="app.example.com"
         value={customDomain}
         onChange={(event) => onCustomDomainChange(event.currentTarget.value.trim())}
+        error={
+          customDomain && !isValidCustomDomain(customDomain)
+            ? 'Enter a domain name only, like app.example.com, without https:// or a path.'
+            : undefined
+        }
         hint="Qovery creates the certificate. You add one CNAME record after the first deploy."
       />
     </>
