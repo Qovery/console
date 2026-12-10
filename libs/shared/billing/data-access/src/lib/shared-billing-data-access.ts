@@ -108,7 +108,8 @@ export interface CurrencyRequest {
 export interface BillingCurrencyView {
   currency: string
   options: CurrencyOption[]
-  request: CurrencyRequest | null
+  /** Absent or null: no request waiting. */
+  request?: CurrencyRequest | null
 }
 
 export interface BillingCurrencyChange {
