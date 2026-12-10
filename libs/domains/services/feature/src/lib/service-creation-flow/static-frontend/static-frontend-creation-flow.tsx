@@ -147,7 +147,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
             key: variable ?? '',
             value: value ?? '',
             isSecret,
-            mountPath: file?.path,
+            file: file && { mountPath: file.path, enableInterpolation: file.enable_interpolation ?? false },
           })),
           customDomain: customDomain || undefined,
         })
