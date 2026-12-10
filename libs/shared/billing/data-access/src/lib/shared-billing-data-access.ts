@@ -149,7 +149,7 @@ export interface BillingCurrencyChange {
 export type BillingInfoWithCurrency = BillingInfoView & {
   currency?: string
   billing_currency?: BillingCurrencyView
-  currency_change?: { currency: string; applied: boolean; requested: boolean }
+  currency_change?: { currency?: string; applied?: boolean; requested?: boolean }
 }
 
 /** Plan options with the currency fields newer pricing-api versions add. */
