@@ -57,6 +57,7 @@ const hiddenProgressCardRouteIds: FileRouteTypes['id'][] = [
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/cron-job',
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/job',
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/database',
+  '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/frontend',
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/helm',
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/lifecycle-job',
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/terraform',
