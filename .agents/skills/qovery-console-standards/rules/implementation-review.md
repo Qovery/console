@@ -36,4 +36,4 @@ Code placement and library ownership are covered in [project-architecture.md](pr
 
 ## Write Actionable Review Rules
 
-When adding a rule, state its scope, the behavior to flag, why it matters, and legitimate exceptions. Prefer checks lint does not already enforce, and avoid generalizing a rule from a single PR. To turn a session's corrections into rules, use the `qovery-learn-taste` skill.
+When adding a rule, state its scope, the behavior to flag, why it matters, and legitimate exceptions. Prefer checks lint does not already enforce, and avoid generalizing a rule from a single PR.

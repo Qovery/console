@@ -12,7 +12,6 @@ Before working on this repo, read the relevant skills in `.agents/skills/`. Star
 | `vercel-react-best-practices` | React performance optimization (57 rules)                              |
 | `web-design-guidelines`       | UI/UX and accessibility audit                                          |
 | `qovery-ui`                   | Design review, component selection, and UI generation for the console  |
-| `qovery-learn-taste`          | Turn reviewers' product feedback into Console rules (run by reviewers) |
 
 Before creating, modifying, or reviewing any user-facing UI, load `.agents/skills/qovery-ui/SKILL.md` and read `.claude/design.md`. This applies to feature implementation, bug fixes, styling, layout, interactions, and user-facing copy, including small changes; do not wait for an explicit skill invocation or a request described as "design work". Follow the skill and load only the references relevant to the task.
 
