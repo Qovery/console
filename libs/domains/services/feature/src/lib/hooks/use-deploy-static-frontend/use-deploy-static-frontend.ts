@@ -19,8 +19,13 @@ export interface StaticFrontendDeployRequest {
     outputDirectory: string
     nodeVersion: string
   }
-  /** `mountPath` is set for a variable mounted as a file. */
-  variables: { key: string; value: string; isSecret: boolean; mountPath?: string }[]
+  /** `file` is set for a variable mounted as a file. */
+  variables: {
+    key: string
+    value: string
+    isSecret: boolean
+    file?: { mountPath: string; enableInterpolation: boolean }
+  }[]
   customDomain?: string
 }
 

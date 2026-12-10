@@ -228,7 +228,7 @@ function toModalVariable(variable: VariableData, index: number): VariableRespons
     value: variable.value ?? '',
     description: variable.description ?? '',
     is_secret: variable.isSecret,
-    scope: 'APPLICATION',
+    scope: variable.scope ?? 'APPLICATION',
     variable_type: variable.file ? APIVariableTypeEnum.FILE : APIVariableTypeEnum.VALUE,
     mount_path: variable.file?.path ?? null,
     enable_interpolation_in_file: variable.file?.enable_interpolation ?? false,

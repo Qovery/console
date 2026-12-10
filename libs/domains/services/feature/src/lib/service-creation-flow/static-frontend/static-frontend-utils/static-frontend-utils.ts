@@ -126,9 +126,9 @@ function getRepositoryShortName(repositoryName: string) {
 
 const includesAny = (value: string, keywords: string[]) => keywords.some((keyword) => value.includes(keyword))
 
-// Short keywords like `cli` or `db` must match a whole word: `client-portal` is a frontend.
+// Short keywords like `cli` or `db` must match a whole word (`client-portal` is a frontend), plural included.
 const hasAnyToken = (value: string, keywords: string[]) =>
-  value.split(/[^a-z0-9]+/).some((token) => keywords.includes(token))
+  value.split(/[^a-z0-9]+/).some((token) => keywords.includes(token) || keywords.includes(token.replace(/s$/, '')))
 
 export function guessStaticFrontendFramework(repositoryName: string): StaticFrontendFrameworkId | null {
   const name = getRepositoryShortName(repositoryName)
@@ -139,7 +139,7 @@ export function guessStaticFrontendFramework(repositoryName: string): StaticFron
       () => null
     )
     .when(
-      (value) => hasAnyToken(value, ['operator', 'cli', 'agent', 'lambda', 'db', 'migration', 'migrations']),
+      (value) => hasAnyToken(value, ['operator', 'cli', 'agent', 'lambda', 'db', 'migration']),
       () => null
     )
     .when(
