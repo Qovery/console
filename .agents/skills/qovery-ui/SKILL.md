@@ -11,6 +11,8 @@ Design review and implementation guidance for the Qovery Console.
 
 Apply this skill before any user-facing UI change or review, without requiring an explicit invocation. Read `.claude/design.md` and the relevant references below, then inspect comparable implementations and shared components.
 
+Before building a control, find a working Console usage and reuse the component through its existing API. Compose it in the feature when needed. If a change under `libs/shared/ui` is necessary, explain the limitation and affected callers, then get the requester’s explicit approval before editing the library.
+
 Infer the approach from the request:
 
 - For new UI, compose it using the relevant Console conventions and established patterns.
