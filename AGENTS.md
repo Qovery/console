@@ -1,11 +1,12 @@
 # AI Agent Guide -- Qovery Console
 
-Before working on this repo, read the relevant skills in `.agents/skills/`. Each skill has a `SKILL.md` with a summary and a `rules/` folder with detailed guidelines.
+Before working on this repo, read the relevant skills in `.agents/skills/`. Start with each skill’s `SKILL.md` and follow the references relevant to the task.
 
 ## Skills
 
 | Skill                         | Description                                                            |
 | ----------------------------- | ---------------------------------------------------------------------- |
+| `qovery-console-review`       | Pull request review, testing affected flows, and merge readiness       |
 | `qovery-console-standards`    | Architecture, React/TS, styling, testing, naming, workflow, pre-commit |
 | `vercel-react-best-practices` | React performance optimization (57 rules)                              |
 | `web-design-guidelines`       | UI/UX and accessibility audit                                          |
