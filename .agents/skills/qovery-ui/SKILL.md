@@ -21,6 +21,12 @@ Let the request determine whether to explain findings or implement corrections. 
 
 Treat violations of the documented Console conventions—including layout, spacing, typography, colors, and component usage—as actionable findings, even when the interface functions correctly. Separate these from optional suggestions that are not supported by a convention or concrete user impact.
 
+## Decide what the user needs here
+
+- **What is the person trying to do?** Compare the paths to that outcome. If they differ by one choice, keep the common work together and ask for the choice where it first changes what follows. Give a genuinely different task its own path.
+- **What will people already recognize?** Find where the Console asks for the same decision. Carry over the parts that make the action recognizable, including its name, placement and behavior. Keep a difference when you can explain what the user needs here that differs.
+- **What does the user need to know at this point?** Imagine the screen mid-interaction. If progress stalls or a choice is unavailable, can the person tell why and what they can do? Put the explanation beside the affected choice or result. Remove copy and controls that repeat what the surrounding UI already communicates.
+
 ## Reviewing and improving existing UI
 
 Establish the scope before reviewing. For a page, include its relevant tabs, dialogs, and interaction states. For an area, identify its pages and creation/editing flows so nested screens are not overlooked. Keep this proportional to the request.
@@ -52,8 +58,6 @@ The references below define the Console conventions. More than one may apply to 
 | Text sizes, weights, hierarchy, or font choices                | [Typography](references/typography.md)             |
 
 For a broader visual review or redesign, load the topic references relevant to that surface.
-
-For a creation wizard or settings sheet, start with [creation modes and editable lists](references/components.md#creation-modes-and-editable-lists). For a list with independently loaded statuses, use [loading and filtered results](references/components.md#loading-empty-and-feedback-states). For invoices and plan allowances, use the [billing copy examples](references/typography.md#forms-and-billing-copy).
 
 Read each selected reference in bounded chunks (for example, 80–120 lines per read), continuing through the full reference. Keep reference reads separate from component source and other files; do not concatenate them into one large output. Check every result for truncation. If any output is truncated, reread the missing range in smaller chunks before implementing; requesting a file does not mean its contents reached you. Apply the same approach when inspecting component source, ensuring the relevant implementation is visible rather than relying only on its imports or exports.
 

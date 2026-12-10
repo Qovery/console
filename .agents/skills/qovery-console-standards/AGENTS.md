@@ -280,8 +280,6 @@ Types: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`
 - Use controlled inputs when the caller owns the value; use default values only for initialization.
 - Reserve effects for synchronization with external systems. See the `react-useeffect` skill for alternatives.
 
-For implementation examples, see [form modes and editable rows](rules/implementation-review.md#forms-with-modes-and-editable-rows), [API contracts and action outcomes](rules/implementation-review.md#api-contracts-and-action-outcomes), [helper placement](rules/project-architecture.md#code-placement) and [tests through the active flow](rules/testing-standards.md#cover-the-flow-that-owns-the-behavior).
-
 ### Validate and Review Proportionally
 
 - Test the behavior and boundaries the change affects, including invalid or legacy API data when relevant. Extract complex pure logic for direct tests; small expressions do not need extraction.

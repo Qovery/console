@@ -45,8 +45,6 @@ libs/
 - Create a dedicated library only for a cohesive concept (types, behavior, or UI) reused across domains with no existing owner. Choose its Nx layer from its real dependencies and callers.
 - `@qovery/shared/console-shared` is legacy: add nothing new to it. Existing usages can stay; do not migrate them as part of an unrelated change.
 
-Keep a helper local to its caller when only that flow needs it. Search imports before promoting or moving it. In version selection, suffix extraction can stay with the deployment policy even when the comparator serves several pickers. Name a module for what it exports. Runtime constants and payload builders belong with the domain utilities. Rename a Slack-specific feature when it becomes the entry point for several notification channels.
-
 ## Important Rules
 
 - Respect Nx architecture (no circular imports)

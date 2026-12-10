@@ -77,8 +77,6 @@ Choose widths deliberately across a filter group. Leave enough space between the
 - Build tabs from individually styled buttons.
 - Override each filter independently until the controls have different heights or alignment.
 
-When a menu opens inside a scrollable sheet, keep the menu attached to its field and its options scrollable while the page behind the sheet stays locked. In a short viewport, scroll the field behind the sticky header. Clip or dismiss the menu before its options overlap the header. Check this in the sheet before changing shared select behavior.
-
 ## Form controls
 
 Use the shared input that matches the value:
@@ -111,16 +109,6 @@ For a checkbox with a title and description, associate the label correctly and a
 - Rebuild floating labels or validation styling.
 - Add a separate caption where the component already provides a hint.
 
-### Creation modes and editable lists
-
-When modes create the same resource and share most fields, offer one entry point. Place the mode choice immediately before the General fields on the same screen when it determines what follows. Open existing templates and deep links with the right mode selected. Keep the name and source when switching. Use the mode’s default icon until the user chooses their own.
-
-Explain an unavailable choice when the user can enable its prerequisite, such as a cluster add-on. Omit settings that cannot apply to the installation, such as availability zones on an existing AWS cluster without Karpenter. Check creation and settings separately. Scope cost and availability claims to the providers and configurations for which they hold.
-
-For repeatable fields, derive the initial rows and removal controls from the minimum the form accepts. If one scaler is required, open with one editable row and show Remove only when there are two or more. If zero is valid, keep Add available. A short inline form rarely needs both a large empty panel and a header action. Keep the header height stable as Remove appears. Follow the neighboring Add button’s size and trailing plus icon.
-
-Connect inline errors to their fields with `aria-invalid` and `aria-describedby`. On an invalid submit, focus the first field needing attention so its message can be read with the label.
-
 ## Tables
 
 Use `TablePrimitives`. Use TanStack Table when sorting, selection, filtering, or other table behavior requires it.
@@ -141,10 +129,6 @@ Preserve the component's surface, cell spacing, and dividers. Use `text-xs` (12p
 - Wrap an already bordered table in another padded, bordered card.
 - Apply monospace to cell values.
 - Migrate an unrelated working table solely because it uses the legacy component.
-
-For organization tables, compare the rendered result with Members. Size Type and Target filters for their short options, and draw column dividers on the cells so they span the row height. For horizontally scrollable content such as routes, keep the heading and first item aligned and clip overflow at the cell edge. Match the bulk action bar’s appearance on first selection to Services or Environments and let its buttons wrap on narrow screens.
-
-Use the existing environment-type indicator and name for a single environment type, such as the colored P followed by Production. Use shared badges for event labels and counts such as “3 events”. Give a compact status icon beside a name an accessible description such as “Notification paused”, available on hover and focus. For an active checkmark use the semantic `text-positive` token.
 
 ### Tables with multiple views
 
@@ -190,8 +174,6 @@ Reuse the tooltip's complete presentation, not only its colors: a compact header
 ## Tooltips and callouts
 
 Use `Tooltip` for short supplementary information. Consider an information-icon trigger when permanently displaying the explanation would overcrowd the interface.
-
-For a disabled radio option, let the label and description trigger the explanation. Anchor the arrow near the option label even on a wide row. Keep the usual cursor and omit a redundant info icon. Provide a keyboard-reachable description even when the native input cannot receive focus. Confirm that clicking an enabled option’s label still selects it.
 
 Keep information necessary to complete the task visible. A tooltip should supplement the interface, not conceal essential instructions.
 
@@ -246,12 +228,6 @@ Use:
 - `toast` from `@qovery/shared/ui` for transient action feedback, e.g. `toast('success', 'Changes saved')`. Its implementation is `libs/shared/ui/src/lib/utils/toast.tsx`.
 
 Distinguish loading, failure, no data, and no matching results. Choose the empty-state presentation appropriate to the available area; `EmptyState` provides standard and compact variants.
-
-For a filtered table with zero matches, place the empty state inside the table and offer to clear the active filters. Keep a selected filter clearable even when its menu has no options. For a first-use empty state, offer the creation action when available.
-
-When rows load before a slower derived status, show what is pending wherever the user is waiting. With an active Failing filter, the rows that normally carry the DNS loading badge can all disappear. Show “Checking DNS records…” in the results area until the status is known. A failed check is Unknown and should expose its reason and an appropriate retry. Keep previously known results identifiable during refresh.
-
-Keep successfully loaded sources usable if a sibling source fails. For example, a failed Slack request should allow the user to keep managing webhooks. Place Retry beside the affected source and include an error callout only where it helps the user act.
 
 Apply the page's existing action hierarchy when adding an empty-state action.
 
