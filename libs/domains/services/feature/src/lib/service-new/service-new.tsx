@@ -18,6 +18,7 @@ import {
   isBlueprintCompatibleWithCluster,
 } from '../blueprint-utils/blueprint-utils'
 import { useBlueprintCatalog } from '../hooks/use-blueprint-catalog/use-blueprint-catalog'
+import { FrontendFrameworksIcon } from '../service-creation-flow/static-frontend/frontend-frameworks-icon/frontend-frameworks-icon'
 import { BlueprintCard, type BlueprintLock } from './blueprint-card/blueprint-card'
 import { BlueprintMissingModal } from './blueprint-missing-modal/blueprint-missing-modal'
 import { BaseServiceCard, Card, CardService, SectionByTag, type ServiceBlock } from './service-card/service-card'
@@ -221,6 +222,7 @@ export function ServiceNew({
   availableTemplates = [],
 }: ServiceNewProps) {
   const isServiceCatalogEnabled = Boolean(useFeatureFlagEnabled('service-catalog'))
+  const isStaticFrontendEnabled = Boolean(useFeatureFlagEnabled('static-frontend'))
   const { showChat } = useSupportChat()
   // Blueprints and Terraform can be outside the plan (pricing-api decides): the list stays browsable.
   const paywall = useBillingPaywall(
@@ -241,6 +243,18 @@ export function ServiceNew({
         link: getServicesPath(organizationId, projectId, environmentId, getCreateFlowPath('application')),
         cloud_provider: cloudProvider,
       },
+      ...(isStaticFrontendEnabled
+        ? [
+            {
+              title: 'Frontend',
+              description: 'Deploy a static site from Git to S3 and CloudFront in your AWS account.',
+              icon: <FrontendFrameworksIcon />,
+              link: getServicesPath(organizationId, projectId, environmentId, getCreateFlowPath('frontend')),
+              cloud_provider: cloudProvider,
+              badge: 'NEW',
+            },
+          ]
+        : []),
       {
         title: 'Job',
         description:
@@ -269,7 +283,7 @@ export function ServiceNew({
         badge: 'NEW',
       },
     ],
-    [cloudProvider, environmentId, openPaywall, terraformLockedGate, organizationId, projectId]
+    [cloudProvider, environmentId, isStaticFrontendEnabled, openPaywall, terraformLockedGate, organizationId, projectId]
   )
 
   const [blueprintSearchInput, setBlueprintSearchInput] = useState('')
