@@ -69,6 +69,14 @@ Consider an information-icon tooltip for supplementary explanations when display
 
 Avoid adding explanatory text underneath every title by default.
 
+### Forms and billing copy
+
+Name the decision or outcome in the heading. When the page already says Resources, start the form with its fields unless a subsection title adds meaning. Keep hints short enough to scan at the intended width, allow wrapping on small screens, and describe optionality once. Use the same readable size for an inline Documentation link as the surrounding description.
+
+Use the invoice currency consistently in the table and detail view. In Console invoices, show USD as `$` and keep other currencies distinguishable. Use the minus sign on the credited total. In the detail callout, list multiple notes with a semantic bulleted list and one amount, outcome and date per item, e.g. “$15.00 refunded · 8 Dec 2026”. Preserve distinctions between a refund, account credit and an adjustment. A list marker should never change the sign of a line amount.
+
+Where usage figures show value before a plan allowance, label that basis beside the figure. Reserve billed amounts for the amounts actually charged. Use the API’s terms for what follows a promotion, including conditional outcomes.
+
 ## Component boundaries
 
 Inspect the shared component's existing typography before applying an override. Do not independently restyle each instance.

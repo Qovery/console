@@ -53,6 +53,8 @@ The references below define the Console conventions. More than one may apply to 
 
 For a broader visual review or redesign, load the topic references relevant to that surface.
 
+For a creation wizard or settings sheet, start with [creation modes and editable lists](references/components.md#creation-modes-and-editable-lists). For a list with independently loaded statuses, use [loading and filtered results](references/components.md#loading-empty-and-feedback-states). For invoices and plan allowances, use the [billing copy examples](references/typography.md#forms-and-billing-copy).
+
 Read each selected reference in bounded chunks (for example, 80–120 lines per read), continuing through the full reference. Keep reference reads separate from component source and other files; do not concatenate them into one large output. Check every result for truncation. If any output is truncated, reread the missing range in smaller chunks before implementing; requesting a file does not mean its contents reached you. Apply the same approach when inspecting component source, ensuring the relevant implementation is visible rather than relying only on its imports or exports.
 
 ## Verification

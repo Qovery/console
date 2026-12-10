@@ -83,6 +83,8 @@ Keep the related text in one group, then space that group from the following con
 
 These values serve different relationships. Do not choose independently between 12px and 16px for every section or field. Choose the matching established pattern and repeat it consistently.
 
+For settings sheets following the notification panel design, use 12px (`gap-3`) within a section and 24px (`gap-6`) between sections. Align editor hints with neighboring input hints, including the inset beneath YAML editors. Keep a section title and its short description close. Place a Documentation link inline with the description when the right-hand slot already contains Add.
+
 ### Button groups
 
 Use the same spacing between buttons of the same size, whether the group appears in a toolbar, footer, or card:

@@ -62,6 +62,7 @@ Reference these guidelines when:
 - Await `userEvent` interactions; treat `fireEvent` as deprecated unless `userEvent` cannot represent the event and the exception is documented
 - Arrange-Act-Assert pattern
 - Cover success, error, and edge states
+- For forms and async lists, choose a [regression test](rules/testing-standards.md#cover-the-flow-that-owns-the-behavior) that exercises the active screen and checks its request or visible outcome.
 
 ### Naming
 
@@ -71,7 +72,7 @@ Reference these guidelines when:
 ### Implementation & Review
 
 - Shared changes need a concrete caller; keep existing callers working
-- Business transformations in domain hooks/helpers, not in rendering
+- For creation modes, editable rows, permissions and multi-step writes, follow the [state and API contract rules](rules/implementation-review.md#forms-with-modes-and-editable-rows). Keep payload construction in domain hooks or helpers.
 - Classify review findings: bug (trigger + consequence), convention, or optional suggestion
 
 ### Workflow
