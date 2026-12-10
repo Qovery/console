@@ -2,7 +2,7 @@
 
 The Console integration of the billing kit from `pricing-api` (`web/src/billing-kit`), copied from commit
 `2076d94` (2026-11-21). The offers and proposals are from `1300b8b`, the gated previews from `f8630a5`, and
-the types, client, rules and paywall components from `1dced41` (2026-11-23, paywall intros).
+the types, client, rules and paywall components from `1dced41` (2026-11-23, paywall intros), and the promo code card from `74b93e3` (2026-12-01).
 
 - `@qovery/shared/billing/data-access` configures the generated pricing-api client and adapts its responses for the Console.
 - `@qovery/shared/billing/feature` owns the billing screens, hooks and UI rules. Screens and components live directly in

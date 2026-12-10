@@ -3,12 +3,11 @@ import { EmailPreferencesPanel, proposalFromSearch, usePricingClient } from '@qo
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
 import { BillingPageLayout } from '../settings-billing-usage/settings-billing-usage'
 
-// The Billing entry follows the new billing pages (billing-usage-v2), like Usage, Invoices and Billing
-export function getNotificationsSettingsLinks(pathSettings: string, isBillingUsageEnabled: boolean) {
+export function getNotificationsSettingsLinks(pathSettings: string) {
   return [
     { title: 'Slack', to: `${pathSettings}/notifications/slack` },
     { title: 'Webhook', to: `${pathSettings}/webhook` },
-    ...(isBillingUsageEnabled ? [{ title: 'Billing', to: `${pathSettings}/notifications/billing` }] : []),
+    { title: 'Billing', to: `${pathSettings}/notifications/billing` },
   ]
 }
 
@@ -40,7 +39,6 @@ export function redirectLegacyBillingEmailLinks({
 }
 
 // Every member sets their own billing emails (pricing-api keeps one choice per person and organization).
-// The page is not behind the flag: the "Email preferences" link of every billing email opens it.
 export function SettingsBillingNotifications() {
   useDocumentTitle('Billing notifications - Organization settings')
   const { organizationId = '' } = useParams({ strict: false })

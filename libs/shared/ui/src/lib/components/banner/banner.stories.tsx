@@ -30,14 +30,19 @@ export const Multiple: StoryFn<typeof Banner> = () => {
   const messages = ['Extended credentials required', 'This cluster needs to be redeployed']
 
   return (
-    <Banner color="yellow" className="px-28">
-      <span className="min-w-0 truncate">{messages[currentIndex]}</span>
-      <BannerNavigation
-        currentIndex={currentIndex}
-        count={messages.length}
-        onPrevious={() => setCurrentIndex((index) => (index - 1 + messages.length) % messages.length)}
-        onNext={() => setCurrentIndex((index) => (index + 1) % messages.length)}
-      />
+    <Banner
+      color="yellow"
+      className="md:px-28"
+      navigation={
+        <BannerNavigation
+          currentIndex={currentIndex}
+          count={messages.length}
+          onPrevious={() => setCurrentIndex((index) => (index - 1 + messages.length) % messages.length)}
+          onNext={() => setCurrentIndex((index) => (index + 1) % messages.length)}
+        />
+      }
+    >
+      <span className="min-w-0 md:truncate">{messages[currentIndex]}</span>
     </Banner>
   )
 }

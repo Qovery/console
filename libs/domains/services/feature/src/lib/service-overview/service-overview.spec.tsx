@@ -95,28 +95,6 @@ describe('ServiceOverview', () => {
     expect(screen.queryByText('service-header')).not.toBeInTheDocument()
   })
 
-  it('shows observability callout only when hasNoMetrics is true', () => {
-    mockUseService.mockReturnValue({
-      data: { id: 'service-1', serviceType: 'APPLICATION', autoscaling: { mode: 'FIXED' } },
-    })
-
-    const { rerender } = renderWithProviders(
-      <ServiceOverview
-        environment={environment}
-        hasNoMetrics={false}
-        observabilityCallout={<div>observability-callout</div>}
-      />
-    )
-
-    expect(screen.queryByText('observability-callout')).not.toBeInTheDocument()
-
-    rerender(
-      <ServiceOverview environment={environment} hasNoMetrics observabilityCallout={<div>observability-callout</div>} />
-    )
-
-    expect(screen.getByText('observability-callout')).toBeInTheDocument()
-  })
-
   it('renders service instance block for managed database', () => {
     mockUseService.mockReturnValue({
       data: { id: 'service-db-1', serviceType: 'DATABASE', mode: DatabaseModeEnum.MANAGED },

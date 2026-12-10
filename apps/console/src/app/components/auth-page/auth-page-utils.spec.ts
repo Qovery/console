@@ -1,3 +1,4 @@
+import { readAuthEntryReferrer } from '@qovery/shared/auth'
 import { authPageBeforeLoad, clearAuthEntry, readAuthEntry } from './auth-page-utils'
 
 describe('auth entry', () => {
@@ -21,6 +22,22 @@ describe('auth entry', () => {
 
     expect(login).toHaveBeenCalledWith('/organization/123/overview', 'acme')
     expect(readAuthEntry()).toEqual({ screen: 'signup', redirect: '/organization/123/overview' })
+  })
+
+  it.each([
+    ['https://docs.example.com/setup?token=private', 'docs.example.com'],
+    ['', null],
+  ])('keeps the original referring domain through an SSO retry from %j', async (referrer, expected) => {
+    const entry = { page: 'signup' as const, auth: { isAuthenticated: false, login: jest.fn() }, search: {} }
+    const documentReferrer = jest.spyOn(Document.prototype, 'referrer', 'get').mockReturnValue(referrer)
+
+    await authPageBeforeLoad(entry)
+    expect(readAuthEntryReferrer()).toBe(expected)
+    documentReferrer.mockReturnValue('https://auth.example.com/authorize')
+    await authPageBeforeLoad({ ...entry, search: { connection: 'acme.com' } })
+
+    expect(entry.auth.login).toHaveBeenCalled()
+    expect(readAuthEntryReferrer()).toBe(expected)
   })
 
   it('remembers SAML SSO as the last used login of a `?connection=` auto-login', async () => {

@@ -82,7 +82,6 @@
       "@qovery/shared/util-icons": ["libs/shared/util-icons/src/index.ts"],
       "@qovery/shared/util-js": ["libs/shared/util-js/src/index.ts"],
       "@qovery/shared/util-node-env": ["libs/shared/util-node-env/src/index.ts"],
-      "@qovery/shared/util-payment": ["libs/shared/util-payment/src/index.ts"],
       "@qovery/shared/util-services": ["libs/shared/util-services/src/index.ts"],
       "@qovery/shared/util-tests": ["libs/shared/util-tests/src/index.ts"],
       "@qovery/shared/util-types": ["libs/shared/util-types/src/index.ts"],
