@@ -24,7 +24,7 @@ Code placement and library ownership are covered in [project-architecture.md](pr
 ## Choose State Ownership Explicitly
 
 - Derive values from props or state instead of copying them into state.
-- Use controlled inputs when the caller owns the value; use default values only for initialization.
+- Use controlled inputs when the caller owns the value. Preserve the exact valid selection through navigation, edits and submission, using the contract’s identifier comparison. Apply defaults only to new or invalid selections.
 - Reserve effects for synchronization with external systems. See the `react-useeffect` skill for alternatives.
 
 ## Validate and Review Proportionally

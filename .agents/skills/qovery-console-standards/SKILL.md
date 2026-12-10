@@ -70,7 +70,7 @@ Ask these questions before writing code. The rules that follow from them are in 
 - `renderWithProviders` from `@qovery/shared/util-tests`
 - Await `userEvent` interactions; treat `fireEvent` as deprecated unless `userEvent` cannot represent the event and the exception is documented
 - Arrange-Act-Assert pattern
-- Cover success, error, and edge states
+- Cover success, error, and edge states. Exercise changed form decisions through their entry point and assert the observable outcome.
 
 ### Naming
 
@@ -82,6 +82,7 @@ Ask these questions before writing code. The rules that follow from them are in 
 - Shared changes need a concrete caller; keep existing callers working
 - Edit `libs/shared/ui` only with the requester's explicit approval
 - Business transformations in domain hooks/helpers, not in rendering
+- Preserve valid selections through navigation, edits and submission.
 - Classify review findings: bug (trigger + consequence), convention, or optional suggestion
 
 ### Workflow
