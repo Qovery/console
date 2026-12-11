@@ -499,6 +499,7 @@ export function OrganizationDomainCreateModal({ onClose }: OrganizationDomainCre
             environmentId={environmentId}
             disabled={isCreating}
             onReview={() => setMigrating(true)}
+            onContactSupport={onClose}
           />
         )}
         {[...unmatchedConflicts.map(({ message }) => message), ...(createError ? [createError] : [])].map((message) => (

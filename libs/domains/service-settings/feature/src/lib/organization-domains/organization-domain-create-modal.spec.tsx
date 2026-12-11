@@ -351,11 +351,12 @@ it('migrates the environment from the domain and keeps the routes added so far',
   expect(screen.getByRole('button', { name: 'Add route' })).toBeEnabled()
 })
 
-it('offers to contact support when the migration beta is not enabled', async () => {
+it('closes the modal and opens the support chat when the migration beta is not enabled', async () => {
   mockPlan = { ...mockPlan, blockers: ['BETA_FEATURE_NOT_ENABLED'] }
   const { userEvent } = await addFirstRouteOnUnsharedEnvironment()
   expect(screen.queryByRole('button', { name: 'Migrate environment' })).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Contact us' }))
+  expect(onClose).toHaveBeenCalled()
   expect(mockShowChat).toHaveBeenCalled()
 })
 

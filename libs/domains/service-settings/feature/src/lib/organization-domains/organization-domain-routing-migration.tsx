@@ -40,10 +40,17 @@ interface CalloutProps {
   environmentId: string
   disabled?: boolean
   onReview: () => void
+  // The support chat opens behind a modal and cannot be used there: close the modal first.
+  onContactSupport: () => void
 }
 
 // Shown when the domain's environment gives each service its own router: one service per domain.
-export function OrganizationDomainRoutingMigrationCallout({ environmentId, disabled = false, onReview }: CalloutProps) {
+export function OrganizationDomainRoutingMigrationCallout({
+  environmentId,
+  disabled = false,
+  onReview,
+  onContactSupport,
+}: CalloutProps) {
   const { showChat } = useSupportChat()
   const { data: plan, isLoading } = useQuery({
     ...queries.environments.routingModeMigrationPlan({ environmentId }),
@@ -65,7 +72,16 @@ export function OrganizationDomainRoutingMigrationCallout({ environmentId, disab
         </Callout.TextDescription>
       </Callout.Text>
       {betaDisabled ? (
-        <Button type="button" size="sm" variant="outline" color="neutral" onClick={() => showChat()}>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          color="neutral"
+          onClick={() => {
+            onContactSupport()
+            showChat()
+          }}
+        >
           Contact us
         </Button>
       ) : (
