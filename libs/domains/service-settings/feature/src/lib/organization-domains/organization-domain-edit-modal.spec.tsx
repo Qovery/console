@@ -10,6 +10,8 @@ const mockCnameTargetQuery = jest.fn()
 // `undefined`: the environment list is still loading.
 let mockCanShare: boolean | undefined = true
 let mockLinksFetching = false
+let mockCanShareFailed = false
+const mockRefetchCanShare = jest.fn()
 jest.mock('@tanstack/react-query', () => ({
   ...jest.requireActual('@tanstack/react-query'),
   useQuery: ({ queryKey, select }: { queryKey: unknown[]; select?: (data: unknown) => unknown }) => {
@@ -32,11 +34,14 @@ jest.mock('@tanstack/react-query', () => ({
         ]
       return undefined
     })()
+    const failed = queryKey[0] === 'environments' && queryKey[1] !== 'routingModeMigrationPlan' && mockCanShareFailed
     return {
       data: select && data !== undefined ? select(data) : data,
-      status: 'success',
+      status: failed ? 'error' : 'success',
       isLoading: false,
-      isError: false,
+      isError: failed,
+      isFetching: false,
+      refetch: mockRefetchCanShare,
     }
   },
 }))
@@ -114,6 +119,7 @@ beforeEach(() => {
   mockCnameTarget = loadedCnameTarget
   mockCanShare = true
   mockLinksFetching = false
+  mockCanShareFailed = false
   mockEdit.mockResolvedValue(undefined)
   mockValidate.mockResolvedValue([])
 })
@@ -457,4 +463,21 @@ it('waits for the ports of the service to refresh before adding its route', asyn
   await screen.findByRole('heading', { level: 2, name: 'Add route' })
   await selectEvent.select(screen.getByLabelText('Service'), 'worker', { container: document.body })
   expect(screen.getByRole('button', { name: 'Add route' })).toBeDisabled()
+})
+
+it('offers to retry when the routing options of the environment fail to load', async () => {
+  mockCanShare = undefined
+  mockCanShareFailed = true
+  const { userEvent } = renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  expect(screen.getByRole('alert')).toHaveTextContent('The routing options of the environment could not be loaded.')
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(mockRefetchCanShare).toHaveBeenCalledTimes(1)
+})
+
+it('cannot bring a removed service back while the routing options are unknown', async () => {
+  mockCanShare = undefined
+  const { userEvent } = renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Remove domain from web' }))
+  // api still serves the domain: web could only come back on an environment known to share it.
+  expect(screen.getByRole('button', { name: 'Keep domain on web' })).toBeDisabled()
 })

@@ -61,7 +61,12 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
     refetch: refetchCnameTarget,
   } = useQuery(queries.customDomains.environmentCnameTarget({ environmentId: domain.environment_id }))
   // Unknown while loading: neither the button nor the migration callout is shown until it is known.
-  const { data: canShare } = useQuery({
+  const {
+    data: canShare,
+    isError: canShareFailed,
+    isFetching: canShareFetching,
+    refetch: refetchCanShare,
+  } = useQuery({
     ...queries.environments.list({ projectId: domain.project.id }),
     select: (environments) =>
       environments?.find(({ id }) => id === domain.environment_id)?.routing_capabilities?.can_share ?? true,
@@ -262,7 +267,7 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
             const removable = services.some(({ id }) => id === service.id)
             const removed = removedServiceIds.includes(service.id)
             // On an environment that serves one service per domain, a replacement must go before the original comes back.
-            const restoreBlocked = removed && ((canShare === false && servedCount > 0) || atServiceLimit)
+            const restoreBlocked = removed && ((canShare !== true && servedCount > 0) || atServiceLimit)
             return (
               <OrganizationDomainRouteItem
                 key={service.id}
@@ -281,7 +286,9 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
                         restoreBlocked
                           ? atServiceLimit
                             ? 'A domain serves at most 50 services. Remove one to keep this one.'
-                            : 'Remove the added service first: this environment serves one service per domain.'
+                            : canShare === undefined
+                              ? 'Available once the routing options of the environment are loaded.'
+                              : 'Remove the added service first: this environment serves one service per domain.'
                           : removed
                             ? 'Keep domain on service'
                             : 'Remove domain from service'
@@ -345,6 +352,24 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
             />
           ))}
         </ul>
+        {canShare === undefined && canShareFailed ? (
+          <div className="flex items-center justify-between gap-3">
+            <p role="alert" className="text-xs text-negative">
+              The routing options of the environment could not be loaded.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              color="neutral"
+              size="xs"
+              disabled={canShareFetching}
+              loading={canShareFetching}
+              onClick={() => refetchCanShare()}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : null}
         {showMigrationCallout ? (
           <OrganizationDomainRoutingMigrationCallout
             environmentId={domain.environment_id}
