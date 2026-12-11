@@ -1,6 +1,27 @@
 import { type Probe } from 'qovery-typescript-axios'
 import { ProbeTypeEnum } from '@qovery/shared/enums'
 
+// The exec command field is a plain text input, so it may contain either a JSON array
+// (e.g. `["cat", "/tmp/healthy"]`) or a plain shell-like command (e.g. `cat /tmp/healthy`).
+function parseCommand(command: string): string[] {
+  const trimmed = command.trim()
+
+  if (trimmed.length === 0) {
+    return []
+  }
+
+  try {
+    const parsed = JSON.parse(trimmed)
+    if (Array.isArray(parsed)) {
+      return parsed
+    }
+  } catch {
+    // Not a JSON array, fall back to splitting on whitespace below.
+  }
+
+  return trimmed.split(/\s+/)
+}
+
 export function formatHealthcheckProbe(
   currentData: Record<string, unknown>,
   defaultPort: number | null | undefined
@@ -43,7 +64,7 @@ export function formatHealthcheckProbe(
 
     dataType = {
       [type]: {
-        command: !Array.isArray(command) ? JSON.parse(`${command ?? '[]'}`) : command,
+        command: Array.isArray(command) ? command : parseCommand(`${command ?? ''}`),
       },
     }
   }

@@ -40,4 +40,50 @@ describe('formatHealthcheckProbe', () => {
       failure_threshold: 3,
     })
   })
+
+  it('formats an exec probe with a JSON array command', () => {
+    const result = formatHealthcheckProbe(
+      {
+        current_type: ProbeTypeEnum.EXEC,
+        type: {
+          exec: {
+            command: '["cat", "/tmp/healthy"]',
+          },
+        },
+      },
+      8080
+    )
+
+    expect(result?.type).toEqual({ exec: { command: ['cat', '/tmp/healthy'] } })
+  })
+
+  it('formats an exec probe with a plain-text command instead of throwing', () => {
+    const result = formatHealthcheckProbe(
+      {
+        current_type: ProbeTypeEnum.EXEC,
+        type: {
+          exec: {
+            command: 'cat /tmp/healthy',
+          },
+        },
+      },
+      8080
+    )
+
+    expect(result?.type).toEqual({ exec: { command: ['cat', '/tmp/healthy'] } })
+  })
+
+  it('formats an exec probe with an empty command', () => {
+    const result = formatHealthcheckProbe(
+      {
+        current_type: ProbeTypeEnum.EXEC,
+        type: {
+          exec: {},
+        },
+      },
+      8080
+    )
+
+    expect(result?.type).toEqual({ exec: { command: [] } })
+  })
 })
