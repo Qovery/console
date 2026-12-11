@@ -59,6 +59,7 @@ The references below define the Console conventions. More than one may apply to 
 | Layout, spacing, density, or alignment                         | [Spacing and layout](references/spacing-layout.md) |
 | Colors, surfaces, themes, or status presentation               | [Colors](references/colors.md)                     |
 | Text sizes, weights, hierarchy, or font choices                | [Typography](references/typography.md)             |
+| Writing or reviewing UI copy                                   | [Copy](references/copy.md)                         |
 
 For a broader visual review or redesign, load the topic references relevant to that surface.
 
