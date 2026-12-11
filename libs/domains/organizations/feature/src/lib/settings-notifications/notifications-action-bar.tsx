@@ -1,12 +1,31 @@
 import { useQueryClient } from '@tanstack/react-query'
 import posthog from 'posthog-js'
 import { useState } from 'react'
-import { mutations } from '@qovery/domains/organizations/data-access'
-import { slackBot, slackBotMutations } from '@qovery/shared/slack-bot/data-access'
+import { slackBot } from '@qovery/shared/slack-bot/data-access'
 import { Button, Icon, toast, useModalConfirmation } from '@qovery/shared/ui'
 import { pluralize, twMerge } from '@qovery/shared/util-js'
 import { queries } from '@qovery/state/util-queries'
-import { type UnifiedNotification, buildSlackPayload, buildWebhookPayload } from './notification-utils'
+import {
+  type UnifiedNotification,
+  deleteNotification,
+  setNotificationEnabled,
+  summarizeOutcomes,
+} from './notification-utils'
+
+function buildBulkToast(outcomes: ReturnType<typeof summarizeOutcomes>, action: string, pastTense: string) {
+  if (outcomes.failed > 0 && outcomes.succeeded === 0 && outcomes.skipped === 0) {
+    return {
+      type: 'error' as const,
+      message: `Failed to ${action} ${outcomes.failed} ${pluralize(outcomes.failed, 'notification')}`,
+    }
+  }
+  const parts: string[] = []
+  if (outcomes.succeeded > 0) parts.push(`${outcomes.succeeded} ${pastTense}`)
+  if (outcomes.skipped > 0) parts.push(`${outcomes.skipped} skipped`)
+  if (outcomes.failed > 0) parts.push(`${outcomes.failed} failed`)
+  const hasAnyFailure = outcomes.failed > 0 || outcomes.skipped > 0
+  return { type: (hasAnyFailure ? 'warning' : 'success') as 'warning' | 'success', message: parts.join(', ') }
+}
 
 export function NotificationsActionBar({
   selectedNotifications,
@@ -26,43 +45,22 @@ export function NotificationsActionBar({
   const queryClient = useQueryClient()
   const [bulkPending, setBulkPending] = useState(false)
 
-  const invalidateWebhooks = () =>
+  const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: queries.organizations.webhooks({ organizationId }).queryKey })
-
-  const invalidateSlackRules = () =>
     queryClient.invalidateQueries({ queryKey: slackBot.alertRules({ organizationId }).queryKey })
+  }
 
   const handleBulkSetEnabled = async (enabled: boolean) => {
     setBulkPending(true)
     try {
-      const results = await Promise.allSettled(
-        selectedNotifications.map((n) => {
-          if (n.kind === 'slack') {
-            return slackBotMutations.updateAlertRule({
-              organizationId,
-              ruleId: n.rule.id,
-              payload: buildSlackPayload(n.rule, enabled),
-            })
-          }
-          const webhookRequest = buildWebhookPayload(n.webhook, enabled)
-          if (!webhookRequest) return Promise.resolve()
-          return mutations.editWebhook({
-            organizationId,
-            webhookId: n.webhook.id,
-            webhookRequest,
-          })
-        })
+      const outcomes = await Promise.all(
+        selectedNotifications.map((notification) => setNotificationEnabled({ notification, organizationId, enabled }))
       )
-      const failedCount = results.filter((r) => r.status === 'rejected').length
-      invalidateSlackRules()
-      invalidateWebhooks()
-      if (failedCount > 0) {
-        toast('error', `Failed to update ${failedCount} ${pluralize(failedCount, 'notification')}`)
-      } else {
-        toast(
-          'success',
-          `${selectedNotifications.length} ${pluralize(selectedNotifications.length, 'notification')} ${enabled ? 'resumed' : 'paused'}`
-        )
+      invalidateAll()
+      const summary = summarizeOutcomes(outcomes)
+      const { type, message } = buildBulkToast(summary, enabled ? 'resume' : 'pause', enabled ? 'resumed' : 'paused')
+      toast(type, message)
+      if (summary.failed === 0 && summary.skipped === 0) {
         posthog.capture('bulk-notifications-updated', {
           organization_id: organizationId,
           enabled,
@@ -83,24 +81,14 @@ export function NotificationsActionBar({
       confirmationAction: 'delete',
       name: 'these notifications',
       action: async () => {
-        const results = await Promise.allSettled(
-          selectedNotifications.map((n) => {
-            if (n.kind === 'slack') {
-              return slackBotMutations.deleteAlertRule({ organizationId, ruleId: n.rule.id })
-            }
-            return mutations.deleteWebhook({ organizationId, webhookId: n.webhook.id })
-          })
+        const outcomes = await Promise.all(
+          selectedNotifications.map((notification) => deleteNotification({ notification, organizationId }))
         )
-        const failedCount = results.filter((r) => r.status === 'rejected').length
-        invalidateSlackRules()
-        invalidateWebhooks()
-        if (failedCount > 0) {
-          toast('error', `Failed to delete ${failedCount} ${pluralize(failedCount, 'notification')}`)
-        } else {
-          toast(
-            'success',
-            `${selectedNotifications.length} ${pluralize(selectedNotifications.length, 'notification')} deleted`
-          )
+        invalidateAll()
+        const summary = summarizeOutcomes(outcomes)
+        const { type, message } = buildBulkToast(summary, 'delete', 'deleted')
+        toast(type, message)
+        if (summary.failed === 0) {
           posthog.capture('bulk-notifications-deleted', {
             organization_id: organizationId,
             count: selectedNotifications.length,
@@ -116,13 +104,13 @@ export function NotificationsActionBar({
       <div className="relative">
         <div
           className={twMerge(
-            'absolute bottom-4 left-1/2 w-[560px] -translate-x-1/2',
+            'absolute bottom-4 left-1/2 w-full max-w-[560px] -translate-x-1/2 px-4',
             hasSelection ? '' : 'h-0 overflow-hidden'
           )}
         >
           <div
             className={twMerge(
-              'flex h-14 items-center justify-between rounded border border-neutral bg-surface-neutral pl-4 pr-3 text-sm font-medium text-neutral shadow-xl',
+              'flex flex-wrap items-center justify-between gap-2 rounded border border-neutral bg-surface-neutral px-4 py-3 text-sm font-medium text-neutral shadow-xl',
               hasSelection ? 'animate-action-bar-fade-in' : 'animate-action-bar-fade-out'
             )}
           >
@@ -139,7 +127,7 @@ export function NotificationsActionBar({
                   Unselect
                 </button>
               )}
-              <div className="flex gap-3">
+              <div className="flex flex-wrap gap-2">
                 <Button
                   size="md"
                   variant="outline"

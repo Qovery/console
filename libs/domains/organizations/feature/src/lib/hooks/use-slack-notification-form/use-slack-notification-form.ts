@@ -6,7 +6,7 @@ import { type AlertRule, type AlertRulePayload } from '@qovery/shared/slack-bot/
 import { useCreateSlackAlertRule, useUpdateSlackAlertRule } from '@qovery/shared/slack-bot/feature'
 import { SLACK_BOT_API_URL } from '@qovery/shared/util-node-env'
 import { queries } from '@qovery/state/util-queries'
-import { type SlackClusterEventsState, type SlackEnvEvents } from '../../settings-slack-integration/notification-events'
+import { type SlackClusterEventsState, type SlackEnvEvents } from '../../settings-notifications/notification-events'
 
 export function useSlackNotificationForm({
   organizationId,
@@ -117,46 +117,13 @@ export function useSlackNotificationForm({
 
   const handleScopeChange = (newScope: string) => {
     setScope(newScope)
-    if (newScope === 'CLUSTER') {
-      setSelectedProjectIds([])
-      setSelectedEnvironmentIds([])
-      setEnvTypes(['PRODUCTION', 'STAGING'])
-      setSlackEnvEvents({
-        deploymentFailed: true,
-        failureLoop: true,
-        recovered: true,
-        deploymentStarted: false,
-        deploymentCancelled: false,
-        deploymentSuccessful: false,
-      })
-      setSlackClusterEvents({
-        deployFailed: true,
-        deploySuccessful: false,
-        credentials: true,
-        maintenance: false,
-      })
-    } else {
-      setSelectedClusterIds([])
-    }
   }
 
-  const hasEnvEvents =
-    slackEnvEvents.deploymentFailed ||
-    slackEnvEvents.failureLoop ||
-    slackEnvEvents.recovered ||
-    slackEnvEvents.deploymentStarted ||
-    slackEnvEvents.deploymentCancelled ||
-    slackEnvEvents.deploymentSuccessful
-  const hasClusterEvents =
-    slackClusterEvents.deployFailed ||
-    slackClusterEvents.deploySuccessful ||
-    slackClusterEvents.credentials ||
-    slackClusterEvents.maintenance
+  const activeEvents = scope === 'CLUSTER' ? slackClusterEvents : slackEnvEvents
+  const hasEvents = Object.values(activeEvents).some(Boolean)
 
   const canSubmit =
-    hasInstallation &&
-    selectedChannel !== '' &&
-    (scope === 'CLUSTER' ? hasClusterEvents : envTypes.length > 0 && hasEnvEvents)
+    hasInstallation && selectedChannel !== '' && hasEvents && (scope === 'CLUSTER' || envTypes.length > 0)
 
   const handleSubmit = (name: string) => {
     if (!canSubmit) return
@@ -182,13 +149,15 @@ export function useSlackNotificationForm({
       alert_cluster_credentials: !isEnvScope ? slackClusterEvents.credentials : false,
       alert_cluster_maintenance: !isEnvScope ? slackClusterEvents.maintenance : false,
       environment_types: isEnvScope ? envTypes : [],
-      message_template:
-        isEnvScope && customMessage.trim()
-          ? [
-              { block_type: 'custom_text', enabled: true, custom_text: customMessage.trim() },
-              { block_type: 'actions', enabled: true },
-            ]
-          : null,
+      message_template: (() => {
+        if (!isEnvScope || !customMessage.trim()) return null
+        const customTextBlock = { block_type: 'custom_text', enabled: true, custom_text: customMessage.trim() }
+        const actionsBlock = { block_type: 'actions', enabled: true }
+        const otherBlocks =
+          existingRule?.message_template?.filter((b) => b.block_type !== 'custom_text' && b.block_type !== 'actions') ??
+          []
+        return [customTextBlock, ...otherBlocks, actionsBlock]
+      })(),
     }
 
     if (existingRule) {

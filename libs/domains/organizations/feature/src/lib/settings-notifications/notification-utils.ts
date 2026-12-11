@@ -1,5 +1,27 @@
 import { type OrganizationWebhookResponse } from 'qovery-typescript-axios'
-import { type AlertRule, type AlertRulePayload } from '@qovery/shared/slack-bot/data-access'
+import { mutations } from '@qovery/domains/organizations/data-access'
+import { type AlertRule, type AlertRulePayload, slackBotMutations } from '@qovery/shared/slack-bot/data-access'
+
+export const ENV_TYPES = ['PRODUCTION', 'STAGING', 'DEVELOPMENT', 'PREVIEW'] as const
+
+export const SCOPE_OPTIONS = [
+  { label: 'Environment', value: 'ENVIRONMENT' },
+  { label: 'Cluster', value: 'CLUSTER' },
+]
+
+export const ALERT_VARIABLES = [
+  'organization_name',
+  'project_name',
+  'environment_name',
+  'environment_type',
+  'failed_services',
+  'failed_step',
+  'triggered_by',
+  'error_message',
+  'console_url',
+  'logs_url',
+  'alert_settings_url',
+]
 
 export type UnifiedNotification =
   | { kind: 'slack'; rule: AlertRule; channelName?: string }
@@ -130,4 +152,70 @@ export function buildWebhookPayload(webhook: OrganizationWebhookResponse, enable
     project_names_filter: webhook.project_names_filter ?? [],
     environment_types_filter: webhook.environment_types_filter ?? [],
   }
+}
+
+// -- Shared notification actions with per-item outcomes --
+
+export type NotificationActionOutcome =
+  | { status: 'success' }
+  | { status: 'failed'; error: unknown }
+  | { status: 'skipped'; reason: string }
+
+export async function setNotificationEnabled({
+  notification,
+  organizationId,
+  enabled,
+}: {
+  notification: UnifiedNotification
+  organizationId: string
+  enabled: boolean
+}): Promise<NotificationActionOutcome> {
+  try {
+    if (notification.kind === 'slack') {
+      await slackBotMutations.updateAlertRule({
+        organizationId,
+        ruleId: notification.rule.id,
+        payload: buildSlackPayload(notification.rule, enabled),
+      })
+      return { status: 'success' }
+    }
+    const webhookRequest = buildWebhookPayload(notification.webhook, enabled)
+    if (!webhookRequest) {
+      return { status: 'skipped', reason: 'Webhook has missing fields (kind, URL, or events)' }
+    }
+    await mutations.editWebhook({
+      organizationId,
+      webhookId: notification.webhook.id,
+      webhookRequest,
+    })
+    return { status: 'success' }
+  } catch (error) {
+    return { status: 'failed', error }
+  }
+}
+
+export async function deleteNotification({
+  notification,
+  organizationId,
+}: {
+  notification: UnifiedNotification
+  organizationId: string
+}): Promise<NotificationActionOutcome> {
+  try {
+    if (notification.kind === 'slack') {
+      await slackBotMutations.deleteAlertRule({ organizationId, ruleId: notification.rule.id })
+    } else {
+      await mutations.deleteWebhook({ organizationId, webhookId: notification.webhook.id })
+    }
+    return { status: 'success' }
+  } catch (error) {
+    return { status: 'failed', error }
+  }
+}
+
+export function summarizeOutcomes(outcomes: NotificationActionOutcome[]) {
+  const succeeded = outcomes.filter((o) => o.status === 'success').length
+  const failed = outcomes.filter((o) => o.status === 'failed').length
+  const skipped = outcomes.filter((o) => o.status === 'skipped').length
+  return { succeeded, failed, skipped }
 }

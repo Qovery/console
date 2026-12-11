@@ -325,6 +325,7 @@ export function InputSelect({
     menuPlacement,
     maxMenuHeight,
     closeMenuOnSelect: !isMulti,
+    closeMenuOnScroll: portal ? true : false,
     onChange: handleChange,
     onInputChange,
     classNamePrefix: 'input-select',

@@ -10,6 +10,7 @@ import {
   Button,
   Checkbox,
   DropdownMenu,
+  EmptyState,
   Icon,
   InputSearch,
   SETTINGS_HEADER_ACTION_CLASS_NAME,
@@ -134,6 +135,7 @@ function NotificationTable({
       {
         title: 'Type',
         className: 'px-4',
+        menuWidth: 150,
         filter: [
           {
             key: 'type',
@@ -147,6 +149,7 @@ function NotificationTable({
       {
         title: 'Target',
         className: 'px-4',
+        menuWidth: 150,
         filter: [
           {
             key: 'target',
@@ -169,13 +172,11 @@ function NotificationTable({
 
   if (!isErrorWebhooks && !isErrorAlertRules && alertRules.length === 0 && webhooks.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center overflow-hidden rounded border border-dashed border-neutral bg-surface-neutral p-10 text-center">
-        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg border border-dashed border-neutral">
-          <Icon iconName="bell" className="text-xl text-neutral-subtle" />
-        </div>
-        <p className="font-medium">No notifications configured yet</p>
-        <p className="text-sm text-neutral-subtle">Add a notification to get alerted on deployment events.</p>
-      </div>
+      <EmptyState
+        icon="bell"
+        title="No notifications configured yet"
+        description="Add a notification to get alerted on deployment events."
+      />
     )
   }
 
@@ -188,7 +189,9 @@ function NotificationTable({
             {isErrorWebhooks && isErrorAlertRules
               ? 'Failed to load notifications.'
               : isErrorWebhooks
-                ? 'Failed to load webhook notifications. Showing Slack notifications only.'
+                ? SLACK_BOT_API_URL
+                  ? 'Failed to load webhook notifications. Showing Slack notifications only.'
+                  : 'Failed to load webhook notifications.'
                 : 'Failed to load Slack notifications. Showing webhook notifications only.'}
           </span>
           <Button
@@ -255,23 +258,42 @@ function NotificationTable({
           classNameHead="rounded-t font-code"
         >
           <div>
-            {notifications.length > 0
-              ? notifications.map((n) => {
-                  const id = getNotificationId(n)
-                  return (
-                    <NotificationRow
-                      key={id}
-                      notification={n}
-                      organizationId={organizationId}
-                      projects={projects ?? []}
-                      clusters={clusters ?? []}
-                      selected={selectedIds.has(id)}
-                      onToggleSelect={() => toggleSelect(id)}
-                      onEdit={onEditNotification}
-                    />
-                  )
-                })
-              : null}
+            {notifications.length > 0 ? (
+              notifications.map((n) => {
+                const id = getNotificationId(n)
+                return (
+                  <NotificationRow
+                    key={id}
+                    notification={n}
+                    organizationId={organizationId}
+                    projects={projects ?? []}
+                    clusters={clusters ?? []}
+                    selected={selectedIds.has(id)}
+                    onToggleSelect={() => toggleSelect(id)}
+                    onEdit={onEditNotification}
+                  />
+                )
+              })
+            ) : (
+              <div className="flex flex-col items-center justify-center py-10 text-center">
+                <Icon iconName="magnifying-glass" className="text-xl text-neutral-subtle" />
+                <p className="mt-2 text-sm font-medium text-neutral">No matching notifications</p>
+                <p className="text-sm text-neutral-subtle">Try adjusting your filters or search.</p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  color="neutral"
+                  className="mt-3"
+                  onClick={() => {
+                    setSearch('')
+                    setFilter([])
+                  }}
+                >
+                  Clear filters
+                </Button>
+              </div>
+            )}
           </div>
         </Table>
       </div>
@@ -302,7 +324,7 @@ const TableSkeleton = () => (
   </div>
 )
 
-export function SettingsSlackIntegration() {
+export function SettingsNotifications() {
   useDocumentTitle('Notifications - Organization settings')
   const { organizationId = '' } = useParams({ strict: false })
   const [sheetState, setSheetState] = useState<{ open: boolean; edit?: EditNotification; defaultScope?: string }>({

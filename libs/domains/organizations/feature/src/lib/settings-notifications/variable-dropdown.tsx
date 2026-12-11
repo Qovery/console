@@ -1,7 +1,7 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useState } from 'react'
 import { Button, Icon, InputSearch, Popover, dropdownMenuItemVariants } from '@qovery/shared/ui'
-import { ALERT_VARIABLES } from './types'
+import { ALERT_VARIABLES } from './notification-utils'
 
 export function VariableDropdown({ onInsert }: { onInsert: (variable: string) => void }) {
   const [open, setOpen] = useState(false)
