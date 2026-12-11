@@ -54,6 +54,20 @@ jest.mock('@qovery/domains/services/feature', () => ({
   }),
 }))
 
+const mockMigrate = jest.fn()
+let mockPlan: Record<string, unknown> = {}
+let mockPlanFailed = false
+let mockPlanPaused = false
+const mockRefetchPlan = jest.fn()
+jest.mock('@qovery/domains/environments/feature', () => ({
+  useMigrateEnvironmentRoutingMode: () => ({ mutateAsync: mockMigrate, isLoading: false }),
+}))
+const mockShowChat = jest.fn()
+jest.mock('@qovery/shared/util-hooks', () => ({
+  ...jest.requireActual('@qovery/shared/util-hooks'),
+  useSupportChat: () => ({ showChat: mockShowChat }),
+}))
+
 const onClose = jest.fn()
 
 beforeEach(() => {
@@ -62,6 +76,25 @@ beforeEach(() => {
   mockLinksFailed = false
   mockCnameTargetFailed = false
   mockCanShare = true
+  mockPlanFailed = false
+  mockPlanPaused = false
+  mockPlan = {
+    dry_run: true,
+    blockers: [],
+    services: [
+      {
+        service_id: 'anycable',
+        service_type: 'APPLICATION',
+        legacy_hostname: 'old.zipline.dev',
+        legacy_hostnames: ['old.zipline.dev'],
+        new_hostname: 'anycable-production.zipline.dev',
+        variables: [],
+      },
+    ],
+    unrouted_services: [],
+    services_with_pending_changes: ['web'],
+  }
+  mockMigrate.mockResolvedValue({ ...mockPlan, dry_run: false })
   mockLinks = [{ internal_port: 3000, is_default: true }]
   mockValidate.mockResolvedValue([])
   mockCreate.mockResolvedValue({ domain: 'learn.acme.com', impacted_services: [] })
@@ -74,6 +107,7 @@ beforeEach(() => {
     const data = (() => {
       if (enabled === false) return undefined
       if (queryKey[0] === 'projects') return [{ id: 'project-1', name: 'zipline' }]
+      if (queryKey[0] === 'environments' && queryKey[1] === 'routingModeMigrationPlan') return mockPlan
       if (queryKey[0] === 'environments')
         return [{ id: 'env-1', name: 'production', routing_capabilities: { can_share: mockCanShare } }]
       if (queryKey[0] === 'services')
@@ -85,12 +119,16 @@ beforeEach(() => {
       if (queryKey[0] === 'customDomains') return mockCnameTargetFailed ? undefined : 'z8f3a91c2-gtw.qovery.dev'
       return undefined
     })()
-    const failed = queryKey[0] === 'customDomains' && enabled !== false && mockCnameTargetFailed
+    const failed =
+      (queryKey[0] === 'customDomains' && enabled !== false && mockCnameTargetFailed) ||
+      (queryKey[1] === 'routingModeMigrationPlan' && mockPlanFailed)
     return {
       data: select ? select(data) : data,
+      status: failed ? 'error' : 'success',
+      fetchStatus: queryKey[1] === 'routingModeMigrationPlan' && mockPlanPaused ? 'paused' : 'idle',
       isLoading: false,
       isError: failed,
-      refetch: mockRefetchCnameTarget,
+      refetch: queryKey[1] === 'routingModeMigrationPlan' ? mockRefetchPlan : mockRefetchCnameTarget,
     } as unknown as ReturnType<typeof useQuery>
   })
 })
@@ -271,16 +309,82 @@ it('offers to retry the ports of a service that could not be loaded', async () =
   expect(mockRefetchLinks).toHaveBeenCalled()
 })
 
-it('removes routes and only allows one service when the environment cannot share domains', async () => {
+const addFirstRouteOnUnsharedEnvironment = async () => {
   mockCanShare = false
-  const { userEvent } = renderWithProviders(<OrganizationDomainCreateModal onClose={onClose} />)
-  await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
+  const rendered = renderWithProviders(<OrganizationDomainCreateModal onClose={onClose} />)
+  await rendered.userEvent.click(screen.getByRole('button', { name: 'Add route' }))
   await addRoute('anycable')
-  await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
+  await rendered.userEvent.click(screen.getByRole('button', { name: 'Add route' }))
   await screen.findByText('Service: zipline/production/anycable')
-  expect(screen.getByRole('button', { name: 'Add route' })).toBeDisabled()
+  return rendered
+}
+
+it('removes routes and explains why one service only when the environment cannot share domains', async () => {
+  const { userEvent } = await addFirstRouteOnUnsharedEnvironment()
+  expect(screen.queryByRole('button', { name: 'Add route' })).not.toBeInTheDocument()
+  expect(screen.getByText('Only one service can use this domain')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Remove route / of anycable' }))
   expect(screen.getByText('No route added')).toBeInTheDocument()
+  expect(screen.queryByText('Only one service can use this domain')).not.toBeInTheDocument()
+})
+
+it('migrates the environment from the domain and keeps the routes added so far', async () => {
+  const { userEvent } = await addFirstRouteOnUnsharedEnvironment()
+  await userEvent.type(screen.getByLabelText('Domain'), 'learn.acme.com')
+  await userEvent.click(screen.getByRole('button', { name: 'Migrate environment' }))
+
+  expect(screen.getByRole('heading', { level: 2, name: 'Migrate environment routing' })).toBeInTheDocument()
+  expect(screen.getByText('anycable-production.zipline.dev')).toBeInTheDocument()
+  expect(screen.getByText("Includes pending changes of 1 service. Can't be undone.")).toBeInTheDocument()
+
+  // The migration commits on the API, which then lists the environment as shareable.
+  mockMigrate.mockImplementation(async () => {
+    mockCanShare = true
+    return { ...mockPlan, dry_run: false }
+  })
+  await userEvent.click(screen.getByRole('button', { name: 'Migrate and redeploy' }))
+
+  expect(mockMigrate).toHaveBeenCalledWith({ environmentId: 'env-1' })
+  expect(await screen.findByRole('heading', { level: 2, name: 'Add custom domain' })).toBeInTheDocument()
+  expect(screen.getByText('Service: zipline/production/anycable')).toBeInTheDocument()
+  expect(screen.getByLabelText('Domain')).toHaveValue('learn.acme.com')
+  expect(screen.getByRole('button', { name: 'Add route' })).toBeEnabled()
+})
+
+it('closes the modal and opens the support chat when the migration beta is not enabled', async () => {
+  mockPlan = { ...mockPlan, blockers: ['BETA_FEATURE_NOT_ENABLED'] }
+  const { userEvent } = await addFirstRouteOnUnsharedEnvironment()
+  expect(screen.queryByRole('button', { name: 'Migrate environment' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Contact us' }))
+  expect(onClose).toHaveBeenCalled()
+  expect(mockShowChat).toHaveBeenCalled()
+})
+
+it('lists the blockers, including unknown ones, and does not migrate', async () => {
+  mockPlan = { ...mockPlan, blockers: ['DEPLOYMENT_IN_PROGRESS', 'SOMETHING_NEW'] }
+  const { userEvent } = await addFirstRouteOnUnsharedEnvironment()
+  await userEvent.click(screen.getByRole('button', { name: 'Migrate environment' }))
+  expect(screen.getByText('A deployment is queued or running. Wait for it to finish.')).toBeInTheDocument()
+  expect(screen.getByText('The migration is blocked (SOMETHING_NEW).')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Migrate and redeploy' })).toBeDisabled()
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.getByRole('heading', { level: 2, name: 'Add custom domain' })).toBeInTheDocument()
+})
+
+it('shows why the migration was refused and stays on the migration', async () => {
+  mockMigrate.mockRejectedValue({
+    message: 'Conflict',
+    response: {
+      status: 409,
+      data: { status: 409, title: 'Conflict', detail: 'The environment cannot be migrated: ENVIRONMENT_STOPPED' },
+    },
+  })
+  const { userEvent } = await addFirstRouteOnUnsharedEnvironment()
+  await userEvent.click(screen.getByRole('button', { name: 'Migrate environment' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Migrate and redeploy' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('The environment cannot be migrated: ENVIRONMENT_STOPPED')
+  expect(screen.getByRole('heading', { level: 2, name: 'Migrate environment routing' })).toBeInTheDocument()
+  expect(mockSetModalDismissible).toHaveBeenLastCalledWith(true)
 })
 
 it('shows the API message when the creation fails without conflicts', async () => {
@@ -358,4 +462,34 @@ it('keeps scroll events of a select menu from reaching the modal scroll lock', a
   screen.getByLabelText('Project').dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 40 }))
   expect(documentWheel).toHaveBeenCalled()
   document.removeEventListener('wheel', documentWheel)
+})
+
+it('reads a fresh plan when the migration opens', async () => {
+  const { userEvent } = await addFirstRouteOnUnsharedEnvironment()
+  await userEvent.click(screen.getByRole('button', { name: 'Migrate environment' }))
+  expect(jest.mocked(useQuery)).toHaveBeenCalledWith(
+    expect.objectContaining({
+      queryKey: expect.arrayContaining(['routingModeMigrationPlan']),
+      refetchOnMount: 'always',
+    })
+  )
+})
+
+it('does not migrate on a plan that failed to refresh', async () => {
+  const { userEvent } = await addFirstRouteOnUnsharedEnvironment()
+  mockPlanFailed = true
+  await userEvent.click(screen.getByRole('button', { name: 'Migrate environment' }))
+  expect(screen.getByRole('button', { name: 'Migrate and redeploy' })).toBeDisabled()
+  // The previous plan stays visible under the error.
+  expect(screen.getByText('anycable-production.zipline.dev')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(mockRefetchPlan).toHaveBeenCalled()
+  expect(mockRefetchCnameTarget).not.toHaveBeenCalled()
+})
+
+it('does not migrate while the fresh plan waits for the network', async () => {
+  const { userEvent } = await addFirstRouteOnUnsharedEnvironment()
+  mockPlanPaused = true
+  await userEvent.click(screen.getByRole('button', { name: 'Migrate environment' }))
+  expect(screen.getByRole('button', { name: 'Migrate and redeploy' })).toBeDisabled()
 })
