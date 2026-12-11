@@ -1,4 +1,5 @@
 import { type OrganizationCustomDomainResponse } from 'qovery-typescript-axios'
+import selectEvent from 'react-select-event'
 import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { OrganizationDomainEditModal } from './organization-domain-edit-modal'
 
@@ -6,12 +7,53 @@ const mockEdit = jest.fn()
 const loadedCnameTarget = { isLoading: false, isError: false, data: 'z1-gtw.qovery.dev' as string | null | undefined }
 let mockCnameTarget = loadedCnameTarget
 const mockCnameTargetQuery = jest.fn()
+let mockCanShare = true
 jest.mock('@tanstack/react-query', () => ({
   ...jest.requireActual('@tanstack/react-query'),
-  useQuery: (options: { queryKey: unknown[] }) => {
-    mockCnameTargetQuery(options.queryKey)
-    return mockCnameTarget
+  useQuery: ({ queryKey, select }: { queryKey: unknown[]; select?: (data: unknown) => unknown }) => {
+    if (queryKey[0] === 'customDomains') {
+      mockCnameTargetQuery(queryKey)
+      return mockCnameTarget
+    }
+    const data = (() => {
+      if (queryKey[0] === 'projects') return [{ id: 'project', name: 'zipline' }]
+      if (queryKey[0] === 'environments' && queryKey[1] === 'routingModeMigrationPlan')
+        return { dry_run: true, blockers: [], services: [], unrouted_services: [], services_with_pending_changes: [] }
+      if (queryKey[0] === 'environments')
+        return [{ id: 'env', name: 'production', routing_capabilities: { can_share: mockCanShare } }]
+      if (queryKey[0] === 'services')
+        return [
+          { id: 'web', name: 'web', serviceType: 'APPLICATION' },
+          { id: 'api', name: 'api', serviceType: 'CONTAINER' },
+          { id: 'worker', name: 'worker', serviceType: 'CONTAINER' },
+        ]
+      return undefined
+    })()
+    return { data: select ? select(data) : data, status: 'success', isLoading: false, isError: false }
   },
+}))
+jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
+  useParams: () => ({ organizationId: 'org-1' }),
+}))
+const mockValidate = jest.fn()
+jest.mock('@qovery/domains/custom-domains/data-access', () => ({
+  ...jest.requireActual('@qovery/domains/custom-domains/data-access'),
+  mutations: { validateEnvironmentCustomDomain: (...args: unknown[]) => mockValidate(...args) },
+}))
+jest.mock('@qovery/domains/services/feature', () => ({
+  useLinks: ({ serviceId }: { serviceId: string }) => ({
+    data: serviceId ? [{ internal_port: 8080, is_default: true }] : undefined,
+    isLoading: !serviceId,
+    isError: false,
+  }),
+}))
+jest.mock('@qovery/domains/environments/feature', () => ({
+  useMigrateEnvironmentRoutingMode: () => ({ mutateAsync: jest.fn(), isLoading: false }),
+}))
+jest.mock('@qovery/shared/util-hooks', () => ({
+  ...jest.requireActual('@qovery/shared/util-hooks'),
+  useSupportChat: () => ({ showChat: jest.fn() }),
 }))
 const mockSetModalDismissible = jest.fn()
 jest.mock('@qovery/shared/ui', () => ({
@@ -61,7 +103,9 @@ const onClose = jest.fn()
 beforeEach(() => {
   jest.clearAllMocks()
   mockCnameTarget = loadedCnameTarget
+  mockCanShare = true
   mockEdit.mockResolvedValue(undefined)
+  mockValidate.mockResolvedValue([])
 })
 
 it('shows the domain configuration, CNAME records and routes', () => {
@@ -260,4 +304,67 @@ it('shows other errors and keeps the modal open', async () => {
   expect(await screen.findByRole('alert')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Remove domain from api' }))
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+it('adds a service to the domain and keeps its current services', async () => {
+  const { userEvent } = renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
+  await screen.findByRole('heading', { level: 2, name: 'Add route' })
+  // Locked to the environment of the domain, and only offers services the domain does not serve yet.
+  expect(screen.getByLabelText('Project')).toBeDisabled()
+  expect(screen.getByLabelText('Environment')).toBeDisabled()
+  selectEvent.openMenu(screen.getByLabelText('Service'))
+  expect(screen.queryByRole('option', { name: 'web' })).not.toBeInTheDocument()
+  await selectEvent.select(screen.getByLabelText('Service'), 'worker', { container: document.body })
+  await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
+
+  expect(await screen.findByText('Service: zipline/production/worker')).toBeInTheDocument()
+  expect(screen.getByText('Port: 8080')).toBeInTheDocument()
+  // The pre-check ignores the routes the domain already has.
+  expect(mockValidate).toHaveBeenCalledWith({
+    environmentId: 'env',
+    payload: {
+      domain: 'app.example.com',
+      use_cdn: false,
+      generate_certificate: true,
+      original_domain: 'app.example.com',
+      services: [
+        { id: 'web', type: 'APPLICATION' },
+        { id: 'api', type: 'CONTAINER' },
+        { id: 'worker', type: 'CONTAINER' },
+      ],
+    },
+  })
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() =>
+    expect(mockEdit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          services: [
+            { id: 'web', type: 'APPLICATION' },
+            { id: 'api', type: 'CONTAINER' },
+            { id: 'worker', type: 'CONTAINER' },
+          ],
+        }),
+      })
+    )
+  )
+})
+
+it('drops an added service before saving', async () => {
+  const { userEvent } = renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
+  await screen.findByRole('heading', { level: 2, name: 'Add route' })
+  await selectEvent.select(screen.getByLabelText('Service'), 'worker', { container: document.body })
+  await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove route / of worker' }))
+  expect(screen.queryByText('Service: zipline/production/worker')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+})
+
+it('offers the routing migration instead of a second service when the environment cannot share a domain', () => {
+  mockCanShare = false
+  renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  expect(screen.queryByRole('button', { name: 'Add route' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Migrate environment' })).toBeInTheDocument()
 })
