@@ -661,6 +661,40 @@ describe('SettingsBillingUsage', () => {
     }
   })
 
+  it('should open the yearly offer review from the email link, on the plan that replaces the legacy one', async () => {
+    const originalUrl = window.location.href
+    window.history.pushState({}, '', '/organization/org-northwind/settings/usage?offer=yearly')
+    try {
+      const usage = {
+        ...baseUsage,
+        plan: { ...baseUsage.plan, legacy: true },
+        billing: { ...baseUsage.billing, period: 'month' as const, cadence: 'monthly' as const },
+        yearly_offer: {
+          kind: 'upgrade',
+          plan: 'growth',
+          plan_name: 'Growth',
+          to_plan: 'scale',
+          to_plan_name: 'Scale',
+          currency: 'USD',
+          today_year: 1078800,
+          yearly: 2499000,
+          first_year: 1999200,
+          percent: 20,
+          discount: false,
+          gains: [],
+          changes: [],
+        },
+      }
+      const adapter = mockUsage(usage, journeyRoutes())
+      renderWithProviders(<SettingsBillingUsage />)
+
+      expect(await screen.findByText('Check what changes and what you pay before you confirm.')).toBeInTheDocument()
+      expect(bodyOf(adapter, '/planChange')).toEqual([expect.objectContaining({ plan: 'scale', period: 'year' })])
+    } finally {
+      window.history.replaceState({}, '', originalUrl)
+    }
+  })
+
   it('should show members their prepaid balances, never prices or the buy button', async () => {
     const usage = {
       ...memberUsage,

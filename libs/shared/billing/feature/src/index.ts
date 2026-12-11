@@ -9,3 +9,4 @@ export { BillingPaywallHost, offerPaywallFromError, useBillingPaywall } from './
 export { GatedPage } from './lib/gated-page'
 export { EmailPreferencesPanel } from './lib/email-preferences-panel'
 export { pickConsoleCalls, usePricingClient } from './lib/hooks/use-pricing-client/use-pricing-client'
+export { yearlyOfferFromSearch } from './lib/utils/yearly-offer-rules'

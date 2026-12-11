@@ -49,6 +49,7 @@ export function PlanChangeFlow({
   usage,
   preselect,
   prePeriod,
+  direct,
   onClose,
   onDone,
   onContactSales,
@@ -59,6 +60,8 @@ export function PlanChangeFlow({
   usage: BillingUsage
   preselect?: string
   prePeriod?: Period
+  /** Open straight on the review of preselect billed prePeriod (the yearly offer: one confirmation). */
+  direct?: boolean
   onClose: () => void
   onDone: () => void
   onContactSales?: () => void
@@ -87,13 +90,13 @@ export function PlanChangeFlow({
       .then(setPlans)
       .catch(() => undefined)
   }, [client, organizationId]) // eslint-disable-line react-hooks/exhaustive-deps
-  // A proposal opens straight on its review, once the plans are read.
+  // A proposal, and the yearly offer (direct), open straight on their review, once the plans are read.
   const [opened, setOpened] = useState(false)
   useEffect(() => {
-    if (!proposal || opened || !options) return
+    if (!(proposal || (direct && pick)) || opened || !options) return
     setOpened(true)
     review()
-  }, [proposal, options]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [proposal, direct, options]) // eslint-disable-line react-hooks/exhaustive-deps
   const cur = options?.currency ?? usage.billing.currency
   const currentPeriod = options?.period ?? usage.billing.period
   const current = options?.results.find((o) => o.current)

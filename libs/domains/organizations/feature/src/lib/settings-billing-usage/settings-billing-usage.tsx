@@ -2,7 +2,13 @@ import { useNavigate, useParams } from '@tanstack/react-router'
 import { type ReactNode, useCallback, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { P, match } from 'ts-pattern'
-import { UsagePage, type UsagePageHeading, proposalFromSearch, usePricingClient } from '@qovery/shared/billing/feature'
+import {
+  UsagePage,
+  type UsagePageHeading,
+  proposalFromSearch,
+  usePricingClient,
+  yearlyOfferFromSearch,
+} from '@qovery/shared/billing/feature'
 import { SettingsHeading } from '@qovery/shared/console-shared'
 import { Button, Callout, EmptyState, Icon, Section, Skeleton } from '@qovery/shared/ui'
 import { useDocumentTitle, useSupportChat } from '@qovery/shared/util-hooks'
@@ -165,6 +171,9 @@ export function SettingsBillingUsage() {
   const [headingElement, setHeadingElement] = useState<HTMLDivElement | null>(null)
   // The plan proposal email's "Review the plan" link: ?proposal=<id> opens its review
   const [proposalId] = useState(() => proposalFromSearch(window.location.search))
+  // The yearly offer email's button: ?offer=yearly opens the offer's review, for the organization it was opened on
+  const [yearlyOfferFor] = useState(() => (yearlyOfferFromSearch(window.location.search) ? organizationId : undefined))
+  const yearlyOffer = yearlyOfferFor === organizationId
 
   // The kit's "Plan details" heading, drawn with SettingsHeading above the page like on Invoices and Billing
   const heading = useCallback(
@@ -194,7 +203,13 @@ export function SettingsBillingUsage() {
             client={client}
             initialUsage={data}
             offers="none"
-            open={proposalId ? { modal: 'upgrade', proposal: proposalId } : undefined}
+            open={
+              proposalId
+                ? { modal: 'upgrade', proposal: proposalId }
+                : yearlyOffer
+                  ? { modal: 'upgrade', yearly: true }
+                  : undefined
+            }
             onNavigate={goTo}
             onContactSales={showChat}
             heading={heading}
