@@ -7,7 +7,9 @@ const mockEdit = jest.fn()
 const loadedCnameTarget = { isLoading: false, isError: false, data: 'z1-gtw.qovery.dev' as string | null | undefined }
 let mockCnameTarget = loadedCnameTarget
 const mockCnameTargetQuery = jest.fn()
-let mockCanShare = true
+// `undefined`: the environment list is still loading.
+let mockCanShare: boolean | undefined = true
+let mockLinksFetching = false
 jest.mock('@tanstack/react-query', () => ({
   ...jest.requireActual('@tanstack/react-query'),
   useQuery: ({ queryKey, select }: { queryKey: unknown[]; select?: (data: unknown) => unknown }) => {
@@ -19,6 +21,7 @@ jest.mock('@tanstack/react-query', () => ({
       if (queryKey[0] === 'projects') return [{ id: 'project', name: 'zipline' }]
       if (queryKey[0] === 'environments' && queryKey[1] === 'routingModeMigrationPlan')
         return { dry_run: true, blockers: [], services: [], unrouted_services: [], services_with_pending_changes: [] }
+      if (queryKey[0] === 'environments' && mockCanShare === undefined) return undefined
       if (queryKey[0] === 'environments')
         return [{ id: 'env', name: 'production', routing_capabilities: { can_share: mockCanShare } }]
       if (queryKey[0] === 'services')
@@ -29,7 +32,12 @@ jest.mock('@tanstack/react-query', () => ({
         ]
       return undefined
     })()
-    return { data: select ? select(data) : data, status: 'success', isLoading: false, isError: false }
+    return {
+      data: select && data !== undefined ? select(data) : data,
+      status: 'success',
+      isLoading: false,
+      isError: false,
+    }
   },
 }))
 jest.mock('@tanstack/react-router', () => ({
@@ -45,6 +53,7 @@ jest.mock('@qovery/domains/services/feature', () => ({
   useLinks: ({ serviceId }: { serviceId: string }) => ({
     data: serviceId ? [{ internal_port: 8080, is_default: true }] : undefined,
     isLoading: !serviceId,
+    isFetching: Boolean(serviceId) && mockLinksFetching,
     isError: false,
   }),
 }))
@@ -104,6 +113,7 @@ beforeEach(() => {
   jest.clearAllMocks()
   mockCnameTarget = loadedCnameTarget
   mockCanShare = true
+  mockLinksFetching = false
   mockEdit.mockResolvedValue(undefined)
   mockValidate.mockResolvedValue([])
 })
@@ -419,4 +429,32 @@ it('cannot bring back a removed service once a replacement fills the 50 services
   await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
   await screen.findByText('Service: zipline/production/worker')
   expect(screen.getByRole('button', { name: 'Keep domain on svc-0' })).toBeDisabled()
+})
+
+it('waits for the environment routing capabilities before offering to add a route', () => {
+  mockCanShare = undefined
+  renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  expect(screen.queryByRole('button', { name: 'Add route' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Migrate environment' })).not.toBeInTheDocument()
+})
+
+it('does not add a route to a domain that also routes to a service it cannot edit', () => {
+  const routes = [
+    ...domain.routes,
+    { ...domain.routes[0], id: 'route-job', service: { id: 'job', name: 'cron', type: 'JOB' } },
+  ]
+  renderWithProviders(
+    <OrganizationDomainEditModal domain={{ ...domain, routes } as OrganizationCustomDomainResponse} onClose={onClose} />
+  )
+  // Saving would drop the route of the job without the user removing it.
+  expect(screen.queryByRole('button', { name: 'Add route' })).not.toBeInTheDocument()
+})
+
+it('waits for the ports of the service to refresh before adding its route', async () => {
+  mockLinksFetching = true
+  const { userEvent } = renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
+  await screen.findByRole('heading', { level: 2, name: 'Add route' })
+  await selectEvent.select(screen.getByLabelText('Service'), 'worker', { container: document.body })
+  expect(screen.getByRole('button', { name: 'Add route' })).toBeDisabled()
 })

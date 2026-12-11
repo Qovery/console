@@ -60,7 +60,8 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
     isError: cnameTargetFailed,
     refetch: refetchCnameTarget,
   } = useQuery(queries.customDomains.environmentCnameTarget({ environmentId: domain.environment_id }))
-  const { data: canShare = true } = useQuery({
+  // Unknown while loading: neither the button nor the migration callout is shown until it is known.
+  const { data: canShare } = useQuery({
     ...queries.environments.list({ projectId: domain.project.id }),
     select: (environments) =>
       environments?.find(({ id }) => id === domain.environment_id)?.routing_capabilities?.can_share ?? true,
@@ -78,7 +79,11 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
     services.length + addedRoutes.length > 0 &&
     servedCount <= 50
   // An environment that gives each service its own router serves one service per domain.
-  const canAddRoute = canShare || servedCount === 0
+  const shareable = canShare === true || servedCount === 0
+  // Saving only sends services the API can edit: a route on another service type would be dropped without being removed.
+  const hasUneditableRoutes = serviceRoutes.length > services.length
+  const canAddRoute = shareable && canShare !== undefined && !hasUneditableRoutes
+  const showMigrationCallout = canShare === false && !shareable
   const lockedTo = { project: domain.project, environment: domain.environment }
 
   useEffect(() => {
@@ -257,7 +262,7 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
             const removable = services.some(({ id }) => id === service.id)
             const removed = removedServiceIds.includes(service.id)
             // On an environment that serves one service per domain, a replacement must go before the original comes back.
-            const restoreBlocked = removed && ((!canShare && servedCount > 0) || atServiceLimit)
+            const restoreBlocked = removed && ((canShare === false && servedCount > 0) || atServiceLimit)
             return (
               <OrganizationDomainRouteItem
                 key={service.id}
@@ -340,14 +345,14 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
             />
           ))}
         </ul>
-        {canAddRoute ? null : (
+        {showMigrationCallout ? (
           <OrganizationDomainRoutingMigrationCallout
             environmentId={domain.environment_id}
             disabled={isSaving}
             onReview={() => setMigrating(true)}
             onContactSupport={onClose}
           />
-        )}
+        ) : null}
         {services.length > 0 && removedServiceIds.length === services.length && addedRoutes.length === 0 ? (
           <p className="text-xs text-warning">Saving removes this domain from every service.</p>
         ) : null}

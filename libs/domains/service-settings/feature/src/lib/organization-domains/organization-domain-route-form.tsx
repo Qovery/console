@@ -205,7 +205,10 @@ export function OrganizationDomainRouteForm({
           type="button"
           size="md"
           // `loading` only blocks the pointer: keyboard activation must be disabled too.
-          disabled={!service || linksLoading || linksFailed || noPublicPort || Boolean(conflict) || validating}
+          // A refetch may drop the public port: wait for it rather than submit the cached one.
+          disabled={
+            !service || linksLoading || linksFetching || linksFailed || noPublicPort || Boolean(conflict) || validating
+          }
           loading={validating}
           onClick={submit}
         >
