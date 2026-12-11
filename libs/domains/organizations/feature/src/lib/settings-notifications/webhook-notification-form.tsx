@@ -103,7 +103,9 @@ export const WebhookNotificationForm = forwardRef<
           await createWebhook({ organizationId, webhookRequest })
         }
         onClose()
-      } catch {}
+      } catch {
+        // error handled by the hook's toast
+      }
     },
   }))
 
