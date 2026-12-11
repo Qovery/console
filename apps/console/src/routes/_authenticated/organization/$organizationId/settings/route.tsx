@@ -1,9 +1,5 @@
 import { Outlet, createFileRoute, useParams, useRouterState } from '@tanstack/react-router'
-import {
-  getBillingSettingsLinks,
-  getNotificationsSettingsLinks,
-  hasBillingRole,
-} from '@qovery/domains/organizations/feature'
+import { getBillingSettingsLinks, hasBillingRole } from '@qovery/domains/organizations/feature'
 import { useUserRole } from '@qovery/shared/iam/feature'
 import { Sidebar } from '@qovery/shared/ui'
 
@@ -83,10 +79,9 @@ function RouteComponent() {
   }
 
   const notificationsLink = {
-    type: 'group',
     title: 'Notifications',
+    to: `${pathSettings}/notifications`,
     icon: 'bell' as const,
-    children: getNotificationsSettingsLinks(pathSettings),
   }
 
   // Policy tokens, the Copilot, skills, skill presets, agent activity and the Agent Tasks pages live

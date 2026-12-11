@@ -1,10 +1,13 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { SettingsWebhook } from '@qovery/domains/organizations/feature'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/_authenticated/organization/$organizationId/settings/webhook')({
-  component: RouteComponent,
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      to: '/organization/$organizationId/settings/notifications',
+      params,
+      search: true,
+      hash: true,
+      replace: true,
+    })
+  },
 })
-
-function RouteComponent() {
-  return <SettingsWebhook />
-}
