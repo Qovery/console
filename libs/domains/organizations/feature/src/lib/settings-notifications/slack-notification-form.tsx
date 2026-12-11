@@ -32,18 +32,22 @@ function SlackNotConnectedBanner({ organizationId }: { organizationId: string })
       </div>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-neutral">No Slack workspace connected</p>
-        <p className="text-sm text-neutral-subtle">Connect Slack to pick a channel.</p>
+        <p className="text-sm text-neutral-subtle">
+          {SLACK_BOT_API_URL ? 'Connect Slack to pick a channel.' : 'Slack integration is not available.'}
+        </p>
       </div>
-      <Button
-        size="sm"
-        variant="outline"
-        color="neutralInverted"
-        className="shrink-0 rounded-lg p-4"
-        onClick={connectSlack}
-      >
-        <Icon name={IconEnum.SLACK} className="h-4 w-4" />
-        Connect Slack
-      </Button>
+      {SLACK_BOT_API_URL && (
+        <Button
+          size="sm"
+          variant="outline"
+          color="neutralInverted"
+          className="shrink-0 rounded-lg p-4"
+          onClick={connectSlack}
+        >
+          <Icon name={IconEnum.SLACK} className="h-4 w-4" />
+          Connect Slack
+        </Button>
+      )}
     </div>
   )
 }

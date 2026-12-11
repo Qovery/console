@@ -117,7 +117,7 @@ export function NotificationsActionBar({
             <span>
               {selectedNotifications.length} selected {pluralize(selectedNotifications.length, 'notification')}
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               {selectedNotifications.length < totalCount ? (
                 <button className="px-2 text-ssm underline" type="button" onClick={onSelectAll}>
                   Select all

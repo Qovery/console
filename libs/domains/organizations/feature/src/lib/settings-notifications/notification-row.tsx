@@ -1,7 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { type EnvironmentModeEnum } from 'qovery-typescript-axios'
 import { useState } from 'react'
-import { EnvironmentMode } from '@qovery/domains/environments/feature'
 import { slackBot } from '@qovery/shared/slack-bot/data-access'
 import {
   Badge,
@@ -32,15 +30,26 @@ import {
 
 const ENV_TYPE_SET = new Set<string>(ENV_TYPES)
 
-function isEnvType(value: string): value is keyof typeof EnvironmentModeEnum {
-  return ENV_TYPE_SET.has(value)
+const ENV_TYPE_BADGE: Record<string, { letter: string; color: 'red' | 'neutral' | 'purple' }> = {
+  PRODUCTION: { letter: 'P', color: 'red' },
+  STAGING: { letter: 'S', color: 'neutral' },
+  DEVELOPMENT: { letter: 'D', color: 'neutral' },
+  PREVIEW: { letter: 'E', color: 'purple' },
 }
 
 function FilterLabel({ filter }: { filter: string }) {
-  if (isEnvType(filter)) {
+  const envBadge = ENV_TYPE_SET.has(filter) ? ENV_TYPE_BADGE[filter] : undefined
+  if (envBadge) {
     return (
       <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-neutral">
-        <EnvironmentMode mode={filter} variant="shrink" />
+        <Badge
+          size="sm"
+          variant="outline"
+          color={envBadge.color}
+          className="h-4 w-4 justify-center rounded p-0 font-semibold"
+        >
+          {envBadge.letter}
+        </Badge>
         {upperCaseFirstLetter(filter.toLowerCase())}
       </span>
     )
@@ -62,7 +71,7 @@ function FiltersBadge({ filters }: { filters: string[] }) {
       content={
         <ul className="flex flex-col gap-1">
           {filters.map((f) => (
-            <li key={f}>{isEnvType(f) ? upperCaseFirstLetter(f.toLowerCase()) : f}</li>
+            <li key={f}>{ENV_TYPE_SET.has(f) ? upperCaseFirstLetter(f.toLowerCase()) : f}</li>
           ))}
         </ul>
       }
@@ -228,7 +237,15 @@ export function NotificationRow({
         <EventsBadge events={eventLabels} />
       </div>
       <div className="flex items-center justify-end gap-1 self-stretch px-4">
-        <Button variant="outline" iconOnly color="neutral" size="sm" aria-label="Edit" onClick={handleEdit}>
+        <Button
+          variant="outline"
+          iconOnly
+          color="neutral"
+          size="sm"
+          aria-label="Edit"
+          disabled={actionPending}
+          onClick={handleEdit}
+        >
           <Icon iconName="pen" iconStyle="regular" />
         </Button>
         <DropdownMenu.Root>

@@ -78,6 +78,7 @@ export function NotificationSheet({
           open
           role="dialog"
           aria-modal
+          aria-label={title}
           className="flex w-[520px] max-w-[calc(100vw-24px)] flex-col shadow-none"
           onClose={guardedClose}
         >

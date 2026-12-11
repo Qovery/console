@@ -8,8 +8,8 @@ jest.mock('@qovery/shared/util-node-env', () => ({
 const mockCreateMutate = jest.fn()
 
 jest.mock('../hooks/use-slack-notification-form/use-slack-notification-form', () => ({
-  useSlackNotificationForm: () => ({
-    scope: 'CLUSTER',
+  useSlackNotificationForm: ({ defaultScope }: { defaultScope?: string }) => ({
+    scope: defaultScope ?? 'ENVIRONMENT',
     selectedChannel: 'C-alerts',
     setSelectedChannel: jest.fn(),
     mentions: [],
@@ -84,6 +84,7 @@ describe('NotificationSheet — create cluster notification', () => {
   it('should disable the Type selector for cluster scope', () => {
     renderWithProviders(<NotificationSheet organizationId="org-1" defaultScope="CLUSTER" onClose={jest.fn()} />)
 
+    expect(screen.getByLabelText('Type').closest('.input--select')).toHaveClass('!pointer-events-none')
     expect(screen.getByText('Cluster notifications are only available via Slack.')).toBeInTheDocument()
   })
 })

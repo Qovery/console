@@ -41,15 +41,28 @@ describe('buildSlackPayload', () => {
   it('should only change enabled when pausing a cluster rule', () => {
     const payload = buildSlackPayload(clusterRule, false)
 
-    expect(payload.enabled).toBe(false)
-    expect(payload.scope).toBe('CLUSTER')
-    expect(payload.cluster_ids).toEqual(['cluster-a', 'cluster-b'])
-    expect(payload.slack_channel_id).toBe('C123')
-    expect(payload.mentions).toEqual(['U456'])
-    expect(payload.alert_cluster_deploy_failed).toBe(true)
-    expect(payload.alert_cluster_credentials).toBe(true)
-    expect(payload.alert_cluster_deploy_successful).toBe(false)
-    expect(payload.alert_cluster_maintenance).toBe(false)
+    expect(payload).toEqual({
+      name: 'Cluster alerts',
+      enabled: false,
+      scope: 'CLUSTER',
+      slack_channel_id: 'C123',
+      mentions: ['U456'],
+      project_ids: [],
+      environment_ids: [],
+      cluster_ids: ['cluster-a', 'cluster-b'],
+      alert_deployment_failed: false,
+      alert_failure_loop: false,
+      alert_recovered: false,
+      alert_deployment_started: false,
+      alert_deployment_cancelled: false,
+      alert_deployment_successful: false,
+      alert_cluster_deploy_failed: true,
+      alert_cluster_deploy_successful: false,
+      alert_cluster_credentials: true,
+      alert_cluster_maintenance: false,
+      environment_types: [],
+      message_template: null,
+    })
   })
 })
 
@@ -82,19 +95,34 @@ describe('buildWebhookPayload', () => {
     expect(payload!.environment_types_filter).toEqual(['PRODUCTION'])
   })
 
-  it('should return undefined when webhook has missing fields', () => {
-    const incomplete = {
-      id: 'wh-2',
-      kind: undefined as unknown as OrganizationWebhookKindEnum,
-      target_url: '',
-      target_secret_set: false,
-      enabled: true,
-      events: undefined as unknown as OrganizationWebhookEventEnum[],
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
+  const validWebhookBase = {
+    id: 'wh-2',
+    kind: OrganizationWebhookKindEnum.STANDARD,
+    target_url: 'https://example.com',
+    target_secret_set: false,
+    enabled: true,
+    events: [OrganizationWebhookEventEnum.FAILURE],
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+  }
 
-    expect(buildWebhookPayload(incomplete, false)).toBeUndefined()
+  it('should return undefined when kind is missing', () => {
+    expect(
+      buildWebhookPayload({ ...validWebhookBase, kind: undefined as unknown as OrganizationWebhookKindEnum }, false)
+    ).toBeUndefined()
+  })
+
+  it('should return undefined when target_url is missing', () => {
+    expect(buildWebhookPayload({ ...validWebhookBase, target_url: '' }, false)).toBeUndefined()
+  })
+
+  it('should return undefined when events is missing', () => {
+    expect(
+      buildWebhookPayload(
+        { ...validWebhookBase, events: undefined as unknown as OrganizationWebhookEventEnum[] },
+        false
+      )
+    ).toBeUndefined()
   })
 })
 

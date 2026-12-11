@@ -325,7 +325,12 @@ export function InputSelect({
     menuPlacement,
     maxMenuHeight,
     closeMenuOnSelect: !isMulti,
-    closeMenuOnScroll: portal ? true : false,
+    closeMenuOnScroll: portal
+      ? (e: Event) => {
+          const target = e.target as HTMLElement | null
+          return !!target && !target.closest('.input-select__menu-list')
+        }
+      : false,
     onChange: handleChange,
     onInputChange,
     classNamePrefix: 'input-select',
