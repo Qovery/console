@@ -40,6 +40,8 @@ export function pickConsoleCalls(client: PricingClient): PricingClient {
     saveBillingInfo: client.saveBillingInfo,
     awsMarketplace: client.awsMarketplace,
     requestAwsOffer: client.requestAwsOffer,
+    wireTransfer: client.wireTransfer,
+    requestWireTransfer: client.requestWireTransfer,
     discounts: client.discounts,
     quoteDiscounts: client.quoteDiscounts,
     requestDiscounts: client.requestDiscounts,

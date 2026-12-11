@@ -2,7 +2,7 @@
  * The console's billing settings, from pricing-api's customer API (billing roles only), one card
  * per subject with its own action, like Vercel's billing settings:
  *  - Payment method: the card on file, "Update payment method" (Chargebee's own page: the card
- *    never reaches Qovery), and paying through AWS Marketplace as the alternative.
+ *    never reaches Qovery), and paying through AWS Marketplace or by bank transfer as the alternatives.
  *  - Billing information: what invoices carry and where they are sent.
  *  - Billing contacts: who else receives the invoices, when Chargebee has some.
  *  - Promo code: the offer running, or the field to redeem a code (promo-code.tsx). An organization
@@ -12,9 +12,11 @@
  */
 import type { AwsMarketplace, BillingInfo, BillingInfoView, PaymentMethods } from 'qovery-pricing-typescript-axios'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { match } from 'ts-pattern'
 import { BillingError, type PricingClient } from '@qovery/shared/billing/data-access'
 import { Badge, Button, Callout, Icon, InputText, InputTextArea } from '@qovery/shared/ui'
 import { BillingAlerts } from './billing-alerts'
+import { useWireTransfer } from './hooks/use-wire-transfer/use-wire-transfer'
 import { EmptyState } from './invoices-page'
 import {
   type Access,
@@ -41,6 +43,7 @@ import {
 } from './utils/billing-settings-rules'
 import { localDate } from './utils/format'
 import { INTERNAL_NOTHING_BILLED } from './utils/subscription-rules'
+import { WireTransferCard } from './wire-transfer'
 
 export interface BillingSettingsPageProps {
   organizationId: string
@@ -116,6 +119,8 @@ function BillingSettings({
   }, [client, organizationId])
   useEffect(loadAws, [loadAws])
   const onAws = aws?.billing_channel === 'aws_marketplace' || aws?.request?.status === 'accepted'
+  // Undefined while the status loads or when it failed: the payment method card then says nothing either way.
+  const { paysByWire: onWireTransfer } = useWireTransfer({ organizationId, client })
   // One of Qovery's own organizations: no card, no billing information, nothing to pay.
   if (aws?.billing_channel === 'internal')
     return (
@@ -137,13 +142,24 @@ function BillingSettings({
       )}
       <PromotionCard organizationId={organizationId} client={client} readOnly={readOnly} />
       <PaymentMethodCard
-        {...{ organizationId, client, onAws, returnUrl, pm, paymentError, setPaymentError, loadPaymentMethods }}
+        {...{
+          organizationId,
+          client,
+          onAws,
+          onWireTransfer,
+          returnUrl,
+          pm,
+          paymentError,
+          setPaymentError,
+          loadPaymentMethods,
+        }}
       />
       {client.awsMarketplace && (
         <AwsMarketplaceCard
           {...{ organizationId, client, aws, onChange: setAws, onAws, loadError: awsError, onRetry: loadAws }}
         />
       )}
+      {client.wireTransfer && !onAws && <WireTransferCard organizationId={organizationId} client={client} />}
       {client.billingInfo && <BillingInfoCard organizationId={organizationId} client={client} />}
     </div>
   )
@@ -178,6 +194,7 @@ function PaymentMethodCard({
   organizationId,
   client,
   onAws,
+  onWireTransfer,
   returnUrl,
   pm,
   paymentError: error,
@@ -187,6 +204,8 @@ function PaymentMethodCard({
   organizationId: string
   client: PricingClient
   onAws: boolean
+  /** Pays by bank transfer: Chargebee charges no card for the invoices. Undefined while it is not known. */
+  onWireTransfer?: boolean
   returnUrl?: string
 } & ReturnType<typeof usePaymentMethods>) {
   const [busy, setBusy] = useState(false)
@@ -231,10 +250,28 @@ function PaymentMethodCard({
     )
   }
   const actions = pm?.actions_available ?? false
+  const secure = "You change it on Chargebee's secure page: card details never reach Qovery."
+  const copy = match(onWireTransfer)
+    .with(true, () => ({
+      description: `You pay by bank transfer, so this card is not charged for your invoices. ${secure}`,
+      add: 'Add a card (optional)',
+      empty: 'No card on file. None is needed while you pay by bank transfer.',
+    }))
+    .with(false, () => ({
+      description: `The card Chargebee charges for your invoices. ${secure}`,
+      add: 'Add a payment method',
+      empty: 'No payment method on file. Add a card so invoices are paid automatically.',
+    }))
+    .with(undefined, () => ({
+      description: `Your card on file with Chargebee. ${secure}`,
+      add: 'Add a payment method',
+      empty: 'No payment method on file.',
+    }))
+    .exhaustive()
   return (
     <SectionCard
       title="Payment method"
-      description="The card Chargebee charges for your invoices. You change it on Chargebee's secure page: card details never reach Qovery."
+      description={copy.description}
       footer={
         <>
           {link && (
@@ -258,7 +295,7 @@ function PaymentMethodCard({
               disabled={!pm || !actions}
               onClick={update}
             >
-              {pm && pm.payment_methods.length === 0 ? 'Add a payment method' : 'Update payment method'}
+              {pm && pm.payment_methods.length === 0 ? copy.add : 'Update payment method'}
             </Button>
           </DisabledActionTooltip>
         </>
@@ -270,11 +307,7 @@ function PaymentMethodCard({
           {error}
         </p>
       )}
-      {pm && pm.payment_methods.length === 0 && (
-        <p className="text-sm text-neutral-subtle">
-          No payment method on file. Add a card so invoices are paid automatically.
-        </p>
-      )}
+      {pm && pm.payment_methods.length === 0 && <p className="text-sm text-neutral-subtle">{copy.empty}</p>}
       {pm && pm.payment_methods.length > 0 && (
         <ul className="flex flex-col gap-2">
           {pm.payment_methods.map((m, i) => {

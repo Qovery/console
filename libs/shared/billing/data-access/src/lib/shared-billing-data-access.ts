@@ -62,8 +62,32 @@ import {
   type TrialStartRequest,
   type TrialStartResult,
   type UsageHistoryData,
+  type WireTransfer,
 } from 'qovery-pricing-typescript-axios'
 import { z } from 'zod'
+
+/** The bank transfer view, checked like the promo code calls so a page never reads a field that is not there. A
+ * payment mode this console does not know stays a string: the pages hide the card for it. */
+const wireTransferSchema = z.object({
+  payment_mode: z.string(),
+  available: z.object({ available: z.boolean() }),
+  request: z
+    .object({
+      id: z.number(),
+      status: z.string(),
+      requested_by: z.string(),
+      requested_at: z.string(),
+      note: z.string(),
+    })
+    .nullable(),
+  bank_details: z
+    .object({
+      currency: z.string(),
+      net_term_days: z.number(),
+      rows: z.array(z.object({ label: z.string(), value: z.string() })),
+    })
+    .nullable(),
+})
 
 export class BillingError extends Error {
   constructor(
@@ -249,6 +273,10 @@ export interface PricingClient {
   saveBillingInfo?(organizationId: string, info: SaveBillingInfoRequest): Promise<BillingInfoView>
   awsMarketplace?(organizationId: string): Promise<AwsMarketplace>
   requestAwsOffer?(organizationId: string, req: RequestAwsOfferRequest): Promise<AwsMarketplace>
+  // Optional: paying by bank transfer instead of by card (billing roles). Qovery accepts or declines the request.
+  wireTransfer?(organizationId: string): Promise<WireTransfer>
+  /** One open request per organization: asking again returns it. */
+  requestWireTransfer?(organizationId: string, message?: string): Promise<WireTransfer>
   // Optional: discounts in exchange for counterparts (billing roles). A request is reviewed by
   // Qovery; nothing changes on the subscription until it is approved.
   discounts?(organizationId: string): Promise<Discounts>
@@ -422,6 +450,14 @@ export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOp
     awsMarketplace: (org) => billingData(api.awsMarketplace({ organizationId: org })),
     requestAwsOffer: (org, request) =>
       billingData(api.requestAwsOffer({ organizationId: org, requestAwsOfferRequest: request })),
+    wireTransfer: (org) =>
+      validatedBillingData(api.wireTransfer({ organizationId: org }), wireTransferSchema, 'bank transfer'),
+    requestWireTransfer: (org, message) =>
+      validatedBillingData(
+        api.requestWireTransfer({ organizationId: org, requestWireTransferRequest: message ? { message } : {} }),
+        wireTransferSchema,
+        'bank transfer'
+      ),
     discounts: (org) => billingData(api.discounts({ organizationId: org })),
     quoteDiscounts: (org, ids) =>
       billingData(api.quoteDiscounts({ organizationId: org, quoteDiscountsRequest: { ids, dry_run: true } })),
@@ -500,6 +536,10 @@ export const billing = createQueryKeys('billing', {
       if (proposalId !== undefined) await client.viewProposal?.(organizationId, proposalId)
       return true
     },
+  }),
+  wireTransfer: ({ client, organizationId }: BillingRead) => ({
+    queryKey: [billingClientId(client), organizationId],
+    queryFn: async () => (await client.wireTransfer?.(organizationId)) ?? null,
   }),
   invoice: ({ client, organizationId, invoiceId }: BillingRead & { invoiceId: string }) => ({
     queryKey: [billingClientId(client), organizationId, invoiceId],

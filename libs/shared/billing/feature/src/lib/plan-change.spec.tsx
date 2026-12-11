@@ -1,0 +1,170 @@
+import type { BillingUsage, PlanOptions, Quote, WireTransfer } from 'qovery-pricing-typescript-axios'
+import { type PricingClient } from '@qovery/shared/billing/data-access'
+import { renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { PlanChangeFlow } from './plan-change'
+
+const quote: Quote = {
+  direction: 'upgrade',
+  from: 'growth',
+  to: 'scale',
+  period: 'year',
+  currency: 'USD',
+  effective_at: 'now',
+  plan_amount: 249900,
+  total: 249900,
+  projected_overage: 0,
+  kept_addons: [],
+  auto_addons: [],
+  conflicts: [],
+  can_apply: true,
+  message: '',
+}
+
+const usage = {
+  organization_id: 'org-1',
+  access: 'billing',
+  plan: { code: 'growth', name: 'Growth', version: 1, legacy: false },
+  billing: { period: 'year', currency: 'USD', term_end: '2027-03-30', locked: false },
+} as BillingUsage
+
+const options = (payment_method_on_file: boolean): PlanOptions =>
+  ({
+    segment: 'smb',
+    self_serve: true,
+    currency: 'USD',
+    period: 'year',
+    change: { available: true },
+    scheduled_change: null,
+    term_end: '2027-03-30T00:00:00Z',
+    billing_channel: 'chargebee',
+    payment_method_on_file,
+    results: [
+      {
+        plan: { code: 'growth', name: 'Growth', description: '', rank: 2, public: true, legacy: false },
+        version: 1,
+        current: true,
+        highlights: [],
+      },
+      {
+        plan: { code: 'scale', name: 'Scale', description: '', rank: 3, public: true, legacy: false },
+        version: 1,
+        current: false,
+        highlights: [],
+        quote,
+      },
+    ],
+  }) as PlanOptions
+
+const view = (over: Partial<WireTransfer> = {}): WireTransfer => ({
+  payment_mode: 'card',
+  available: { available: true },
+  request: null,
+  bank_details: null,
+  ...over,
+})
+
+const accepted = view({
+  payment_mode: 'wire_transfer',
+  available: { available: false, code: 'ALREADY_WIRE_TRANSFER' },
+})
+
+const client = (over: Partial<PricingClient> = {}): PricingClient => ({
+  mode: 'live',
+  publicPlans: jest.fn().mockResolvedValue({ plans: [] }),
+  billingUsage: jest.fn(),
+  spendLimits: jest.fn(),
+  planOptions: jest.fn().mockResolvedValue(options(false)),
+  quotePlanChange: jest.fn().mockResolvedValue({ applied: false, quote }),
+  changePlan: jest.fn().mockResolvedValue({ applied: true, quote }),
+  wireTransfer: jest.fn().mockResolvedValue(view()),
+  requestWireTransfer: jest.fn().mockResolvedValue(view({ available: { available: false } })),
+  ...over,
+})
+
+/** Opens the flow on the card step: Scale costs more and no card is on file. */
+async function openCardStep(c: PricingClient) {
+  const rendered = renderWithProviders(
+    <PlanChangeFlow organizationId="org-1" client={c} usage={usage} onClose={jest.fn()} onDone={jest.fn()} />
+  )
+  await rendered.userEvent.click(await screen.findByRole('radio', { name: /scale/i }))
+  await rendered.userEvent.click(screen.getByRole('button', { name: 'Review' }))
+  expect(await screen.findByRole('heading', { name: /Add a payment method|Pay by bank transfer/ })).toBeInTheDocument()
+  return rendered
+}
+
+describe('PlanChangeFlow bank transfer', () => {
+  it('should send a bank transfer request from the card step and show it as waiting', async () => {
+    const c = client({
+      requestWireTransfer: jest.fn().mockResolvedValue(
+        view({
+          available: { available: false, code: 'REQUEST_OPEN' },
+          request: {
+            id: 7,
+            status: 'open',
+            message: '',
+            requested_by: 'owner@northwind.example',
+            requested_at: '2026-12-06T09:00:00Z',
+            decided_at: null,
+            note: '',
+          },
+        })
+      ),
+    })
+    const { userEvent } = await openCardStep(c)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Pay by bank transfer instead' }))
+    expect(
+      screen.getByText('Pay the new plan by card, or ask Qovery to let you pay by bank transfer.')
+    ).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Send request' }))
+
+    expect(await screen.findByText('Request sent')).toBeInTheDocument()
+    expect(
+      screen.getByText('Your bank transfer request is waiting for Qovery. To change the plan now, add a card.')
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pay by bank transfer instead' })).not.toBeInTheDocument()
+  })
+
+  it('should continue to the review once the transfer is accepted, without asking for a card', async () => {
+    const planOptions = jest.fn().mockResolvedValueOnce(options(false)).mockResolvedValue(options(true))
+    const c = client({ planOptions, wireTransfer: jest.fn().mockResolvedValue(accepted) })
+    const { userEvent } = await openCardStep(c)
+
+    expect(await screen.findByRole('heading', { name: 'Pay by bank transfer' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add a payment method' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
+
+    expect(c.changePlan).toHaveBeenCalledWith('org-1', 'scale', 'year', expect.any(String))
+  })
+
+  it('should say so when the accepted transfer is not active on the billing account yet', async () => {
+    const c = client({ wireTransfer: jest.fn().mockResolvedValue(accepted) })
+    const { userEvent } = await openCardStep(c)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Continue' }))
+
+    expect(
+      await screen.findByText(
+        'Your bank transfer is not active on your billing account yet. Try again in a minute, or contact us.'
+      )
+    ).toBeInTheDocument()
+  })
+
+  it('should still offer a request when the status cannot be read', async () => {
+    await openCardStep(client({ wireTransfer: jest.fn().mockRejectedValue(new Error('Network Error')) }))
+
+    expect(await screen.findByRole('button', { name: 'Pay by bank transfer instead' })).toBeInTheDocument()
+  })
+
+  it('should close the request form when going back', async () => {
+    const { userEvent } = await openCardStep(client())
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Pay by bank transfer instead' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Review' }))
+
+    expect(await screen.findByRole('button', { name: 'Pay by bank transfer instead' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Send request' })).not.toBeInTheDocument()
+  })
+})

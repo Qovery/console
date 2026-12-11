@@ -95,3 +95,54 @@ describe('createPricingClient promo codes', () => {
     await expect(client.previewPromoCode!('org-1', 'GUESS')).rejects.toBeInstanceOf(BillingError)
   })
 })
+
+describe('createPricingClient bank transfer', () => {
+  const originalAdapter = axios.defaults.adapter
+  const adapter = jest.fn<ReturnType<AxiosAdapter>, [InternalAxiosRequestConfig]>()
+  const view = { payment_mode: 'card', available: { available: true }, request: null, bank_details: null }
+  const answer = (data: unknown, status = 200) =>
+    adapter.mockImplementation(async (config) => ({ config, status, statusText: '', headers: {}, data }))
+
+  beforeEach(() => {
+    adapter.mockReset()
+    axios.defaults.adapter = adapter
+  })
+
+  afterEach(() => {
+    axios.defaults.adapter = originalAdapter
+  })
+
+  it('reads and sends the request through the generated calls with the user token', async () => {
+    answer(view)
+    const client = createPricingClient({ pricingApiUrl: 'https://billing-api.example/', getToken: () => 'token-1' })
+
+    await expect(client.wireTransfer!('org-1')).resolves.toEqual(view)
+    await client.requestWireTransfer!('org-1', 'Yearly, by wire')
+    await client.requestWireTransfer!('org-1')
+
+    expect(adapter.mock.calls.map(([config]) => [config.method, axios.getUri(config)])).toEqual([
+      ['get', 'https://billing-api.example/organization/org-1/wireTransferRequest'],
+      ['post', 'https://billing-api.example/organization/org-1/wireTransferRequest'],
+      ['post', 'https://billing-api.example/organization/org-1/wireTransferRequest'],
+    ])
+    expect(JSON.parse(adapter.mock.calls[1][0].data)).toEqual({ message: 'Yearly, by wire' })
+    expect(JSON.parse(adapter.mock.calls[2][0].data)).toEqual({})
+    for (const [config] of adapter.mock.calls) expect(config.headers.get('Authorization')).toBe('Bearer token-1')
+  })
+
+  it('rejects a malformed bank transfer response', async () => {
+    answer({ ...view, bank_details: { currency: 'EUR' } })
+    const client = createPricingClient({ pricingApiUrl: 'https://billing-api.example' })
+
+    await expect(client.wireTransfer!('org-1')).rejects.toMatchObject({ status: 502, code: 'INVALID_RESPONSE' })
+    await expect(client.requestWireTransfer!('org-1')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+  })
+
+  it('turns a refused request into a billing error', async () => {
+    answer({ code: 'ALREADY_INVOICED', detail: 'this organization is invoiced by Qovery already' }, 409)
+    const client = createPricingClient({ pricingApiUrl: 'https://billing-api.example' })
+
+    await expect(client.requestWireTransfer!('org-1')).rejects.toBeInstanceOf(BillingError)
+    await expect(client.requestWireTransfer!('org-1')).rejects.toMatchObject({ status: 409, code: 'ALREADY_INVOICED' })
+  })
+})
