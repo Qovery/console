@@ -401,3 +401,22 @@ it('stops adding services at the API limit of 50', () => {
   renderWithProviders(<OrganizationDomainEditModal domain={{ ...domain, routes }} onClose={onClose} />)
   expect(screen.getByRole('button', { name: 'Add route' })).toBeDisabled()
 })
+
+it('cannot bring back a removed service once a replacement fills the 50 services', async () => {
+  const routes = Array.from({ length: 50 }, (_, index) => ({
+    ...domain.routes[0],
+    id: `route-${index}`,
+    custom_domain_id: `domain-${index}`,
+    service: { id: `svc-${index}`, name: `svc-${index}`, type: 'CONTAINER' as const },
+  }))
+  const { userEvent } = renderWithProviders(
+    <OrganizationDomainEditModal domain={{ ...domain, routes }} onClose={onClose} />
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'Remove domain from svc-0' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
+  await screen.findByRole('heading', { level: 2, name: 'Add route' })
+  await selectEvent.select(screen.getByLabelText('Service'), 'worker', { container: document.body })
+  await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
+  await screen.findByText('Service: zipline/production/worker')
+  expect(screen.getByRole('button', { name: 'Keep domain on svc-0' })).toBeDisabled()
+})

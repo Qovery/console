@@ -66,14 +66,19 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
       environments?.find(({ id }) => id === domain.environment_id)?.routing_capabilities?.can_share ?? true,
   })
   const isDirty = formState.isDirty || removedServiceIds.length > 0 || addedRoutes.length > 0
-  // An edit sends the services to keep, and none means deleting the domain: only allow it when routes were removed.
-  const canSave = formState.isValid && !isSaving && conflicts.length === 0 && services.length + addedRoutes.length > 0
   const keptServices = services.filter(({ id }) => !removedServiceIds.includes(id))
-  // An environment that gives each service its own router serves one service per domain.
   const servedCount = keptServices.length + addedRoutes.length
-  const canAddRoute = canShare || servedCount === 0
   // The API accepts at most 50 services per domain.
   const atServiceLimit = servedCount >= 50
+  // An edit sends the services to keep, and none means deleting the domain: only allow it when routes were removed.
+  const canSave =
+    formState.isValid &&
+    !isSaving &&
+    conflicts.length === 0 &&
+    services.length + addedRoutes.length > 0 &&
+    servedCount <= 50
+  // An environment that gives each service its own router serves one service per domain.
+  const canAddRoute = canShare || servedCount === 0
   const lockedTo = { project: domain.project, environment: domain.environment }
 
   useEffect(() => {
@@ -252,7 +257,7 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
             const removable = services.some(({ id }) => id === service.id)
             const removed = removedServiceIds.includes(service.id)
             // On an environment that serves one service per domain, a replacement must go before the original comes back.
-            const restoreBlocked = removed && !canShare && servedCount > 0
+            const restoreBlocked = removed && ((!canShare && servedCount > 0) || atServiceLimit)
             return (
               <OrganizationDomainRouteItem
                 key={service.id}
@@ -269,7 +274,9 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
                     <Tooltip
                       content={
                         restoreBlocked
-                          ? 'Remove the added service first: this environment serves one service per domain.'
+                          ? atServiceLimit
+                            ? 'A domain serves at most 50 services. Remove one to keep this one.'
+                            : 'Remove the added service first: this environment serves one service per domain.'
                           : removed
                             ? 'Keep domain on service'
                             : 'Remove domain from service'

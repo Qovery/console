@@ -89,8 +89,9 @@ export function OrganizationDomainRouteForm({
   const port = (links.find(({ is_default }) => is_default) ?? links[0])?.internal_port ?? null
   // A failed request says nothing about the ports of the service.
   const noPublicPort = Boolean(service) && !linksLoading && !linksFailed && !links.length
-  const project = projects.find(({ id }) => id === projectId)
-  const environment = environments.find(({ id }) => id === environmentId)
+  // A locked route already knows its project and environment: it does not wait for their lists.
+  const project = projects.find(({ id }) => id === projectId) ?? lockedTo?.project
+  const environment = environments.find(({ id }) => id === environmentId) ?? lockedTo?.environment
 
   const submit = async () => {
     if (!service || !project || !environment) return
