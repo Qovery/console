@@ -65,6 +65,82 @@ import {
 } from 'qovery-pricing-typescript-axios'
 import { z } from 'zod'
 
+/*
+ * Billing currency (pricing-api INTEGRATION.md 3.4m). SDK 0.1.6 generates these types and the
+ * billingCurrency operations; the Console still pins 0.1.2, so they are declared here and the
+ * calls go through the same Axios instance. Older pricing-api versions send none of these
+ * fields: every one is optional, and no choice is shown without them.
+ */
+export type CurrencyMode = 'current' | 'now' | 'request' | 'requested' | 'unavailable'
+
+export interface CurrencyGap {
+  kind: 'plan' | 'addon' | 'overage' | 'negotiated'
+  code: string
+  name: string
+  version?: number
+  sku?: string
+  period?: string
+  currency: string
+  detail: string
+}
+
+export interface CurrencyOption {
+  currency: string
+  /** current, now (switches at once), request (Qovery switches it at the renewal), requested, unavailable. */
+  mode: CurrencyMode
+  code?: string
+  detail?: string
+  /** With request or requested: the renewal it applies at (YYYY-MM-DD). */
+  renews_on?: string
+  missing?: CurrencyGap[]
+}
+
+export interface CurrencyRequest {
+  id: number
+  status: 'open' | 'approved' | 'declined' | 'withdrawn' | 'done'
+  from: string
+  to: string
+  renews_on?: string
+  requested_by: string
+  requested_at: string
+}
+
+export interface BillingCurrencyView {
+  currency: string
+  options: CurrencyOption[]
+  /** Absent or null: no request waiting. */
+  request?: CurrencyRequest | null
+}
+
+export interface BillingCurrencyChange {
+  applied: boolean
+  requested?: boolean
+  currency: string
+  request?: CurrencyRequest
+  billing_currency?: BillingCurrencyView
+}
+
+/** The billing information view with the currency fields newer pricing-api versions add. */
+export type BillingInfoWithCurrency = BillingInfoView & {
+  currency?: string
+  billing_currency?: BillingCurrencyView
+  currency_change?: { currency?: string; applied?: boolean; requested?: boolean }
+}
+
+/** Plan options with the currency fields newer pricing-api versions add. */
+export type PlanOptionsWithCurrency = PlanOptions & {
+  account_currency?: string
+  currencies?: CurrencyOption[]
+  currency_request?: CurrencyRequest | null
+  currency_option?: CurrencyOption
+  results: (PlanOptions['results'][number] & { currencies?: string[] })[]
+}
+
+/** A plan change in another currency than the account's (pricing-api switches it first). */
+export interface PlanChangeOptions {
+  currency?: string
+}
+
 export class BillingError extends Error {
   constructor(
     public status: number,
@@ -148,15 +224,27 @@ export interface PricingClient {
   billingUsage(organizationId: string): Promise<BillingUsage>
   spendLimits(organizationId: string): Promise<Spend>
   // Optional: without them, <UsagePage> hides Change plan (billing roles only on the server).
-  planOptions?(organizationId: string): Promise<PlanOptions>
-  quotePlanChange?(organizationId: string, plan: string, period?: Period): Promise<PlanChangeResult>
+  /** currency: the picker priced in it, when the account may be billed in it (see currency_option). */
+  planOptions?(organizationId: string, currency?: string): Promise<PlanOptionsWithCurrency>
+  quotePlanChange?(
+    organizationId: string,
+    plan: string,
+    period?: Period,
+    options?: PlanChangeOptions
+  ): Promise<PlanChangeResult>
   /** idempotencyKey: one per review, so a double click or a retry applies once. */
   changePlan?(
     organizationId: string,
     plan: string,
     period: Period | undefined,
-    idempotencyKey: string
+    idempotencyKey: string,
+    options?: PlanChangeOptions
   ): Promise<PlanChangeResult>
+  // Optional: the billing currency (billing roles). Without it, no currency choice is shown.
+  billingCurrency?(organizationId: string): Promise<BillingCurrencyView>
+  /** Switches at once when nothing was billed yet, or asks Qovery to switch it at the renewal. */
+  changeBillingCurrency?(organizationId: string, currency: string): Promise<BillingCurrencyChange>
+  withdrawBillingCurrencyRequest?(organizationId: string): Promise<{ withdrawn: boolean }>
   /** "Keep my current plan": drops the change scheduled for the renewal. */
   keepPlan?(organizationId: string): Promise<KeepPlanResponse>
   /** A new organization's trial: keep its plan at the end (with the consent, a card on file), or stop keeping it. */
@@ -245,8 +333,12 @@ export interface PricingClient {
   paymentMethods?(organizationId: string): Promise<PaymentMethods>
   /** Chargebee's page to add or replace a card. redirectUrl is used only when it is a Qovery origin. */
   paymentMethodSession?(organizationId: string, redirectUrl?: string): Promise<PaymentSession>
-  billingInfo?(organizationId: string): Promise<BillingInfoView>
-  saveBillingInfo?(organizationId: string, info: SaveBillingInfoRequest): Promise<BillingInfoView>
+  billingInfo?(organizationId: string): Promise<BillingInfoWithCurrency>
+  /** currency: only when the customer chose another one; pricing-api switches it or asks Qovery. */
+  saveBillingInfo?(
+    organizationId: string,
+    info: SaveBillingInfoRequest & { currency?: string }
+  ): Promise<BillingInfoWithCurrency>
   awsMarketplace?(organizationId: string): Promise<AwsMarketplace>
   requestAwsOffer?(organizationId: string, req: RequestAwsOfferRequest): Promise<AwsMarketplace>
   // Optional: discounts in exchange for counterparts (billing roles). A request is reviewed by
@@ -304,6 +396,13 @@ async function billingData<T>(request: Promise<AxiosResponse<T>>): Promise<T> {
   )
 }
 
+/** The plan change body; currency only when the customer picked another one. */
+function planChangeBody(plan: string, period: Period | undefined, dryRun: boolean, options?: PlanChangeOptions) {
+  const body: { plan: string; period?: Period; dry_run: boolean; currency?: string } = { plan, period, dry_run: dryRun }
+  if (options?.currency) body.currency = options.currency
+  return body
+}
+
 async function validatedBillingData<T>(
   request: Promise<AxiosResponse<T>>,
   schema: z.ZodType,
@@ -319,19 +418,39 @@ export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOp
   const configuration = new Configuration({ basePath, accessToken: getToken ? async () => getToken() : undefined })
   const http = axios.create({ baseURL: basePath, validateStatus: () => true })
   const api = new BillingApi(configuration, basePath, http)
+  // Billing currency routes, called without the generated SDK: the same instance, the same token.
+  const raw = async <T>(method: 'GET' | 'PUT' | 'DELETE', path: string, data?: unknown) => {
+    const token = getToken ? await getToken() : undefined
+    return billingData(
+      http.request<T>({ method, url: path, data, headers: token ? { Authorization: `Bearer ${token}` } : undefined })
+    )
+  }
+  const orgPath = (id: string) => `/organization/${encodeURIComponent(id)}`
   return {
     mode: 'live',
     publicPlans: () => billingData(api.publicPlans()),
     billingUsage: (organizationId) =>
       validatedBillingData(api.billingUsage({ organizationId }), billingUsageSchema, 'billing usage'),
     spendLimits: (org) => billingData(api.spendLimits({ organizationId: org })),
-    planOptions: (org) => billingData(api.planOptions({ organizationId: org })),
-    quotePlanChange: (org, plan, period) =>
-      billingData(api.changePlan({ organizationId: org, changePlanRequest: { plan, period, dry_run: true } })),
-    changePlan: (org, plan, period, idempotencyKey) =>
+    planOptions: (id, currency) =>
+      billingData(api.planOptions({ organizationId: id }, currency ? { params: { currency } } : undefined)),
+    quotePlanChange: (id, plan, period, options) =>
       billingData(
-        api.changePlan({ organizationId: org, changePlanRequest: { plan, period, dry_run: false }, idempotencyKey })
+        api.changePlan({ organizationId: id, changePlanRequest: planChangeBody(plan, period, true, options) })
       ),
+    changePlan: (id, plan, period, idempotencyKey, options) =>
+      billingData(
+        api.changePlan({
+          organizationId: id,
+          changePlanRequest: planChangeBody(plan, period, false, options),
+          idempotencyKey,
+        })
+      ),
+    billingCurrency: (id) => raw<BillingCurrencyView>('GET', `${orgPath(id)}/billingCurrency`),
+    changeBillingCurrency: (id, currency) =>
+      raw<BillingCurrencyChange>('PUT', `${orgPath(id)}/billingCurrency`, { currency }),
+    withdrawBillingCurrencyRequest: (id) =>
+      raw<{ withdrawn: boolean }>('DELETE', `${orgPath(id)}/billingCurrency/request`),
     keepPlan: (org) => billingData(api.keepPlan({ organizationId: org })),
     keepSignupTrial: (org, keep, accept) =>
       billingData(
