@@ -11,6 +11,8 @@ Design review and implementation guidance for the Qovery Console.
 
 Apply this skill before any user-facing UI change or review, without requiring an explicit invocation. Read `.claude/design.md` and the relevant references below, then inspect comparable implementations and shared components.
 
+Before building a control, find a working Console usage and reuse the component through its existing API. Compose it in the feature when needed. If a change under `libs/shared/ui` is necessary, explain the limitation and affected callers, then get the requester’s explicit approval before editing the library: a shared change can break screens outside the task. A request that already asks for the shared change counts as approval. Without approval, compose the behavior in the feature and report the limitation.
+
 Infer the approach from the request:
 
 - For new UI, compose it using the relevant Console conventions and established patterns.
@@ -20,6 +22,13 @@ Infer the approach from the request:
 Let the request determine whether to explain findings or implement corrections. Do not require a command or a separate design proposal.
 
 Treat violations of the documented Console conventions—including layout, spacing, typography, colors, and component usage—as actionable findings, even when the interface functions correctly. Separate these from optional suggestions that are not supported by a convention or concrete user impact.
+
+## Decide what the user needs here
+
+- **What is the person trying to do?** Compare the paths to that outcome. If they differ by one choice, keep the common work together and ask for the choice where it first changes what follows. Give a genuinely different task its own path.
+- **What will people already recognize?** Find where the Console asks for the same decision. Carry over the parts that make the action recognizable, including its name, placement and behavior. Keep a difference when you can explain what the user needs here that differs.
+- **What does the user need to know at this point?** Imagine the screen mid-interaction. If progress stalls, explain why and what to do next beside the affected choice or result. Remove copy and controls that repeat what the surrounding UI already communicates.
+- **Can this person use the action here?** Hide controls that do not apply. If the person can meet a prerequisite, show the option disabled and explain how to enable it. Preserve access to information they can still view.
 
 ## Reviewing and improving existing UI
 

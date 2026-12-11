@@ -22,6 +22,15 @@ Reference these guidelines when:
 - Running development commands or preparing commits
 - Creating new Nx libraries or components
 
+## Make implementation decisions
+
+Ask these questions before writing code. The rules that follow from them are in [implementation-review.md](rules/implementation-review.md).
+
+- **Where does this value come from?** Trace a value from its source through editing to the request. Reuse the authoritative contract or state and derive the other representations from it. Check that the summary, the action offered and the saved result agree.
+- **What did the user intend to change?** Follow an edit beyond its first render. If someone goes back, switches modes or changes one field on an existing resource, preserve the choices that still apply. Make any consequential loss apparent before saving.
+- **Who else needs this behavior?** Inspect callers before moving logic or changing a shared default. Keep a rule with the feature that owns it. Share it when multiple callers need the same semantics, and check how the change affects each one.
+- **What would prove this works?** Pick the smallest interaction that would expose a wrong result. Choose inputs that make the difference observable and assert what the user sees or what gets saved. When an operation can partly succeed, check that the reported outcome matches what actually happened.
+
 ## Rule Categories
 
 | Rule                    | File                            | Scope                                                           |
@@ -61,7 +70,7 @@ Reference these guidelines when:
 - `renderWithProviders` from `@qovery/shared/util-tests`
 - Await `userEvent` interactions; treat `fireEvent` as deprecated unless `userEvent` cannot represent the event and the exception is documented
 - Arrange-Act-Assert pattern
-- Cover success, error, and edge states
+- Cover success, error, and edge states. Exercise changed form decisions through their entry point and assert the observable outcome.
 
 ### Naming
 
@@ -71,7 +80,9 @@ Reference these guidelines when:
 ### Implementation & Review
 
 - Shared changes need a concrete caller; keep existing callers working
+- Edit `libs/shared/ui` only with the requester's explicit approval
 - Business transformations in domain hooks/helpers, not in rendering
+- Preserve valid selections through navigation, edits and submission.
 - Classify review findings: bug (trigger + consequence), convention, or optional suggestion
 
 ### Workflow
