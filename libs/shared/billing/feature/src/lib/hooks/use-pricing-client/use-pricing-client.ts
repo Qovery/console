@@ -55,6 +55,7 @@ export function pickConsoleCalls(client: PricingClient): PricingClient {
     requestUpgrade: client.requestUpgrade,
     proposals: client.proposals,
     viewProposal: client.viewProposal,
+    proposalEvent: client.proposalEvent,
     snoozeProposal: client.snoozeProposal,
     dismissProposal: client.dismissProposal,
     quoteProposal: client.quoteProposal,
