@@ -70,7 +70,10 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
   const canSave = formState.isValid && !isSaving && conflicts.length === 0 && services.length + addedRoutes.length > 0
   const keptServices = services.filter(({ id }) => !removedServiceIds.includes(id))
   // An environment that gives each service its own router serves one service per domain.
-  const canAddRoute = canShare || keptServices.length + addedRoutes.length === 0
+  const servedCount = keptServices.length + addedRoutes.length
+  const canAddRoute = canShare || servedCount === 0
+  // The API accepts at most 50 services per domain.
+  const atServiceLimit = servedCount >= 50
   const lockedTo = { project: domain.project, environment: domain.environment }
 
   useEffect(() => {
@@ -131,8 +134,9 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
         title="Add route"
         submitLabel="Add route"
         lockedTo={lockedTo}
-        // Every service already on the domain, removed ones included: their removal can be undone.
-        otherRoutes={[...services.map((service) => ({ ...lockedTo, service, port: null })), ...addedRoutes]}
+        // Checked together with the services Save would send. Removed ones stay out of the picker: their removal can be undone.
+        otherRoutes={[...keptServices.map((service) => ({ ...lockedTo, service, port: null })), ...addedRoutes]}
+        hiddenServiceIds={removedServiceIds}
         domain={getValues()}
         originalDomain={domain.domain}
         onCancel={() => setAddingRoute(false)}
@@ -223,23 +227,32 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
             Routes
           </Heading>
           {canAddRoute ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              color="neutral"
-              disabled={isSaving}
-              onClick={() => setAddingRoute(true)}
+            <Tooltip
+              content="A domain serves at most 50 services. Remove one to add another."
+              disabled={!atServiceLimit}
             >
-              <Icon iconName="circle-plus" iconStyle="regular" />
-              Add route
-            </Button>
+              <span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  color="neutral"
+                  disabled={isSaving || atServiceLimit}
+                  onClick={() => setAddingRoute(true)}
+                >
+                  <Icon iconName="circle-plus" iconStyle="regular" />
+                  Add route
+                </Button>
+              </span>
+            </Tooltip>
           ) : null}
         </div>
         <ul className="overflow-hidden rounded-lg border border-neutral bg-surface-neutral-subtle">
           {serviceRoutes.map(({ service, routes }) => {
             const removable = services.some(({ id }) => id === service.id)
             const removed = removedServiceIds.includes(service.id)
+            // On an environment that serves one service per domain, a replacement must go before the original comes back.
+            const restoreBlocked = removed && !canShare && servedCount > 0
             return (
               <OrganizationDomainRouteItem
                 key={service.id}
@@ -253,24 +266,35 @@ export function OrganizationDomainEditModal({ domain, onClose }: OrganizationDom
                   .join(' ')}
                 actions={
                   removable ? (
-                    <Tooltip content={removed ? 'Keep domain on service' : 'Remove domain from service'}>
-                      <Button
-                        type="button"
-                        aria-label={removed ? `Keep domain on ${service.name}` : `Remove domain from ${service.name}`}
-                        iconOnly
-                        variant="outline"
-                        color="neutral"
-                        size="xs"
-                        disabled={isSaving}
-                        onClick={() => {
-                          clearErrors()
-                          setRemovedServiceIds((ids) =>
-                            removed ? ids.filter((id) => id !== service.id) : [...ids, service.id]
-                          )
-                        }}
-                      >
-                        <Icon iconName={removed ? 'arrow-rotate-left' : 'trash-can'} iconStyle="regular" />
-                      </Button>
+                    <Tooltip
+                      content={
+                        restoreBlocked
+                          ? 'Remove the added service first: this environment serves one service per domain.'
+                          : removed
+                            ? 'Keep domain on service'
+                            : 'Remove domain from service'
+                      }
+                    >
+                      {/* A disabled button gets no pointer events: the wrapper keeps the tooltip. */}
+                      <span>
+                        <Button
+                          type="button"
+                          aria-label={removed ? `Keep domain on ${service.name}` : `Remove domain from ${service.name}`}
+                          iconOnly
+                          variant="outline"
+                          color="neutral"
+                          size="xs"
+                          disabled={isSaving || restoreBlocked}
+                          onClick={() => {
+                            clearErrors()
+                            setRemovedServiceIds((ids) =>
+                              removed ? ids.filter((id) => id !== service.id) : [...ids, service.id]
+                            )
+                          }}
+                        >
+                          <Icon iconName={removed ? 'arrow-rotate-left' : 'trash-can'} iconStyle="regular" />
+                        </Button>
+                      </span>
                     </Tooltip>
                   ) : null
                 }

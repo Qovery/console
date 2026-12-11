@@ -368,3 +368,36 @@ it('offers the routing migration instead of a second service when the environmen
   expect(screen.queryByRole('button', { name: 'Add route' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Migrate environment' })).toBeInTheDocument()
 })
+
+it('replaces the service of a domain that cannot be shared, and cannot bring the original back alongside', async () => {
+  mockCanShare = false
+  const single = { ...domain, routes: domain.routes.filter(({ service }) => service.id === 'web') }
+  const { userEvent } = renderWithProviders(<OrganizationDomainEditModal domain={single} onClose={onClose} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Remove domain from web' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
+  await screen.findByRole('heading', { level: 2, name: 'Add route' })
+  // The removed service is not offered again, and is not checked with its replacement.
+  selectEvent.openMenu(screen.getByLabelText('Service'))
+  expect(screen.queryByRole('option', { name: 'web' })).not.toBeInTheDocument()
+  await selectEvent.select(screen.getByLabelText('Service'), 'worker', { container: document.body })
+  await userEvent.click(screen.getByRole('button', { name: 'Add route' }))
+  await screen.findByText('Service: zipline/production/worker')
+  expect(mockValidate).toHaveBeenCalledWith(
+    expect.objectContaining({
+      payload: expect.objectContaining({ services: [{ id: 'worker', type: 'CONTAINER' }] }),
+    })
+  )
+  expect(screen.getByRole('button', { name: 'Keep domain on web' })).toBeDisabled()
+  expect(screen.queryByRole('button', { name: 'Add route' })).not.toBeInTheDocument()
+})
+
+it('stops adding services at the API limit of 50', () => {
+  const routes = Array.from({ length: 50 }, (_, index) => ({
+    ...domain.routes[0],
+    id: `route-${index}`,
+    custom_domain_id: `domain-${index}`,
+    service: { id: `svc-${index}`, name: `svc-${index}`, type: 'CONTAINER' as const },
+  }))
+  renderWithProviders(<OrganizationDomainEditModal domain={{ ...domain, routes }} onClose={onClose} />)
+  expect(screen.getByRole('button', { name: 'Add route' })).toBeDisabled()
+})

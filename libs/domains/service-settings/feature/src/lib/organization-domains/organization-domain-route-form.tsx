@@ -36,6 +36,8 @@ interface RouteFormProps {
   // Every route of a domain belongs to one environment: later routes are locked to it.
   lockedTo?: Pick<NewDomainRoute, 'project' | 'environment'>
   otherRoutes: NewDomainRoute[]
+  // Services left out of the picker without being part of the domain, such as ones being removed from it.
+  hiddenServiceIds?: string[]
   domain: DomainFormValues
   // The current name of an edited domain: the pre-check ignores the routes it already has.
   originalDomain?: string
@@ -49,6 +51,7 @@ export function OrganizationDomainRouteForm({
   initialRoute,
   lockedTo,
   otherRoutes,
+  hiddenServiceIds = [],
   domain,
   originalDomain,
   onCancel,
@@ -68,7 +71,9 @@ export function OrganizationDomainRouteForm({
   const { data: services = [] } = useQuery({ ...queries.services.list(environmentId), enabled: Boolean(environmentId) })
   const availableServices = services.filter(
     ({ id, serviceType }) =>
-      ROUTE_SERVICE_TYPES.includes(serviceType) && !otherRoutes.some((route) => route.service.id === id)
+      ROUTE_SERVICE_TYPES.includes(serviceType) &&
+      !otherRoutes.some((route) => route.service.id === id) &&
+      !hiddenServiceIds.includes(id)
   )
   const service = availableServices.find(({ id }) => id === serviceId)
   const {
