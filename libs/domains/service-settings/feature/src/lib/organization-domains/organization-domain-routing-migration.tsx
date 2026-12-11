@@ -77,6 +77,7 @@ export function OrganizationDomainRoutingMigrationCallout({
           size="sm"
           variant="outline"
           color="neutral"
+          disabled={disabled}
           onClick={() => {
             onContactSupport()
             showChat()
@@ -161,83 +162,89 @@ export function OrganizationDomainRoutingMigration({ project, environment, onCan
         <div className="flex justify-center py-6">
           <LoaderSpinner />
         </div>
-      ) : isError ? (
-        <Callout.Root color="red" className="items-center">
-          <Callout.Icon>
-            <Icon iconName="circle-exclamation" iconStyle="regular" />
-          </Callout.Icon>
-          <Callout.Text>{getMigrationErrorMessage(planError)}</Callout.Text>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            color="neutral"
-            disabled={isFetching}
-            loading={isFetching}
-            onClick={() => refetch()}
-          >
-            Retry
-          </Button>
-        </Callout.Root>
-      ) : blockers.length ? (
-        <Callout.Root color="yellow">
-          <Callout.Icon>
-            <Icon iconName="triangle-exclamation" iconStyle="regular" />
-          </Callout.Icon>
-          <Callout.Text>
-            <Callout.TextHeading>The environment can't be migrated now</Callout.TextHeading>
-            <ul className="list-disc pl-4 text-neutral-subtle">
-              {blockers.map((blocker) => (
-                <li key={blocker}>{getRoutingMigrationBlockerMessage(blocker)}</li>
-              ))}
-            </ul>
-          </Callout.Text>
-        </Callout.Root>
-      ) : plan ? (
+      ) : (
         <>
-          {plan.services.length ? (
-            <Section className="gap-3">
-              <Heading level={3} className="text-neutral-subtle">
-                New Qovery hostnames
-              </Heading>
-              <ul className="overflow-hidden rounded-lg border border-neutral bg-surface-neutral-subtle text-sm">
-                {plan.services.map((change) => (
-                  <li key={change.service_id} className="border-b border-neutral px-4 py-3 last:border-b-0">
-                    <p className="truncate font-medium text-neutral">{serviceName(change.service_id)}</p>
-                    <p className="break-all text-neutral-subtle">{change.new_hostname}</p>
-                  </li>
-                ))}
-              </ul>
-              <p className="text-sm text-neutral-subtle">
-                HOST_EXTERNAL and HOSTS_EXTERNAL will use these hostnames. Current hostnames keep working, except for
-                ports renamed since the last deployment.
-              </p>
-            </Section>
+          {/* A failed refresh keeps the previous plan: show it under the error, Retry confirms it again. */}
+          {isError ? (
+            <Callout.Root color="red" className="items-center">
+              <Callout.Icon>
+                <Icon iconName="circle-exclamation" iconStyle="regular" />
+              </Callout.Icon>
+              <Callout.Text>{getMigrationErrorMessage(planError)}</Callout.Text>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                color="neutral"
+                disabled={isFetching}
+                loading={isFetching}
+                onClick={() => refetch()}
+              >
+                Retry
+              </Button>
+            </Callout.Root>
           ) : null}
-          {plan.unrouted_services.length ? (
-            <p className="text-sm text-neutral-subtle">
-              {plan.unrouted_services.map(({ service_id }) => serviceName(service_id)).join(', ')}{' '}
-              {plan.unrouted_services.length > 1 ? 'lose their' : 'loses its'} host variables (no public port).
-            </p>
+          {blockers.length ? (
+            <Callout.Root color="yellow">
+              <Callout.Icon>
+                <Icon iconName="triangle-exclamation" iconStyle="regular" />
+              </Callout.Icon>
+              <Callout.Text>
+                <Callout.TextHeading>The environment can't be migrated now</Callout.TextHeading>
+                <ul className="list-disc pl-4 text-neutral-subtle">
+                  {blockers.map((blocker) => (
+                    <li key={blocker}>{getRoutingMigrationBlockerMessage(blocker)}</li>
+                  ))}
+                </ul>
+              </Callout.Text>
+            </Callout.Root>
+          ) : plan ? (
+            <>
+              {plan.services.length ? (
+                <Section className="gap-3">
+                  <Heading level={3} className="text-neutral-subtle">
+                    New Qovery hostnames
+                  </Heading>
+                  <ul className="overflow-hidden rounded-lg border border-neutral bg-surface-neutral-subtle text-sm">
+                    {plan.services.map((change) => (
+                      <li key={change.service_id} className="border-b border-neutral px-4 py-3 last:border-b-0">
+                        <p className="truncate font-medium text-neutral">{serviceName(change.service_id)}</p>
+                        <p className="break-all text-neutral-subtle">{change.new_hostname}</p>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-sm text-neutral-subtle">
+                    HOST_EXTERNAL and HOSTS_EXTERNAL will use these hostnames. Current hostnames keep working, except
+                    for ports renamed since the last deployment.
+                  </p>
+                </Section>
+              ) : null}
+              {plan.unrouted_services.length ? (
+                <p className="text-sm text-neutral-subtle">
+                  {plan.unrouted_services.map(({ service_id }) => serviceName(service_id)).join(', ')}{' '}
+                  {plan.unrouted_services.length > 1 ? 'lose their' : 'loses its'} host variables (no public port).
+                </p>
+              ) : null}
+              <Callout.Root color="yellow">
+                <Callout.Icon>
+                  <Icon iconName="triangle-exclamation" iconStyle="regular" />
+                </Callout.Icon>
+                <Callout.Text>
+                  <Callout.TextHeading>Redeploys the whole environment</Callout.TextHeading>
+                  <Callout.TextDescription>
+                    {plan.services_with_pending_changes.length
+                      ? `Includes pending changes of ${plan.services_with_pending_changes.length} service${
+                          plan.services_with_pending_changes.length > 1 ? 's' : ''
+                        }. `
+                      : ''}
+                    Can't be undone.
+                  </Callout.TextDescription>
+                </Callout.Text>
+              </Callout.Root>
+            </>
           ) : null}
-          <Callout.Root color="yellow">
-            <Callout.Icon>
-              <Icon iconName="triangle-exclamation" iconStyle="regular" />
-            </Callout.Icon>
-            <Callout.Text>
-              <Callout.TextHeading>Redeploys the whole environment</Callout.TextHeading>
-              <Callout.TextDescription>
-                {plan.services_with_pending_changes.length
-                  ? `Includes pending changes of ${plan.services_with_pending_changes.length} service${
-                      plan.services_with_pending_changes.length > 1 ? 's' : ''
-                    }. `
-                  : ''}
-                Can't be undone.
-              </Callout.TextDescription>
-            </Callout.Text>
-          </Callout.Root>
         </>
-      ) : null}
+      )}
       {error ? (
         <p role="alert" className="text-sm text-negative">
           {error}

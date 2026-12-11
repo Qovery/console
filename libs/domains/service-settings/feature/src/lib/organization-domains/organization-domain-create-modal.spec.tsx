@@ -480,6 +480,8 @@ it('does not migrate on a plan that failed to refresh', async () => {
   mockPlanFailed = true
   await userEvent.click(screen.getByRole('button', { name: 'Migrate environment' }))
   expect(screen.getByRole('button', { name: 'Migrate and redeploy' })).toBeDisabled()
+  // The previous plan stays visible under the error.
+  expect(screen.getByText('anycable-production.zipline.dev')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
   expect(mockRefetchPlan).toHaveBeenCalled()
   expect(mockRefetchCnameTarget).not.toHaveBeenCalled()
