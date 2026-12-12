@@ -1,6 +1,6 @@
 import { Link, useParams } from '@tanstack/react-router'
 import { type ApplicationGitRepository, type Credentials, type Environment } from 'qovery-typescript-axios'
-import { Suspense } from 'react'
+import { type ReactNode, Suspense } from 'react'
 import { P, match } from 'ts-pattern'
 import {
   ClusterAvatar,
@@ -434,21 +434,35 @@ function ServiceHeaderMetadata({ service }: ServiceHeaderMetadataProps) {
   )
 }
 
-function ServiceHeaderContent({ environment, service }: ServiceHeaderProps) {
+export function ServiceHeaderLayout({
+  identity,
+  description,
+  metadata,
+}: {
+  identity: ReactNode
+  description?: ReactNode
+  metadata: ReactNode
+}) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
-        <ServiceHeaderIdentity environment={environment} service={service} />
-        {'description' in service && <p className="text-neutral-subtle">{service.description}</p>}
-        <ServiceHeaderMetadata service={service} />
+        {identity}
+        {description && <p className="text-neutral-subtle">{description}</p>}
+        {metadata}
       </div>
       <hr className="border-neutral" />
     </div>
   )
 }
 
-export function ServiceHeader(props: ServiceHeaderProps) {
-  return <ServiceHeaderContent {...props} />
+export function ServiceHeader({ environment, service }: ServiceHeaderProps) {
+  return (
+    <ServiceHeaderLayout
+      identity={<ServiceHeaderIdentity environment={environment} service={service} />}
+      description={'description' in service && service.description}
+      metadata={<ServiceHeaderMetadata service={service} />}
+    />
+  )
 }
 
 export default ServiceHeader

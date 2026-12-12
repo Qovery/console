@@ -11,7 +11,7 @@ import type { UsageHistoryData as History } from 'qovery-pricing-typescript-axio
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from 'recharts'
 import type { PricingClient } from '@qovery/shared/billing/data-access'
-import { Button, Chart, Icon, InputText } from '@qovery/shared/ui'
+import { Button, Chart, Icon, InputText, Skeleton } from '@qovery/shared/ui'
 import { ChartTooltip } from './chart-tooltip'
 import { CompactSelect } from './compact-select'
 import { errorText } from './parts'
@@ -197,9 +197,7 @@ export function UsageHistory({
             {error}
           </p>
         )}
-        {!h && !error && (
-          <div className="h-[260px] animate-pulse rounded bg-surface-neutral-subtle" aria-label="Loading" />
-        )}
+        {!h && !error && <Skeleton className="h-[260px]" aria-label="Loading" />}
         {h && (
           <div className={loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
             {h.notes

@@ -1,5 +1,6 @@
 import clsx from 'clsx'
 import { type ElementRef, type PropsWithChildren, forwardRef } from 'react'
+import { SkeletonBox } from 'skullet/react'
 import { twMerge } from '@qovery/shared/util-js'
 
 export interface SkeletonProps extends PropsWithChildren {
@@ -9,22 +10,23 @@ export interface SkeletonProps extends PropsWithChildren {
   rounded?: boolean
   square?: boolean
   truncate?: boolean
+  'aria-label'?: string
   className?: string
 }
 
 export const Skeleton = forwardRef<ElementRef<'div'>, SkeletonProps>(function Skeleton(
-  { children, show = true, width, height, rounded, square, truncate, className },
+  { children, show = true, width, height, rounded, square, truncate, className, 'aria-label': label },
   forwardedRef
 ) {
   return (
     <div
       ref={forwardedRef}
+      aria-label={label}
       aria-busy={show}
       className={twMerge(
         clsx('flex', {
           truncate: truncate,
-          'block animate-pulse bg-gradient-to-r from-surface-neutral-componentHover to-surface-neutral-componentActive bg-[length:400%_100%] duration-[6s]':
-            show,
+          'relative block': show,
           rounded: !rounded && !square,
         }),
         className
@@ -35,7 +37,11 @@ export const Skeleton = forwardRef<ElementRef<'div'>, SkeletonProps>(function Sk
         borderRadius: rounded ? '100%' : square ? '0' : '',
       }}
     >
-      {!show && children}
+      {show ? (
+        <SkeletonBox className="pointer-events-none absolute inset-0" width="100%" height="100%" radius="inherit" />
+      ) : (
+        children
+      )}
     </div>
   )
 })

@@ -22,7 +22,7 @@ import {
   EmptyState,
   Icon,
   Link,
-  Section,
+  MeasuredSkeleton,
   Skeleton,
   StatusChip,
   TableFilter,
@@ -46,55 +46,43 @@ export interface ServiceListProps extends ComponentProps<typeof Table.Root> {
 export const tableGridLayoutClassName =
   'grid w-full grid-cols-[44px_minmax(250px,1.5fr)_48px_minmax(250px,1fr)_minmax(320px,1.24fr)_130px]'
 
-export const ServiceListSkeleton = () => {
+const sampleServiceColumns = ['', 'Service', '', 'Last operation', 'Target version', 'Actions']
+const sampleServices = ['Production API', 'Background worker', 'Database']
+
+export function ServiceListSkeleton() {
   return (
-    <div>
-      <div className="flex gap-2 px-3.5 py-2">
-        <Skeleton height={24} width={80} />
-        <Skeleton height={24} width={90} />
-      </div>
-      <hr className="w-full border-neutral" />
-      <div className="flex flex-col gap-8">
-        <Section className="flex flex-col gap-3.5">
-          <Table.Root className="w-full max-md:min-w-[1080px]" containerClassName="rounded-lg border-none">
-            <Table.Header>
-              <Table.Row className={tableGridLayoutClassName}>
-                {[...Array(6)].map((_, index) => (
-                  <Table.ColumnHeaderCell key={index} className="flex items-center">
-                    {index === 0 ? (
-                      <div className="flex items-center justify-between">
-                        <Skeleton height={16} width={16} />
-                      </div>
-                    ) : index === 2 ? null : (
-                      <Skeleton height={14} width={120} />
-                    )}
-                  </Table.ColumnHeaderCell>
-                ))}
-              </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {[...Array(3)].map((_, index) => (
-                <Table.Row key={index} className={tableGridLayoutClassName}>
-                  {[...Array(6)].map((_, index) => (
-                    <Table.Cell key={index} className="flex h-14 items-center">
-                      {index === 0 ? (
-                        <div className="flex items-center justify-between">
-                          <Skeleton height={16} width={16} />
-                        </div>
-                      ) : index === 2 ? (
-                        <Skeleton height={16} width={16} rounded />
-                      ) : (
-                        <Skeleton height={24} width={120} />
-                      )}
-                    </Table.Cell>
-                  ))}
-                </Table.Row>
+    <MeasuredSkeleton loading label="Loading services">
+      <div className="flex items-center gap-2 px-4 py-3 text-sm">3 services</div>
+      <Table.Root className="w-full min-w-[1080px] text-xs" containerClassName="rounded-none border-none">
+        <Table.Header>
+          <Table.Row className={twMerge('h-9', tableGridLayoutClassName)}>
+            {sampleServiceColumns.map((label, index) => (
+              <Table.ColumnHeaderCell key={index} className="flex h-full items-center">
+                {index === 0 ? <Checkbox aria-label="Select services" /> : label}
+              </Table.ColumnHeaderCell>
+            ))}
+          </Table.Row>
+        </Table.Header>
+        <Table.Body>
+          {sampleServices.map((name) => (
+            <Table.Row key={name} className={twMerge('h-[60px]', tableGridLayoutClassName)}>
+              {[
+                <Checkbox key="select" aria-label="Select service" />,
+                name,
+                <StatusChip key="status" status="RUNNING" />,
+                '12 Dec, 10:42',
+                'v1.2.0',
+                <Icon key="actions" iconName="ellipsis" />,
+              ].map((value, index) => (
+                <Table.Cell key={index} className="flex h-full items-center">
+                  {value}
+                </Table.Cell>
               ))}
-            </Table.Body>
-          </Table.Root>
-        </Section>
-      </div>
-    </div>
+            </Table.Row>
+          ))}
+        </Table.Body>
+      </Table.Root>
+    </MeasuredSkeleton>
   )
 }
 

@@ -23,6 +23,7 @@ import { InstanceMetrics } from './instance-metrics/instance-metrics'
 import { ServiceHeader } from './service-header/service-header'
 import { ServiceInstance } from './service-instance/service-instance'
 import { ServiceLastDeployment } from './service-last-deployment/service-last-deployment'
+import { ServiceOverviewLayout } from './service-overview-layout'
 import { ServiceOverviewSkeleton } from './service-overview-skeleton'
 
 export interface ServiceOverviewProps {
@@ -234,58 +235,51 @@ function ServiceOverviewContent({ environment, terraformResourcesSection, jobSta
   return (
     <>
       {isEditableService(service) && <NeedRedeployFlag />}
-      <div className="flex min-h-0 flex-1 grow flex-col gap-6 pb-24">
-        <div className="flex shrink-0 flex-col gap-5 pb-8 pt-6 text-sm">
-          <Section className="gap-8">
-            <ServiceHeader environment={environment} service={service} />
-            {isAgenticWorkflow(service) &&
-              (service.schedule ? (
-                <AgenticWorkflowScheduleSection schedule={service.schedule} />
-              ) : (
-                <AgenticWorkflowWebhookSection webhookUrl={service.webhook.url} />
-              ))}
-            {(isEditableService(service) || isAgenticWorkflow(service)) && (
-              <ServiceLastDeploymentSection environment={environment} service={service} />
-            )}
-            {isAgenticWorkflow(service) && (
-              <Section className="gap-3">
-                <div className="flex items-center justify-between gap-2">
-                  <Heading>Last run</Heading>
-                  <Link
-                    to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/runs"
-                    params={{
-                      organizationId: environment.organization.id,
-                      projectId: environment.project.id,
-                      environmentId: environment.id,
-                      serviceId: service.id,
-                    }}
-                    color="neutral"
-                    size="ssm"
-                    className="gap-0.5 text-neutral-subtle hover:text-neutral"
-                  >
-                    See all runs <Icon iconName="angle-right" className="text-ssm" />
-                  </Link>
-                </div>
-                <AgenticWorkflowLastRun key={service.id} serviceId={service.id} />
-              </Section>
-            )}
-            {!isTerraformService && (isEditableService(service) || isAgenticWorkflow(service)) && (
-              <ServiceInstancesSection jobStatusesCallout={jobStatusesCallout} service={service} />
-            )}
-            {isArgoCd(service) && <ServiceMetricsSection environmentId={environment.id} service={service} />}
-            {isKedaAutoscaling && scaledObject && <ServiceScaledObjectSection scaledObject={scaledObject} />}
-            {service.serviceType === 'JOB' && service.job_type === 'LIFECYCLE' && (
-              <ServiceLifecycleOutputVariablesSection service={service} />
-            )}
-            {service.serviceType === 'TERRAFORM' && (
-              <ServiceTerraformResourcesSection
-                service={service}
-                terraformResourcesSection={terraformResourcesSection}
-              />
-            )}
+      <ServiceOverviewLayout>
+        <ServiceHeader environment={environment} service={service} />
+        {isAgenticWorkflow(service) &&
+          (service.schedule ? (
+            <AgenticWorkflowScheduleSection schedule={service.schedule} />
+          ) : (
+            <AgenticWorkflowWebhookSection webhookUrl={service.webhook.url} />
+          ))}
+        {(isEditableService(service) || isAgenticWorkflow(service)) && (
+          <ServiceLastDeploymentSection environment={environment} service={service} />
+        )}
+        {isAgenticWorkflow(service) && (
+          <Section className="gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <Heading>Last run</Heading>
+              <Link
+                to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/runs"
+                params={{
+                  organizationId: environment.organization.id,
+                  projectId: environment.project.id,
+                  environmentId: environment.id,
+                  serviceId: service.id,
+                }}
+                color="neutral"
+                size="ssm"
+                className="gap-0.5 text-neutral-subtle hover:text-neutral"
+              >
+                See all runs <Icon iconName="angle-right" className="text-ssm" />
+              </Link>
+            </div>
+            <AgenticWorkflowLastRun key={service.id} serviceId={service.id} />
           </Section>
-        </div>
-      </div>
+        )}
+        {!isTerraformService && (isEditableService(service) || isAgenticWorkflow(service)) && (
+          <ServiceInstancesSection jobStatusesCallout={jobStatusesCallout} service={service} />
+        )}
+        {isArgoCd(service) && <ServiceMetricsSection environmentId={environment.id} service={service} />}
+        {isKedaAutoscaling && scaledObject && <ServiceScaledObjectSection scaledObject={scaledObject} />}
+        {service.serviceType === 'JOB' && service.job_type === 'LIFECYCLE' && (
+          <ServiceLifecycleOutputVariablesSection service={service} />
+        )}
+        {service.serviceType === 'TERRAFORM' && (
+          <ServiceTerraformResourcesSection service={service} terraformResourcesSection={terraformResourcesSection} />
+        )}
+      </ServiceOverviewLayout>
     </>
   )
 }

@@ -4,6 +4,7 @@ import * as RechartsPrimitive from 'recharts'
 import { twMerge } from '@qovery/shared/util-js'
 import { Button } from '../button/button'
 import { Icon } from '../icon/icon'
+import { Skeleton } from '../skeleton/skeleton'
 import { ChartLoader } from './chart-loader'
 import { ChartSkeleton } from './chart-skeleton'
 
@@ -44,9 +45,7 @@ const ChartContainer = forwardRef<HTMLDivElement, ChartContainerProps>(function 
           {children}
         </RechartsPrimitive.ResponsiveContainer>
       ) : (
-        <div className="h-full w-full">
-          <ChartSkeleton />
-        </div>
+        <div className="h-full w-full">{isLoading ? <Skeleton className="h-full w-full" /> : <ChartSkeleton />}</div>
       )}
 
       {(isLoading || (isEmpty && !isLoading)) && (
@@ -55,6 +54,7 @@ const ChartContainer = forwardRef<HTMLDivElement, ChartContainerProps>(function 
             'absolute inset-0 p-4 transition-all ease-in-out',
             isLoading ? 'visible opacity-100 duration-100' : 'visible opacity-100 duration-150'
           )}
+          role="status"
           style={{ pointerEvents: isLoading ? 'auto' : 'none' }}
         >
           <div className="absolute inset-0 mt-10 flex flex-col items-center justify-center gap-2">

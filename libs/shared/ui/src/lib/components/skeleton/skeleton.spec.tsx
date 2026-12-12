@@ -1,4 +1,5 @@
-import { renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { createRef } from 'react'
+import { render, renderWithProviders, screen } from '@qovery/shared/util-tests'
 import Skeleton, { type SkeletonProps } from './skeleton'
 
 describe('Skeleton', () => {
@@ -56,5 +57,19 @@ describe('Skeleton', () => {
     const skeleton = screen.getByRole('generic', { busy: true })
 
     expect(skeleton).toHaveStyle(`border-radius: 100%`)
+  })
+
+  it('reveals children on the same ref after loading', () => {
+    const ref = createRef<HTMLDivElement>()
+    const { rerender } = render(<Skeleton ref={ref} {...props} />)
+    const container = ref.current
+    expect(container).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByText('my-test')).not.toBeInTheDocument()
+
+    rerender(<Skeleton ref={ref} {...props} show={false} />)
+
+    expect(ref.current).toBe(container)
+    expect(container).toHaveAttribute('aria-busy', 'false')
+    expect(screen.getByText('my-test')).toBeVisible()
   })
 })
