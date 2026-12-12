@@ -94,6 +94,43 @@ function getVariableScopeLabel(variable: VariableResponse): string {
   return generateScopeLabel(variable.scope)
 }
 
+// Keep the tooltip and action triggers inside this component so Skullet measures their DOM
+// without mapping the single React child required by Radix's asChild slots into an array.
+function VariableTableToolbar({
+  actions,
+  countText,
+  countTooltipContent,
+  filterValue,
+  onFilterChange,
+}: {
+  actions: ReactNode
+  countText: string
+  countTooltipContent: string
+  filterValue: string
+  onFilterChange: (value: string) => void
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2 border-b border-neutral bg-surface-neutral px-4 py-2 max-md:flex-wrap">
+      <div className="flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-neutral">
+        <span>{countText}</span>
+        <Tooltip content={countTooltipContent}>
+          <span>
+            <Icon iconName="circle-info" iconStyle="regular" className="text-neutral-subtle" />
+          </span>
+        </Tooltip>
+      </div>
+      <div className="flex items-center gap-2 max-md:flex-wrap">
+        <TableFilterSearch
+          className="h-8 w-[200px]"
+          value={filterValue ?? ''}
+          onChange={(event) => onFilterChange(event.target.value)}
+        />
+        {actions}
+      </div>
+    </div>
+  )
+}
+
 export type VariableListProps = {
   className?: string
   hideSectionLabel?: boolean
@@ -947,24 +984,13 @@ export function VariableList({
     return (
       <div className={twMerge('flex flex-col', !isTabLayout && 'grow justify-between')}>
         {headerActions && (
-          <div className="flex items-center justify-between gap-2 border-b border-neutral bg-surface-neutral px-4 py-2 max-md:flex-wrap">
-            <div className="flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-neutral">
-              <span>{countText}</span>
-              <Tooltip content={countTooltipContent}>
-                <span>
-                  <Icon iconName="circle-info" iconStyle="regular" className="text-neutral-subtle" />
-                </span>
-              </Tooltip>
-            </div>
-            <div className="flex items-center gap-2 max-md:flex-wrap">
-              <TableFilterSearch
-                className="h-8 w-[200px]"
-                value={filterValue ?? ''}
-                onChange={(event) => setFilterValue(event.target.value)}
-              />
-              {headerActions}
-            </div>
-          </div>
+          <VariableTableToolbar
+            actions={headerActions}
+            countText={countText}
+            countTooltipContent={countTooltipContent}
+            filterValue={filterValue}
+            onFilterChange={setFilterValue}
+          />
         )}
         <Table.Root
           className={twMerge('w-full min-w-[800px] text-xs', className)}
