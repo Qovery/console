@@ -28,6 +28,7 @@ import {
   EmptyState,
   Icon,
   Link,
+  MeasuredSkeleton,
   StatusChip,
   TableFilter,
   TablePrimitives,
@@ -46,7 +47,7 @@ import { useDeploymentHistory } from '../hooks/use-deployment-history/use-deploy
 import { useDeploymentQueue } from '../hooks/use-deployment-queue/use-deployment-queue'
 import { useService } from '../hooks/use-service/use-service'
 import { ServiceDeploymentDurationCell } from './service-deployment-duration-cell'
-import { ServiceDeploymentListSkeleton, serviceDeploymentColumns } from './service-deployment-list-skeleton'
+import { ServiceDeploymentListSample, serviceDeploymentColumns } from './service-deployment-list-skeleton'
 import { TableFilterTriggerBy } from './table-filter-trigger-by/table-filter-trigger-by'
 
 const { Table } = TablePrimitives
@@ -477,7 +478,12 @@ export function ServiceDeploymentList({ environment, serviceId }: ServiceDeploym
     },
   })
 
-  if (!isFetchedDeloymentHistory || !isFetchedDeloymentQueue) return <ServiceDeploymentListSkeleton />
+  if (!isFetchedDeloymentHistory || !isFetchedDeloymentQueue)
+    return (
+      <MeasuredSkeleton loading label="Loading deployments">
+        <ServiceDeploymentListSample />
+      </MeasuredSkeleton>
+    )
 
   if (
     isFetchedDeloymentHistory &&

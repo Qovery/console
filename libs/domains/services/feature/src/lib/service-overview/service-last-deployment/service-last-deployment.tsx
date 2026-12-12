@@ -1,7 +1,7 @@
 import { useParams } from '@tanstack/react-router'
 import posthog from 'posthog-js'
 import { type ApplicationGitRepository } from 'qovery-typescript-axios'
-import { type MouseEvent, Suspense, useContext } from 'react'
+import { type MouseEvent, useContext } from 'react'
 import { P, match } from 'ts-pattern'
 import {
   type AnyService,
@@ -18,7 +18,7 @@ import {
   EmptyState,
   Icon,
   Link,
-  MeasuredSkeleton,
+  SkeletonSuspense,
   StatusChip,
   Tooltip,
   getTriggerAction,
@@ -64,17 +64,15 @@ export interface ServiceLastDeploymentProps {
 const deploymentCardClassName = 'relative flex rounded-lg border border-neutral bg-surface-neutral p-4'
 const deploymentDetailsClassName = 'flex flex-wrap items-center gap-2.5 text-sm text-neutral'
 
-export function ServiceLastDeploymentSkeleton() {
+export function ServiceLastDeploymentSample() {
   return (
-    <MeasuredSkeleton loading label="Loading last deployment">
-      <div className={deploymentCardClassName}>
-        <div className={deploymentDetailsClassName}>
-          <span className="font-medium">Deploy</span>
-          <StatusChip status="SUCCESS" />
-          <span>v1.2.0</span>
-        </div>
+    <div className={deploymentCardClassName}>
+      <div className={deploymentDetailsClassName}>
+        <span className="font-medium">Deploy</span>
+        <StatusChip status="SUCCESS" />
+        <span>v1.2.0</span>
       </div>
-    </MeasuredSkeleton>
+    </div>
   )
 }
 
@@ -289,8 +287,8 @@ function ServiceLastDeploymentContent({ serviceId, serviceType, service }: Servi
 
 export function ServiceLastDeployment(props: ServiceLastDeploymentProps) {
   return (
-    <Suspense fallback={<ServiceLastDeploymentSkeleton />}>
+    <SkeletonSuspense label="Loading last deployment" skeleton={<ServiceLastDeploymentSample />}>
       <ServiceLastDeploymentContent {...props} />
-    </Suspense>
+    </SkeletonSuspense>
   )
 }

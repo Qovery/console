@@ -1,6 +1,5 @@
 import { type ComponentProps, type PropsWithChildren } from 'react'
 import { twMerge } from '@qovery/shared/util-js'
-import { MeasuredSkeleton } from '../skeleton/skeleton-provider'
 import { Table } from '../table-primitives/table-primitives'
 
 export function DeploymentTable({ children }: PropsWithChildren) {
@@ -19,29 +18,27 @@ interface DeploymentTableSampleProps {
   columns: readonly { header: string; size: number; sample: string }[]
 }
 
-export function DeploymentTableSkeleton({ columns }: DeploymentTableSampleProps) {
+export function DeploymentTableSample({ columns }: DeploymentTableSampleProps) {
   return (
-    <MeasuredSkeleton loading label="Loading deployments">
-      <DeploymentTable>
-        <Table.Header>
-          <Table.Row className="divide-x divide-neutral">
-            {columns.map(({ header, size }) => (
-              <Table.ColumnHeaderCell key={header} style={{ width: size }}>
-                {header}
-              </Table.ColumnHeaderCell>
-            ))}
-          </Table.Row>
-        </Table.Header>
-        <Table.Body>
-          {Array.from({ length: 20 }, (_, row) => (
-            <DeploymentTableRow key={row}>
-              {columns.map(({ header, sample }) => (
-                <Table.Cell key={header}>{sample}</Table.Cell>
-              ))}
-            </DeploymentTableRow>
+    <DeploymentTable>
+      <Table.Header>
+        <Table.Row className="divide-x divide-neutral">
+          {columns.map(({ header, size }) => (
+            <Table.ColumnHeaderCell key={header} style={{ width: size }}>
+              {header}
+            </Table.ColumnHeaderCell>
           ))}
-        </Table.Body>
-      </DeploymentTable>
-    </MeasuredSkeleton>
+        </Table.Row>
+      </Table.Header>
+      <Table.Body>
+        {Array.from({ length: 20 }, (_, row) => (
+          <DeploymentTableRow key={row}>
+            {columns.map(({ header, sample }) => (
+              <Table.Cell key={header}>{sample}</Table.Cell>
+            ))}
+          </DeploymentTableRow>
+        ))}
+      </Table.Body>
+    </DeploymentTable>
   )
 }

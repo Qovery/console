@@ -1,4 +1,4 @@
-import { DeploymentTableSkeleton } from '@qovery/shared/ui'
+import { DeploymentTableSample } from '@qovery/shared/ui'
 
 export const clusterDeploymentColumns = {
   date: { header: 'Date', size: 420, sample: 'Dec 12, 2026 at 10:42 AM' },
@@ -7,6 +7,6 @@ export const clusterDeploymentColumns = {
   triggerBy: { header: 'Trigger by', size: 250, sample: 'Console user' },
 }
 
-export function ClusterDeploymentListSkeleton() {
-  return <DeploymentTableSkeleton columns={Object.values(clusterDeploymentColumns)} />
+export function ClusterDeploymentListSample() {
+  return <DeploymentTableSample columns={Object.values(clusterDeploymentColumns)} />
 }

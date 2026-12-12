@@ -59,6 +59,16 @@ describe('Skeleton', () => {
     expect(skeleton).toHaveStyle(`border-radius: 100%`)
   })
 
+  it('renders cached content immediately, then animates after a later loading state', () => {
+    const ref = createRef<HTMLDivElement>()
+    const { rerender } = render(<Skeleton ref={ref} {...props} show={false} />)
+    expect(ref.current).not.toHaveClass('motion-safe:animate-fadein')
+
+    rerender(<Skeleton ref={ref} {...props} show />)
+    rerender(<Skeleton ref={ref} {...props} show={false} />)
+    expect(ref.current).toHaveClass('motion-safe:animate-fadein')
+  })
+
   it('reveals children on the same ref after loading', () => {
     const ref = createRef<HTMLDivElement>()
     const { rerender } = render(<Skeleton ref={ref} {...props} />)
@@ -68,6 +78,7 @@ describe('Skeleton', () => {
 
     rerender(<Skeleton ref={ref} {...props} show={false} />)
 
+    expect(container).toHaveClass('motion-safe:animate-fadein')
     expect(ref.current).toBe(container)
     expect(container).toHaveAttribute('aria-busy', 'false')
     expect(screen.getByText('my-test')).toBeVisible()

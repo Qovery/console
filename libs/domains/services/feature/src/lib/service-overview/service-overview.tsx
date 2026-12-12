@@ -1,6 +1,6 @@
 import { useParams } from '@tanstack/react-router'
 import { type AgenticWorkflowScheduleResponse, type Environment } from 'qovery-typescript-axios'
-import { type ReactNode, Suspense, useMemo, useState } from 'react'
+import { type ReactNode, useMemo, useState } from 'react'
 import {
   type AgenticWorkflow,
   type AnyService,
@@ -12,7 +12,16 @@ import {
   isEditableService,
 } from '@qovery/domains/services/data-access'
 import { OutputVariables } from '@qovery/domains/variables/feature'
-import { CopyToClipboardButtonIcon, Heading, Icon, InputText, Link, Navbar, Section } from '@qovery/shared/ui'
+import {
+  CopyToClipboardButtonIcon,
+  Heading,
+  Icon,
+  InputText,
+  Link,
+  Navbar,
+  Section,
+  SkeletonSuspense,
+} from '@qovery/shared/ui'
 import { formatCronExpression } from '@qovery/shared/util-js'
 import { AgenticWorkflowLastRun } from '../agentic-workflow-runs/agentic-workflow-runs'
 import { useRunningStatus } from '../hooks/use-running-status/use-running-status'
@@ -24,7 +33,7 @@ import { ServiceHeader } from './service-header/service-header'
 import { ServiceInstance } from './service-instance/service-instance'
 import { ServiceLastDeployment } from './service-last-deployment/service-last-deployment'
 import { ServiceOverviewLayout } from './service-overview-layout'
-import { ServiceOverviewSkeleton } from './service-overview-skeleton'
+import { ServiceOverviewSample } from './service-overview-skeleton'
 
 export interface ServiceOverviewProps {
   environment?: Environment
@@ -286,8 +295,8 @@ function ServiceOverviewContent({ environment, terraformResourcesSection, jobSta
 
 export function ServiceOverview(props: ServiceOverviewProps) {
   return (
-    <Suspense fallback={<ServiceOverviewSkeleton />}>
+    <SkeletonSuspense label="Loading service" skeleton={<ServiceOverviewSample />}>
       <ServiceOverviewContent {...props} />
-    </Suspense>
+    </SkeletonSuspense>
   )
 }

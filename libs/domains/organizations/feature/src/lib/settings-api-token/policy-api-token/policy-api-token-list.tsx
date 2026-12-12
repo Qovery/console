@@ -1,7 +1,7 @@
 import { formatDistanceStrict } from 'date-fns'
 import { type OrganizationPolicyApiToken } from 'qovery-typescript-axios'
 import { useState } from 'react'
-import { Button, EmptyState, Icon, MeasuredSkeleton, Tooltip, Truncate, useModal } from '@qovery/shared/ui'
+import { Button, EmptyState, Icon, Tooltip, Truncate, useModal } from '@qovery/shared/ui'
 import { dateMediumLocalFormat, dateUTCString } from '@qovery/shared/util-dates'
 import { upperCaseFirstLetter } from '@qovery/shared/util-js'
 import { usePolicyApiTokens } from '../../hooks/use-policy-api-tokens/use-policy-api-tokens'
@@ -123,10 +123,6 @@ const sampleTokens: OrganizationPolicyApiToken[] = ['Deployment agent', 'Build a
   role_name: 'Viewer',
 }))
 
-export function PolicyApiTokenListSkeleton() {
-  return (
-    <MeasuredSkeleton loading label="Loading policy API tokens">
-      <PolicyApiTokenList policyApiTokens={sampleTokens} onDelete={() => undefined} />
-    </MeasuredSkeleton>
-  )
+export function PolicyApiTokenListSample() {
+  return <PolicyApiTokenList policyApiTokens={sampleTokens} onDelete={() => undefined} />
 }

@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { type ElementRef, type PropsWithChildren, forwardRef } from 'react'
+import { type ElementRef, type PropsWithChildren, forwardRef, useState } from 'react'
 import { SkeletonBox } from 'skullet/react'
 import { twMerge } from '@qovery/shared/util-js'
 
@@ -18,6 +18,9 @@ export const Skeleton = forwardRef<ElementRef<'div'>, SkeletonProps>(function Sk
   { children, show = true, width, height, rounded, square, truncate, className, 'aria-label': label },
   forwardedRef
 ) {
+  const [hasShownPlaceholder, setHasShownPlaceholder] = useState(show)
+  if (show && !hasShownPlaceholder) setHasShownPlaceholder(true)
+
   return (
     <div
       ref={forwardedRef}
@@ -27,6 +30,7 @@ export const Skeleton = forwardRef<ElementRef<'div'>, SkeletonProps>(function Sk
         clsx('flex', {
           truncate: truncate,
           'relative block': show,
+          'motion-safe:animate-fadein': !show && hasShownPlaceholder,
           rounded: !rounded && !square,
         }),
         className

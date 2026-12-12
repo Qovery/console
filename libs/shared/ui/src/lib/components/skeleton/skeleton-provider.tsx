@@ -6,7 +6,7 @@ const theme = { light: colors, dark: colors, animation: 'shimmer', speed: 'slow'
 
 export function SkeletonProvider({ children }: PropsWithChildren) {
   return (
-    <SkulletProvider theme={theme} reveal="together">
+    <SkulletProvider theme={theme} reveal="sweep">
       {children}
     </SkulletProvider>
   )

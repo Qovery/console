@@ -305,7 +305,11 @@ function InstanceMetricsTable({
       />
     )
   } else if (isServiceLoading || pods.length === 0) {
-    return <InstanceMetricsSkeleton service={service} />
+    return (
+      <MeasuredSkeleton loading label="Loading instances">
+        <InstanceMetricsSample service={service} />
+      </MeasuredSkeleton>
+    )
   }
 
   return (
@@ -411,23 +415,21 @@ const samplePods: Pod[] = ['api-6b74f-2n4qw', 'api-6b74f-fx9tp'].map((podName) =
   restart_count: 0,
 }))
 
-export function InstanceMetricsSkeleton({ service }: { service?: AnyService }) {
+export function InstanceMetricsSample({ service }: { service?: AnyService }) {
   return (
-    <MeasuredSkeleton loading label="Loading instances">
-      <InstanceMetricsTable
-        pods={samplePods}
-        service={service}
-        serviceId=""
-        environmentId=""
-        isServiceLoading={false}
-        isServiceError={false}
-        isMetricsLoading={false}
-        isMetricsError={false}
-        isRunningStatusesLoading={false}
-        isRunningStatusesError={false}
-        showDeploymentEmptyState={false}
-      />
-    </MeasuredSkeleton>
+    <InstanceMetricsTable
+      pods={samplePods}
+      service={service}
+      serviceId=""
+      environmentId=""
+      isServiceLoading={false}
+      isServiceError={false}
+      isMetricsLoading={false}
+      isMetricsError={false}
+      isRunningStatusesLoading={false}
+      isRunningStatusesError={false}
+      showDeploymentEmptyState={false}
+    />
   )
 }
 

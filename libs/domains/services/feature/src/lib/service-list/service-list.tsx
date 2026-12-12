@@ -22,7 +22,6 @@ import {
   EmptyState,
   Icon,
   Link,
-  MeasuredSkeleton,
   Skeleton,
   StatusChip,
   TableFilter,
@@ -49,9 +48,9 @@ export const tableGridLayoutClassName =
 const sampleServiceColumns = ['', 'Service', '', 'Last operation', 'Target version', 'Actions']
 const sampleServices = ['Production API', 'Background worker', 'Database']
 
-export function ServiceListSkeleton() {
+export function ServiceListSample() {
   return (
-    <MeasuredSkeleton loading label="Loading services">
+    <>
       <div className="flex items-center gap-2 px-4 py-3 text-sm">3 services</div>
       <Table.Root className="w-full min-w-[1080px] text-xs" containerClassName="rounded-none border-none">
         <Table.Header>
@@ -82,7 +81,7 @@ export function ServiceListSkeleton() {
           ))}
         </Table.Body>
       </Table.Root>
-    </MeasuredSkeleton>
+    </>
   )
 }
 
