@@ -23,6 +23,7 @@ import {
   DropdownMenu,
   EmptyState,
   Icon,
+  MeasuredSkeleton,
   PasswordShowHide,
   TableFilter,
   TableFilterSearch,
@@ -45,9 +46,21 @@ import { CreateUpdateVariableModal } from '../create-update-variable-modal/creat
 import { useDeleteVariable } from '../hooks/use-delete-variable/use-delete-variable'
 import { useVariables } from '../hooks/use-variables/use-variables'
 import { VariableListActionBar } from './variable-list-action-bar'
-import { VariableListSkeleton } from './variable-list-skeleton'
 
 const { Table } = TablePrimitives
+
+const sampleVariables: NonNullable<ReturnType<typeof useVariables>['data']> = ['APP_ENV', 'PORT', 'LOG_LEVEL'].map(
+  (key) => ({
+    id: key,
+    key,
+    value: 'sample',
+    variable_kind: 'Public',
+    is_secret: false,
+    scope: 'ENVIRONMENT',
+    variable_type: 'VALUE',
+    created_at: '2026-01-01T00:00:00Z',
+  })
+)
 
 type Scope = Exclude<keyof typeof APIVariableScopeEnum, 'BUILT_IN'>
 
@@ -807,8 +820,9 @@ export function VariableList({
 
   const aliases = useMemo(() => variables.filter((sorted) => sorted.aliased_variable), [variables])
 
+  const isInitialLoading = variables.length === 0 && isVariablesLoading
   const table = useReactTable({
-    data: nonBuiltInVariables,
+    data: isInitialLoading ? sampleVariables : nonBuiltInVariables,
     columns: nonBuiltInColumns,
     state: {
       sorting,
@@ -846,7 +860,7 @@ export function VariableList({
   })
 
   const builtInTable = useReactTable({
-    data: builtInVariables,
+    data: isInitialLoading ? sampleVariables : builtInVariables,
     columns: builtInColumns,
     state: {
       sorting: builtInSorting,
@@ -878,11 +892,7 @@ export function VariableList({
     },
   })
 
-  if (variables.length === 0 && isVariablesLoading) {
-    return <VariableListSkeleton />
-  }
-
-  if (showOnly === 'custom' && nonBuiltInVariables.length === 0) {
+  if (!isInitialLoading && showOnly === 'custom' && nonBuiltInVariables.length === 0) {
     return (
       <div className="bg-background">
         <EmptyState
@@ -907,7 +917,7 @@ export function VariableList({
     )
   }
 
-  if (variables.length === 0) {
+  if (!isInitialLoading && variables.length === 0) {
     return (
       <EmptyState
         title="No variable found"
@@ -1043,6 +1053,16 @@ export function VariableList({
           </Table.Body>
         </Table.Root>
       </div>
+    )
+  }
+
+  if (isInitialLoading) {
+    return (
+      <MeasuredSkeleton loading label="Loading variables">
+        {showOnly === 'built-in'
+          ? renderTable(builtInTable, builtInGlobalFilter, setBuiltInGlobalFilter, builtInGridLayoutClassName, true)
+          : renderTable(table, globalFilter, setGlobalFilter, gridLayoutClassName, false)}
+      </MeasuredSkeleton>
     )
   }
 

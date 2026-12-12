@@ -6728,6 +6728,7 @@ __metadata:
     remark-gfm: 4.0.1
     semantic-release: 19.0.5
     shell-quote: 1.8.1
+    skullet: 0.0.3
     sonner: 2.0.7
     storybook: 10.6.7
     style-loader: 3.3.3
@@ -27090,6 +27091,27 @@ __metadata:
   version: 1.0.5
   resolution: "sisteransi@npm:1.0.5"
   checksum: aba6438f46d2bfcef94cf112c835ab395172c75f67453fe05c340c770d3c402363018ae1ab4172a1026a90c47eaccf3af7b6ff6fa749a680c2929bd7fa2b37a4
+  languageName: node
+  linkType: hard
+
+"skullet@npm:0.0.3":
+  version: 0.0.3
+  resolution: "skullet@npm:0.0.3"
+  peerDependencies:
+    react: ">=18"
+    react-dom: ">=18"
+    svelte: ">=5"
+    vue: ">=3"
+  peerDependenciesMeta:
+    react:
+      optional: true
+    react-dom:
+      optional: true
+    svelte:
+      optional: true
+    vue:
+      optional: true
+  checksum: f412aea17517905eb622ae7cd2f08a127bff32e19e8a66b4e40f6e01a862248c333169db8b366851c3d7082c3d389025a9e42b009795840723b3d1ca37bc5363
   languageName: node
   linkType: hard
 

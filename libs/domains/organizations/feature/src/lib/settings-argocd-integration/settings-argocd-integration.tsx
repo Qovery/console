@@ -18,6 +18,7 @@ import {
   Link,
   ModalConfirmation,
   Section,
+  SkeletonSuspense,
   Tooltip,
   useModal,
   useModalConfirmation,
@@ -28,7 +29,6 @@ import { ArgoCdAssociatedServicesListModal } from '../argocd-associated-services
 import { useOrganizationArgoCdIntegrations } from '../hooks/use-organization-argocd-integrations/use-organization-argocd-integrations'
 import { useSaveArgoCdDestinationClusterMapping } from '../hooks/use-save-argocd-destination-cluster-mapping/use-save-argocd-destination-cluster-mapping'
 import { useUnlinkArgoCdDestinationClusterMapping } from '../hooks/use-unlink-argocd-destination-cluster-mapping/use-unlink-argocd-destination-cluster-mapping'
-import { ArgoCdIntegrationCardSkeleton } from './argocd-integration-skeleton'
 import { ConnectArgoCdModal } from './connect-argocd-modal/connect-argocd-modal'
 import { LinkClusterModal, type LinkClusterModalResponse } from './link-cluster-modal/link-cluster-modal'
 
@@ -568,6 +568,30 @@ function SettingsArgoCdIntegrationContent() {
   )
 }
 
+const ignoreSampleInteraction = () => undefined
+
+const sampleIntegration: ArgoCdInstanceMappingResponse = {
+  agent_cluster_id: 'sample',
+  agent_cluster_name: 'Production',
+  agent_cluster_cloud_provider: 'AWS',
+  credentials_id: 'sample',
+  argocd_url: 'https://argocd.example.com',
+  status: 'connected',
+  last_checked_at: '2026-01-01T00:00:00Z',
+  linked_clusters: [
+    {
+      argocd_cluster_url: 'https://kubernetes.default.svc',
+      argocd_cluster_name: 'production',
+      qovery_cluster_id: 'sample',
+      qovery_cluster_name: 'Production',
+      qovery_cluster_cloud_provider: 'AWS',
+      qovery_cluster_type: 'MANAGED',
+      applications_count: 4,
+    },
+  ],
+  unlinked_clusters: [],
+}
+
 export function SettingsArgoCdIntegration() {
   useDocumentTitle('ArgoCD integration - Organization settings')
 
@@ -587,15 +611,22 @@ export function SettingsArgoCdIntegration() {
         </div>
 
         <div className="max-w-content-with-navigation-left">
-          <Suspense
-            fallback={
+          <SkeletonSuspense
+            label="Loading ArgoCD integrations"
+            skeleton={
               <div className="flex w-full max-w-[648px] flex-col gap-4">
-                <ArgoCdIntegrationCardSkeleton />
+                <ArgoCdIntegrationCard
+                  integration={sampleIntegration}
+                  onEdit={ignoreSampleInteraction}
+                  onDelete={ignoreSampleInteraction}
+                  onLinkCluster={ignoreSampleInteraction}
+                  onUnlinkCluster={ignoreSampleInteraction}
+                />
               </div>
             }
           >
             <SettingsArgoCdIntegrationContent />
-          </Suspense>
+          </SkeletonSuspense>
         </div>
       </Section>
     </div>

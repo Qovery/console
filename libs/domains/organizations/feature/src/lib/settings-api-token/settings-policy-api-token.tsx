@@ -1,7 +1,6 @@
 import { useParams } from '@tanstack/react-router'
 import posthog from 'posthog-js'
 import { type OrganizationPolicyApiToken } from 'qovery-typescript-axios'
-import { Suspense } from 'react'
 import { SettingsHeading } from '@qovery/shared/console-shared'
 import {
   BlockContent,
@@ -10,13 +9,14 @@ import {
   Icon,
   SETTINGS_HEADER_ACTION_CLASS_NAME,
   Section,
+  SkeletonSuspense,
   useModal,
   useModalConfirmation,
 } from '@qovery/shared/ui'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
 import { useDeletePolicyApiToken } from '../hooks/use-delete-policy-api-token/use-delete-policy-api-token'
 import { PolicyApiTokenCrudModal } from './policy-api-token/policy-api-token-crud-modal'
-import { PolicyApiTokenListContent, PolicyApiTokenListSkeleton } from './policy-api-token/policy-api-token-list'
+import { PolicyApiTokenListContent, PolicyApiTokenListSample } from './policy-api-token/policy-api-token-list'
 
 export function SettingsPolicyApiToken() {
   const { organizationId = '' } = useParams({ strict: false })
@@ -68,7 +68,7 @@ export function SettingsPolicyApiToken() {
         </div>
 
         <BlockContent className="max-w-content-with-navigation-left" title="Policy Token List" classNameContent="p-0">
-          <Suspense fallback={<PolicyApiTokenListSkeleton />}>
+          <SkeletonSuspense label="Loading policy API tokens" skeleton={<PolicyApiTokenListSample />}>
             <PolicyApiTokenListContent
               organizationId={organizationId}
               onDelete={(token: OrganizationPolicyApiToken) => {
@@ -86,7 +86,7 @@ export function SettingsPolicyApiToken() {
                 })
               }}
             />
-          </Suspense>
+          </SkeletonSuspense>
         </BlockContent>
       </Section>
     </div>

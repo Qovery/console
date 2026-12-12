@@ -22,10 +22,13 @@ import {
   CopyToClipboard,
   CopyToClipboardButtonIcon,
   DeploymentAction,
+  DeploymentTable,
+  DeploymentTableRow,
   DropdownMenu,
   EmptyState,
   Icon,
   Link,
+  MeasuredSkeleton,
   StatusChip,
   TableFilter,
   TablePrimitives,
@@ -44,7 +47,7 @@ import { useDeploymentHistory } from '../hooks/use-deployment-history/use-deploy
 import { useDeploymentQueue } from '../hooks/use-deployment-queue/use-deployment-queue'
 import { useService } from '../hooks/use-service/use-service'
 import { ServiceDeploymentDurationCell } from './service-deployment-duration-cell'
-import { ServiceDeploymentListSkeleton } from './service-deployment-list-skeleton'
+import { ServiceDeploymentListSample, serviceDeploymentColumns } from './service-deployment-list-skeleton'
 import { TableFilterTriggerBy } from './table-filter-trigger-by/table-filter-trigger-by'
 
 const { Table } = TablePrimitives
@@ -116,10 +119,10 @@ export function ServiceDeploymentList({ environment, serviceId }: ServiceDeploym
   const columns = useMemo(
     () => [
       columnHelper.accessor('auditing_data.created_at', {
-        header: 'Date',
+        header: serviceDeploymentColumns.date.header,
         enableColumnFilter: false,
         enableSorting: true,
-        size: 420,
+        size: serviceDeploymentColumns.date.size,
         cell: (info) => {
           const data = info.row.original
           const state = data.status_details?.status ?? 'NEVER'
@@ -231,11 +234,11 @@ export function ServiceDeploymentList({ environment, serviceId }: ServiceDeploym
       }),
       columnHelper.accessor('status_details.status', {
         id: 'action_status',
-        header: 'Status',
+        header: serviceDeploymentColumns.status.header,
         enableColumnFilter: true,
         enableSorting: false,
         filterFn: 'arrIncludesSome',
-        size: 196,
+        size: serviceDeploymentColumns.status.size,
         meta: {
           customFacetEntry({ value, count }) {
             return (
@@ -284,10 +287,10 @@ export function ServiceDeploymentList({ environment, serviceId }: ServiceDeploym
         },
       }),
       columnHelper.accessor('total_duration', {
-        header: 'Duration',
+        header: serviceDeploymentColumns.duration.header,
         enableColumnFilter: false,
         enableSorting: true,
-        size: 120,
+        size: serviceDeploymentColumns.duration.size,
         cell: (info) => {
           const data = info.row.original
 
@@ -305,10 +308,10 @@ export function ServiceDeploymentList({ environment, serviceId }: ServiceDeploym
         },
       }),
       columnHelper.accessor('details', {
-        header: 'Version',
+        header: serviceDeploymentColumns.version.header,
         enableColumnFilter: false,
         enableSorting: false,
-        size: 170,
+        size: serviceDeploymentColumns.version.size,
         cell: (info) => {
           const data = info.row.original
 
@@ -413,10 +416,10 @@ export function ServiceDeploymentList({ environment, serviceId }: ServiceDeploym
         },
       }),
       columnHelper.accessor('auditing_data.origin', {
-        header: 'Trigger by',
+        header: serviceDeploymentColumns.triggerBy.header,
         enableColumnFilter: true,
         enableSorting: false,
-        size: 250,
+        size: serviceDeploymentColumns.triggerBy.size,
         filterFn: (row, _, filterValue) => {
           if (!filterValue) return true
           const { origin, triggeredBy } = filterValue
@@ -475,7 +478,12 @@ export function ServiceDeploymentList({ environment, serviceId }: ServiceDeploym
     },
   })
 
-  if (!isFetchedDeloymentHistory || !isFetchedDeloymentQueue) return <ServiceDeploymentListSkeleton />
+  if (!isFetchedDeloymentHistory || !isFetchedDeloymentQueue)
+    return (
+      <MeasuredSkeleton loading label="Loading deployments">
+        <ServiceDeploymentListSample />
+      </MeasuredSkeleton>
+    )
 
   if (
     isFetchedDeloymentHistory &&
@@ -543,81 +551,79 @@ export function ServiceDeploymentList({ environment, serviceId }: ServiceDeploym
   }
 
   return (
-    <div className="flex grow flex-col justify-between">
-      <Table.Root className="w-full min-w-[1080px] table-fixed overflow-x-scroll text-ssm">
-        <Table.Header>
-          {table.getHeaderGroups().map((headerGroup) => (
-            <Table.Row key={headerGroup.id} className="divide-x divide-neutral">
-              {headerGroup.headers.map((header) => (
-                <Table.ColumnHeaderCell
-                  className="font-medium"
-                  key={header.id}
+    <DeploymentTable>
+      <Table.Header>
+        {table.getHeaderGroups().map((headerGroup) => (
+          <Table.Row key={headerGroup.id} className="divide-x divide-neutral">
+            {headerGroup.headers.map((header) => (
+              <Table.ColumnHeaderCell
+                className="font-medium"
+                key={header.id}
+                style={{
+                  width: `${header.getSize()}px`,
+                }}
+              >
+                {header.column.getCanFilter() ? (
+                  header.id === 'auditing_data_origin' ? (
+                    <TableFilterTriggerBy column={header.column} />
+                  ) : (
+                    <TableFilter column={header.column} />
+                  )
+                ) : header.column.getCanSort() ? (
+                  <button
+                    type="button"
+                    className={twMerge(
+                      'flex items-center gap-1 truncate',
+                      header.column.getCanSort() ? 'cursor-pointer select-none' : ''
+                    )}
+                    onClick={header.column.getToggleSortingHandler()}
+                  >
+                    {flexRender(header.column.columnDef.header, header.getContext())}
+                    {match(header.column.getIsSorted())
+                      .with('asc', () => <Icon className="text-ssm" iconName="arrow-down" />)
+                      .with('desc', () => <Icon className="text-ssm" iconName="arrow-up" />)
+                      .with(false, () => null)
+                      .exhaustive()}
+                  </button>
+                ) : (
+                  flexRender(header.column.columnDef.header, header.getContext())
+                )}
+              </Table.ColumnHeaderCell>
+            ))}
+          </Table.Row>
+        ))}
+      </Table.Header>
+      <Table.Body>
+        {table.getRowModel().rows.map((row) => {
+          const executionId = getDeploymentExecutionId(row)
+
+          return (
+            <DeploymentTableRow
+              key={row.id}
+              role={executionId ? 'link' : undefined}
+              tabIndex={executionId ? 0 : undefined}
+              className={twMerge(
+                'border-neutral',
+                executionId ? 'cursor-pointer hover:bg-surface-neutral-subtle focus:bg-surface-neutral-subtle' : ''
+              )}
+              onClick={(event) => handleRowClick(event, row)}
+              onKeyDown={(event) => handleRowKeyDown(event, row)}
+            >
+              {row.getVisibleCells().map((cell, i) => (
+                <Table.Cell
+                  key={cell.id}
                   style={{
-                    width: `${header.getSize()}px`,
+                    width: `${cell.column.getSize()}px`,
                   }}
                 >
-                  {header.column.getCanFilter() ? (
-                    header.id === 'auditing_data_origin' ? (
-                      <TableFilterTriggerBy column={header.column} />
-                    ) : (
-                      <TableFilter column={header.column} />
-                    )
-                  ) : header.column.getCanSort() ? (
-                    <button
-                      type="button"
-                      className={twMerge(
-                        'flex items-center gap-1 truncate',
-                        header.column.getCanSort() ? 'cursor-pointer select-none' : ''
-                      )}
-                      onClick={header.column.getToggleSortingHandler()}
-                    >
-                      {flexRender(header.column.columnDef.header, header.getContext())}
-                      {match(header.column.getIsSorted())
-                        .with('asc', () => <Icon className="text-ssm" iconName="arrow-down" />)
-                        .with('desc', () => <Icon className="text-ssm" iconName="arrow-up" />)
-                        .with(false, () => null)
-                        .exhaustive()}
-                    </button>
-                  ) : (
-                    flexRender(header.column.columnDef.header, header.getContext())
-                  )}
-                </Table.ColumnHeaderCell>
+                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                </Table.Cell>
               ))}
-            </Table.Row>
-          ))}
-        </Table.Header>
-        <Table.Body>
-          {table.getRowModel().rows.map((row) => {
-            const executionId = getDeploymentExecutionId(row)
-
-            return (
-              <Table.Row
-                key={row.id}
-                role={executionId ? 'link' : undefined}
-                tabIndex={executionId ? 0 : undefined}
-                className={twMerge(
-                  'h-[68px] divide-x divide-neutral border-neutral',
-                  executionId ? 'cursor-pointer hover:bg-surface-neutral-subtle focus:bg-surface-neutral-subtle' : ''
-                )}
-                onClick={(event) => handleRowClick(event, row)}
-                onKeyDown={(event) => handleRowKeyDown(event, row)}
-              >
-                {row.getVisibleCells().map((cell, i) => (
-                  <Table.Cell
-                    key={cell.id}
-                    style={{
-                      width: `${cell.column.getSize()}px`,
-                    }}
-                  >
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </Table.Cell>
-                ))}
-              </Table.Row>
-            )
-          })}
-        </Table.Body>
-      </Table.Root>
-    </div>
+            </DeploymentTableRow>
+          )
+        })}
+      </Table.Body>
+    </DeploymentTable>
   )
 }
 

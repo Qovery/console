@@ -1,13 +1,12 @@
 import { createFileRoute, useParams } from '@tanstack/react-router'
-import { Suspense } from 'react'
 import {
   ClusterActions,
   ClusterDeploymentList,
-  ClusterDeploymentListSkeleton,
+  ClusterDeploymentListSample,
   useCluster,
   useClusterStatus,
 } from '@qovery/domains/clusters/feature'
-import { Heading, Section } from '@qovery/shared/ui'
+import { Heading, Section, SkeletonSuspense } from '@qovery/shared/ui'
 
 export const Route = createFileRoute('/_authenticated/organization/$organizationId/cluster/$clusterId/deployments/')({
   component: RouteComponent,
@@ -35,9 +34,9 @@ function ClusterDeploymentsPage({ organizationId, clusterId }: { organizationId:
           <hr className="w-full border-neutral" />
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-8 pb-20">
-          <Suspense fallback={<ClusterDeploymentListSkeleton />}>
+          <SkeletonSuspense label="Loading deployments" skeleton={<ClusterDeploymentListSample />}>
             <ClusterDeploymentList organizationId={organizationId} clusterId={clusterId} />
-          </Suspense>
+          </SkeletonSuspense>
         </div>
       </Section>
     </div>
