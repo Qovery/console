@@ -1,0 +1,42 @@
+import { useState } from 'react'
+import { Button, Icon } from '@qovery/shared/ui'
+
+const AGENT_SKILLS_GUIDE = 'https://www.qovery.com/docs/getting-started/quickstart/agent-skills.md'
+
+export function AgentSetupButton({ organizationId }: { organizationId: string }) {
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'manual'>('idle')
+  const prompt = `Set up my coding agent for Qovery organization ${organizationId}. Fetch ${AGENT_SKILLS_GUIDE} and follow the installation instructions for my agent. Stop once the skills are installed.`
+
+  const copyPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(prompt)
+      setCopyState('copied')
+    } catch {
+      setCopyState('manual')
+    }
+  }
+
+  return (
+    <div className="flex max-w-full flex-col items-start gap-2">
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        color="neutral"
+        data-action="org-overview__copy-agent-setup"
+        title="Copy setup instructions for your coding agent"
+        onClick={copyPrompt}
+      >
+        <Icon iconName={copyState === 'copied' ? 'check' : 'robot'} />
+        <span aria-live="polite">{copyState === 'copied' ? 'Paste into your agent' : 'Set up your agent'}</span>
+        {copyState !== 'copied' && <Icon iconName="copy" />}
+      </Button>
+      {copyState === 'manual' && (
+        <div role="status" className="max-w-prose text-sm text-neutral">
+          <p>Copy this prompt and paste it into your agent.</p>
+          <p className="mt-1 select-all break-words rounded border border-neutral p-2">{prompt}</p>
+        </div>
+      )}
+    </div>
+  )
+}
