@@ -20,7 +20,16 @@ jest.mock('@qovery/domains/projects/feature', () => ({
 }))
 
 const slackGetRoutes: Record<string, unknown> = {
-  '/api/v1/org/org-1/installations': [{ id: 'install-1', slack_team_id: 'T1', slack_team_name: 'Test', active: true, error_state: null, created_at: '2026-01-01' }],
+  '/api/v1/org/org-1/installations': [
+    {
+      id: 'install-1',
+      slack_team_id: 'T1',
+      slack_team_name: 'Test',
+      active: true,
+      error_state: null,
+      created_at: '2026-01-01',
+    },
+  ],
   '/api/v1/org/org-1/channels': [
     { id: 'C-alerts', name: 'alerts', is_private: false },
     { id: 'C-general', name: 'general', is_private: false },

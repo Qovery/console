@@ -215,11 +215,7 @@ function NotificationTable({
         <span className="text-base font-medium text-neutral">
           Active notifications ({alertRules.length + webhooks.length})
         </span>
-        <InputSearch
-          placeholder="Search..."
-          className="w-60"
-          onChange={(value) => setSearch(value)}
-        />
+        <InputSearch value={search} placeholder="Search..." className="w-60" onChange={(value) => setSearch(value)} />
       </div>
       <div className="relative">
         <div className="absolute left-0 top-0 z-10 flex h-11 w-[4%] items-center justify-center">
