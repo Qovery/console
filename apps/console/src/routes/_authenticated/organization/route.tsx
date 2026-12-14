@@ -182,7 +182,6 @@ const ENVIRONMENT_TABS: NavigationTab[] = [
   {
     id: 'automation',
     label: 'Automations',
-    isNew: true,
     iconName: 'clock-nine',
     routeId: '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/automation',
   },
