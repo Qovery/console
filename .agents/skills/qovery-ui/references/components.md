@@ -177,6 +177,8 @@ Use `Tooltip` for short supplementary information. Consider an information-icon 
 
 Keep information necessary to complete the task visible. A tooltip should supplement the interface, not conceal essential instructions.
 
+Base predictions and destructive-change warnings on the current configuration and the last saved state. If the outcome varies, state the condition or describe what holds in every supported case.
+
 Use the compound `Callout` components for information that deserves persistent attention:
 
 - `Callout.Root`

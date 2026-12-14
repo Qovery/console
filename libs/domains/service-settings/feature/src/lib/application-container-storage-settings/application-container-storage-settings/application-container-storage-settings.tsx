@@ -1,5 +1,5 @@
 import { useParams } from '@tanstack/react-router'
-import { type ServiceStorageStorageInner } from 'qovery-typescript-axios'
+import { ServiceDeploymentStatusEnum, type ServiceStorageStorageInner } from 'qovery-typescript-axios'
 import { Suspense } from 'react'
 import { match } from 'ts-pattern'
 import { type AnyService, type Application, type Container } from '@qovery/domains/services/data-access'
@@ -28,7 +28,7 @@ const isSupportedService = (service?: AnyService): service is Application | Cont
   service?.serviceType === 'APPLICATION' || service?.serviceType === 'CONTAINER'
 
 interface StorageSettingsInnerContentProps {
-  onOpenStorageModal: (storage?: ServiceStorageStorageInner) => void
+  onOpenStorageModal: (storage?: ServiceStorageStorageInner, isServiceDeployed?: boolean) => void
   onDeleteStorage: (storage: ServiceStorageStorageInner) => void
 }
 
@@ -42,6 +42,9 @@ function StorageSettingsInnerContent({ onOpenStorageModal, onDeleteStorage }: St
   }
 
   const storages = service.storage ?? []
+  const isServiceDeployed =
+    (deploymentStatus.service_deployment_status ?? ServiceDeploymentStatusEnum.NEVER_DEPLOYED) !==
+    ServiceDeploymentStatusEnum.NEVER_DEPLOYED
 
   return storages.length > 0 ? (
     <BlockContent title="Storage" classNameContent="p-0">
@@ -72,7 +75,7 @@ function StorageSettingsInnerContent({ onOpenStorageModal, onDeleteStorage }: St
               color="neutral"
               size="md"
               type="button"
-              onClick={() => onOpenStorageModal(storage)}
+              onClick={() => onOpenStorageModal(storage, isServiceDeployed)}
               iconOnly
             >
               <Icon iconName="gear" iconStyle="regular" />
@@ -116,7 +119,7 @@ export function ApplicationContainerStorageSettings() {
     return null
   }
 
-  const openStorageModal = (storage?: ServiceStorageStorageInner) => {
+  const openStorageModal = (storage?: ServiceStorageStorageInner, isServiceDeployed?: boolean) => {
     if (!isSupportedService(service)) {
       return
     }
@@ -128,6 +131,7 @@ export function ApplicationContainerStorageSettings() {
           projectId={projectId}
           service={service}
           storage={storage}
+          isServiceDeployed={isServiceDeployed}
           onClose={closeModal}
         />
       ),

@@ -29,6 +29,6 @@ tags: [testing, jest, unit-tests, mocking, coverage]
 ## Coverage
 
 - Focus on critical paths and edge cases
-- Test user interactions, not implementation details
+- Test observable behavior. For changed form decisions, exercise the entry point with inputs that expose the regression. Assert what the user sees, submits or keeps. Add a unit test when it isolates a distinct business rule.
 - Ensure error states are covered
 - Cover success, error, and edge states for every business rule you add or change
