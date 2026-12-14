@@ -1,7 +1,7 @@
 import { useParams } from '@tanstack/react-router'
 import posthog from 'posthog-js'
-import { useFeatureFlagEnabled } from 'posthog-js/react'
 import { useEffect, useRef } from 'react'
+import { useOrganizationDomainsAccess } from '@qovery/domains/service-settings/feature'
 import { Button, Heading, Icon, Link, Section } from '@qovery/shared/ui'
 import { useLocalStorage } from '@qovery/shared/util-hooks'
 
@@ -84,10 +84,10 @@ function DomainsGlobe() {
 
 export function SectionDomainsHighlight() {
   const { organizationId = '' } = useParams({ strict: false })
-  const enabled = useFeatureFlagEnabled('organization-domains')
+  const { isAdmin, loading } = useOrganizationDomainsAccess(organizationId)
   const [isVisible, setIsVisible] = useLocalStorage('domains-highlight-visible', true)
 
-  if (!enabled || !isVisible) return null
+  if (loading || !isAdmin || !isVisible) return null
 
   return (
     <Section className="relative min-h-[162px] overflow-hidden rounded-lg border border-neutral bg-surface-neutral p-5">

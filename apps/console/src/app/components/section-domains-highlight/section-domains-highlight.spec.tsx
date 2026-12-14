@@ -1,9 +1,9 @@
-import { useFeatureFlagEnabled } from 'posthog-js/react'
+import { useUserRole } from '@qovery/shared/iam/feature'
 import { renderWithRouter, screen } from '@qovery/shared/util-tests'
 import { SectionDomainsHighlight } from './section-domains-highlight'
 
 jest.unmock('@tanstack/react-router')
-jest.mock('posthog-js/react', () => ({ useFeatureFlagEnabled: jest.fn() }))
+jest.mock('@qovery/shared/iam/feature', () => ({ useUserRole: jest.fn() }))
 
 const renderCard = () =>
   renderWithRouter(<SectionDomainsHighlight />, {
@@ -14,7 +14,9 @@ const renderCard = () =>
 describe('SectionDomainsHighlight', () => {
   beforeEach(() => {
     window.matchMedia = jest.fn().mockReturnValue({ matches: true })
-    jest.mocked(useFeatureFlagEnabled).mockImplementation((flag) => flag === 'organization-domains')
+    jest
+      .mocked(useUserRole)
+      .mockReturnValue({ roles: ['organization:org-1:admin'], isQoveryAdminUser: false, loading: false })
   })
 
   afterEach(() => {
@@ -26,8 +28,12 @@ describe('SectionDomainsHighlight', () => {
     expect(screen.getByRole('link', { name: 'View domains' })).toHaveAttribute('href', '/organization/org-1/domains')
   })
 
-  it('hides the card when Domains is disabled', async () => {
-    jest.mocked(useFeatureFlagEnabled).mockReturnValue(false)
+  it.each([
+    { roles: ['organization:org-1:member'], loading: false },
+    { roles: ['organization:org-2:admin'], loading: false },
+    { roles: ['organization:org-1:admin'], loading: true },
+  ])('hides the card without confirmed access ($roles, loading: $loading)', async ({ roles, loading }) => {
+    jest.mocked(useUserRole).mockReturnValue({ roles, isQoveryAdminUser: false, loading })
     await renderCard()
     expect(screen.queryByText('View domains')).not.toBeInTheDocument()
   })

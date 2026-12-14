@@ -13,7 +13,6 @@ import {
 import { type OrganizationCustomDomainResponse } from 'qovery-typescript-axios'
 import { useEffect, useMemo, useState } from 'react'
 import { P, match } from 'ts-pattern'
-import { useUserRole } from '@qovery/shared/iam/feature'
 import {
   Button,
   Callout,
@@ -41,6 +40,7 @@ import { OrganizationDomainCreateModal } from './organization-domain-create-moda
 import { OrganizationDomainRow } from './organization-domain-row'
 import { OrganizationDomainStatusSummary } from './organization-domain-status'
 import { DOMAIN_DNS_STATUS_DISPLAY } from './organization-domain-status-badge'
+import { useOrganizationDomainsAccess } from './use-organization-domains-access'
 
 const { Table } = TablePrimitives
 
@@ -115,12 +115,7 @@ function OrganizationDomainsSkeletonRows() {
 export function OrganizationDomains() {
   useDocumentTitle('Domains - Organization')
   const { organizationId = '' } = useParams({ strict: false })
-  const { roles, isQoveryAdminUser, loading } = useUserRole()
-  const isAdmin =
-    isQoveryAdminUser ||
-    roles.some(
-      (role) => role === `organization:${organizationId}:admin` || role === `organization:${organizationId}:owner`
-    )
+  const { isAdmin, loading } = useOrganizationDomainsAccess(organizationId)
 
   if (loading)
     return (
