@@ -123,20 +123,32 @@ describe('ApplicationContainerStorageModal', () => {
   })
 
   it('keeps the modal open when the API refuses the change', async () => {
-    mockEditService.mockRejectedValueOnce(new Error('refused'))
+    const refusal = new Error('refused')
+    mockEditService.mockRejectedValueOnce(refusal)
     const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined)
-    const { userEvent } = renderWithProviders(
-      <ApplicationContainerStorageModal {...props} storage={props.service.storage?.[0]} isServiceDeployed />
-    )
+    const storage = props.service.storage?.[0]
 
-    const sizeInput = screen.getByLabelText('Size in GiB')
-    await userEvent.clear(sizeInput)
-    await userEvent.type(sizeInput, '30')
-    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    try {
+      const { userEvent } = renderWithProviders(
+        <ApplicationContainerStorageModal {...props} storage={storage} isServiceDeployed />
+      )
 
-    expect(mockEditService).toHaveBeenCalled()
-    expect(onClose).not.toHaveBeenCalled()
-    consoleError.mockRestore()
+      const sizeInput = screen.getByLabelText('Size in GiB')
+      await userEvent.clear(sizeInput)
+      await userEvent.type(sizeInput, '30')
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+
+      await waitFor(() => expect(consoleError).toHaveBeenCalledWith(refusal))
+      expect(mockEditService).toHaveBeenCalledWith({
+        serviceId: props.service.id,
+        payload: expect.objectContaining({
+          storage: [{ ...storage, size: 30 }],
+        }),
+      })
+      expect(onClose).not.toHaveBeenCalled()
+    } finally {
+      consoleError.mockRestore()
+    }
   })
 
   describe('on a deployed service', () => {
