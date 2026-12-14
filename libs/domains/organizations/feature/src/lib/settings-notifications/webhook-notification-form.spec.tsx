@@ -178,7 +178,7 @@ describe('WebhookNotificationForm', () => {
       expect(screen.getByText('URL or kind changed — please re-enter the secret.')).toBeInTheDocument()
     })
 
-    it('should not send UNCHANGED sentinel when URL changed (forces secret re-entry)', async () => {
+    it('should block submission when URL changed and secret not re-entered', async () => {
       const { ref, userEvent } = renderForm({ editWebhook: mockWebhookWithSecret })
 
       const urlInput = screen.getByLabelText('URL')
@@ -187,11 +187,26 @@ describe('WebhookNotificationForm', () => {
 
       await ref.current!.submit('Updated webhook')
 
+      expect(editWebhookMock).not.toHaveBeenCalled()
+    })
+
+    it('should allow submission when URL changed and secret is re-entered', async () => {
+      const { ref, userEvent } = renderForm({ editWebhook: mockWebhookWithSecret })
+
+      const urlInput = screen.getByLabelText('URL')
+      await userEvent.clear(urlInput)
+      await userEvent.type(urlInput, 'https://new-url.com')
+
+      const secretInput = screen.getByLabelText('Secret')
+      await userEvent.type(secretInput, 'new-secret')
+
+      await ref.current!.submit('Updated webhook')
+
       expect(editWebhookMock).toHaveBeenCalledWith({
         organizationId: 'org-123',
         webhookId: mockWebhookWithSecret.id,
         webhookRequest: expect.objectContaining({
-          target_secret: undefined,
+          target_secret: 'new-secret',
         }),
       })
     })

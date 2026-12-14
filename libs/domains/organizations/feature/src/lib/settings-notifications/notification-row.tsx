@@ -1,13 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { type EnvironmentModeEnum } from 'qovery-typescript-axios'
 import { useState } from 'react'
-import { EnvironmentMode } from '@qovery/domains/environments/feature'
 import { slackBot } from '@qovery/shared/slack-bot/data-access'
 import {
   Badge,
   Button,
   Checkbox,
   DropdownMenu,
+  EnvironmentMode,
   Icon,
   Tooltip,
   Truncate,

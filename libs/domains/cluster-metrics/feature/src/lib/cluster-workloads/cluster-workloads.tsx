@@ -3,9 +3,17 @@ import { useNavigate } from '@tanstack/react-router'
 import { type EnvironmentModeEnum, type ServiceLightResponse } from 'qovery-typescript-axios'
 import { Fragment, type KeyboardEvent, useMemo, useState } from 'react'
 import { useServicesCluster } from '@qovery/domains/clusters/feature'
-import { EnvironmentMode } from '@qovery/domains/environments/feature'
 import { ServiceAvatar } from '@qovery/domains/services/feature'
-import { Heading, Icon, Link, ProgressBar, Skeleton, TablePrimitives, Tooltip } from '@qovery/shared/ui'
+import {
+  EnvironmentMode,
+  Heading,
+  Icon,
+  Link,
+  ProgressBar,
+  Skeleton,
+  TablePrimitives,
+  Tooltip,
+} from '@qovery/shared/ui'
 import {
   calculatePercentage,
   formatNumber,
