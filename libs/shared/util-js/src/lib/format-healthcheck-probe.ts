@@ -63,7 +63,7 @@ export function formatHealthcheckProbe(
     }
   } else {
     const command = parseHealthcheckCommand(currentProbeType['command'])
-    if (!command) {
+    if (!command?.[0]?.trim()) {
       return undefined
     }
 

@@ -66,6 +66,29 @@ describe('ApplicationContainerHealthchecksForm', () => {
     expect(screen.queryByTestId('input-startup-probe-port')).not.toBeInTheDocument()
   })
 
+  it.each(['', '   ', '[]', '[""]', '["  ", "arg"]'])('requires an executable for command "%s"', async (value) => {
+    const onSubmit = jest.fn()
+    const { userEvent } = renderWithProviders(<Wrapper startupType={ProbeTypeEnum.EXEC} onSubmit={onSubmit} />)
+    const input = screen.getByTestId('input-startup-probe-command')
+    const save = screen.getByRole('button', { name: 'Save' })
+
+    if (value) {
+      await userEvent.click(input)
+      await userEvent.paste(value)
+    }
+    await userEvent.click(save)
+
+    expect(await screen.findByText('Command is required.')).toBeInTheDocument()
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    await userEvent.clear(input)
+    await userEvent.type(input, 'true')
+    await userEvent.click(save)
+
+    expect(screen.queryByText('Command is required.')).not.toBeInTheDocument()
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+  })
+
   it.each(['liveness', 'readiness', 'startup'])(
     'blocks malformed JSON until the %s exec command is corrected',
     async (probe) => {

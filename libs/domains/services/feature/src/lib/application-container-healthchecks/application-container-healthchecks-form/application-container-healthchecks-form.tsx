@@ -188,7 +188,14 @@ export function ApplicationContainerHealthchecksForm({ ports = [] }: Application
           `input-${testId}-command`,
           type === ProbeTypeEnum.EXEC,
           {
-            validate: (value) => parseHealthcheckCommand(value) !== undefined || 'Enter a valid JSON array of strings.',
+            validate: (value) => {
+              const command = parseHealthcheckCommand(value)
+              if (!command) {
+                return 'Enter a valid JSON array of strings.'
+              }
+
+              return Boolean(command[0]?.trim()) || 'Command is required.'
+            },
           }
         )
       )
