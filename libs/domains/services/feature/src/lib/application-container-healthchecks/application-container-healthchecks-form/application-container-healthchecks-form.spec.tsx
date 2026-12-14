@@ -3,8 +3,15 @@ import { ProbeTypeEnum } from '@qovery/shared/enums'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { ApplicationContainerHealthchecksForm } from './application-container-healthchecks-form'
 
-function Wrapper({ startupType = ProbeTypeEnum.NONE }: { startupType?: ProbeTypeEnum }) {
+function Wrapper({
+  startupType = ProbeTypeEnum.NONE,
+  onSubmit = jest.fn(),
+}: {
+  startupType?: ProbeTypeEnum
+  onSubmit?: () => void
+}) {
   const methods = useForm({
+    mode: 'onChange',
     defaultValues: {
       startup_probe: {
         current_type: startupType,
@@ -25,7 +32,10 @@ function Wrapper({ startupType = ProbeTypeEnum.NONE }: { startupType?: ProbeType
 
   return (
     <FormProvider {...methods}>
-      <ApplicationContainerHealthchecksForm ports={[8080]} />
+      <form onSubmit={methods.handleSubmit(onSubmit)}>
+        <ApplicationContainerHealthchecksForm ports={[8080]} />
+        <button type="submit">Save</button>
+      </form>
     </FormProvider>
   )
 }
@@ -55,4 +65,29 @@ describe('ApplicationContainerHealthchecksForm', () => {
     expect(screen.getByTestId('input-startup-probe-fail-threshold')).toBeInTheDocument()
     expect(screen.queryByTestId('input-startup-probe-port')).not.toBeInTheDocument()
   })
+
+  it.each(['liveness', 'readiness', 'startup'])(
+    'blocks malformed JSON until the %s exec command is corrected',
+    async (probe) => {
+      const onSubmit = jest.fn()
+      const { userEvent } = renderWithProviders(<Wrapper onSubmit={onSubmit} />)
+      await userEvent.selectOptions(screen.getByTestId(`input-${probe}-probe-current-type`), ProbeTypeEnum.EXEC)
+      const input = screen.getByTestId(`input-${probe}-probe-command`)
+      const save = screen.getByRole('button', { name: 'Save' })
+
+      await userEvent.click(input)
+      await userEvent.paste('["cat", "/tmp/healthy"')
+      await userEvent.click(save)
+
+      expect(await screen.findByText('Enter a valid JSON array of strings.')).toBeInTheDocument()
+      expect(onSubmit).not.toHaveBeenCalled()
+
+      await userEvent.clear(input)
+      await userEvent.type(input, 'cat "/tmp/health check"')
+      await userEvent.click(save)
+
+      expect(screen.queryByText('Enter a valid JSON array of strings.')).not.toBeInTheDocument()
+      expect(onSubmit).toHaveBeenCalledTimes(1)
+    }
+  )
 })

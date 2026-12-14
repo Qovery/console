@@ -1,25 +1,27 @@
 import { type Probe } from 'qovery-typescript-axios'
 import { ProbeTypeEnum } from '@qovery/shared/enums'
+import { parseCmd } from './parse-cmd'
 
-// The exec command field is a plain text input, so it may contain either a JSON array
-// (e.g. `["cat", "/tmp/healthy"]`) or a plain shell-like command (e.g. `cat /tmp/healthy`).
-function parseCommand(command: string): string[] {
-  const trimmed = command.trim()
-
-  if (trimmed.length === 0) {
+export function parseHealthcheckCommand(command: unknown): string[] | undefined {
+  if (command == null) {
     return []
   }
 
-  try {
-    const parsed = JSON.parse(trimmed)
-    if (Array.isArray(parsed)) {
-      return parsed
+  let args = command
+  if (typeof command === 'string') {
+    const trimmed = command.trim()
+    if (!trimmed.startsWith('[')) {
+      return parseCmd(trimmed)
     }
-  } catch {
-    // Not a JSON array, fall back to splitting on whitespace below.
+
+    try {
+      args = JSON.parse(trimmed)
+    } catch {
+      return undefined
+    }
   }
 
-  return trimmed.split(/\s+/)
+  return Array.isArray(args) && args.every((arg) => typeof arg === 'string') ? args : undefined
 }
 
 export function formatHealthcheckProbe(
@@ -60,13 +62,12 @@ export function formatHealthcheckProbe(
       },
     }
   } else {
-    const command = currentProbeType['command']
-
-    dataType = {
-      [type]: {
-        command: Array.isArray(command) ? command : parseCommand(`${command ?? ''}`),
-      },
+    const command = parseHealthcheckCommand(currentProbeType['command'])
+    if (!command) {
+      return undefined
     }
+
+    dataType = { [type]: { command } }
   }
 
   return {

@@ -41,49 +41,22 @@ describe('formatHealthcheckProbe', () => {
     })
   })
 
-  it('formats an exec probe with a JSON array command', () => {
-    const result = formatHealthcheckProbe(
-      {
-        current_type: ProbeTypeEnum.EXEC,
-        type: {
-          exec: {
-            command: '["cat", "/tmp/healthy"]',
-          },
-        },
-      },
-      8080
-    )
+  it.each([
+    { command: '["cat", "/tmp/healthy"]', expected: ['cat', '/tmp/healthy'] },
+    { command: 'cat /tmp/healthy', expected: ['cat', '/tmp/healthy'] },
+    { command: 'cat "/tmp/health check"', expected: ['cat', '/tmp/health check'] },
+    { command: 'sh -c "test -f /tmp/healthy"', expected: ['sh', '-c', 'test -f /tmp/healthy'] },
+    { command: ['cat', '/tmp/health check'], expected: ['cat', '/tmp/health check'] },
+    { command: undefined, expected: [] },
+  ])('formats exec command $command', ({ command, expected }) => {
+    const result = formatHealthcheckProbe({ current_type: ProbeTypeEnum.EXEC, type: { exec: { command } } }, 8080)
 
-    expect(result?.type).toEqual({ exec: { command: ['cat', '/tmp/healthy'] } })
+    expect(result?.type).toEqual({ exec: { command: expected } })
   })
 
-  it('formats an exec probe with a plain-text command instead of throwing', () => {
-    const result = formatHealthcheckProbe(
-      {
-        current_type: ProbeTypeEnum.EXEC,
-        type: {
-          exec: {
-            command: 'cat /tmp/healthy',
-          },
-        },
-      },
-      8080
-    )
-
-    expect(result?.type).toEqual({ exec: { command: ['cat', '/tmp/healthy'] } })
-  })
-
-  it('formats an exec probe with an empty command', () => {
-    const result = formatHealthcheckProbe(
-      {
-        current_type: ProbeTypeEnum.EXEC,
-        type: {
-          exec: {},
-        },
-      },
-      8080
-    )
-
-    expect(result?.type).toEqual({ exec: { command: [] } })
+  it.each(['  ["cat", "/tmp/healthy"', '["cat", 42]'])('rejects invalid exec command %s', (command) => {
+    expect(
+      formatHealthcheckProbe({ current_type: ProbeTypeEnum.EXEC, type: { exec: { command } } }, 8080)
+    ).toBeUndefined()
   })
 })
