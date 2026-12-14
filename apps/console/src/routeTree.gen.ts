@@ -44,6 +44,7 @@ import { Route as AuthenticatedOrganizationOrganizationIdSettingsInvoicesRouteIm
 import { Route as AuthenticatedOrganizationOrganizationIdSettingsHelmRepositoriesRouteImport } from './routes/_authenticated/organization/$organizationId/settings/helm-repositories'
 import { Route as AuthenticatedOrganizationOrganizationIdSettingsGitRepositoryAccessRouteImport } from './routes/_authenticated/organization/$organizationId/settings/git-repository-access'
 import { Route as AuthenticatedOrganizationOrganizationIdSettingsGeneralRouteImport } from './routes/_authenticated/organization/$organizationId/settings/general'
+import { Route as AuthenticatedOrganizationOrganizationIdSettingsEmailPreferencesRouteImport } from './routes/_authenticated/organization/$organizationId/settings/email-preferences'
 import { Route as AuthenticatedOrganizationOrganizationIdSettingsDangerZoneRouteImport } from './routes/_authenticated/organization/$organizationId/settings/danger-zone'
 import { Route as AuthenticatedOrganizationOrganizationIdSettingsContainerRegistriesRouteImport } from './routes/_authenticated/organization/$organizationId/settings/container-registries'
 import { Route as AuthenticatedOrganizationOrganizationIdSettingsCloudCredentialsRouteImport } from './routes/_authenticated/organization/$organizationId/settings/cloud-credentials'
@@ -480,6 +481,15 @@ const AuthenticatedOrganizationOrganizationIdSettingsGeneralRoute =
     getParentRoute: () =>
       AuthenticatedOrganizationOrganizationIdSettingsRouteRoute,
   } as any)
+const AuthenticatedOrganizationOrganizationIdSettingsEmailPreferencesRoute =
+  AuthenticatedOrganizationOrganizationIdSettingsEmailPreferencesRouteImport.update(
+    {
+      id: '/email-preferences',
+      path: '/email-preferences',
+      getParentRoute: () =>
+        AuthenticatedOrganizationOrganizationIdSettingsRouteRoute,
+    } as any,
+  )
 const AuthenticatedOrganizationOrganizationIdSettingsDangerZoneRoute =
   AuthenticatedOrganizationOrganizationIdSettingsDangerZoneRouteImport.update({
     id: '/danger-zone',
@@ -2331,6 +2341,7 @@ export interface FileRoutesByFullPath {
   '/organization/$organizationId/settings/cloud-credentials': typeof AuthenticatedOrganizationOrganizationIdSettingsCloudCredentialsRoute
   '/organization/$organizationId/settings/container-registries': typeof AuthenticatedOrganizationOrganizationIdSettingsContainerRegistriesRoute
   '/organization/$organizationId/settings/danger-zone': typeof AuthenticatedOrganizationOrganizationIdSettingsDangerZoneRoute
+  '/organization/$organizationId/settings/email-preferences': typeof AuthenticatedOrganizationOrganizationIdSettingsEmailPreferencesRoute
   '/organization/$organizationId/settings/general': typeof AuthenticatedOrganizationOrganizationIdSettingsGeneralRoute
   '/organization/$organizationId/settings/git-repository-access': typeof AuthenticatedOrganizationOrganizationIdSettingsGitRepositoryAccessRoute
   '/organization/$organizationId/settings/helm-repositories': typeof AuthenticatedOrganizationOrganizationIdSettingsHelmRepositoriesRoute
@@ -2568,6 +2579,7 @@ export interface FileRoutesByTo {
   '/organization/$organizationId/settings/cloud-credentials': typeof AuthenticatedOrganizationOrganizationIdSettingsCloudCredentialsRoute
   '/organization/$organizationId/settings/container-registries': typeof AuthenticatedOrganizationOrganizationIdSettingsContainerRegistriesRoute
   '/organization/$organizationId/settings/danger-zone': typeof AuthenticatedOrganizationOrganizationIdSettingsDangerZoneRoute
+  '/organization/$organizationId/settings/email-preferences': typeof AuthenticatedOrganizationOrganizationIdSettingsEmailPreferencesRoute
   '/organization/$organizationId/settings/general': typeof AuthenticatedOrganizationOrganizationIdSettingsGeneralRoute
   '/organization/$organizationId/settings/git-repository-access': typeof AuthenticatedOrganizationOrganizationIdSettingsGitRepositoryAccessRoute
   '/organization/$organizationId/settings/helm-repositories': typeof AuthenticatedOrganizationOrganizationIdSettingsHelmRepositoriesRoute
@@ -2796,6 +2808,7 @@ export interface FileRoutesById {
   '/_authenticated/organization/$organizationId/settings/cloud-credentials': typeof AuthenticatedOrganizationOrganizationIdSettingsCloudCredentialsRoute
   '/_authenticated/organization/$organizationId/settings/container-registries': typeof AuthenticatedOrganizationOrganizationIdSettingsContainerRegistriesRoute
   '/_authenticated/organization/$organizationId/settings/danger-zone': typeof AuthenticatedOrganizationOrganizationIdSettingsDangerZoneRoute
+  '/_authenticated/organization/$organizationId/settings/email-preferences': typeof AuthenticatedOrganizationOrganizationIdSettingsEmailPreferencesRoute
   '/_authenticated/organization/$organizationId/settings/general': typeof AuthenticatedOrganizationOrganizationIdSettingsGeneralRoute
   '/_authenticated/organization/$organizationId/settings/git-repository-access': typeof AuthenticatedOrganizationOrganizationIdSettingsGitRepositoryAccessRoute
   '/_authenticated/organization/$organizationId/settings/helm-repositories': typeof AuthenticatedOrganizationOrganizationIdSettingsHelmRepositoriesRoute
@@ -3043,6 +3056,7 @@ export interface FileRouteTypes {
     | '/organization/$organizationId/settings/cloud-credentials'
     | '/organization/$organizationId/settings/container-registries'
     | '/organization/$organizationId/settings/danger-zone'
+    | '/organization/$organizationId/settings/email-preferences'
     | '/organization/$organizationId/settings/general'
     | '/organization/$organizationId/settings/git-repository-access'
     | '/organization/$organizationId/settings/helm-repositories'
@@ -3280,6 +3294,7 @@ export interface FileRouteTypes {
     | '/organization/$organizationId/settings/cloud-credentials'
     | '/organization/$organizationId/settings/container-registries'
     | '/organization/$organizationId/settings/danger-zone'
+    | '/organization/$organizationId/settings/email-preferences'
     | '/organization/$organizationId/settings/general'
     | '/organization/$organizationId/settings/git-repository-access'
     | '/organization/$organizationId/settings/helm-repositories'
@@ -3507,6 +3522,7 @@ export interface FileRouteTypes {
     | '/_authenticated/organization/$organizationId/settings/cloud-credentials'
     | '/_authenticated/organization/$organizationId/settings/container-registries'
     | '/_authenticated/organization/$organizationId/settings/danger-zone'
+    | '/_authenticated/organization/$organizationId/settings/email-preferences'
     | '/_authenticated/organization/$organizationId/settings/general'
     | '/_authenticated/organization/$organizationId/settings/git-repository-access'
     | '/_authenticated/organization/$organizationId/settings/helm-repositories'
@@ -3959,6 +3975,13 @@ declare module '@tanstack/react-router' {
       path: '/general'
       fullPath: '/organization/$organizationId/settings/general'
       preLoaderRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsGeneralRouteImport
+      parentRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsRouteRoute
+    }
+    '/_authenticated/organization/$organizationId/settings/email-preferences': {
+      id: '/_authenticated/organization/$organizationId/settings/email-preferences'
+      path: '/email-preferences'
+      fullPath: '/organization/$organizationId/settings/email-preferences'
+      preLoaderRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsEmailPreferencesRouteImport
       parentRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsRouteRoute
     }
     '/_authenticated/organization/$organizationId/settings/danger-zone': {
@@ -5587,6 +5610,7 @@ interface AuthenticatedOrganizationOrganizationIdSettingsRouteRouteChildren {
   AuthenticatedOrganizationOrganizationIdSettingsCloudCredentialsRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsCloudCredentialsRoute
   AuthenticatedOrganizationOrganizationIdSettingsContainerRegistriesRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsContainerRegistriesRoute
   AuthenticatedOrganizationOrganizationIdSettingsDangerZoneRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsDangerZoneRoute
+  AuthenticatedOrganizationOrganizationIdSettingsEmailPreferencesRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsEmailPreferencesRoute
   AuthenticatedOrganizationOrganizationIdSettingsGeneralRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsGeneralRoute
   AuthenticatedOrganizationOrganizationIdSettingsGitRepositoryAccessRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsGitRepositoryAccessRoute
   AuthenticatedOrganizationOrganizationIdSettingsHelmRepositoriesRoute: typeof AuthenticatedOrganizationOrganizationIdSettingsHelmRepositoriesRoute
@@ -5638,6 +5662,8 @@ const AuthenticatedOrganizationOrganizationIdSettingsRouteRouteChildren: Authent
       AuthenticatedOrganizationOrganizationIdSettingsContainerRegistriesRoute,
     AuthenticatedOrganizationOrganizationIdSettingsDangerZoneRoute:
       AuthenticatedOrganizationOrganizationIdSettingsDangerZoneRoute,
+    AuthenticatedOrganizationOrganizationIdSettingsEmailPreferencesRoute:
+      AuthenticatedOrganizationOrganizationIdSettingsEmailPreferencesRoute,
     AuthenticatedOrganizationOrganizationIdSettingsGeneralRoute:
       AuthenticatedOrganizationOrganizationIdSettingsGeneralRoute,
     AuthenticatedOrganizationOrganizationIdSettingsGitRepositoryAccessRoute:

@@ -102,7 +102,14 @@ export function NotificationSheet({
             </Button>
           </header>
 
-          <div className="flex flex-1 flex-col overflow-auto px-5 pb-5">
+          <div
+            className="flex flex-1 flex-col overflow-auto px-5 pb-5"
+            onScroll={() => {
+              if (document.activeElement instanceof HTMLElement) {
+                document.activeElement.blur()
+              }
+            }}
+          >
             <NotificationSection title="Notification settings">
               <InputText
                 label="Notification name"

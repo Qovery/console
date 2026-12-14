@@ -84,6 +84,12 @@ function RouteComponent() {
     icon: 'bell' as const,
   }
 
+  const emailPreferencesLink = {
+    title: 'Email preferences',
+    to: `${pathSettings}/email-preferences`,
+    icon: 'envelope' as const,
+  }
+
   // Policy tokens, the Copilot, skills, skill presets, agent activity and the Agent Tasks pages live
   // in the Agents tab. Their old settings paths redirect there.
   const apiTokenLink = {
@@ -109,6 +115,7 @@ function RouteComponent() {
     cloudCredentialsLink,
     gitRepositoriesAccessLink,
     notificationsLink,
+    emailPreferencesLink,
     apiTokenLink,
     ...(isOrganizationAdmin ? [dangerZoneLink] : []),
   ]

@@ -1,6 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { type EnvironmentModeEnum } from 'qovery-typescript-axios'
 import { useState } from 'react'
 import { slackBot } from '@qovery/shared/slack-bot/data-access'
+import { EnvironmentMode } from '@qovery/domains/environments/feature'
 import {
   Badge,
   Button,
@@ -30,26 +32,15 @@ import {
 
 const ENV_TYPE_SET = new Set<string>(ENV_TYPES)
 
-const ENV_TYPE_BADGE: Record<string, { letter: string; color: 'red' | 'neutral' | 'purple' }> = {
-  PRODUCTION: { letter: 'P', color: 'red' },
-  STAGING: { letter: 'S', color: 'neutral' },
-  DEVELOPMENT: { letter: 'D', color: 'neutral' },
-  PREVIEW: { letter: 'E', color: 'purple' },
+function isEnvType(value: string): value is keyof typeof EnvironmentModeEnum {
+  return ENV_TYPE_SET.has(value)
 }
 
 function FilterLabel({ filter }: { filter: string }) {
-  const envBadge = ENV_TYPE_SET.has(filter) ? ENV_TYPE_BADGE[filter] : undefined
-  if (envBadge) {
+  if (isEnvType(filter)) {
     return (
       <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-neutral">
-        <Badge
-          size="sm"
-          variant="outline"
-          color={envBadge.color}
-          className="h-4 w-4 justify-center rounded p-0 font-semibold"
-        >
-          {envBadge.letter}
-        </Badge>
+        <EnvironmentMode mode={filter} variant="shrink" size="sm" />
         {upperCaseFirstLetter(filter.toLowerCase())}
       </span>
     )

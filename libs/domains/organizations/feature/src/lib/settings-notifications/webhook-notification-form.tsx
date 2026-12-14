@@ -58,7 +58,8 @@ export const WebhookNotificationForm = forwardRef<
 
   const hasWebhookEvents =
     webhookEvents.failure || webhookEvents.started || webhookEvents.cancelled || webhookEvents.successful
-  const canSubmit = webhookUrl.trim() !== '' && hasWebhookEvents
+  const secretRequired = webhookConnectionChanged && !!editWebhook?.target_secret_set && webhookSecret.trim() === ''
+  const canSubmit = webhookUrl.trim() !== '' && hasWebhookEvents && !secretRequired
   const saving = isLoadingCreateWebhook || isLoadingEditWebhook
 
   useEffect(() => {

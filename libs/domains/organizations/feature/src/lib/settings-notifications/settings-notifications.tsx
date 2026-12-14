@@ -4,10 +4,10 @@ import posthog from 'posthog-js'
 import { type Dispatch, type SetStateAction, useMemo, useState } from 'react'
 import { useClusters } from '@qovery/domains/clusters/feature'
 import { useProjects } from '@qovery/domains/projects/feature'
-import { EmailPreferencesPanel, usePricingClient } from '@qovery/shared/billing/feature'
 import { SettingsHeading } from '@qovery/shared/console-shared'
 import {
   Button,
+  Callout,
   Checkbox,
   DropdownMenu,
   EmptyState,
@@ -183,9 +183,11 @@ function NotificationTable({
   return (
     <div className="flex flex-col gap-4">
       {(isErrorWebhooks || isErrorAlertRules) && (
-        <div className="flex items-center gap-2 rounded border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm">
-          <Icon iconName="triangle-exclamation" className="text-yellow-600" />
-          <span className="flex-1">
+        <Callout.Root color="yellow">
+          <Callout.Icon>
+            <Icon iconName="triangle-exclamation" />
+          </Callout.Icon>
+          <Callout.Text>
             {isErrorWebhooks && isErrorAlertRules
               ? 'Failed to load notifications.'
               : isErrorWebhooks
@@ -193,7 +195,7 @@ function NotificationTable({
                   ? 'Failed to load webhook notifications. Showing Slack notifications only.'
                   : 'Failed to load webhook notifications.'
                 : 'Failed to load Slack notifications. Showing webhook notifications only.'}
-          </span>
+          </Callout.Text>
           <Button
             type="button"
             size="xs"
@@ -207,7 +209,7 @@ function NotificationTable({
             <Icon iconName="arrow-rotate-right" />
             Retry
           </Button>
-        </div>
+        </Callout.Root>
       )}
       <div className="flex items-center justify-between">
         <span className="text-base font-medium text-neutral">
@@ -217,7 +219,6 @@ function NotificationTable({
           placeholder="Search..."
           className="w-60"
           onChange={(value) => setSearch(value)}
-          isEmpty={search.trim().length > 0 && notifications.length === 0}
         />
       </div>
       <div className="relative">
@@ -331,7 +332,6 @@ export function SettingsNotifications() {
     open: false,
   })
   const [filter, setFilter] = useState<TableFilterProps[]>([])
-  const pricingClient = usePricingClient()
 
   const addToSlack = () => {
     if (!SLACK_BOT_API_URL) return
@@ -382,7 +382,6 @@ export function SettingsNotifications() {
               setFilter={setFilter}
               onEditNotification={(n) => setSheetState({ open: true, edit: n })}
             />
-            <EmailPreferencesPanel organizationId={organizationId} client={pricingClient} />
           </div>
         </div>
       </Section>
