@@ -628,6 +628,7 @@ export function CreateUpdateVariableModal(props: CreateUpdateVariableModalProps)
           { scope: 'HELM' },
           { scope: 'TERRAFORM' },
           { scope: 'AGENTIC_WORKFLOW' },
+          { scope: 'BUILD' },
           () => {
             if ('serviceId' in props) {
               return props.serviceId
