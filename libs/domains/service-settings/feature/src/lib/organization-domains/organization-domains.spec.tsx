@@ -13,6 +13,8 @@ let mockSearch: {
   projectId?: string
   environmentId?: string
   status?: string
+  sortBy?: string
+  sortOrder?: string
 } = {}
 const mockSearchListeners = new Set<() => void>()
 const mockNavigate = jest.fn()
@@ -54,8 +56,10 @@ let mockIsCheckingDns = false
 let mockDnsRefreshFailed = false
 let mockDnsStatuses = new Map<string, { status: string; details: string[] }>()
 const mockDnsStatusesOptions = jest.fn()
+const mockDnsStatusesFilters = jest.fn()
 jest.mock('../hooks/use-organization-domain-dns-statuses/use-organization-domain-dns-statuses', () => ({
-  useOrganizationDomainDnsStatuses: (_filters: unknown, options: unknown) => {
+  useOrganizationDomainDnsStatuses: (filters: unknown, options: unknown) => {
+    mockDnsStatusesFilters(filters)
     mockDnsStatusesOptions(options)
     return {
       getStatus: ({ environment_id, domain }: OrganizationCustomDomainResponse) =>
@@ -318,6 +322,88 @@ it('filters from the column headers and clears the environment when changing pro
   expect(mockList.mock.lastCall[0]).toEqual(
     expect.arrayContaining([expect.objectContaining({ projectId: undefined, environmentId: undefined, page: 1 })])
   )
+})
+
+it('sorts by domain name A to Z by default, for the list and its DNS checks', () => {
+  renderWithProviders(<OrganizationDomainsContent />)
+  expect(mockList.mock.lastCall[0]).toEqual(
+    expect.arrayContaining([expect.objectContaining({ sortBy: 'DOMAIN', sortOrder: 'ASC' })])
+  )
+  expect(mockDnsStatusesFilters).toHaveBeenLastCalledWith(
+    expect.objectContaining({ sortBy: 'DOMAIN', sortOrder: 'ASC' })
+  )
+  expect(screen.getByRole('columnheader', { name: /Domain/ })).toHaveAttribute('aria-sort', 'ascending')
+  expect(screen.getByRole('columnheader', { name: /Project/ })).toHaveAttribute('aria-sort', 'none')
+  for (const name of ['Status', 'Routes', 'Actions']) {
+    expect(screen.getByRole('columnheader', { name: new RegExp(name) })).not.toHaveAttribute('aria-sort')
+  }
+})
+
+it('toggles the sort from the column headers, from the first page, and keeps it in the URL', async () => {
+  mockSearch = { page: 3 }
+  const { userEvent } = renderWithProviders(<OrganizationDomainsContent />)
+  const domainHeader = () => screen.getByRole('columnheader', { name: /Domain/ })
+
+  await userEvent.click(within(domainHeader()).getByRole('button', { name: 'Domain' }))
+  expect(mockNavigate).toHaveBeenLastCalledWith(expect.objectContaining({ replace: true }))
+  expect(mockSearch).toEqual({ page: 1, sortOrder: 'DESC' })
+  expect(domainHeader()).toHaveAttribute('aria-sort', 'descending')
+  expect(mockList.mock.lastCall[0]).toEqual(
+    expect.arrayContaining([expect.objectContaining({ sortBy: 'DOMAIN', sortOrder: 'DESC', page: 1 })])
+  )
+  await userEvent.click(within(domainHeader()).getByRole('button', { name: 'Domain' }))
+  expect(mockSearch).toEqual({ page: 1 })
+
+  // Another column starts ascending, then toggles.
+  await userEvent.click(screen.getByRole('button', { name: 'Sort by Project' }))
+  expect(mockSearch).toEqual({ page: 1, sortBy: 'PROJECT' })
+  expect(screen.getByRole('columnheader', { name: /Project/ })).toHaveAttribute('aria-sort', 'ascending')
+  expect(domainHeader()).toHaveAttribute('aria-sort', 'none')
+  await userEvent.click(screen.getByRole('button', { name: 'Sort by Project' }))
+  expect(mockSearch).toEqual({ page: 1, sortBy: 'PROJECT', sortOrder: 'DESC' })
+  expect(mockDnsStatusesFilters).toHaveBeenLastCalledWith(
+    expect.objectContaining({ sortBy: 'PROJECT', sortOrder: 'DESC', page: 1 })
+  )
+
+  // The environment is sortable even before a project is chosen to filter it.
+  expect(screen.getByRole('button', { name: 'Environment' })).toBeDisabled()
+  await userEvent.click(screen.getByRole('button', { name: 'Sort by Environment' }))
+  expect(mockSearch).toEqual({ page: 1, sortBy: 'ENVIRONMENT' })
+})
+
+it('reads the sort from the URL', () => {
+  mockSearch = { sortBy: 'ENVIRONMENT', sortOrder: 'DESC' }
+  renderWithProviders(<OrganizationDomainsContent />)
+  expect(mockList.mock.lastCall[0]).toEqual(
+    expect.arrayContaining([expect.objectContaining({ sortBy: 'ENVIRONMENT', sortOrder: 'DESC' })])
+  )
+  expect(screen.getByRole('columnheader', { name: /Environment/ })).toHaveAttribute('aria-sort', 'descending')
+})
+
+it('keeps filtering and searching with any sort', async () => {
+  mockSearch = { sortBy: 'PROJECT', sortOrder: 'DESC' }
+  const { userEvent } = renderWithProviders(<OrganizationDomainsContent />)
+  await userEvent.click(screen.getByRole('button', { name: 'Project' }))
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Project one' }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'Search domains' }), 'app')
+  await waitFor(() =>
+    expect(mockList.mock.lastCall[0]).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ projectId: 'project-1', search: 'app', sortBy: 'PROJECT', sortOrder: 'DESC' }),
+      ])
+    )
+  )
+  expect(mockSearch).toEqual(expect.objectContaining({ sortBy: 'PROJECT', sortOrder: 'DESC' }))
+})
+
+it('selects all without changing the sort, and clears the selection when sorting', async () => {
+  const { userEvent } = renderWithProviders(<OrganizationDomainsContent />)
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Select all domains on this page' }))
+  expect(mockNavigate).not.toHaveBeenCalled()
+  expect(screen.getByText('1 selected domain')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Domain' }))
+  expect(screen.queryByRole('region', { name: 'Selected domain actions' })).not.toBeInTheDocument()
+  expect(screen.getByRole('checkbox', { name: 'Select app.example.com' })).not.toBeChecked()
 })
 
 it('keeps the header filters available when there are no matching domains', () => {

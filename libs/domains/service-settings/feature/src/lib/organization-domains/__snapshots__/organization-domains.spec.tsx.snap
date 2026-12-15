@@ -72,7 +72,7 @@ exports[`renders the domains list 1`] = `
                       class="w-[140px]"
                     />
                     <col
-                      class="w-[180px]"
+                      class="w-[200px]"
                     />
                     <col
                       class="w-[200px]"
@@ -89,7 +89,8 @@ exports[`renders the domains list 1`] = `
                       class="text-xs"
                     >
                       <th
-                        class="h-11 border-neutral px-4 text-left font-code border-r font-medium text-neutral-subtle last:border-r-0"
+                        aria-sort="ascending"
+                        class="h-11 border-neutral px-4 text-left font-code group border-r font-medium text-neutral-subtle last:border-r-0"
                       >
                         <div
                           class="flex items-center gap-3"
@@ -103,81 +104,124 @@ exports[`renders the domains list 1`] = `
                             type="button"
                             value="on"
                           />
-                          Domain
-                        </div>
-                      </th>
-                      <th
-                        class="h-11 border-neutral px-4 text-left font-code border-r font-medium text-neutral-subtle last:border-r-0"
-                      >
-                        <div
-                          class="relative inline-block"
-                        >
                           <button
-                            aria-expanded="false"
-                            aria-haspopup="dialog"
-                            class="inline-flex items-center shrink-0 font-medium transition-[background-color,transform] active:scale-[0.97] disabled:scale-100 disabled:pointer-events-none disabled:border disabled:border-neutral disabled:text-neutral-disabled disabled:bg-surface-neutral-component focus-visible:[&:not(:active)]:outline-2 outline-0 select-none touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-y-2 [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:content-[''] outline-neutral-strong h-7 px-2 gap-x-1 rounded bg-surface-neutral-component hover:bg-surface-neutral-componentHover text-neutral whitespace-nowrap text-xs"
-                            data-state="closed"
-                            disabled=""
+                            class="flex cursor-pointer select-none items-center gap-1"
                             type="button"
                           >
-                            Status
+                            Domain
                             <i
                               aria-hidden="true"
-                              class="fa-regular fa-chevron-down "
+                              class="fa-regular fa-arrow-down text-xs"
                             />
                           </button>
                         </div>
                       </th>
                       <th
-                        class="h-11 border-neutral px-4 text-left font-code border-r font-medium text-neutral-subtle last:border-r-0"
+                        class="h-11 border-neutral px-4 text-left font-code group border-r font-medium text-neutral-subtle last:border-r-0"
                       >
                         <div
-                          class="relative inline-block"
+                          class="flex items-center gap-1"
                         >
+                          <div
+                            class="relative inline-block"
+                          >
+                            <button
+                              aria-expanded="false"
+                              aria-haspopup="dialog"
+                              class="inline-flex items-center shrink-0 font-medium transition-[background-color,transform] active:scale-[0.97] disabled:scale-100 disabled:pointer-events-none disabled:border disabled:border-neutral disabled:text-neutral-disabled disabled:bg-surface-neutral-component focus-visible:[&:not(:active)]:outline-2 outline-0 select-none touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-y-2 [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:content-[''] outline-neutral-strong h-7 px-2 gap-x-1 rounded bg-surface-neutral-component hover:bg-surface-neutral-componentHover text-neutral whitespace-nowrap text-xs"
+                              data-state="closed"
+                              disabled=""
+                              type="button"
+                            >
+                              Status
+                              <i
+                                aria-hidden="true"
+                                class="fa-regular fa-chevron-down "
+                              />
+                            </button>
+                          </div>
+                        </div>
+                      </th>
+                      <th
+                        aria-sort="none"
+                        class="h-11 border-neutral px-4 text-left font-code group border-r font-medium text-neutral-subtle last:border-r-0"
+                      >
+                        <div
+                          class="flex items-center gap-1"
+                        >
+                          <div
+                            class="relative inline-block"
+                          >
+                            <button
+                              aria-expanded="false"
+                              aria-haspopup="dialog"
+                              class="inline-flex items-center shrink-0 font-medium transition-[background-color,transform] active:scale-[0.97] disabled:scale-100 disabled:pointer-events-none disabled:border disabled:border-neutral disabled:text-neutral-disabled disabled:bg-surface-neutral-component focus-visible:[&:not(:active)]:outline-2 outline-0 select-none touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-y-2 [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:content-[''] outline-neutral-strong h-7 px-2 gap-x-1 rounded bg-surface-neutral-component hover:bg-surface-neutral-componentHover text-neutral whitespace-nowrap text-xs"
+                              data-state="closed"
+                              type="button"
+                            >
+                              Project
+                              <i
+                                aria-hidden="true"
+                                class="fa-regular fa-chevron-down "
+                              />
+                            </button>
+                          </div>
                           <button
-                            aria-expanded="false"
-                            aria-haspopup="dialog"
-                            class="inline-flex items-center shrink-0 font-medium transition-[background-color,transform] active:scale-[0.97] disabled:scale-100 disabled:pointer-events-none disabled:border disabled:border-neutral disabled:text-neutral-disabled disabled:bg-surface-neutral-component focus-visible:[&:not(:active)]:outline-2 outline-0 select-none touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-y-2 [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:content-[''] outline-neutral-strong h-7 px-2 gap-x-1 rounded bg-surface-neutral-component hover:bg-surface-neutral-componentHover text-neutral whitespace-nowrap text-xs"
-                            data-state="closed"
+                            aria-label="Sort by Project"
+                            class="flex h-7 cursor-pointer select-none items-center px-1"
                             type="button"
                           >
-                            Project
                             <i
                               aria-hidden="true"
-                              class="fa-regular fa-chevron-down "
+                              class="fa-regular fa-arrow-down-arrow-up text-xs opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
                             />
                           </button>
                         </div>
                       </th>
                       <th
-                        class="h-11 border-neutral px-4 text-left font-code border-r font-medium text-neutral-subtle last:border-r-0"
+                        aria-sort="none"
+                        class="h-11 border-neutral px-4 text-left font-code group border-r font-medium text-neutral-subtle last:border-r-0"
                       >
                         <div
-                          class="relative inline-block"
+                          class="flex items-center gap-1"
                         >
+                          <div
+                            class="relative inline-block"
+                          >
+                            <button
+                              aria-expanded="false"
+                              aria-haspopup="dialog"
+                              class="inline-flex items-center shrink-0 font-medium transition-[background-color,transform] active:scale-[0.97] disabled:scale-100 disabled:pointer-events-none disabled:border disabled:border-neutral disabled:text-neutral-disabled disabled:bg-surface-neutral-component focus-visible:[&:not(:active)]:outline-2 outline-0 select-none touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-y-2 [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:content-[''] outline-neutral-strong h-7 px-2 gap-x-1 rounded bg-surface-neutral-component hover:bg-surface-neutral-componentHover text-neutral whitespace-nowrap text-xs"
+                              data-state="closed"
+                              disabled=""
+                              type="button"
+                            >
+                              Environment
+                              <i
+                                aria-hidden="true"
+                                class="fa-regular fa-chevron-down "
+                              />
+                            </button>
+                          </div>
                           <button
-                            aria-expanded="false"
-                            aria-haspopup="dialog"
-                            class="inline-flex items-center shrink-0 font-medium transition-[background-color,transform] active:scale-[0.97] disabled:scale-100 disabled:pointer-events-none disabled:border disabled:border-neutral disabled:text-neutral-disabled disabled:bg-surface-neutral-component focus-visible:[&:not(:active)]:outline-2 outline-0 select-none touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-y-2 [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:content-[''] outline-neutral-strong h-7 px-2 gap-x-1 rounded bg-surface-neutral-component hover:bg-surface-neutral-componentHover text-neutral whitespace-nowrap text-xs"
-                            data-state="closed"
-                            disabled=""
+                            aria-label="Sort by Environment"
+                            class="flex h-7 cursor-pointer select-none items-center px-1"
                             type="button"
                           >
-                            Environment
                             <i
                               aria-hidden="true"
-                              class="fa-regular fa-chevron-down "
+                              class="fa-regular fa-arrow-down-arrow-up text-xs opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
                             />
                           </button>
                         </div>
                       </th>
                       <th
-                        class="h-11 border-neutral px-4 text-left font-code border-r font-medium text-neutral-subtle last:border-r-0"
+                        class="h-11 border-neutral px-4 text-left font-code group border-r font-medium text-neutral-subtle last:border-r-0"
                       >
                         Routes
                       </th>
                       <th
-                        class="h-11 border-neutral px-4 text-left font-code border-r font-medium text-neutral-subtle last:border-r-0"
+                        class="h-11 border-neutral px-4 text-left font-code group border-r font-medium text-neutral-subtle last:border-r-0"
                       >
                         Actions
                       </th>

@@ -9,6 +9,8 @@ import {
   type EnvironmentCustomDomainRequest,
   HelmCustomDomainApi,
   OrganizationCustomDomainApi,
+  type OrganizationCustomDomainSortBy,
+  type SortOrder,
 } from 'qovery-typescript-axios'
 import { type ServiceType } from 'qovery-ws-typescript-axios'
 import { match } from 'ts-pattern'
@@ -27,6 +29,9 @@ export interface OrganizationCustomDomainFilters {
   search?: string
   page: number
   pageSize: number
+  // Absent: the API's legacy order, by project, environment, then domain.
+  sortBy?: OrganizationCustomDomainSortBy
+  sortOrder?: SortOrder
 }
 
 export const customDomains = createQueryKeys('customDomains', {
@@ -51,8 +56,10 @@ export const customDomains = createQueryKeys('customDomains', {
     search,
     page,
     pageSize,
+    sortBy,
+    sortOrder,
   }: OrganizationCustomDomainFilters) => ({
-    queryKey: [organizationId, { projectId, environmentId, search, page, pageSize }],
+    queryKey: [organizationId, { projectId, environmentId, search, page, pageSize, sortBy, sortOrder }],
     async queryFn({ signal }: { signal?: AbortSignal }) {
       const response = await organizationCustomDomainApi.listOrganizationCustomDomain(
         organizationId,
@@ -61,6 +68,10 @@ export const customDomains = createQueryKeys('customDomains', {
         search,
         page,
         pageSize,
+        // environmentName
+        undefined,
+        sortBy,
+        sortOrder,
         { signal }
       )
       return response.data
@@ -74,8 +85,10 @@ export const customDomains = createQueryKeys('customDomains', {
     search,
     page,
     pageSize,
+    sortBy,
+    sortOrder,
   }: OrganizationCustomDomainFilters) => ({
-    queryKey: [organizationId, { projectId, environmentId, search, page, pageSize }],
+    queryKey: [organizationId, { projectId, environmentId, search, page, pageSize, sortBy, sortOrder }],
     async queryFn({ signal }: { signal?: AbortSignal }) {
       const response = await organizationCustomDomainApi.checkOrganizationCustomDomains(
         organizationId,
@@ -84,6 +97,10 @@ export const customDomains = createQueryKeys('customDomains', {
         search,
         page,
         pageSize,
+        // environmentName
+        undefined,
+        sortBy,
+        sortOrder,
         { signal }
       )
       return response.data.results
