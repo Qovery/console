@@ -32,10 +32,10 @@ import { useEditVariable } from '../hooks/use-edit-variable/use-edit-variable'
 import { VariableValueEditorModal } from './variable-value-editor-modal/variable-value-editor-modal'
 
 type Scope = Exclude<keyof typeof APIVariableScopeEnum, 'BUILT_IN'>
-type ValueEditorScope = Extract<Scope, 'APPLICATION' | 'CONTAINER' | 'JOB' | 'HELM' | 'TERRAFORM'>
+type ValueEditorScope = Extract<Scope, 'APPLICATION' | 'CONTAINER' | 'JOB' | 'HELM' | 'TERRAFORM' | 'BUILD'>
 
 function isValueEditorScope(scope: Scope | undefined): scope is ValueEditorScope {
-  return ['APPLICATION', 'CONTAINER', 'JOB', 'HELM', 'TERRAFORM'].includes(scope ?? '')
+  return ['APPLICATION', 'CONTAINER', 'JOB', 'HELM', 'TERRAFORM', 'BUILD'].includes(scope ?? '')
 }
 
 function getValueEditorLanguage({ isFile, mountPath }: { isFile: boolean; mountPath?: string }) {
