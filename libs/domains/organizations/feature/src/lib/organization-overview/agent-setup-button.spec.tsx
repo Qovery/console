@@ -1,7 +1,16 @@
+import posthog from 'posthog-js'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { AgentSetupButton } from './agent-setup-button'
 
+jest.mock('posthog-js', () => ({
+  capture: jest.fn(),
+}))
+
 describe('AgentSetupButton', () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+  })
+
   it('copies the setup guide for the active organization and tells the user where to paste it', async () => {
     const { userEvent } = renderWithProviders(<AgentSetupButton organizationId="org-123" />)
     await userEvent.click(screen.getByRole('button', { name: 'Set up your agent' }))
@@ -9,6 +18,13 @@ describe('AgentSetupButton', () => {
     const prompt = await navigator.clipboard.readText()
     expect(prompt).toContain('Qovery organization org-123')
     expect(prompt).toContain('https://www.qovery.com/docs/getting-started/quickstart/agent-skills.md')
+    expect(prompt).toContain('help me get started on this organization')
+    expect(prompt).toContain('deploy my application with Qovery until the first deployment succeeds')
+    expect(prompt).toContain('Stop only when I need to sign in')
+    expect(prompt).not.toContain('Stop once the skills are installed')
+    expect(posthog.capture).toHaveBeenCalledWith('organization-agent-setup-clicked', {
+      organization_id: 'org-123',
+    })
     expect(screen.getByRole('button', { name: 'Paste into your agent' })).toBeInTheDocument()
   })
 
@@ -18,6 +34,10 @@ describe('AgentSetupButton', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Set up your agent' }))
 
     expect(screen.getByRole('status')).toHaveTextContent('Qovery organization org-456')
+    expect(screen.getByRole('status')).toHaveTextContent('Stop only when I need to sign in')
+    expect(posthog.capture).toHaveBeenCalledWith('organization-agent-setup-clicked', {
+      organization_id: 'org-456',
+    })
     expect(screen.getByRole('button', { name: 'Set up your agent' })).toBeInTheDocument()
   })
 })
