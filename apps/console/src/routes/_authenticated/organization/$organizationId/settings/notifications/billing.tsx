@@ -1,10 +1,13 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { SettingsBillingNotifications } from '@qovery/domains/organizations/feature'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/_authenticated/organization/$organizationId/settings/notifications/billing')({
-  component: RouteComponent,
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      to: '/organization/$organizationId/settings/billing',
+      params,
+      search: true,
+      hash: true,
+      replace: true,
+    })
+  },
 })
-
-function RouteComponent() {
-  return <SettingsBillingNotifications />
-}

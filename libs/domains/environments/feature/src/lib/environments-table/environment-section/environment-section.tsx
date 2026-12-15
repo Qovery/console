@@ -3,11 +3,20 @@ import { EnvironmentModeEnum, type EnvironmentOverviewResponse, StateEnum } from
 import { type KeyboardEvent, type MouseEvent, useCallback, useMemo, useState } from 'react'
 import { match } from 'ts-pattern'
 import { ClusterAvatar } from '@qovery/domains/clusters/feature'
-import { Button, Checkbox, DeploymentAction, Heading, Icon, Section, TablePrimitives, Tooltip } from '@qovery/shared/ui'
+import {
+  Button,
+  Checkbox,
+  DeploymentAction,
+  EnvironmentMode,
+  Heading,
+  Icon,
+  Section,
+  TablePrimitives,
+  Tooltip,
+} from '@qovery/shared/ui'
 import { timeAgo } from '@qovery/shared/util-dates'
 import { pluralize, twMerge } from '@qovery/shared/util-js'
 import { MenuManageDeployment, MenuOtherActions } from '../../environment-action-toolbar/environment-action-toolbar'
-import EnvironmentMode from '../../environment-mode/environment-mode'
 import EnvironmentStateChip from '../../environment-state-chip/environment-state-chip'
 import useEnvironments from '../../hooks/use-environments/use-environments'
 import { isArgoCdEnvironment } from '../../utils/argocd'

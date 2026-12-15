@@ -9,7 +9,7 @@ export const ORGANIZATION_SETTINGS_ROUTES = {
   containerRegistries: '/organization/$organizationId/settings/container-registries',
   helmRepositories: '/organization/$organizationId/settings/helm-repositories',
   gitRepositoryAccess: '/organization/$organizationId/settings/git-repository-access',
-  webhook: '/organization/$organizationId/settings/webhook',
+  notifications: '/organization/$organizationId/settings/notifications',
   apiToken: '/organization/$organizationId/settings/api-token',
   members: '/organization/$organizationId/settings/members',
 } as const

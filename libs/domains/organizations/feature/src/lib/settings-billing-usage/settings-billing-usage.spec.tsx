@@ -414,7 +414,7 @@ describe('SettingsBillingUsage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Configure' }))
 
     expect(mockNavigate).toHaveBeenCalledWith({
-      to: '/organization/$organizationId/settings/notifications/billing',
+      to: '/organization/$organizationId/settings/notifications',
       params: { organizationId: 'org-northwind' },
     })
   })

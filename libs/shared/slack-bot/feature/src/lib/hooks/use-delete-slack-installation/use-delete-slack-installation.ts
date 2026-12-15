@@ -18,6 +18,9 @@ export function useDeleteSlackInstallation({ organizationId }: { organizationId:
       queryClient.invalidateQueries({
         queryKey: slackBot.channels({ organizationId }).queryKey,
       })
+      queryClient.invalidateQueries({
+        queryKey: slackBot.users({ organizationId }).queryKey,
+      })
       toast('success', 'Slack workspace disconnected')
       posthog.capture('slack-workspace-disconnected', { organization_id: organizationId })
     },
