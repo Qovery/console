@@ -134,6 +134,15 @@ describe('SettingsRbacV2Page', () => {
     expect(screen.getByText('Synced groups')).toBeInTheDocument()
   })
 
+  it('should list service accounts and agents, each with an owner, in the target solution', () => {
+    localStorage.setItem(RBAC_PROTOTYPE_MODE_KEY, JSON.stringify('target'))
+    renderPage('service-accounts')
+
+    expect(screen.getByText('Service accounts and agents')).toBeInTheDocument()
+    expect(screen.getByText('github-actions-ci')).toBeInTheDocument()
+    expect(screen.getByText('sre-oncall-agent')).toBeInTheDocument()
+  })
+
   it('should list the guardrails, with resource limits defined as rules', async () => {
     localStorage.setItem(RBAC_PROTOTYPE_MODE_KEY, JSON.stringify('target'))
     const { userEvent } = renderPage('guardrails')
@@ -203,6 +212,23 @@ describe('SettingsRbacV2Page', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Show roles using env_type' }))
 
     expect(await screen.findByText('Backend Developer')).toBeInTheDocument()
+  })
+
+  it('should edit a label with its propagation and list the resources carrying it', async () => {
+    const { userEvent } = renderWithProviders(
+      <RbacPrototypeProvider>
+        <SettingsLabelsV2 />
+      </RbacPrototypeProvider>
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit instance-type' }))
+    expect(screen.getByText('Propagate to Kubernetes')).toBeInTheDocument()
+    expect(screen.getByText('Propagate as cloud provider tag')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show resources labeled env_type' }))
+    expect(await screen.findByText('env_type=dev')).toBeInTheDocument()
+    expect(screen.getAllByText('inherited').length).toBeGreaterThan(0)
   })
 
   it('should show how a v1 role was migrated, rule by rule', async () => {
