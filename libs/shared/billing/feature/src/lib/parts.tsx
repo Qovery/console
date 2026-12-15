@@ -62,7 +62,12 @@ export function BillingRolesOnly() {
  * APIs.
  */
 export function useAccess(client: PricingClient, organizationId: string, given?: Access) {
-  const [denied, setDenied] = useState<{ client: PricingClient; organizationId: string; status: number }>()
+  const [denied, setDenied] = useState<{
+    client: PricingClient
+    organizationId: string
+    status: number
+    code: string
+  }>()
   const usage = useQuery({
     ...billing.usage({ client, organizationId }),
     enabled: !given && Boolean(organizationId),
@@ -71,12 +76,13 @@ export function useAccess(client: PricingClient, organizationId: string, given?:
     onSuccess: () => setDenied(undefined),
     onError: (error) => {
       if (error instanceof BillingError && [401, 403, 404].includes(error.status)) {
-        setDenied({ client, organizationId, status: error.status })
+        setDenied({ client, organizationId, status: error.status, code: error.code })
       }
     },
   })
   const status = usage.error instanceof BillingError ? usage.error.status : undefined
-  const deniedStatus = denied?.client === client && denied.organizationId === organizationId ? denied.status : undefined
+  const deniedNow = denied?.client === client && denied.organizationId === organizationId ? denied : undefined
+  const deniedStatus = deniedNow?.status
   const accessStatus = deniedStatus ?? status
   const error = match(status)
     .with(401, () => 'Your session has expired. Sign in again to view billing.')
@@ -90,6 +96,12 @@ export function useAccess(client: PricingClient, organizationId: string, given?:
   return {
     access: given ?? access,
     error: given || usage.isFetching ? '' : error,
+    // No billing account yet (a new organization): a promo code can still create one.
+    // Kept while the usage is read again (after a code is redeemed), until it answers; another error shows instead.
+    notLinked:
+      !given &&
+      deniedNow?.code === 'ORGANIZATION_NOT_LINKED' &&
+      (usage.isFetching || (usage.error instanceof BillingError && usage.error.code === 'ORGANIZATION_NOT_LINKED')),
     retry: () => usage.refetch(),
   }
 }

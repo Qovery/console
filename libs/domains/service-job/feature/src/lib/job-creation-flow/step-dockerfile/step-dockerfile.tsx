@@ -26,11 +26,11 @@ export function StepDockerfile() {
   const { mutateAsync: mutateCheckDockerfile, isLoading: isLoadingCheckDockerfile } = useCheckDockerfile()
 
   useEffect(() => {
-    setCurrentStep(2)
+    setCurrentStep('dockerfile')
   }, [setCurrentStep])
 
   const onSubmit = dockerfileForm.handleSubmit(async (data) => {
-    const pathCreate = `/organization/${organizationId}/project/${projectId}/environment/${environmentId}/service/create/lifecycle-job/configure`
+    const pathCreate = jobURL + '/configure'
     if (data.dockerfile_raw) {
       navigate({
         to: pathCreate,
@@ -111,7 +111,7 @@ export function StepDockerfile() {
                 color="neutral"
                 onClick={() =>
                   navigate({
-                    to: '/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/lifecycle-job/general',
+                    to: jobURL + '/general',
                     params: { organizationId, projectId, environmentId },
                   })
                 }

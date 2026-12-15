@@ -53,7 +53,7 @@ describe('DatabaseResourcesSettings', () => {
 
     expect(screen.getByRole('heading', { name: 'Resources' })).toBeInTheDocument()
     expect(screen.getByText('Qovery manages this resource for you')).toBeInTheDocument()
-    expect(screen.getByText('Resources configuration')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Resources configuration' })).not.toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled())
   })
 

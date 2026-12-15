@@ -39,8 +39,6 @@ export function DatabaseStepResources({ onBack, onSubmit, cloudProvider }: Datab
             </div>
 
             <Section className="gap-4">
-              <Heading>Resources configuration</Heading>
-
               <Controller
                 name="cpu"
                 control={methods.control}

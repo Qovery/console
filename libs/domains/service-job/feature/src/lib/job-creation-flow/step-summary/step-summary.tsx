@@ -12,7 +12,7 @@ import { match } from 'ts-pattern'
 import { useAnnotationsGroups, useContainerRegistry, useLabelsGroups } from '@qovery/domains/organizations/feature'
 import { useCreateService, useDeployService } from '@qovery/domains/services/feature'
 import { useCreateVariable, useImportVariables } from '@qovery/domains/variables/feature'
-import { type JobType, ServiceTypeEnum } from '@qovery/shared/enums'
+import { ServiceTypeEnum } from '@qovery/shared/enums'
 import {
   type FlowVariableData,
   type JobConfigureData,
@@ -22,9 +22,18 @@ import {
 } from '@qovery/shared/interfaces'
 import { Button, FunnelFlowBody, Heading, Icon, Section, SummaryValue, Tooltip, truncateText } from '@qovery/shared/ui'
 import { generateScopeLabel, prepareVariableImportRequest, upperCaseFirstLetter } from '@qovery/shared/util-js'
-import { getCpuArchitectureSummaryValue, toCpuArchitectureRequest } from '@qovery/shared/util-services'
+import {
+  getCpuArchitectureSummaryValue,
+  toCpuArchitectureRequest,
+  toJobKedaScheduleRequest,
+} from '@qovery/shared/util-services'
 import { type DockerfileSettingsData } from '../../dockerfile-settings/dockerfile-settings'
-import { useJobCreateContext } from '../job-creation-flow'
+import {
+  type JobCreationType,
+  getDefaultJobIconUri,
+  hasDockerfileStep,
+  useJobCreateContext,
+} from '../job-creation-flow'
 
 interface StepSummaryProps {
   onSubmit: (withDeploy: boolean) => void
@@ -42,7 +51,7 @@ interface StepSummaryProps {
   isLoadingCreate: boolean
   isLoadingCreateAndDeploy: boolean
   selectedRegistryName?: string
-  jobType: JobType
+  jobType: JobCreationType
   templateType?: keyof typeof JobLifecycleTypeEnum
   labelsGroup: OrganizationLabelsGroupEnrichedResponse[]
   annotationsGroup: OrganizationAnnotationsGroupResponse[]
@@ -61,7 +70,7 @@ function prepareJobRequest({
   generalData: JobGeneralData
   configureData: JobConfigureData
   resourcesData: JobResourcesData
-  jobType: JobType
+  jobType: JobCreationType
   templateType?: keyof typeof JobLifecycleTypeEnum
   labelsGroup: OrganizationLabelsGroupEnrichedResponse[]
   annotationsGroup: OrganizationAnnotationsGroupResponse[]
@@ -75,7 +84,7 @@ function prepareJobRequest({
     name: generalData.name,
     port: Number(configureData.port),
     description: generalData.description || '',
-    icon_uri: generalData.icon_uri,
+    icon_uri: generalData.icon_uri ?? getDefaultJobIconUri(jobType),
     cpu,
     gpu,
     memory,
@@ -89,7 +98,17 @@ function prepareJobRequest({
     labels_groups: labelsGroup.filter((group) => generalData.labels_groups?.includes(group.id)),
   }
 
-  if (jobType === ServiceTypeEnum.CRON_JOB) {
+  // The job type is mapped to the API schedule: cron and KEDA jobs are both scheduled jobs
+  if (jobType === 'KEDA') {
+    jobRequest.schedule = {
+      keda: toJobKedaScheduleRequest({
+        fields: configureData.keda,
+        scalers: configureData.scalers,
+        entrypoint: generalData.image_entry_point,
+        args: generalData.cmd,
+      }),
+    }
+  } else if (jobType === 'CRON') {
     jobRequest.schedule = {
       cronjob: {
         entrypoint: generalData.image_entry_point,
@@ -171,7 +190,12 @@ function StepSummaryContent(props: StepSummaryProps) {
           .with(
             'GENERIC',
             undefined,
-            () => `Ready to create your ${props.jobType === 'CRON_JOB' ? 'Cron' : 'Lifecycle'} job`
+            () =>
+              `Ready to create your ${match(props.jobType)
+                .with('CRON', () => 'Cron')
+                .with('LIFECYCLE', () => 'Lifecycle')
+                .with('KEDA', () => 'KEDA')
+                .exhaustive()} job`
           )
           .exhaustive()}
       </Heading>
@@ -209,7 +233,7 @@ function StepSummaryContent(props: StepSummaryProps) {
                   {props.generalData.description}
                 </li>
               )}
-              {props.templateType && props.templateType !== 'GENERIC' && props.jobType === 'LIFECYCLE_JOB' && (
+              {props.templateType && props.templateType !== 'GENERIC' && props.jobType === 'LIFECYCLE' && (
                 <SummaryValue label="Type" value={upperCaseFirstLetter(props.templateType)} />
               )}
               <div className="py-2">
@@ -238,7 +262,7 @@ function StepSummaryContent(props: StepSummaryProps) {
                   <SummaryValue label="Registry" value={props.selectedRegistryName} />
                   <SummaryValue label="Image name" value={props.generalData.image_name} />
                   <SummaryValue label="Image tag" value={props.generalData.image_tag} />
-                  {props.jobType === ServiceTypeEnum.CRON_JOB && (
+                  {props.jobType !== 'LIFECYCLE' && (
                     <>
                       {props.generalData.docker_target_build_stage && (
                         <SummaryValue label="Dockerfile stage" value={props.generalData.docker_target_build_stage} />
@@ -277,30 +301,32 @@ function StepSummaryContent(props: StepSummaryProps) {
             </ul>
           </Section>
 
-          {(props.dockerfileData?.dockerfile_path || props.dockerfileData?.dockerfile_raw) && (
-            <Section className="rounded border border-neutral bg-surface-neutral-subtle p-4">
-              <div className="flex justify-between">
-                <Heading>Dockerfile</Heading>
-                <Button type="button" variant="outline" iconOnly size="md" onClick={props.gotoDockerfileJob}>
-                  <Icon className="text-base" iconName="gear-complex" />
-                </Button>
-              </div>
-              <ul className="flex list-none flex-col gap-2 text-sm text-neutral-subtle">
-                {props.dockerfileData.dockerfile_path && (
-                  <SummaryValue label="Dockerfile path" value={props.dockerfileData.dockerfile_path} />
-                )}
-                {props.dockerfileData.docker_target_build_stage && (
-                  <SummaryValue label="Dockerfile stage" value={props.dockerfileData.docker_target_build_stage} />
-                )}
-                {props.dockerfileData.dockerfile_raw && (
-                  <SummaryValue
-                    label="From raw Dockerfile"
-                    value={`${truncateText(props.dockerfileData.dockerfile_raw, 50)}...`}
-                  />
-                )}
-              </ul>
-            </Section>
-          )}
+          {/* Only a lifecycle job has a Dockerfile step */}
+          {props.jobType === 'LIFECYCLE' &&
+            (props.dockerfileData?.dockerfile_path || props.dockerfileData?.dockerfile_raw) && (
+              <Section className="rounded border border-neutral bg-surface-neutral-subtle p-4">
+                <div className="flex justify-between">
+                  <Heading>Dockerfile</Heading>
+                  <Button type="button" variant="outline" iconOnly size="md" onClick={props.gotoDockerfileJob}>
+                    <Icon className="text-base" iconName="gear-complex" />
+                  </Button>
+                </div>
+                <ul className="flex list-none flex-col gap-2 text-sm text-neutral-subtle">
+                  {props.dockerfileData.dockerfile_path && (
+                    <SummaryValue label="Dockerfile path" value={props.dockerfileData.dockerfile_path} />
+                  )}
+                  {props.dockerfileData.docker_target_build_stage && (
+                    <SummaryValue label="Dockerfile stage" value={props.dockerfileData.docker_target_build_stage} />
+                  )}
+                  {props.dockerfileData.dockerfile_raw && (
+                    <SummaryValue
+                      label="From raw Dockerfile"
+                      value={`${truncateText(props.dockerfileData.dockerfile_raw, 50)}...`}
+                    />
+                  )}
+                </ul>
+              </Section>
+            )}
 
           <Section className="rounded border border-neutral bg-surface-neutral-subtle p-4">
             <div className="flex justify-between">
@@ -309,7 +335,7 @@ function StepSummaryContent(props: StepSummaryProps) {
                 <Icon className="text-base" iconName="gear-complex" />
               </Button>
             </div>
-            {props.jobType === ServiceTypeEnum.LIFECYCLE_JOB && (
+            {props.jobType === 'LIFECYCLE' && (
               <>
                 {props.configureData.on_start?.enabled && (
                   <>
@@ -352,7 +378,24 @@ function StepSummaryContent(props: StepSummaryProps) {
                 )}
               </>
             )}
-            {props.jobType === ServiceTypeEnum.CRON_JOB && (
+            {props.jobType === 'KEDA' && (
+              <>
+                <ul className="flex list-none flex-col gap-2 text-sm text-neutral-subtle">
+                  <SummaryValue label="Trigger" value="Event-driven (KEDA)" />
+                  <SummaryValue label="Max parallel jobs" value={props.configureData.keda?.max_replica_count ?? ''} />
+                  <SummaryValue
+                    label="Polling interval"
+                    value={`${props.configureData.keda?.polling_interval_seconds ?? ''} seconds`}
+                  />
+                  <SummaryValue
+                    label="Scalers"
+                    value={(props.configureData.scalers ?? []).map(({ type }) => type.trim()).join(', ')}
+                  />
+                </ul>
+                <hr className="my-4 border-t border-dashed border-neutral" />
+              </>
+            )}
+            {props.jobType === 'CRON' && (
               <>
                 <ul className="flex list-none flex-col gap-2 text-sm text-neutral-subtle">
                   <SummaryValue label="Scheduled at" value={props.configureData.schedule} />
@@ -458,7 +501,7 @@ export function StepSummary() {
     templateType,
   } = useJobCreateContext()
 
-  const dockerfileData = dockerfileForm.getValues()
+  const dockerfileData = hasDockerfileStep(jobType, generalData?.serviceType) ? dockerfileForm.getValues() : undefined
 
   const navigate = useNavigate()
   const { organizationId = '', projectId = '', environmentId = '' } = useParams({ strict: false })
@@ -607,7 +650,11 @@ export function StepSummary() {
         }
 
         posthog.capture('create-service', {
-          selectedServiceType: jobType,
+          selectedServiceType: match(jobType)
+            .with('CRON', () => 'CRON_JOB')
+            .with('LIFECYCLE', () => 'LIFECYCLE_JOB')
+            .with('KEDA', () => 'KEDA_JOB')
+            .exhaustive(),
           selectedServiceSubType: search.template ?? 'current',
         })
 
@@ -630,7 +677,7 @@ export function StepSummary() {
   }
 
   useEffect(() => {
-    setCurrentStep(6)
+    setCurrentStep('summary')
   }, [setCurrentStep])
 
   return (

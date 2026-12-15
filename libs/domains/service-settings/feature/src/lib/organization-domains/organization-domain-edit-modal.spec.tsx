@@ -1,0 +1,263 @@
+import { type OrganizationCustomDomainResponse } from 'qovery-typescript-axios'
+import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
+import { OrganizationDomainEditModal } from './organization-domain-edit-modal'
+
+const mockEdit = jest.fn()
+const loadedCnameTarget = { isLoading: false, isError: false, data: 'z1-gtw.qovery.dev' as string | null | undefined }
+let mockCnameTarget = loadedCnameTarget
+const mockCnameTargetQuery = jest.fn()
+jest.mock('@tanstack/react-query', () => ({
+  ...jest.requireActual('@tanstack/react-query'),
+  useQuery: (options: { queryKey: unknown[] }) => {
+    mockCnameTargetQuery(options.queryKey)
+    return mockCnameTarget
+  },
+}))
+const mockSetModalDismissible = jest.fn()
+jest.mock('@qovery/shared/ui', () => ({
+  ...jest.requireActual('@qovery/shared/ui'),
+  useModal: () => ({ enableAlertClickOutside: jest.fn(), setModalDismissible: mockSetModalDismissible }),
+}))
+jest.mock('@qovery/domains/custom-domains/feature', () => ({
+  useEditOrganizationCustomDomain: () => ({ mutateAsync: mockEdit, isLoading: false }),
+}))
+
+const domain: OrganizationCustomDomainResponse = {
+  domain: 'app.example.com',
+  environment_id: 'env',
+  project: { id: 'project', name: 'zipline' },
+  environment: { id: 'env', name: 'production', routing_mode: 'PER_HOSTNAME_LISTENER_SET' },
+  generate_certificate: true,
+  use_cdn: false,
+  routes: [
+    {
+      id: 'route-root',
+      custom_domain_id: 'domain-web',
+      service: { id: 'web', name: 'web', type: 'APPLICATION' },
+      port: { id: 'port-1', name: 'p3000', internal_port: 3000 },
+      path: '/',
+      path_rewrite: null,
+    },
+    {
+      id: 'route-cable',
+      custom_domain_id: 'domain-web',
+      service: { id: 'web', name: 'web', type: 'APPLICATION' },
+      port: { id: 'port-1', name: 'p3000', internal_port: 3000 },
+      path: '/cable',
+      path_rewrite: null,
+    },
+    {
+      id: 'route-api',
+      custom_domain_id: 'domain-api',
+      service: { id: 'api', name: 'api', type: 'CONTAINER' },
+      port: null,
+      path: '/api',
+      path_rewrite: null,
+    },
+  ],
+}
+
+const onClose = jest.fn()
+beforeEach(() => {
+  jest.clearAllMocks()
+  mockCnameTarget = loadedCnameTarget
+  mockEdit.mockResolvedValue(undefined)
+})
+
+it('shows the domain configuration, CNAME records and routes', () => {
+  renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  // Title, then its sections, then the CNAME panel inside the domain configuration.
+  expect(screen.getByRole('heading', { level: 2, name: 'Edit custom domain' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 3, name: 'Domain configuration' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 3, name: 'Routes' })).toBeInTheDocument()
+  expect(screen.getByLabelText('Domain')).toHaveValue('app.example.com')
+  expect(screen.getByText('app.example.com CNAME')).toBeInTheDocument()
+  expect(screen.getByText('*.app.example.com CNAME')).toBeInTheDocument()
+  expect(screen.getAllByText('z1-gtw.qovery.dev')).toHaveLength(2)
+  expect(screen.getByRole('switch', { name: 'Generate certificate' })).toBeChecked()
+  expect(screen.getByRole('switch', { name: 'Domain behind a CDN or DNS proxy' })).not.toBeChecked()
+  // One item per service, with every path it serves.
+  expect(screen.getByText('/, /cable')).toBeInTheDocument()
+  expect(screen.getByText('Service: zipline/production/web')).toBeInTheDocument()
+  expect(screen.getByText('Port: 3000')).toBeInTheDocument()
+  expect(screen.getByText('Port: none')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+})
+
+it('keeps the CNAME layout while the target loads', () => {
+  mockCnameTarget = { isLoading: true, isError: false, data: undefined }
+  renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  expect(screen.getByRole('heading', { level: 4, name: 'CNAME configuration' })).toBeInTheDocument()
+  expect(screen.getByText('app.example.com CNAME')).toBeInTheDocument()
+  expect(screen.getByText('*.app.example.com CNAME')).toBeInTheDocument()
+  expect(screen.queryByText('z1-gtw.qovery.dev')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument()
+})
+
+it('loads the CNAME target of the environment once, whatever the number of services', () => {
+  renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  // The modal renders once here: a query per service would show up as more calls.
+  expect(mockCnameTargetQuery).toHaveBeenCalledTimes(1)
+  expect(mockCnameTargetQuery).toHaveBeenCalledWith(['customDomains', 'environmentCnameTarget', 'env'])
+})
+
+it('explains a CNAME target that is not available yet', () => {
+  mockCnameTarget = { isLoading: false, isError: false, data: null }
+  renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  expect(screen.getAllByText("Available after the environment's first deployment")).toHaveLength(2)
+  expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+})
+
+it('explains a CNAME target that could not be loaded and retries it', async () => {
+  const refetch = jest.fn()
+  mockCnameTarget = { isLoading: false, isError: true, data: undefined, refetch } as typeof mockCnameTarget
+  const { userEvent } = renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  expect(screen.getByText('CNAME configuration')).toBeInTheDocument()
+  expect(screen.getAllByText('The CNAME target could not be loaded.')).toHaveLength(2)
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(refetch).toHaveBeenCalledTimes(1)
+})
+
+it('refuses a domain name the API would reject', async () => {
+  const { userEvent } = renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  await userEvent.clear(screen.getByLabelText('Domain'))
+  await userEvent.type(screen.getByLabelText('Domain'), 'https://app.example.com')
+  expect(await screen.findByText('Enter the domain without http:// or https://.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Save and redeploy' })).toBeDisabled()
+})
+
+it('saves the settings on every service in one request without redeploying', async () => {
+  const { userEvent } = renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  await userEvent.click(screen.getByRole('switch', { name: 'Domain behind a CDN or DNS proxy' }))
+  expect(screen.getByRole('switch', { name: 'Generate certificate' })).not.toBeChecked()
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() =>
+    expect(mockEdit).toHaveBeenCalledWith({
+      environmentId: 'env',
+      domainName: 'app.example.com',
+      payload: {
+        domain: 'app.example.com',
+        use_cdn: true,
+        generate_certificate: false,
+        services: [
+          { id: 'web', type: 'APPLICATION' },
+          { id: 'api', type: 'CONTAINER' },
+        ],
+      },
+      redeploy: false,
+    })
+  )
+  expect(onClose).toHaveBeenCalled()
+  // Locked during the request only.
+  expect(mockSetModalDismissible.mock.calls).toEqual([[false], [true]])
+  expect(mockSetModalDismissible.mock.invocationCallOrder[0]).toBeLessThan(mockEdit.mock.invocationCallOrder[0])
+})
+
+it('renames the domain from its current name', async () => {
+  const { userEvent } = renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  await userEvent.clear(screen.getByLabelText('Domain'))
+  await userEvent.type(screen.getByLabelText('Domain'), 'www.example.com')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() =>
+    expect(mockEdit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        domainName: 'app.example.com',
+        payload: expect.objectContaining({ domain: 'www.example.com' }),
+      })
+    )
+  )
+})
+
+it('says which path goes to which port when the paths of a service use different ports', () => {
+  const routes = domain.routes.map((route) =>
+    route.id === 'route-cable' ? { ...route, port: { id: 'port-2', name: 'p8080', internal_port: 8080 } } : route
+  )
+  renderWithProviders(<OrganizationDomainEditModal domain={{ ...domain, routes }} onClose={onClose} />)
+  expect(screen.getByText('Ports: / → 3000, /cable → 8080')).toBeInTheDocument()
+})
+
+it('removes the domain from a service with all its paths and redeploys', async () => {
+  const { userEvent } = renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  // One action per service, next to every path it serves.
+  expect(screen.getByText('/, /cable')).toBeInTheDocument()
+  expect(screen.getAllByRole('button', { name: /^Remove domain from / })).toHaveLength(2)
+  await userEvent.click(screen.getByRole('button', { name: 'Remove domain from web' }))
+  expect(screen.getByRole('button', { name: 'Keep domain on web' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Save and redeploy' }))
+  await waitFor(() =>
+    expect(mockEdit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        redeploy: true,
+        payload: expect.objectContaining({ services: [{ id: 'api', type: 'CONTAINER' }] }),
+      })
+    )
+  )
+})
+
+it('sends no service when every route is removed', async () => {
+  const { userEvent } = renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Remove domain from web' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Remove domain from api' }))
+  expect(screen.getByText('Saving removes this domain from every service.')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() =>
+    expect(mockEdit).toHaveBeenCalledWith(
+      expect.objectContaining({ payload: expect.objectContaining({ services: [] }) })
+    )
+  )
+})
+
+it('cannot save a domain without a service that can be edited', async () => {
+  const { userEvent } = renderWithProviders(
+    <OrganizationDomainEditModal
+      domain={{ ...domain, routes: [{ ...domain.routes[0], service: { id: 'job', name: 'cron', type: 'JOB' } }] }}
+      onClose={onClose}
+    />
+  )
+  await userEvent.click(screen.getByRole('switch', { name: 'Domain behind a CDN or DNS proxy' }))
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Save and redeploy' })).toBeDisabled()
+})
+
+it('shows conflicts next to their route and keeps the modal open', async () => {
+  // The HTTP interceptor rejects with the response, not an AxiosError.
+  mockEdit.mockRejectedValue({
+    message: 'Conflict',
+    response: {
+      status: 400,
+      data: {
+        errors: [
+          { service_id: 'api', message: 'www.example.com is already used by another service.' },
+          { service_id: 'other', message: 'The environment cannot share this domain.' },
+        ],
+      },
+    },
+  })
+  const { userEvent } = renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  await userEvent.clear(screen.getByLabelText('Domain'))
+  await userEvent.type(screen.getByLabelText('Domain'), 'www.example.com')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByText('www.example.com is already used by another service.')).toBeInTheDocument()
+  expect(screen.getByText('The environment cannot share this domain.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  expect(onClose).not.toHaveBeenCalled()
+  await userEvent.type(screen.getByLabelText('Domain'), 'x')
+  expect(screen.queryByText('www.example.com is already used by another service.')).not.toBeInTheDocument()
+})
+
+it('shows other errors and keeps the modal open', async () => {
+  mockEdit.mockRejectedValue({ message: 'You are not allowed to manage this environment.' })
+  const { userEvent } = renderWithProviders(<OrganizationDomainEditModal domain={domain} onClose={onClose} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Save and redeploy' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('You are not allowed to manage this environment.')
+  expect(onClose).not.toHaveBeenCalled()
+
+  // A change starts a new attempt: the error of the previous one goes away, whether the domain or a route changed.
+  await userEvent.type(screen.getByLabelText('Domain'), 'x')
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Save and redeploy' }))
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Remove domain from api' }))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})

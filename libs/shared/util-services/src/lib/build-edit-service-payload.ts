@@ -27,6 +27,7 @@ import {
 } from '@qovery/domains/services/data-access'
 import { isContainerGitSource, isHelmGitSource, isHelmRepositorySource, isJobGitSource } from '@qovery/shared/enums'
 import { extractAndProcessAutoscaling } from './keda/autoscaling-payload/autoscaling-payload'
+import { toJobScheduleRequest } from './keda/job-keda-schedule/job-keda-schedule'
 
 type applicationProps = {
   service: Application
@@ -233,7 +234,7 @@ function refactoJob({ service: job, request = {} }: jobProps): JobRequest {
     max_duration_seconds: job.max_duration_seconds,
     port: job.port,
     max_nb_restart: job.max_nb_restart,
-    schedule: job.schedule,
+    schedule: toJobScheduleRequest(job),
     healthchecks: job.healthchecks ?? {},
     ...('cpu_architecture' in job ? { cpu_architecture: job.cpu_architecture } : {}),
     source: {},

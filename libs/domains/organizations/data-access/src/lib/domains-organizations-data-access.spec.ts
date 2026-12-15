@@ -1,3 +1,4 @@
+import axios, { type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 import {
   LLMProvidersApi,
   LlmProviderScope,
@@ -185,5 +186,24 @@ describe('LLM provider mutations', () => {
     await mutations.deleteLlmProvider({ organizationId: 'org-1', llmProviderId: 'provider-1' })
 
     expect(LLMProvidersApi.prototype.deleteLlmProvider).toHaveBeenCalledWith('provider-1')
+  })
+})
+
+describe('mutations.editMemberRole', () => {
+  it('sends the complete role list as a JSON array with the generated SDK', async () => {
+    const originalAdapter = axios.defaults.adapter
+    const adapter = jest
+      .fn<Promise<AxiosResponse>, [InternalAxiosRequestConfig]>()
+      .mockResolvedValue({ data: {} } as AxiosResponse)
+    axios.defaults.adapter = adapter
+    try {
+      await mutations.editMemberRole({ organizationId: 'org', userId: 'member', roleIds: ['first', 'second'] })
+      const [[request]] = adapter.mock.calls
+      expect(request.method).toBe('put')
+      expect(request.url).toMatch(/\/organization\/org\/member$/)
+      expect(JSON.parse(request.data)).toEqual({ user_id: 'member', role_ids: ['first', 'second'] })
+    } finally {
+      axios.defaults.adapter = originalAdapter
+    }
   })
 })

@@ -1,10 +1,10 @@
 import { type ServiceStorageStorageInner, StorageTypeEnum } from 'qovery-typescript-axios'
 import { useEffect } from 'react'
-import { Controller, FormProvider, useForm } from 'react-hook-form'
+import { Controller, FormProvider, useForm, useWatch } from 'react-hook-form'
 import { match } from 'ts-pattern'
 import { type Application, type Container } from '@qovery/domains/services/data-access'
 import { useEditService } from '@qovery/domains/services/feature'
-import { InputSelect, InputText, ModalCrud, useModal } from '@qovery/shared/ui'
+import { Callout, Icon, InputSelect, InputText, ModalCrud, useModal } from '@qovery/shared/ui'
 import { buildEditServicePayload } from '@qovery/shared/util-services'
 
 export interface ApplicationContainerStorageModalProps {
@@ -13,7 +13,11 @@ export interface ApplicationContainerStorageModalProps {
   service: Application | Container
   onClose: () => void
   storage?: ServiceStorageStorageInner
+  isServiceDeployed?: boolean
 }
+
+const MIN_STORAGE_SIZE = 4
+const MAX_STORAGE_SIZE = 512
 
 interface StorageFormData {
   size: number
@@ -27,6 +31,7 @@ export function ApplicationContainerStorageModal({
   service,
   onClose,
   storage,
+  isServiceDeployed = false,
 }: ApplicationContainerStorageModalProps) {
   const { enableAlertClickOutside } = useModal()
   const { mutateAsync: editService, isLoading } = useEditService({
@@ -37,18 +42,35 @@ export function ApplicationContainerStorageModal({
 
   const methods = useForm<StorageFormData>({
     defaultValues: {
-      size: storage?.size ?? 4,
+      size: storage?.size ?? MIN_STORAGE_SIZE,
       type: storage?.type ?? StorageTypeEnum.FAST_SSD,
       mount_point: storage?.mount_point ?? '',
     },
     mode: 'onChange',
   })
+  const enteredSize = useWatch({ control: methods.control, name: 'size' })
+
+  const deployedSize = isServiceDeployed ? storage?.size : undefined
+  const minSize = deployedSize ?? MIN_STORAGE_SIZE
+  const maxSize = Math.max(MAX_STORAGE_SIZE, minSize)
+  const maxSizeMessage = `${maxSize} GiB is the maximum size.`
+  const rangeError = minSize === maxSize ? maxSizeMessage : `The size must be between ${minSize} and ${maxSize} GiB.`
+  const sizeHint = match(deployedSize)
+    .with(undefined, () => undefined)
+    .when(
+      (size) => size >= MAX_STORAGE_SIZE,
+      () => maxSizeMessage
+    )
+    .otherwise((size) => `Minimum ${size} GiB, the current size. A new size is used from the next deployment.`)
+  const newSize = Number(enteredSize)
+  const isIncreasingDeployedSize = deployedSize !== undefined && newSize > deployedSize && newSize <= maxSize
 
   useEffect(() => {
     enableAlertClickOutside(methods.formState.isDirty)
   }, [enableAlertClickOutside, methods.formState.isDirty])
 
-  const onSubmit = methods.handleSubmit(async (data) => {
+  const onSubmit = methods.handleSubmit(async (formData) => {
+    const data = { ...formData, size: Number(formData.size) }
     const request = storage?.id
       ? {
           storage: service.storage?.map((serviceStorage) =>
@@ -90,12 +112,15 @@ export function ApplicationContainerStorageModal({
           rules={{
             required: 'Please enter a value.',
             max: {
-              value: 512,
-              message: 'The hard disk space must be between 4 and 512 GB.',
+              value: maxSize,
+              message: rangeError,
             },
             min: {
-              value: 4,
-              message: 'The hard disk space must be between 4 and 512 GB.',
+              value: minSize,
+              message:
+                deployedSize === undefined
+                  ? rangeError
+                  : `Storage can't be reduced on a deployed service. Enter ${deployedSize} GiB or more.`,
             },
           }}
           render={({ field, fieldState: { error } }) => (
@@ -105,6 +130,7 @@ export function ApplicationContainerStorageModal({
               onChange={field.onChange}
               value={field.value}
               error={error?.message}
+              hint={sizeHint}
               label="Size in GiB"
               type="number"
               autoFocus
@@ -152,6 +178,18 @@ export function ApplicationContainerStorageModal({
             />
           )}
         />
+
+        {isIncreasingDeployedSize && (
+          <Callout.Root color="yellow">
+            <Callout.Icon>
+              <Icon iconName="circle-info" iconStyle="regular" />
+            </Callout.Icon>
+            <Callout.Text>
+              Increasing the size can't be undone, even before you redeploy: the disk can't be reduced afterwards. The
+              new size applies when you redeploy the service. AWS allows one resize per disk every 6 hours.
+            </Callout.Text>
+          </Callout.Root>
+        )}
       </ModalCrud>
     </FormProvider>
   )

@@ -1,23 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
+import { compareVersionsDesc } from '@qovery/shared/util-js'
 import { queries } from '@qovery/state/util-queries'
 
 export function sortVersions(versions?: string[]) {
-  const semanticVersioning = /^[v]?\d+\.\d+\.\d+/
-  return versions?.sort((a, b) => {
-    if (a.match(semanticVersioning) && b.match(semanticVersioning)) {
-      return b.replace(/^v/i, '').localeCompare(a.replace(/^v/i, ''), undefined, { numeric: true })
-    }
-    if (a.match(semanticVersioning) && !b.match(semanticVersioning)) {
-      return -1
-    }
-    if (!a.match(semanticVersioning) && b.match(semanticVersioning)) {
-      return 1
-    }
-    if (!a.match(semanticVersioning) && !b.match(semanticVersioning)) {
-      return a.localeCompare(b)
-    }
-    return 0
-  })
+  return versions?.sort(compareVersionsDesc)
 }
 
 export interface UseContainerVersionsProps {

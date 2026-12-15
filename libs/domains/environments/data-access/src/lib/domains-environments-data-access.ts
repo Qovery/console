@@ -113,6 +113,14 @@ export const environments = createQueryKeys('environments', {
       return result.data.results
     },
   }),
+  // A dry run changes nothing: it is read like any other query.
+  routingModeMigrationPlan: ({ environmentId }: { environmentId: string }) => ({
+    queryKey: [environmentId],
+    async queryFn() {
+      const result = await environmentActionApi.migrateEnvironmentRoutingMode(environmentId, true)
+      return result.data
+    },
+  }),
   listDeploymentStages: ({ environmentId }: { environmentId: string }) => ({
     queryKey: [environmentId],
     async queryFn() {
@@ -186,6 +194,10 @@ export const mutations = {
   },
   async deployEnvironment({ environmentId }: { environmentId: string }) {
     const result = await environmentActionApi.deployEnvironment(environmentId)
+    return result.data
+  },
+  async migrateEnvironmentRoutingMode({ environmentId }: { environmentId: string }) {
+    const result = await environmentActionApi.migrateEnvironmentRoutingMode(environmentId, false)
     return result.data
   },
   async stopEnvironment({ environmentId }: { environmentId: string }) {

@@ -20,7 +20,6 @@ import {
   Button,
   Callout,
   ExternalLink,
-  Heading,
   Icon,
   InputSelect,
   InputText,
@@ -138,7 +137,6 @@ function DatabaseResourcesSettingsForm({
             )}
 
             <Section className="gap-4">
-              <Heading>Resources configuration</Heading>
               {database.mode !== DatabaseModeEnum.MANAGED && (
                 <>
                   <Controller

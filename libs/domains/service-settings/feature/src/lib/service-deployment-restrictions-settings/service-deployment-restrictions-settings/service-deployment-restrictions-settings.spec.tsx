@@ -6,12 +6,14 @@ import {
   cronjobFactoryMock,
   gitContainerFactoryMock,
   helmFactoryMock,
+  imageApplicationFactoryMock,
   terraformFactoryMock,
 } from '@qovery/shared/factories'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { ServiceDeploymentRestrictionsSettings } from './service-deployment-restrictions-settings'
 
 const mockDeleteRestriction = jest.fn()
+const mockNavigate = jest.fn()
 const mockOpenModal = jest.fn()
 const mockOpenModalConfirmation = jest.fn()
 
@@ -30,7 +32,13 @@ let mockIsLoadingDeploymentRestrictions = false
 
 jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
+  Navigate: (props: unknown) => {
+    mockNavigate(props)
+    return null
+  },
   useParams: () => ({
+    organizationId: 'org-1',
+    projectId: 'project-1',
     environmentId: 'env-1',
     serviceId: 'service-1',
   }),
@@ -99,6 +107,21 @@ describe('ServiceDeploymentRestrictionsSettings', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Deployment Restrictions' })).toBeInTheDocument()
     expect(screen.getByText('src/jobs')).toBeInTheDocument()
+    expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
+  it('sends an image application, which the API refuses restrictions on, back to the general settings', () => {
+    mockService = imageApplicationFactoryMock(1)[0]
+
+    renderWithProviders(<ServiceDeploymentRestrictionsSettings />)
+
+    expect(mockNavigate).toHaveBeenCalledWith({
+      to: '/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/settings/general',
+      params: { organizationId: 'org-1', projectId: 'project-1', environmentId: 'env-1', serviceId: 'service-1' },
+      replace: true,
+    })
+    expect(screen.queryByRole('heading', { level: 1, name: 'Deployment Restrictions' })).not.toBeInTheDocument()
+    expect(screen.queryByText('src/jobs')).not.toBeInTheDocument()
   })
 
   it('renders for helm git source services', () => {

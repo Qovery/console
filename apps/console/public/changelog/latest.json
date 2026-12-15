@@ -1,8 +1,8 @@
 [
   {
-    "name": "API Policy Tokens, More Agent CLI Commands, Expanded Blueprint Catalog",
-    "summary": "Hey Team, This release ships API Policy Tokens, which let you define exactly what a token can do, action by action, instead of handing it a bundle of permissions and trusting it to only use the ones it needs. We are also extending the CLI with more agent-facing commands and adding a wave of new bl ...",
-    "url": "https://www.qovery.com/changelog/2026-08-26",
-    "firstPublishedAt": "2026-08-26T00:00:00.000Z"
+    "name": "Agents Tab, Build Optimizer, Git Containers and BYOK",
+    "summary": "Hi everyone, On November 28, 70 builders spent a Saturday at Alan's office in Paris for the AI Health Hack 2 with Alan, AWS and Thryve, and every team shipped its health app to AWS on Qovery. The recap(https://www.qovery.com/blog/ai-health-hack-2-paris-recap) has the winning projects. Romain Ge ...",
+    "url": "https://www.qovery.com/changelog/2026-12-02",
+    "firstPublishedAt": "2026-12-02T00:00:00.000Z"
   }
 ]

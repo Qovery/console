@@ -2,6 +2,7 @@ import {
   type AutoscalingPolicyRequest,
   type AutoscalingPolicyResponse,
   type KedaAutoscalingRequest,
+  type KedaScalerRole,
 } from 'qovery-typescript-axios'
 import { P, match } from 'ts-pattern'
 
@@ -118,7 +119,7 @@ type AutoscalingPolicyRequestWithFields = AutoscalingPolicyRequest & {
  * from the Console doesn't switch them to `config_yaml`. Falls back to YAML if the JSON is invalid
  * (YAML is a superset of JSON, so the backend can still parse it).
  */
-function toScalerConfigPayload(scaler: { config: string; configFormat?: 'yaml' | 'json' }): {
+export function toScalerConfigPayload(scaler: { config: string; configFormat?: 'yaml' | 'json' }): {
   config_json?: Record<string, unknown>
   config_yaml?: string
 } {
@@ -281,6 +282,9 @@ export type ScalerFormData = {
   config: string
   configFormat?: 'yaml' | 'json'
   triggerAuthentication?: string
+  // Kept from the API for an existing scaler, so that an edit sends them back unchanged
+  enabled?: boolean
+  role?: KedaScalerRole
 }
 
 const NO_KEDA_SCALED_OBJECT_SETTINGS: Required<KedaScaledObjectSettingsFields> = {

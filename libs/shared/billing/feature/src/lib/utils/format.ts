@@ -43,14 +43,28 @@ export function localDate(iso?: string | null, locale?: string) {
     : ''
 }
 
-/** An amount in cents with its currency, two decimals, in the reader's locale. */
-export function amount(cents: number, currency: string, locale?: string) {
+function currencyFormatter(currency: string, locale?: string) {
   return new Intl.NumberFormat(locale, {
     style: 'currency',
     currency,
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(cents / 100)
+  })
+}
+
+/** An amount in cents with its currency, two decimals, in the reader's locale. */
+export function amount(cents: number, currency: string, locale?: string) {
+  return currencyFormatter(currency, locale).format(cents / 100)
+}
+
+/** Invoices always show USD as $, keeping the reader's number format and symbol position. */
+export function invoiceAmount(cents: number, currency: string, locale?: string) {
+  if (currency.toUpperCase() !== 'USD') return amount(cents, currency, locale)
+
+  return currencyFormatter(currency, locale)
+    .formatToParts(cents / 100)
+    .map((part) => (part.type === 'currency' ? '$' : part.value))
+    .join('')
 }
 
 /** A quantity with its unit: "1,025 minutes", "1 member", "12.5 minutes". */

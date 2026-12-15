@@ -288,7 +288,7 @@ export function DropdownServices({ environment, deploymentHistory, stages, size 
                                           ? {
                                               icon_uri: service.icon_uri ?? '',
                                               serviceType: 'JOB' as const,
-                                              job_type: service.details.job_type as 'CRON' | 'LIFECYCLE',
+                                              job_type: service.details.job_type,
                                             }
                                           : {
                                               icon_uri: service.icon_uri ?? '',
@@ -340,7 +340,7 @@ export function DropdownServices({ environment, deploymentHistory, stages, size 
                                           ? {
                                               icon_uri: service.icon_uri ?? '',
                                               serviceType: 'JOB' as const,
-                                              job_type: service.details.job_type as 'CRON' | 'LIFECYCLE',
+                                              job_type: service.details.job_type,
                                             }
                                           : {
                                               icon_uri: service.icon_uri ?? '',

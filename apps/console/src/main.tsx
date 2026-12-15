@@ -30,6 +30,7 @@ import {
   SLACK_BOT_API_URL,
 } from '@qovery/shared/util-node-env'
 import { useAuthInterceptor } from '@qovery/shared/utils'
+import { configureQueryOnlineManager } from '@qovery/state/util-queries'
 // TODO: Improve this import to use the shared/ui package
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import '../../../libs/shared/ui/src/lib/styles/main.scss'
@@ -104,6 +105,8 @@ if (GTM) {
   // Snitcher was previously injected by a GTM Custom HTML tag, so it keeps following the GTM setup
   loadSnitcher(SNITCHER_PROFILE_ID)
 }
+
+configureQueryOnlineManager()
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -1,4 +1,4 @@
-import { useParams } from '@tanstack/react-router'
+import { Navigate, useParams } from '@tanstack/react-router'
 import clsx from 'clsx'
 import { type BuildSettings } from 'qovery-typescript-axios'
 import { Suspense, useEffect } from 'react'
@@ -8,6 +8,7 @@ import {
   BUILD_SETTINGS_SERVICE_TYPES,
   type Job,
   type Terraform,
+  isApplicationWithImageSource,
 } from '@qovery/domains/services/data-access'
 import { useDefaultAdvancedSettings, useEditService, useService } from '@qovery/domains/services/feature'
 import { SettingsHeading } from '@qovery/shared/console-shared'
@@ -206,6 +207,16 @@ function ServiceBuildSettingsContent() {
   const { organizationId = '', projectId = '', environmentId = '', serviceId = '' } = useParams({ strict: false })
 
   const { data: service } = useService({ environmentId, serviceId, suspense: true })
+
+  if (service && isApplicationWithImageSource(service)) {
+    return (
+      <Navigate
+        to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/settings/general"
+        params={{ organizationId, projectId, environmentId, serviceId }}
+        replace
+      />
+    )
+  }
 
   if (!service || !isBuildSettingsServiceType(service.serviceType)) {
     return <p className="p-8 text-sm text-neutral-subtle">Build settings are not available for this service type.</p>

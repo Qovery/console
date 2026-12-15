@@ -32,6 +32,19 @@ function TestWrapper({
 }
 
 describe('KedaScalersFields', () => {
+  it('only offers to remove a scaler when another one will remain', async () => {
+    const { userEvent } = renderWithProviders(<TestWrapper />)
+
+    expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Add scaler' }))
+    const removeButtons = screen.getAllByRole('button', { name: 'Remove' })
+    expect(removeButtons).toHaveLength(2)
+
+    await userEvent.click(removeButtons[1])
+    expect(screen.getByLabelText('Scaler Type')).toHaveValue('prometheus')
+    expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument()
+  })
+
   it('should label the scaler configuration as JSON for JSON-based scalers', () => {
     renderWithProviders(<TestWrapper configFormat="json" />)
 

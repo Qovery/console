@@ -6,10 +6,11 @@ import { ServiceAvatarSwitcher } from '../service-avatar-switcher/service-avatar
 
 export interface GeneralSettingProps {
   label?: string
+  defaultIconUri?: string
   service?: AnyService
 }
 
-export function GeneralSetting({ label = 'Name', service }: GeneralSettingProps) {
+export function GeneralSetting({ label = 'Name', service, defaultIconUri }: GeneralSettingProps) {
   const { control } = useFormContext()
 
   return (
@@ -20,7 +21,10 @@ export function GeneralSetting({ label = 'Name', service }: GeneralSettingProps)
           control={control}
           render={({ field }) =>
             service ? (
-              <ServiceAvatarSwitcher service={{ ...service, icon_uri: field.value }} onChange={field.onChange} />
+              <ServiceAvatarSwitcher
+                service={{ ...service, icon_uri: field.value ?? defaultIconUri }}
+                onChange={field.onChange}
+              />
             ) : (
               <></>
             )

@@ -67,7 +67,7 @@ export function StepResources() {
   }, [generalData, navigate, environmentId, organizationId, jobURL, projectId])
 
   useEffect(() => {
-    setCurrentStep(4)
+    setCurrentStep('resources')
   }, [setCurrentStep])
 
   const methods = useForm<ApplicationResourcesData>({

@@ -4,8 +4,8 @@ import {
   type Member,
   type OrganizationAvailableRole,
 } from 'qovery-typescript-axios'
-import { useState } from 'react'
-import { IconEnum, MemberRoleEnum } from '@qovery/shared/enums'
+import { useMemo } from 'react'
+import { IconEnum } from '@qovery/shared/enums'
 import {
   Avatar,
   Button,
@@ -20,17 +20,18 @@ import {
 import { dateMediumLocalFormat, dateUTCString, timeAgo } from '@qovery/shared/util-dates'
 import { useCopyToClipboard } from '@qovery/shared/util-hooks'
 import { upperCaseFirstLetter } from '@qovery/shared/util-js'
+import { getMemberRoles, isOrganizationOwner } from '../member-roles'
+import { OverflowTooltip } from '../overflow-tooltip'
+import { OwnerActions } from './owner-actions'
+import { RoleBadges } from './role-badges'
 
-export interface RowMemberProps {
-  member: Member | InviteMember
-  columnSizes: number[]
+export type RowMemberProps = ({ member: Member; invite?: never } | { invite: InviteMember; member?: never }) & {
   transferOwnership?: (user: Member) => void
-  editMemberRole?: (userId: string, roleId: string) => void
+  editMemberRole?: (member: Member) => void
   deleteMember?: (userId: string) => void
   deleteInviteMember?: (inviteId: string) => void
   resendInvite?: (inviteId: string, data: InviteMemberRequest) => void
   availableRoles?: OrganizationAvailableRole[]
-  loadingUpdateRole?: boolean
   userIsOwner?: boolean
 }
 
@@ -54,11 +55,10 @@ const getProviderIcon = (id: string): IconEnum | undefined => {
 
 export function RowMember(props: RowMemberProps) {
   const {
-    member,
+    member: activeMember,
+    invite,
     availableRoles,
     editMemberRole,
-    loadingUpdateRole,
-    columnSizes,
     deleteMember,
     deleteInviteMember,
     transferOwnership,
@@ -69,236 +69,169 @@ export function RowMember(props: RowMemberProps) {
   const [, copyToClipboard] = useCopyToClipboard()
   const { openModalConfirmation } = useModalConfirmation()
 
-  const name = (member as Member).name?.split(' ') || (member as InviteMember).email.split(' ')
+  const member = activeMember ?? invite
+  const displayName = activeMember?.name || member.email
+  const name = displayName.split(' ')
+  const isOwner = activeMember && isOrganizationOwner(activeMember, availableRoles)
+  const roles = useMemo(() => getMemberRoles(member, availableRoles), [member, availableRoles])
+  const lastActivity = activeMember?.last_activity_at
+  const removeLabel = invite ? 'Revoke invite' : 'Remove member'
 
-  const isOwner = member.role_name?.toUpperCase() === MemberRoleEnum.OWNER
-
-  const canEditRole = !isOwner && Boolean((member as Member).last_activity_at)
-
-  const roleOptions =
-    availableRoles?.map((role) => ({
-      label: upperCaseFirstLetter(role.name),
-      value: role.id || role.name || '',
-    })) ?? []
-  const selectedRoleValue =
-    availableRoles?.find((role) => role.name?.toUpperCase() === member.role_name?.toUpperCase())?.id ??
-    member.role_id ??
-    ''
-  const [roleOverrideId, setRoleOverrideId] = useState<string | null>(null)
-  const displayedRoleValue = roleOverrideId && roleOverrideId !== selectedRoleValue ? roleOverrideId : selectedRoleValue
-  const selectedRoleLabel = roleOptions.find((role) => role.value === displayedRoleValue)?.label ?? 'Select role'
-  const displayedRoleLabel = isOwner ? 'Owner' : selectedRoleLabel
-
-  const handleRoleChange = (roleId: string | undefined) => {
-    if (!roleId) return
-    setRoleOverrideId(roleId)
-    editMemberRole?.(member.id, roleId)
-  }
-
-  const roleButton = (
-    <Button
-      type="button"
-      data-testid="input"
-      aria-label="Member role"
-      variant="outline"
-      color="neutral"
-      size="md"
-      className="h-9 w-44 justify-between"
-      disabled={!canEditRole || loadingUpdateRole}
-    >
-      <span className="min-w-0 truncate" title={displayedRoleLabel}>
-        {displayedRoleLabel}
-      </span>
-      {!isOwner && <Icon iconName="angle-down" iconStyle="solid" className="text-sm text-neutral-subtle" />}
-    </Button>
-  )
+  const confirmRemoval = () =>
+    openModalConfirmation({
+      title: invite ? 'Confirm to remove this invite' : 'Confirm to remove this member',
+      confirmationMethod: 'action',
+      name: displayName,
+      action: () => (invite ? deleteInviteMember?.(invite.id) : deleteMember?.(member.id)),
+    })
 
   return (
-    <Table.Row>
-      <Table.Cell className="border-r border-neutral px-0" style={{ width: `${columnSizes[0]}%` }}>
-        <div className="flex h-full items-center justify-between pr-4">
-          <div className="flex items-center px-4 py-3">
-            {name && (
-              <Indicator
-                className="bottom-1 right-1"
-                side="bottom"
-                content={
-                  getProviderIcon(member.id) && (
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-surface-neutral">
-                      <Icon name={getProviderIcon(member.id)} className="p-0.5 text-base" width={20} height={20} />
-                    </span>
-                  )
-                }
-              >
-                <Avatar
-                  size="sm"
-                  radius="full"
-                  src={(member as Member).profile_picture_url}
-                  fallback={
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-surface-neutral-component">
-                      {name[0]?.charAt(0).toUpperCase()}
-                      {name[1]?.charAt(0).toUpperCase()}
-                    </span>
-                  }
-                />
-              </Indicator>
-            )}
-            <div className="ml-3 truncate text-xs">
-              <p className="mb-1 truncate font-medium text-neutral">{(member as Member).name}</p>
-              <span className="truncate text-neutral-subtle">{member.email}</span>
-            </div>
-          </div>
-          {!isOwner && (
-            <>
-              {(member as Member).last_activity_at ? (
-                <DropdownMenu.Root>
-                  <DropdownMenu.Trigger asChild>
-                    <Button
-                      type="button"
-                      data-testid="element"
-                      aria-label="Member actions"
-                      variant="outline"
-                      color="neutral"
-                      size="md"
-                      iconOnly
-                    >
-                      <Icon iconName="ellipsis-v" />
-                    </Button>
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Content align="end">
-                    {userIsOwner ? (
-                      <>
-                        <DropdownMenu.Item
-                          data-testid="menuItem"
-                          icon={<Icon iconName="right-left" iconStyle="regular" />}
-                          onSelect={() => transferOwnership?.(member as Member)}
-                        >
-                          Transfer ownership
-                        </DropdownMenu.Item>
-                        <DropdownMenu.Separator />
-                      </>
-                    ) : null}
-                    <DropdownMenu.Item
-                      data-testid="menuItem"
-                      color="red"
-                      icon={<Icon iconName="ban" iconStyle="regular" />}
-                      onSelect={() => {
-                        openModalConfirmation({
-                          title: 'Confirm to remove this member',
-                          confirmationMethod: 'action',
-                          name: (member as Member).name,
-                          action: () => deleteMember?.(member.id),
-                        })
-                      }}
-                    >
-                      Delete member
-                    </DropdownMenu.Item>
-                  </DropdownMenu.Content>
-                </DropdownMenu.Root>
-              ) : (
-                <DropdownMenu.Root>
-                  <DropdownMenu.Trigger asChild>
-                    <Button
-                      type="button"
-                      data-testid="element"
-                      aria-label="Invite actions"
-                      variant="outline"
-                      color="neutral"
-                      size="md"
-                      iconOnly
-                    >
-                      <Icon iconName="ellipsis-v" />
-                    </Button>
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Content align="end">
-                    <DropdownMenu.Item
-                      data-testid="menuItem"
-                      icon={<Icon iconName="paper-plane" />}
-                      onSelect={() => {
-                        resendInvite?.(member.id, { email: member.email, role_id: member.role_id })
-                      }}
-                    >
-                      Resend invite
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Item
-                      data-testid="menuItem"
-                      icon={<Icon iconName="copy" />}
-                      onSelect={() => {
-                        copyToClipboard((member as InviteMember).invitation_link)
-                        toast('success', 'Copied to your clipboard!')
-                      }}
-                    >
-                      Copy invitation link
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Separator />
-                    <DropdownMenu.Item
-                      data-testid="menuItem"
-                      color="red"
-                      icon={<Icon iconName="ban" />}
-                      onSelect={() => {
-                        openModalConfirmation({
-                          title: 'Confirm to remove this invite',
-                          confirmationMethod: 'action',
-                          name: (member as InviteMember).email,
-                          action: () => deleteInviteMember?.(member.id),
-                        })
-                      }}
-                    >
-                      Revoke invite
-                    </DropdownMenu.Item>
-                  </DropdownMenu.Content>
-                </DropdownMenu.Root>
-              )}
-            </>
-          )}
-        </div>
-      </Table.Cell>
-      <Table.Cell className="px-4" style={{ width: `${columnSizes[1]}%` }}>
-        <div data-testid="row-member-menu" className="flex items-center">
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-              {isOwner ? (
-                <Tooltip content="There can only be one owner. Only the owner can transfer ownership to another member via the action menu.">
-                  <span>{roleButton}</span>
-                </Tooltip>
-              ) : (
-                roleButton
-              )}
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Content
-              align="start"
-              className="max-h-[min(320px,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto"
-            >
-              {roleOptions.map((role) => (
-                <DropdownMenu.Item
-                  key={role.value}
-                  data-testid="menuItem"
-                  className="h-9 shrink-0 py-2"
-                  disabled={!canEditRole || loadingUpdateRole}
-                  onSelect={() => handleRoleChange(role.value)}
-                >
-                  <span className="min-w-0 truncate" title={role.label}>
-                    {role.label}
+    <Table.Row className="divide-x divide-neutral">
+      <Table.Cell className="px-0">
+        <div className="flex items-center px-4 py-1.5">
+          {name && (
+            <Indicator
+              className="bottom-1 right-1"
+              side="bottom"
+              content={
+                getProviderIcon(member.id) && (
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-surface-neutral">
+                    <Icon name={getProviderIcon(member.id)} className="p-0.5 text-base" width={20} height={20} />
                   </span>
-                </DropdownMenu.Item>
-              ))}
-            </DropdownMenu.Content>
-          </DropdownMenu.Root>
+                )
+              }
+            >
+              <Avatar
+                size="sm"
+                radius="full"
+                src={activeMember?.profile_picture_url}
+                fallback={
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-surface-neutral-component">
+                    {name[0]?.charAt(0).toUpperCase()}
+                    {name[1]?.charAt(0).toUpperCase()}
+                  </span>
+                }
+              />
+            </Indicator>
+          )}
+          <OverflowTooltip
+            className="ml-3 min-w-0 text-xs"
+            labels={activeMember?.name ? [activeMember.name, member.email] : [member.email]}
+          >
+            {activeMember?.name && <span className="block truncate font-medium text-neutral">{activeMember.name}</span>}
+            <span className="block truncate text-neutral-subtle">{member.email}</span>
+          </OverflowTooltip>
         </div>
       </Table.Cell>
-      <Table.Cell className="px-4 text-xs text-neutral" style={{ width: `${columnSizes[2]}%` }}>
-        {(member as Member).last_activity_at ? (
-          <Tooltip content={dateUTCString((member as Member).last_activity_at!)}>
-            <span data-testid="last-activity">{timeAgo(new Date((member as Member).last_activity_at || ''))} ago</span>
+      <Table.Cell>
+        <RoleBadges roles={roles} />
+      </Table.Cell>
+      <Table.Cell className="whitespace-nowrap text-xs text-neutral">
+        {invite ? (
+          upperCaseFirstLetter(invite.invitation_status)
+        ) : lastActivity ? (
+          <Tooltip content={dateUTCString(lastActivity)}>
+            <span data-testid="last-activity">{timeAgo(new Date(lastActivity))} ago</span>
           </Tooltip>
         ) : (
-          <span>{upperCaseFirstLetter((member as InviteMember).invitation_status)}</span>
+          '—'
         )}
       </Table.Cell>
-      <Table.Cell className="px-4 text-xs text-neutral" style={{ width: `${columnSizes[3]}%` }}>
+      <Table.Cell className="whitespace-nowrap text-xs text-neutral">
         <Tooltip content={dateUTCString(member.created_at)}>
           <span data-testid="created-at">{dateMediumLocalFormat(member.created_at)}</span>
         </Tooltip>
+      </Table.Cell>
+      <Table.Cell>
+        {isOwner ? (
+          <OwnerActions displayName={displayName} />
+        ) : (
+          <div className="flex items-center justify-end gap-1">
+            {activeMember && (
+              <Tooltip content="Edit roles">
+                <Button
+                  type="button"
+                  aria-label={'Edit roles for ' + displayName}
+                  variant="outline"
+                  color="neutral"
+                  size="sm"
+                  iconOnly
+                  onClick={() => editMemberRole?.(activeMember)}
+                >
+                  <Icon iconName="pencil" iconStyle="regular" />
+                </Button>
+              </Tooltip>
+            )}
+            {(invite || userIsOwner) && (
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger asChild>
+                  <Button
+                    type="button"
+                    aria-label={(invite ? 'Invite actions for ' : 'Member actions for ') + displayName}
+                    variant="outline"
+                    color="neutral"
+                    size="sm"
+                    iconOnly
+                  >
+                    <Icon iconName="ellipsis-v" />
+                  </Button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Content align="end">
+                  {invite ? (
+                    <>
+                      <DropdownMenu.Item
+                        icon={<Icon iconName="paper-plane" />}
+                        onSelect={() => resendInvite?.(invite.id, { email: invite.email, role_id: invite.role_id })}
+                      >
+                        Resend invite
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item
+                        icon={<Icon iconName="copy" />}
+                        onSelect={() => {
+                          copyToClipboard(invite.invitation_link)
+                          toast('success', 'Copied to your clipboard!')
+                        }}
+                      >
+                        Copy invitation link
+                      </DropdownMenu.Item>
+                    </>
+                  ) : (
+                    <>
+                      <DropdownMenu.Item
+                        icon={<Icon iconName="right-left" iconStyle="regular" />}
+                        onSelect={() => transferOwnership?.(member)}
+                      >
+                        Transfer ownership
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item
+                        color="red"
+                        icon={<Icon iconName="trash" iconStyle="regular" />}
+                        onSelect={confirmRemoval}
+                      >
+                        Remove member
+                      </DropdownMenu.Item>
+                    </>
+                  )}
+                </DropdownMenu.Content>
+              </DropdownMenu.Root>
+            )}
+            {(invite || !userIsOwner) && (
+              <Tooltip content={removeLabel}>
+                <Button
+                  type="button"
+                  aria-label={removeLabel + ' ' + displayName}
+                  variant="outline"
+                  color="red"
+                  size="sm"
+                  iconOnly
+                  onClick={confirmRemoval}
+                >
+                  <Icon iconName="trash" iconStyle="regular" />
+                </Button>
+              </Tooltip>
+            )}
+          </div>
+        )}
       </Table.Cell>
     </Table.Row>
   )

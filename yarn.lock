@@ -6706,8 +6706,8 @@ __metadata:
     prettier: 3.2.5
     prettier-plugin-tailwindcss: 0.5.14
     pretty-quick: 4.0.0
-    qovery-pricing-typescript-axios: 0.1.2
-    qovery-typescript-axios: 1.1.1057
+    qovery-pricing-typescript-axios: 0.1.8
+    qovery-typescript-axios: 1.1.1067
     qovery-ws-typescript-axios: 0.1.666
     react: 19.3.0
     react-country-flag: 3.0.2
@@ -6736,6 +6736,7 @@ __metadata:
     stylus-loader: 7.1.0
     tailwind-merge: 1.14.0
     tailwindcss: 3.4.3
+    tldts: 6.1.86
     ts-jest: 29.4.15
     ts-node: 10.9.1
     ts-pattern: 5.0.5
@@ -24911,21 +24912,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"qovery-pricing-typescript-axios@npm:0.1.2":
-  version: 0.1.2
-  resolution: "qovery-pricing-typescript-axios@npm:0.1.2"
+"qovery-pricing-typescript-axios@npm:0.1.8":
+  version: 0.1.8
+  resolution: "qovery-pricing-typescript-axios@npm:0.1.8"
   dependencies:
     axios: 1.20.0
-  checksum: 2e0b72d55ab633db2f1f789787521c83ea258361acf277382af59212b4960045713fb738e9dd655c4621f2d3e4839cda1ece771d8daa8a427b63660e7edf87bb
+  checksum: b82a435e2dcb8d9ec29719c52112176496446426ea99f31d52d3fe86ab80a3b82d6cff3f40bf4e1b40c59a544945e97c6ffde434f63f2c414adb5da953d31336
   languageName: node
   linkType: hard
 
-"qovery-typescript-axios@npm:1.1.1057":
-  version: 1.1.1057
-  resolution: "qovery-typescript-axios@npm:1.1.1057"
+"qovery-typescript-axios@npm:1.1.1067":
+  version: 1.1.1067
+  resolution: "qovery-typescript-axios@npm:1.1.1067"
   dependencies:
     axios: 1.20.0
-  checksum: 4704a2db5c7435cf03b3ec437458bd36baedbee274c96fe23102fbf965b299edf620e2efe2f5fa47abfbafeac4279f88d4101812dcf5bea5b9d57dbc52beb9f0
+  checksum: 8f8b4e9663c509f58285da47a85875da1dee0ca48c7d49fb6ff1cbcdf2fd4e062c88291b30d3b6b6f46765246c38f96d4582de12a7489f2049a634a9d5cf11e4
   languageName: node
   linkType: hard
 
@@ -28464,7 +28465,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tldts@npm:^6.1.32":
+"tldts@npm:6.1.86, tldts@npm:^6.1.32":
   version: 6.1.86
   resolution: "tldts@npm:6.1.86"
   dependencies:

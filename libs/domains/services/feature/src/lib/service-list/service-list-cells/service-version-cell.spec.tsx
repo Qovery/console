@@ -1,11 +1,21 @@
 import { type Helm, type Terraform } from '@qovery/domains/services/data-access'
-import { containerFactoryMock, gitContainerFactoryMock } from '@qovery/shared/factories'
+import { isContainerGitSource } from '@qovery/shared/enums'
+import {
+  applicationFactoryMock,
+  containerFactoryMock,
+  gitContainerFactoryMock,
+  imageApplicationFactoryMock,
+} from '@qovery/shared/factories'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { useBlueprintUpdate } from '../../hooks/use-blueprint-update/use-blueprint-update'
 import { ServiceVersionCell } from './service-version-cell'
 
 jest.mock('../../hooks/use-blueprint-update/use-blueprint-update', () => ({
   useBlueprintUpdate: jest.fn(),
+}))
+
+jest.mock('../../hooks/use-commits/use-commits', () => ({
+  useCommits: () => ({ data: [], isLoading: false, error: null }),
 }))
 
 const blueprintService = {
@@ -289,7 +299,7 @@ describe('ServiceVersionCell', () => {
     expect(screen.getByRole('button', { name: 'Deploy from another version' })).toBeInTheDocument()
   })
 
-  it('shows the Git source and deployed commit of a Git container without image version actions', () => {
+  it('shows the Git source, deployed commit and commit picker of a Git container without its image', () => {
     const container = gitContainerFactoryMock(1)[0]
 
     renderWithProviders(<ServiceVersionCell service={container} />)
@@ -298,6 +308,42 @@ describe('ServiceVersionCell', () => {
     expect(screen.getByText('main')).toBeInTheDocument()
     expect(screen.getByText('4f3a1c2')).toBeInTheDocument()
     expect(screen.queryByText(container.image_name)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Deploy from another version' })).toBeInTheDocument()
+  })
+
+  it('shows no commit for a Git container that has not been built from Git yet', () => {
+    const container = gitContainerFactoryMock(1)[0]
+    if (!isContainerGitSource(container.source)) throw new Error('The Git container factory must have a Git source')
+    const notYetBuiltContainer = {
+      ...container,
+      source: { git_repository: { ...container.source.git_repository, deployed_commit_id: undefined } },
+    }
+
+    renderWithProviders(<ServiceVersionCell service={notYetBuiltContainer} />)
+
+    expect(screen.getByText('qovery/console')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Deploy from another version' })).not.toBeInTheDocument()
+  })
+
+  it('shows the image, the tag and the image version action for an image application', () => {
+    const application = imageApplicationFactoryMock(1)[0]
+
+    renderWithProviders(<ServiceVersionCell service={application} />)
+
+    expect(screen.getByText('docker hub')).toBeInTheDocument()
+    expect(screen.getByText('qovery/console')).toBeInTheDocument()
+    expect(screen.getByText('1.4.2')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Deploy from another version' })).toBeInTheDocument()
+  })
+
+  it('shows the Git source of a Git application without a registry image', () => {
+    const application = applicationFactoryMock(1)[0]
+
+    renderWithProviders(<ServiceVersionCell service={application} />)
+
+    expect(screen.getByText(application.git_repository?.name ?? '')).toBeInTheDocument()
+    expect(screen.getByText(application.git_repository?.branch ?? '')).toBeInTheDocument()
+    expect(screen.queryByText('docker hub')).not.toBeInTheDocument()
+    expect(screen.queryByText('qovery/console')).not.toBeInTheDocument()
   })
 })

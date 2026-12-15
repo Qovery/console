@@ -24,6 +24,7 @@ import {
 } from '@qovery/domains/services/data-access'
 import {
   isContainerGitSource,
+  isContainerImageSource,
   isHelmGitSource,
   isHelmGitValuesOverride,
   isHelmRepositorySource,
@@ -237,7 +238,7 @@ function MenuManageDeployment({
   }
 
   const deployCommitVersion = (
-    service: Application | Job | Helm | Terraform,
+    service: Application | Container | Job | Helm | Terraform,
     gitRepository: ApplicationGitRepository,
     title: string
   ) => {
@@ -271,7 +272,7 @@ function MenuManageDeployment({
     })
   }
 
-  const deployTagVersion = (service: Container | Job, containerSource: ContainerSource) => {
+  const deployTagVersion = (service: Application | Container | Job, containerSource: ContainerSource) => {
     openModal({
       content: (
         <SelectVersionModal
@@ -530,9 +531,10 @@ function MenuManageDeployment({
         {/* Deploy another version */}
         {match({ service })
           .with(
-            { service: { serviceType: 'APPLICATION' } },
+            { service: { serviceType: 'APPLICATION', git_repository: P.not(P.nullish) } },
             { service: { serviceType: 'TERRAFORM' } },
             { service: P.intersection({ serviceType: 'JOB' }, { source: P.when(isJobGitSource) }) },
+            { service: P.intersection({ serviceType: 'CONTAINER' }, { source: P.when(isContainerGitSource) }) },
             ({ service }) => {
               const gitRepository = match(service)
                 .with({ serviceType: 'APPLICATION' }, ({ git_repository }) => git_repository)
@@ -541,6 +543,7 @@ function MenuManageDeployment({
                   ({ terraform_files_source }) => terraform_files_source?.git?.git_repository
                 )
                 .with({ serviceType: 'JOB' }, ({ source }) => source.docker?.git_repository)
+                .with({ serviceType: 'CONTAINER' }, ({ source }) => source.git_repository)
                 .exhaustive()
 
               return match(state)
@@ -574,15 +577,15 @@ function MenuManageDeployment({
             }
           )
           .with(
-            { service: P.intersection({ serviceType: 'CONTAINER' }, { source: P.when(isContainerGitSource) }) },
-            () => null
-          )
-          .with(
+            {
+              service: P.intersection({ serviceType: 'APPLICATION' }, { source: P.when(isContainerImageSource) }),
+            },
             { service: { serviceType: 'CONTAINER' } },
             { service: P.intersection({ serviceType: 'JOB' }, { source: P.when(isJobContainerSource) }) },
             ({ service }) => {
               const containerSource = match(service)
                 .returnType<ContainerSource>()
+                .with({ serviceType: 'APPLICATION' }, ({ source: { image } }) => image)
                 .with({ serviceType: 'CONTAINER' }, (source) => source)
                 .with({ serviceType: 'JOB' }, ({ source: { image } }) => image)
                 .exhaustive()

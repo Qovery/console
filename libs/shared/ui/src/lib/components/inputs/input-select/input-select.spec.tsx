@@ -154,4 +154,18 @@ describe('InputSelect', () => {
     expect(onChangeMock).toHaveBeenCalledWith('option2')
     expect(screen.getByTestId('select')).toHaveClass('input--filter')
   })
+  it('clips the combined selection and makes room for the search query', async () => {
+    const { userEvent } = renderWithProviders(
+      <InputSelect {...props} isMulti isSearchable wrapOptionLabels value={['test1', 'test2']} />
+    )
+    const summary = screen.getByText('Test 1').closest('.truncate')
+    expect(summary).toHaveTextContent('Test 1, Test 2')
+    const input = screen.getByRole('combobox')
+    await userEvent.type(input, 'Test 2')
+    expect(summary).not.toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Test 2' })).toHaveAttribute('aria-selected', 'true')
+    await userEvent.clear(input)
+    await userEvent.keyboard('{Escape}')
+    expect(screen.getByText('Test 1').closest('.truncate')).toHaveTextContent('Test 1, Test 2')
+  })
 })

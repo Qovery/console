@@ -11,7 +11,10 @@ import { type ServiceGeneralData } from './service-general-default-values'
 import {
   type DatabaseGeneralData,
   type HelmGeneralData,
+  type ServiceSourceType,
   type TerraformGeneralData,
+  getSelectedSourceType,
+  getStoredSourceType,
   handleContainerSubmit,
   handleGitApplicationSubmit,
   handleHelmSubmit,
@@ -19,20 +22,59 @@ import {
   handleTerraformSubmit,
 } from './service-general-settings-payloads'
 
+export function getServiceSourceSwitch(
+  service: EditableService,
+  data: ServiceGeneralData
+): ServiceSourceType | undefined {
+  if (service.serviceType !== 'APPLICATION' && service.serviceType !== 'JOB') {
+    return undefined
+  }
+
+  const selectedSourceType = getSelectedSourceType(service, data as ApplicationGeneralData | JobGeneralData)
+
+  return selectedSourceType === getStoredSourceType(service) ? undefined : selectedSourceType
+}
+
+export function getServiceSourceSwitchWarning(service: EditableService, sourceSwitch: ServiceSourceType) {
+  const autoDeployWarning = match({ ...service, sourceSwitch })
+    .with(
+      { serviceType: 'APPLICATION', auto_deploy: true, sourceSwitch: 'CONTAINER' },
+      () => 'Auto-deploy is turned off: an application running a registry image is not redeployed on a new tag.'
+    )
+    .with({ auto_deploy: true }, () => 'Auto-deploy is turned off: turn it back on once the source is saved.')
+    .otherwise(() => undefined)
+  const previewWarning = match(service)
+    .with(
+      { auto_preview: true },
+      () => 'Preview environments are turned off for this service: turn them back on in the environment settings.'
+    )
+    .otherwise(() => undefined)
+
+  return [autoDeployWarning, previewWarning].filter(Boolean).join(' ') || undefined
+}
+
 export function buildServiceGeneralPayload({
   service,
   data,
   labelsGroups,
   annotationsGroups,
+  isImageEdited = false,
 }: {
   service: EditableService
   data: ServiceGeneralData
   labelsGroups: OrganizationLabelsGroupEnrichedResponse[]
   annotationsGroups: OrganizationAnnotationsGroupResponse[]
+  isImageEdited?: boolean
 }) {
   const payload = match(service)
     .with({ serviceType: 'APPLICATION' }, (application) => ({
-      ...handleGitApplicationSubmit(data as ApplicationGeneralData, application, labelsGroups, annotationsGroups),
+      ...handleGitApplicationSubmit(
+        data as ApplicationGeneralData,
+        application,
+        labelsGroups,
+        annotationsGroups,
+        isImageEdited
+      ),
       serviceType: application.serviceType,
     }))
     .with({ serviceType: 'JOB' }, (job) => ({

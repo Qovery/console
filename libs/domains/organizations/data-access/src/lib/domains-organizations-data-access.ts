@@ -15,7 +15,6 @@ import {
   type LlmProviderRequest,
   MCPServersApi,
   type McpServerRequest,
-  type MemberRoleUpdateRequest,
   MembersApi,
   OrganizationAccountGitRepositoriesApi,
   OrganizationAnnotationsGroupApi,
@@ -821,12 +820,20 @@ export const mutations = {
   },
   async editMemberRole({
     organizationId,
-    memberRoleUpdateRequest,
+    userId,
+    roleIds,
   }: {
     organizationId: string
-    memberRoleUpdateRequest: MemberRoleUpdateRequest
+    userId: string
+    roleIds: string[]
   }) {
-    const response = await membersApi.editOrganizationMemberRole(organizationId, memberRoleUpdateRequest)
+    // The generated SDK types uniqueItems as a Set, but JSON.stringify needs an array on the wire.
+    const roles = Object.assign(new Set(roleIds), {
+      toJSON(this: Set<string>) {
+        return [...this]
+      },
+    })
+    const response = await membersApi.editOrganizationMemberRole(organizationId, { user_id: userId, role_ids: roles })
     return response.data
   },
   async transferOwnershipMemberRole({ organizationId, userId }: { organizationId: string; userId: string }) {

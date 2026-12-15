@@ -16,7 +16,7 @@ export interface ServiceAvatarProps extends Omit<ComponentPropsWithoutRef<typeof
     | {
         icon_uri: string
         serviceType: Extract<AnyService['service_type'], 'JOB'>
-        job_type: 'CRON' | 'LIFECYCLE'
+        job_type: 'CRON' | 'LIFECYCLE' | 'KEDA'
       }
     | {
         icon_uri: string
@@ -32,7 +32,8 @@ export const ServiceAvatar = forwardRef<ElementRef<typeof Avatar>, ServiceAvatar
   const iconName = match(service)
     .with({ serviceType: 'HELM' }, () => 'HELM')
     .with({ serviceType: 'JOB', job_type: 'LIFECYCLE' }, () => 'LIFECYCLE_JOB')
-    .with({ serviceType: 'JOB', job_type: 'CRON' }, () => 'CRON_JOB')
+    // A job run by KEDA is a scheduled job, as a cron job
+    .with({ serviceType: 'JOB', job_type: 'CRON' }, { serviceType: 'JOB', job_type: 'KEDA' }, () => 'CRON_JOB')
     .with({ serviceType: 'ARGOCD_APP' }, () => 'ARGOCD')
     .with({ serviceType: 'AGENTIC_WORKFLOW' }, () => 'AGENTIC_WORKFLOW')
     .with({ serviceType: 'APPLICATION' }, { serviceType: 'CONTAINER' }, () => 'APPLICATION')

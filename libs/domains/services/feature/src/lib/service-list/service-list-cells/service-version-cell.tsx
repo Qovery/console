@@ -15,12 +15,14 @@ import {
   type Job,
   type Terraform,
   getBlueprintGitRepository,
+  isApplicationWithImageSource,
   isBlueprintService,
   isContainer,
 } from '@qovery/domains/services/data-access'
 import {
   IconEnum,
   isContainerGitSource,
+  isContainerImageSource,
   isHelmGitSource,
   isHelmRepositorySource,
   isJobContainerSource,
@@ -29,7 +31,6 @@ import {
 import { Badge, ExternalLink, Icon, Skeleton, Tooltip, Truncate } from '@qovery/shared/ui'
 import { buildGitProviderUrl } from '@qovery/shared/util-git'
 import { containerRegistryKindToIcon } from '@qovery/shared/util-js'
-import { DeployedCommit } from '../../deployed-commit/deployed-commit'
 import { useBlueprintUpdateState } from '../../hooks/use-blueprint-update-state/use-blueprint-update-state'
 import LastCommit from '../../last-commit/last-commit'
 import LastVersion from '../../last-version/last-version'
@@ -209,9 +210,8 @@ export function ServiceVersionCell({ service }: ServiceVersionCellProps) {
               </span>
             </Tooltip>
           )}
-          {isContainer(service) ? (
-            <DeployedCommit gitRepository={gitRepository} />
-          ) : (
+          {/* After an image-to-Git switch, a container has no deployed commit until its first Git build */}
+          {(!isContainer(service) || gitRepository.deployed_commit_id) && (
             <LastCommit
               organizationId={organizationId}
               projectId={projectId}
@@ -252,6 +252,7 @@ export function ServiceVersionCell({ service }: ServiceVersionCellProps) {
           </span>
         </div>
         {(service.serviceType === 'CONTAINER' ||
+          isApplicationWithImageSource(service) ||
           (service.serviceType === 'JOB' && isJobContainerSource(service.source))) && (
           <div className="shrink-0">
             <LastVersion
@@ -367,6 +368,10 @@ export function ServiceVersionCell({ service }: ServiceVersionCellProps) {
           source: { image },
         },
       }) => containerInfo(image)
+    )
+    .with(
+      { service: P.intersection({ serviceType: 'APPLICATION' }, { source: P.when(isContainerImageSource) }) },
+      ({ service }) => containerInfo(service.source.image)
     )
     .with({ service: { serviceType: 'APPLICATION' } }, ({ service }) => gitInfo(service, service.git_repository))
     .with(

@@ -9,7 +9,7 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import type { CustomerInvoice } from 'qovery-pricing-typescript-axios'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { BillingError, type PricingClient, billing } from '@qovery/shared/billing/data-access'
 import {
   Badge,
@@ -38,10 +38,12 @@ import {
   startDownload,
   useAccess,
 } from './parts'
-import { amount, localDate } from './utils/format'
+import { invoiceAmount, localDate } from './utils/format'
 import {
   type StatusFilter,
   amountDue,
+  creditNoteLines,
+  creditedAmount,
   filterInvoices,
   invoiceStatus,
   invoiceYears,
@@ -295,7 +297,7 @@ function Invoices({ organizationId, client, onManagePaymentMethod }: Omit<Invoic
           </Callout.Icon>
           <Callout.Text>
             <Callout.TextHeading>
-              {due.map((d) => amount(d.amount, d.currency)).join(' + ')} is due
+              {due.map((d) => invoiceAmount(d.amount, d.currency)).join(' + ')} is due
               {page.next_offset ? ' on loaded invoices' : ''}
             </Callout.TextHeading>
             {due.reduce((n, d) => n + d.count, 0) === 1
@@ -429,115 +431,140 @@ function Invoices({ organizationId, client, onManagePaymentMethod }: Omit<Invoic
                 const st = invoiceStatus(inv)
                 const ps = pay[inv.id]
                 const blocked = payBlocked(ps)
+                const credits = creditNoteLines(inv)
                 return (
-                  <TablePrimitives.Table.Row key={inv.id}>
-                    <TablePrimitives.Table.Cell className="whitespace-nowrap font-medium">
-                      {localDate(inv.date)}
-                    </TablePrimitives.Table.Cell>
-                    <TablePrimitives.Table.Cell className="whitespace-nowrap">{inv.id}</TablePrimitives.Table.Cell>
-                    <TablePrimitives.Table.Cell>
-                      <Badge className="font-medium" color={st.color} variant="surface" size="sm">
-                        {st.label}
-                      </Badge>
-                    </TablePrimitives.Table.Cell>
-                    <TablePrimitives.Table.Cell className="whitespace-nowrap text-right tabular-nums">
-                      {amount(inv.total, inv.currency)}
-                      {inv.collectable && inv.amount_due !== inv.total ? (
-                        <span className="block text-sm font-normal text-neutral-subtle">
-                          {amount(inv.amount_due, inv.currency)} due
-                        </span>
-                      ) : null}
-                    </TablePrimitives.Table.Cell>
-                    <TablePrimitives.Table.Cell className="whitespace-nowrap text-neutral-subtle">
-                      {inv.status === 'paid'
-                        ? inv.paid_at
-                          ? `Paid ${localDate(inv.paid_at)}`
-                          : 'Paid'
-                        : inv.due_date
-                          ? `Due ${localDate(inv.due_date)}`
-                          : ''}
-                    </TablePrimitives.Table.Cell>
-                    <TablePrimitives.Table.Cell className="py-3">
-                      <div className="flex justify-end gap-1">
-                        {client.invoice && (
-                          <Tooltip content="Invoice details">
-                            <Button
-                              iconOnly
-                              size="sm"
-                              variant="outline"
-                              color="neutral"
-                              onClick={() => setDetails(inv)}
-                              aria-label={`Details of invoice ${inv.id}`}
-                            >
-                              <Icon iconName="file-lines" iconStyle="regular" />
-                            </Button>
-                          </Tooltip>
-                        )}
-                        <Tooltip
-                          content={
-                            !actions
-                              ? 'Invoice downloads are not available for this billing account.'
-                              : 'Download invoice'
-                          }
-                        >
-                          <span
-                            tabIndex={!actions ? 0 : undefined}
-                            className={
-                              !actions ? 'inline-flex cursor-not-allowed [&>button]:pointer-events-none' : 'inline-flex'
-                            }
-                          >
-                            <Button
-                              iconOnly
-                              size="sm"
-                              variant="outline"
-                              color="neutral"
-                              disabled={!actions || downloading === inv.id || !!bulk}
-                              loading={downloading === inv.id}
-                              onClick={() => downloadOne(inv)}
-                              aria-label={`Download invoice ${inv.id}`}
-                            >
-                              <Icon iconName="download" iconStyle="regular" />
-                            </Button>
+                  <Fragment key={inv.id}>
+                    <TablePrimitives.Table.Row>
+                      <TablePrimitives.Table.Cell className="whitespace-nowrap font-medium">
+                        {localDate(inv.date)}
+                      </TablePrimitives.Table.Cell>
+                      <TablePrimitives.Table.Cell className="whitespace-nowrap">{inv.id}</TablePrimitives.Table.Cell>
+                      <TablePrimitives.Table.Cell>
+                        <Badge className="font-medium" color={st.color} variant="surface" size="sm">
+                          {st.label}
+                        </Badge>
+                      </TablePrimitives.Table.Cell>
+                      <TablePrimitives.Table.Cell className="whitespace-nowrap text-right tabular-nums">
+                        {invoiceAmount(inv.total, inv.currency)}
+                        {inv.collectable && inv.amount_due !== inv.total ? (
+                          <span className="block text-sm font-normal text-neutral-subtle">
+                            {invoiceAmount(inv.amount_due, inv.currency)} due
                           </span>
-                        </Tooltip>
-                        {inv.collectable && !aws && (
-                          <DisabledActionTooltip
-                            reason={
-                              !actions ? 'Invoice payments are not available for this billing account.' : undefined
+                        ) : null}
+                        {creditedAmount(inv) > 0 ? (
+                          <span className="block text-sm font-normal text-positive">
+                            −{invoiceAmount(creditedAmount(inv), inv.currency)} credited
+                          </span>
+                        ) : null}
+                      </TablePrimitives.Table.Cell>
+                      <TablePrimitives.Table.Cell className="whitespace-nowrap text-neutral-subtle">
+                        {inv.status === 'paid'
+                          ? inv.paid_at
+                            ? `Paid ${localDate(inv.paid_at)}`
+                            : 'Paid'
+                          : inv.due_date
+                            ? `Due ${localDate(inv.due_date)}`
+                            : ''}
+                      </TablePrimitives.Table.Cell>
+                      <TablePrimitives.Table.Cell className="py-3">
+                        <div className="flex justify-end gap-1">
+                          {client.invoice && (
+                            <Tooltip content="Invoice details">
+                              <Button
+                                iconOnly
+                                size="sm"
+                                variant="outline"
+                                color="neutral"
+                                onClick={() => setDetails(inv)}
+                                aria-label={`Details of invoice ${inv.id}`}
+                              >
+                                <Icon iconName="file-lines" iconStyle="regular" />
+                              </Button>
+                            </Tooltip>
+                          )}
+                          <Tooltip
+                            content={
+                              !actions
+                                ? 'Invoice downloads are not available for this billing account.'
+                                : 'Download invoice'
                             }
                           >
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              color="neutral"
-                              disabled={!actions || blocked || !!paying}
-                              loading={paying === inv.id}
-                              onClick={() => setConfirm(inv)}
+                            <span
+                              tabIndex={!actions ? 0 : undefined}
+                              className={
+                                !actions
+                                  ? 'inline-flex cursor-not-allowed [&>button]:pointer-events-none'
+                                  : 'inline-flex'
+                              }
                             >
-                              {ps?.payment ? 'Retry payment' : 'Pay now'}
-                            </Button>
-                          </DisabledActionTooltip>
-                        )}
-                      </div>
-                      {ps?.error && (
-                        <div
-                          role="alert"
-                          className="mt-2 flex flex-wrap items-center justify-end gap-2 text-sm text-negative"
-                        >
-                          <span>{ps.error}</span>
-                          {ps.payment && (
-                            <button
-                              type="button"
-                              className="font-medium text-brand hover:underline"
-                              onClick={updateCard}
+                              <Button
+                                iconOnly
+                                size="sm"
+                                variant="outline"
+                                color="neutral"
+                                disabled={!actions || downloading === inv.id || !!bulk}
+                                loading={downloading === inv.id}
+                                onClick={() => downloadOne(inv)}
+                                aria-label={`Download invoice ${inv.id}`}
+                              >
+                                <Icon iconName="download" iconStyle="regular" />
+                              </Button>
+                            </span>
+                          </Tooltip>
+                          {inv.collectable && !aws && (
+                            <DisabledActionTooltip
+                              reason={
+                                !actions ? 'Invoice payments are not available for this billing account.' : undefined
+                              }
                             >
-                              Update payment method
-                            </button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                color="neutral"
+                                disabled={!actions || blocked || !!paying}
+                                loading={paying === inv.id}
+                                onClick={() => setConfirm(inv)}
+                              >
+                                {ps?.payment ? 'Retry payment' : 'Pay now'}
+                              </Button>
+                            </DisabledActionTooltip>
                           )}
                         </div>
-                      )}
-                    </TablePrimitives.Table.Cell>
-                  </TablePrimitives.Table.Row>
+                        {ps?.error && (
+                          <div
+                            role="alert"
+                            className="mt-2 flex flex-wrap items-center justify-end gap-2 text-sm text-negative"
+                          >
+                            <span>{ps.error}</span>
+                            {ps.payment && (
+                              <button
+                                type="button"
+                                className="font-medium text-brand hover:underline"
+                                onClick={updateCard}
+                              >
+                                Update payment method
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </TablePrimitives.Table.Cell>
+                    </TablePrimitives.Table.Row>
+                    {credits.length > 0 && (
+                      <TablePrimitives.Table.Row>
+                        <TablePrimitives.Table.Cell
+                          colSpan={6}
+                          className={`text-sm text-neutral-subtle ${credits.length > 1 ? 'space-y-1' : 'pt-0'}`}
+                        >
+                          {credits.map((line) => (
+                            <p key={line.id} className="flex items-center gap-1.5">
+                              <Icon iconName="receipt" iconStyle="regular" className="text-positive" />
+                              {line.text}
+                            </p>
+                          ))}
+                        </TablePrimitives.Table.Cell>
+                      </TablePrimitives.Table.Row>
+                    )}
+                  </Fragment>
                 )
               })}
             </TablePrimitives.Table.Body>
@@ -582,12 +609,12 @@ function Invoices({ organizationId, client, onManagePaymentMethod }: Omit<Invoic
             <div className="flex flex-col gap-1">
               <Dialog.Title asChild>
                 <Heading level={2} className="pr-8">
-                  Pay {amount(confirm.amount_due, confirm.currency)} now?
+                  Pay {invoiceAmount(confirm.amount_due, confirm.currency)} now?
                 </Heading>
               </Dialog.Title>
               <p className="text-sm text-neutral-subtle">
-                The card on file will be charged {amount(confirm.amount_due, confirm.currency)} for invoice {confirm.id}
-                , dated {localDate(confirm.date)}.
+                The card on file will be charged {invoiceAmount(confirm.amount_due, confirm.currency)} for invoice{' '}
+                {confirm.id}, dated {localDate(confirm.date)}.
               </p>
             </div>
             {client.mode === 'preview' && (
@@ -606,7 +633,7 @@ function Invoices({ organizationId, client, onManagePaymentMethod }: Omit<Invoic
                 Cancel
               </Button>
               <Button size="lg" loading={paying === confirm.id} disabled={!!paying} onClick={() => collect(confirm)}>
-                Pay {amount(confirm.amount_due, confirm.currency)}
+                Pay {invoiceAmount(confirm.amount_due, confirm.currency)}
               </Button>
             </div>
           </div>

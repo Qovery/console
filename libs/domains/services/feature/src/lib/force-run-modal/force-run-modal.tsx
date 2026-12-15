@@ -123,7 +123,10 @@ export function ForceRunModal({ organizationId, projectId, service }: ForceRunMo
   const methods = useForm({
     mode: 'all',
     defaultValues: {
-      selected: service.job_type === 'CRON' ? 'cron' : '',
+      selected: match(service.job_type)
+        .with('CRON', () => 'cron')
+        .with('KEDA', () => 'keda')
+        .otherwise(() => ''),
     },
   })
 
@@ -138,6 +141,10 @@ export function ForceRunModal({ organizationId, projectId, service }: ForceRunMo
         break
       case 'delete':
         event = JobForceEvent.DELETE
+        break
+      case 'keda':
+        // Starts one job, as if KEDA had found a pending event
+        event = JobForceEvent.KEDA
         break
       default:
         event = JobForceEvent.CRON
@@ -163,7 +170,7 @@ export function ForceRunModal({ organizationId, projectId, service }: ForceRunMo
         service={service}
         closeModal={closeModal}
         onSubmit={onSubmit}
-        isCronJob={service.job_type === 'CRON'}
+        isCronJob={service.job_type === 'CRON' || service.job_type === 'KEDA'}
         isLoading={isLoadingEditService}
       />
     </FormProvider>

@@ -143,6 +143,7 @@ const serviceIcons = {
   'app://qovery-console/datadog': { icon: Datadog, title: 'Datadog' },
   'app://qovery-console/ec2': { icon: EC2, title: 'EC2' },
   'app://qovery-console/kafka': { icon: ApacheKafka, title: 'Kafka', className: 'dark:invert' },
+  'app://qovery-console/keda': { icon: '/assets/devicon/keda.svg', title: 'KEDA' },
   'app://qovery-console/kubecost': { icon: Kubecost, title: 'Kubecost' },
   'app://qovery-console/neon': { icon: Neon, title: 'Neon' },
   'app://qovery-console/newrelic': { icon: NewRelic, title: 'New Relic' },

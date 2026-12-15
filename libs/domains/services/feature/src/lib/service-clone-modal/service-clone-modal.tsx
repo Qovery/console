@@ -98,6 +98,7 @@ export function ServiceCloneModal({
     .with({ serviceType: 'CONTAINER' }, () => 'https://www.qovery.com/docs/configuration/application#clone-service')
     .with(
       { serviceType: 'JOB', job_type: 'CRON' },
+      { serviceType: 'JOB', job_type: 'KEDA' },
       () => 'https://www.qovery.com/docs/configuration/cronjob#clone-service'
     )
     .with(

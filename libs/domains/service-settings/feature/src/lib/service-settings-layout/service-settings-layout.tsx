@@ -2,7 +2,12 @@ import { type IconName, type IconStyle } from '@fortawesome/fontawesome-common-t
 import { useParams } from '@tanstack/react-router'
 import { type ReactNode } from 'react'
 import { match } from 'ts-pattern'
-import { isAgenticWorkflow, isBlueprintService, isEditableService } from '@qovery/domains/services/data-access'
+import {
+  isAgenticWorkflow,
+  isApplicationWithImageSource,
+  isBlueprintService,
+  isEditableService,
+} from '@qovery/domains/services/data-access'
 import { useService } from '@qovery/domains/services/feature'
 import { isContainerGitSource, isHelmGitSource, isJobGitSource } from '@qovery/shared/enums'
 import { Sidebar } from '@qovery/shared/ui'
@@ -81,7 +86,11 @@ export function ServiceSettingsLayout({ children }: ServiceSettingsLayoutProps) 
 
   const configureJobLink: SidebarSettingsLinkItem = {
     title: match(service)
-      .with({ serviceType: 'JOB', job_type: 'CRON' }, () => 'Job configuration')
+      .with(
+        { serviceType: 'JOB', job_type: 'CRON' },
+        { serviceType: 'JOB', job_type: 'KEDA' },
+        () => 'Job configuration'
+      )
       .with({ serviceType: 'JOB', job_type: 'LIFECYCLE' }, () => 'Triggers')
       .otherwise(() => 'Configuration'),
     to: toSettingsPath(pathSettings, '/configure'),
@@ -143,15 +152,14 @@ export function ServiceSettingsLayout({ children }: ServiceSettingsLayoutProps) 
       ]
     : isEditableService(service)
       ? match(service)
-          .with({ serviceType: 'APPLICATION' }, () => [
+          .with({ serviceType: 'APPLICATION' }, (application) => [
             generalLink,
             resourcesLink,
             storageLink,
             domainLink,
             portLink,
             healthchecksLink,
-            deploymentRestrictionsLink,
-            buildSettingsLink,
+            ...(isApplicationWithImageSource(application) ? [] : [deploymentRestrictionsLink, buildSettingsLink]),
             advancedSettingsLink,
             dangerZoneLink,
           ])

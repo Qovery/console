@@ -1,8 +1,8 @@
 import { useNavigate } from '@tanstack/react-router'
 import posthog from 'posthog-js'
 import { TypeOfUseEnum } from 'qovery-typescript-axios'
-import { useRef, useState } from 'react'
-import { Controller, FormProvider, useForm } from 'react-hook-form'
+import { useEffect, useRef, useState } from 'react'
+import { Controller, type FieldErrors, FormProvider, useForm } from 'react-hook-form'
 import {
   DEFAULT_PLAN,
   useCreateOrganization,
@@ -12,18 +12,28 @@ import {
 } from '@qovery/domains/organizations/feature'
 import { useCreateProject } from '@qovery/domains/projects/feature'
 import { useCreateUserSignUp, useUserSignUp } from '@qovery/domains/users-sign-up/feature'
-import { useAuth } from '@qovery/shared/auth'
+import { readAuthEntryReferrer, useAuth } from '@qovery/shared/auth'
 import { InputText, toast, toastError } from '@qovery/shared/ui'
 import { getStoredUtmParams, useDocumentTitle } from '@qovery/shared/util-hooks'
 import { OnboardingForm } from '../onboarding-form/onboarding-form'
 import { pushToDataLayer } from '../utils/data-layer'
+import { suggestedOrganizationName } from '../utils/organization-name'
 import {
   type PendingOnboarding,
   type ProfileFormValues,
   readPendingOnboarding,
   savePendingOnboarding,
 } from '../utils/pending-onboarding'
-import { isPersonalEmail } from '../utils/personal-email-domains'
+import { EMAIL_PATTERN, getProfileEmail } from '../utils/profile-email'
+
+// Visual order of the fields: the first invalid one gets the focus on submit.
+const FIELD_ORDER = ['full_name', 'user_email', 'company_name', 'organization_name', 'phone'] as const
+
+const ERROR_CODES: Partial<Record<keyof ProfileFormValues, Record<string, string>>> = {
+  user_email: { pattern: 'invalid_email' },
+  organization_name: { validate: 'required', pattern: 'reserved_name' },
+  phone: { pattern: 'invalid_phone' },
+}
 
 export function OnboardingProfile() {
   const auth = useAuth()
@@ -56,9 +66,26 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
   const { mutateAsync: createUserSignUp } = useCreateUserSignUp()
 
   const defaultEmail = user?.email?.trim() || userSignUp?.user_email?.trim() || ''
+  // A restored or hand-typed organization name is the user's choice: stop deriving it.
+  const organizationNameEdited = useRef(Boolean(initialPending))
+  const [showJoinTeam, setShowJoinTeam] = useState(false)
+
+  const viewTracked = useRef(false)
+  useEffect(() => {
+    if (viewTracked.current) return
+    viewTracked.current = true
+    posthog.capture('onboarding_profile_viewed', {
+      auth_provider: user?.sub?.split('|')[0] ?? null,
+      email_class: getProfileEmail(defaultEmail).emailClass,
+      entry_referrer_domain: readAuthEntryReferrer(),
+    })
+    // Track the first render only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const methods = useForm<ProfileFormValues>({
     mode: 'onChange',
+    shouldFocusError: false,
     resetOptions: { keepDirtyValues: true },
     defaultValues: initialPending
       ? { ...initialPending.profile, user_email: initialPending.profile.user_email || defaultEmail }
@@ -68,15 +95,44 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
       : {
           full_name: user?.name?.trim() || [userSignUp?.first_name, userSignUp?.last_name].filter(Boolean).join(' '),
           user_email: defaultEmail,
-          organization_name: userSignUp?.company_name || '',
+          organization_name: suggestedOrganizationName(userSignUp?.company_name ?? '', defaultEmail),
           company_name: userSignUp?.company_name ?? '',
           phone: '',
         },
   })
 
+  const syncOrganizationName = (companyName: string, email: string) => {
+    // Once an organization exists, its name changes only when the user edits it.
+    if (organizationNameEdited.current || pending) return
+    const organizationName = suggestedOrganizationName(companyName, email)
+    if (organizationName === methods.getValues('organization_name')) return
+    // Revalidate only to refresh an error already shown, never to show a new one before submit.
+    methods.setValue('organization_name', organizationName, {
+      shouldDirty: true,
+      shouldValidate: Boolean(methods.getFieldState('organization_name').error),
+    })
+  }
+
+  const onInvalid = (errors: FieldErrors<ProfileFormValues>) => {
+    const errorFields = FIELD_ORDER.filter((field) => errors[field])
+    posthog.capture('onboarding_profile_submit_attempted', { valid: false, error_fields: errorFields })
+    for (const field of errorFields) {
+      const type = String(errors[field]?.type ?? 'invalid')
+      const code =
+        field === 'full_name' && type === 'validate'
+          ? methods.getValues('full_name').trim()
+            ? 'missing_last_name'
+            : 'required'
+          : ERROR_CODES[field]?.[type] ?? type
+      posthog.capture('onboarding_profile_field_error', { field, code })
+    }
+    if (errorFields[0]) methods.setFocus(errorFields[0])
+  }
+
   const onSubmit = methods.handleSubmit(async (data) => {
     const userEmail = data.user_email.trim()
     if (!userEmail || submissionInFlight.current) return
+    posthog.capture('onboarding_profile_submit_attempted', { valid: true, error_fields: [] })
 
     submissionInFlight.current = true
     setSubmitting(true)
@@ -217,7 +273,12 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
       submissionInFlight.current = false
       setSubmitting(false)
     }
-  })
+  }, onInvalid)
+
+  const toggleJoinTeam = () => {
+    if (!showJoinTeam) posthog.capture('onboarding_join_existing_team_clicked')
+    setShowJoinTeam(!showJoinTeam)
+  }
 
   return (
     <FormProvider {...methods}>
@@ -226,7 +287,34 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
         description="Tell us more about yourself"
         onSubmit={onSubmit}
         loading={submitting || methods.formState.isSubmitting}
-        disabled={!methods.formState.isValid}
+        footer={
+          <div className="flex flex-col items-center gap-2 pt-2 text-center text-sm">
+            <button
+              type="button"
+              onClick={toggleJoinTeam}
+              aria-expanded={showJoinTeam}
+              aria-controls={showJoinTeam ? 'onboarding-join-team' : undefined}
+              className="focus-visible:ring-brand rounded font-medium text-neutral-subtle underline-offset-2 hover:text-neutral hover:underline focus-visible:outline-none focus-visible:ring-2"
+            >
+              Joining an existing team?
+            </button>
+            {showJoinTeam && (
+              <div id="onboarding-join-team" className="flex flex-col items-center gap-2 text-neutral-subtle">
+                <p>
+                  Your team is already on Qovery? Ask an admin of your organization to invite you, then open the invite
+                  link from your inbox. Check your spam folder if you can't find it.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => auth.authLogout()}
+                  className="focus-visible:ring-brand rounded font-medium text-neutral underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2"
+                >
+                  Sign out
+                </button>
+              </div>
+            )}
+          </div>
+        }
       >
         <Controller
           name="full_name"
@@ -235,17 +323,23 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
             validate: (value) => value.trim().split(/\s+/).length >= 2 || 'Please enter your first and last name.',
           }}
           render={({ field, fieldState: { error } }) => (
-            <InputText {...field} readOnly={submitting} label="Full name" autoComplete="name" error={error?.message} />
+            <InputText
+              {...field}
+              readOnly={submitting}
+              label="Full name"
+              autoComplete="name"
+              errorId="onboarding-full-name-error"
+              error={error?.message}
+            />
           )}
         />
         <Controller
           name="user_email"
           control={methods.control}
           rules={{
-            required: 'Please enter your work email.',
-            validate: (value) => !isPersonalEmail(value.trim()) || 'Please enter your professional email address.',
+            required: 'Please enter your email.',
             pattern: {
-              value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
+              value: EMAIL_PATTERN,
               message: 'Please enter a valid email address.',
             },
           }}
@@ -253,51 +347,32 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
             <InputText
               {...field}
               readOnly={submitting}
+              onChange={(event) => {
+                syncOrganizationName(methods.getValues('company_name'), event.target.value)
+                field.onChange(event)
+              }}
               type="email"
-              label="Work email"
+              label="Email"
               autoComplete="email"
-              error={
-                isPersonalEmail(field.value.trim()) ? 'Please enter your professional email address.' : error?.message
-              }
+              errorId="onboarding-user-email-error"
+              error={error?.message}
             />
           )}
         />
         <Controller
           name="company_name"
           control={methods.control}
-          rules={{ validate: (value) => !!value.trim() || 'Please enter your company name.' }}
           render={({ field, fieldState: { error } }) => (
             <InputText
               {...field}
               readOnly={submitting}
               onChange={(event) => {
-                const organizationName = methods.getValues('organization_name')
-                if (!pending && (!organizationName || organizationName === field.value)) {
-                  methods.setValue('organization_name', event.target.value, { shouldDirty: true, shouldValidate: true })
-                }
+                syncOrganizationName(event.target.value, methods.getValues('user_email'))
                 field.onChange(event)
               }}
-              label="Company name"
+              label="Company name (optional)"
               autoComplete="organization"
-              error={error?.message}
-            />
-          )}
-        />
-        <Controller
-          name="phone"
-          control={methods.control}
-          rules={{
-            pattern: {
-              value: /^(?=(?:\D*\d){7})[\d\s+\-()]+$/,
-              message: 'Please enter a valid phone number.',
-            },
-          }}
-          render={({ field, fieldState: { error } }) => (
-            <InputText
-              {...field}
-              readOnly={submitting}
-              label="Phone number (optional)"
-              autoComplete="tel"
+              errorId="onboarding-company-name-error"
               error={error?.message}
             />
           )}
@@ -316,12 +391,38 @@ function OnboardingProfileForm({ auth }: { auth: ReturnType<typeof useAuth> }) {
             <InputText
               {...field}
               readOnly={submitting}
+              onChange={(event) => {
+                organizationNameEdited.current = event.target.value.trim() !== ''
+                field.onChange(event)
+              }}
               label="Organization name"
+              hint="You can change it later."
+              errorId="onboarding-organization-name-error"
               error={
                 field.value.trim().toLowerCase() === 'test'
                   ? 'Please choose an organization name other than "test".'
                   : error?.message
               }
+            />
+          )}
+        />
+        <Controller
+          name="phone"
+          control={methods.control}
+          rules={{
+            pattern: {
+              value: /^(?=(?:\D*\d){7})[\d\s+\-()]+$/,
+              message: 'Please enter a valid phone number.',
+            },
+          }}
+          render={({ field, fieldState: { error } }) => (
+            <InputText
+              {...field}
+              readOnly={submitting}
+              label="Phone number (optional)"
+              autoComplete="tel"
+              errorId="onboarding-phone-error"
+              error={error?.message}
             />
           )}
         />

@@ -48,6 +48,13 @@ export function ImageTag({
 
   return isFetching ? (
     <div className="flex justify-center">
+      {/* Keeps the field registered so the tag stays required while the spinner replaces the input. */}
+      <Controller
+        name="image_tag"
+        control={control}
+        rules={{ required: 'Please select a value.' }}
+        render={() => <span hidden />}
+      />
       <LoaderSpinner />
     </div>
   ) : options.length > 0 && (imageTag ? versionKnown : true) ? (
@@ -91,7 +98,7 @@ export function ImageTag({
                 Tag not found. Please verify that the container registry and the image name are correct. You can
                 manually enter it.
                 <br />
-                Note: If you have more than 500 tags for this image, only the first 500 are displayed.
+                Note: If this image has more than 1000 tags, only 1000 of them are listed.
               </span>
               <br />
               Image tag shall be unique (no ‘main’, ‘dev’, ‘master’)

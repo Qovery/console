@@ -19,8 +19,16 @@ import { type PricingClient, billing } from '@qovery/shared/billing/data-access'
 import { Badge, Button, Callout, Chart, Heading, Icon, Modal, TablePrimitives } from '@qovery/shared/ui'
 import { ChartTooltip } from './chart-tooltip'
 import { DisabledActionTooltip, errorText } from './parts'
-import { amount, localDate, num, quantity } from './utils/format'
-import { invoiceDetailsCSV, invoiceStatus, lineKindLabel, usageCoverageText, usageDays } from './utils/invoice-rules'
+import { invoiceAmount, localDate, num, quantity } from './utils/format'
+import {
+  creditNoteLines,
+  creditedAmount,
+  invoiceDetailsCSV,
+  invoiceStatus,
+  lineKindLabel,
+  usageCoverageText,
+  usageDays,
+} from './utils/invoice-rules'
 
 const ORG_COLORS = [
   'var(--brand-9)',
@@ -92,6 +100,7 @@ export function InvoiceDetailsModal({
 
   const st = invoiceStatus(invoice)
   const cur = d?.currency ?? invoice.currency
+  const credits = d ? creditNoteLines(d) : []
   return (
     <Modal
       externalOpen
@@ -160,20 +169,40 @@ export function InvoiceDetailsModal({
           {d && (
             <>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                <Stat label="Subtotal" value={amount(d.subtotal, cur)} />
+                <Stat label="Subtotal" value={invoiceAmount(d.subtotal, cur)} />
                 <Stat
                   label="Discounts"
-                  value={d.discounts ? `−${amount(d.discounts, cur)}` : amount(0, cur)}
+                  value={d.discounts ? `−${invoiceAmount(d.discounts, cur)}` : invoiceAmount(0, cur)}
                   hint={d.discount_lines.map((x) => x.description).join(', ')}
                 />
-                <Stat label="Tax" value={amount(d.tax, cur)} />
-                <Stat label="Total" value={amount(d.total, cur)} strong />
+                <Stat label="Tax" value={invoiceAmount(d.tax, cur)} />
+                <Stat label="Total" value={invoiceAmount(d.total, cur)} strong />
                 <Stat
                   label={d.amount_due ? 'Due' : 'Paid'}
-                  value={amount(d.amount_due || d.amount_paid, cur)}
+                  value={invoiceAmount(d.amount_due || d.amount_paid, cur)}
                   tone={d.amount_due ? 'negative' : undefined}
                 />
               </div>
+
+              {creditedAmount(d) > 0 && (
+                <Callout.Root color="green">
+                  <Callout.Text>
+                    <Callout.TextHeading>
+                      {credits.length
+                        ? `${credits.length} credit note${credits.length === 1 ? '' : 's'}`
+                        : 'Credit notes'}{' '}
+                      · {invoiceAmount(creditedAmount(d), cur)}
+                    </Callout.TextHeading>
+                    {credits.length > 0 && (
+                      <ul className="list-disc space-y-1 pl-4 text-neutral-subtle">
+                        {credits.map((line) => (
+                          <li key={line.id}>{line.text}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </Callout.Text>
+                </Callout.Root>
+              )}
 
               <section aria-label="Invoice lines" className="shrink-0 overflow-hidden rounded border border-neutral">
                 <TablePrimitives.Table.Root
@@ -300,14 +329,14 @@ function LineRow({
       </TablePrimitives.Table.Cell>
       <TablePrimitives.Table.Cell className="whitespace-nowrap py-3 text-right text-neutral-subtle">
         {l.unit_price != null
-          ? `${amount(l.unit_price, currency)}${l.unit ? ` / ${l.unit.replace(/s$/, '')}` : ''}`
+          ? `${invoiceAmount(l.unit_price, currency)}${l.unit ? ` / ${l.unit.replace(/s$/, '')}` : ''}`
           : '—'}
       </TablePrimitives.Table.Cell>
       <TablePrimitives.Table.Cell className="whitespace-nowrap py-3 text-right">
-        <div className="font-medium text-neutral">{amount(l.net, currency)}</div>
+        <div className="font-medium text-neutral">{invoiceAmount(l.net, currency)}</div>
         {l.discount > 0 && (
           <div className="text-sm text-neutral-subtle">
-            {amount(l.amount, currency)} less {amount(l.discount, currency)}
+            {invoiceAmount(l.amount, currency)} less {invoiceAmount(l.discount, currency)}
           </div>
         )}
       </TablePrimitives.Table.Cell>

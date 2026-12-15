@@ -65,7 +65,7 @@ describe('useDeployService', () => {
     })
 
     expect(mockAxiosRequest).toHaveBeenCalledWith(
-      expect.objectContaining({ url: expect.stringContaining('/application/service/deploy') })
+      expect.objectContaining({ url: expect.stringContaining('/service/service/deploy') })
     )
     for (const history of histories) {
       expect(queryClient.getQueryState(history.queryKey)?.isInvalidated).toBe(true)

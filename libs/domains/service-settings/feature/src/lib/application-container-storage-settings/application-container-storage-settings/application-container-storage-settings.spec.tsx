@@ -1,4 +1,4 @@
-import { StorageTypeEnum } from 'qovery-typescript-axios'
+import { ServiceDeploymentStatusEnum, StorageTypeEnum } from 'qovery-typescript-axios'
 import { type Database } from '@qovery/domains/services/data-access'
 import { applicationFactoryMock, containerFactoryMock, databaseFactoryMock } from '@qovery/shared/factories'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
@@ -35,7 +35,9 @@ const buildContainer = () => {
 }
 
 let mockService = buildApplication()
-let mockDeploymentStatus: { state: string } | undefined = { state: 'READY' }
+let mockDeploymentStatus: { state: string; service_deployment_status?: ServiceDeploymentStatusEnum } | undefined = {
+  state: 'READY',
+}
 
 jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
@@ -133,6 +135,23 @@ describe('ApplicationContainerStorageSettings', () => {
     await userEvent.click(screen.getByTestId('edit-button'))
 
     expect(mockOpenModal).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    [ServiceDeploymentStatusEnum.UP_TO_DATE, true],
+    [ServiceDeploymentStatusEnum.OUT_OF_DATE, true],
+    [ServiceDeploymentStatusEnum.NEVER_DEPLOYED, false],
+    [undefined, false],
+  ])('opens the edit modal with a %s service as deployed: %s', async (serviceDeploymentStatus, isServiceDeployed) => {
+    mockDeploymentStatus = { state: 'DEPLOYED', service_deployment_status: serviceDeploymentStatus }
+
+    const { userEvent } = renderWithProviders(<ApplicationContainerStorageSettings />)
+
+    await userEvent.click(screen.getByTestId('edit-button'))
+
+    expect(mockOpenModal.mock.calls[0][0].content.props).toEqual(
+      expect.objectContaining({ storage: mockService.storage?.[0], isServiceDeployed })
+    )
   })
 
   it('opens the delete confirmation and removes the storage', async () => {

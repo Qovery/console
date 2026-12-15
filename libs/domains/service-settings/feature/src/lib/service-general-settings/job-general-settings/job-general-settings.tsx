@@ -1,23 +1,13 @@
 import { BuildModeEnum, type Organization } from 'qovery-typescript-axios'
 import { Controller, useFormContext } from 'react-hook-form'
 import { match } from 'ts-pattern'
-import {
-  AnnotationSetting,
-  EditGitRepositorySettings,
-  GitRepositorySettings,
-  LabelSetting,
-} from '@qovery/domains/organizations/feature'
+import { AnnotationSetting, LabelSetting } from '@qovery/domains/organizations/feature'
 import { type Job } from '@qovery/domains/services/data-access'
-import {
-  AutoDeploySection,
-  EntrypointCmdInputs,
-  GeneralContainerSettings,
-  GeneralSetting,
-  JobGeneralSettings as JobGeneralSettingsComponent,
-} from '@qovery/domains/services/feature'
-import { ServiceTypeEnum, isJobGitSource } from '@qovery/shared/enums'
+import { AutoDeploySection, BuildSettings, EntrypointCmdInputs, GeneralSetting } from '@qovery/domains/services/feature'
+import { isJobGitSource } from '@qovery/shared/enums'
 import { Heading, InputSelect, InputText, Section } from '@qovery/shared/ui'
 import { upperCaseFirstLetter } from '@qovery/shared/util-js'
+import { EditServiceSourceSettings } from '../edit-service-source-settings/edit-service-source-settings'
 
 const buildModeItems = Object.values(BuildModeEnum).map((value) => ({
   label: upperCaseFirstLetter(value),
@@ -35,8 +25,13 @@ export function JobGeneralSettings({
   organization,
   openContainerRegistryCreateEditModal,
 }: JobGeneralSettingsProps) {
-  const { control } = useFormContext()
+  const { control, watch } = useFormContext()
   const isLifecycleJob = service.job_type === 'LIFECYCLE'
+  const lifecycleType = service.job_type === 'LIFECYCLE' ? service.schedule.lifecycle_type : undefined
+  const isGitSelected = watch('serviceType') === 'APPLICATION'
+  const isGitStored = isJobGitSource(service.source)
+  // As at creation, a job built from a template keeps its Git source
+  const isSourceLocked = lifecycleType === 'CLOUDFORMATION' || lifecycleType === 'TERRAFORM'
 
   const buildContent = (
     <>
@@ -100,61 +95,33 @@ export function JobGeneralSettings({
         <GeneralSetting label="Service name" service={service} />
       </Section>
 
-      <JobGeneralSettingsComponent
-        isEdition={true}
-        jobType={service.job_type === 'CRON' ? ServiceTypeEnum.CRON_JOB : ServiceTypeEnum.LIFECYCLE_JOB}
-        organization={organization}
-        openContainerRegistryCreateEditModal={openContainerRegistryCreateEditModal}
-        renderEditGitSettings={() => (
-          <EditGitRepositorySettings
-            organizationId={organization.id}
-            gitRepository={isJobGitSource(service.source) ? service.source.docker?.git_repository : undefined}
-          />
-        )}
-        renderGitRepositorySettings={({ organizationId, rootPathLabel, rootPathHint }) => (
-          <GitRepositorySettings
-            gitDisabled={false}
-            organizationId={organizationId}
-            rootPathLabel={rootPathLabel}
-            rootPathHint={rootPathHint}
-          />
-        )}
-      />
-
       <Section className="gap-4">
         <Heading>Source</Heading>
-        {isJobGitSource(service.source) ? (
-          <EditGitRepositorySettings
-            organizationId={organization.id}
-            gitRepository={service.source.docker?.git_repository}
-            rootPathLabel={match(service.job_type === 'LIFECYCLE' ? service.schedule.lifecycle_type : undefined)
-              .with('CLOUDFORMATION', () => 'Template folder path')
-              .with('TERRAFORM', () => 'Manifest folder path')
-              .with('GENERIC', undefined, () => undefined)
-              .exhaustive()}
-            rootPathHint={match(service.job_type === 'LIFECYCLE' ? service.schedule.lifecycle_type : undefined)
-              .with('CLOUDFORMATION', () => 'Provide the folder path in the repository where the template is located')
-              .with('TERRAFORM', () => 'Provide the folder path in the repository where the manifest is located')
-              .with('GENERIC', undefined, () => undefined)
-              .exhaustive()}
-          />
-        ) : (
-          <GeneralContainerSettings
-            organizationId={organization.id}
-            isSetting
-            openContainerRegistryCreateEditModal={openContainerRegistryCreateEditModal}
-          />
-        )}
+        <EditServiceSourceSettings
+          organizationId={organization.id}
+          storedGitRepository={isJobGitSource(service.source) ? service.source.docker?.git_repository : undefined}
+          rootPathLabel={match(lifecycleType)
+            .with('CLOUDFORMATION', () => 'Template folder path')
+            .with('TERRAFORM', () => 'Manifest folder path')
+            .with('GENERIC', undefined, () => undefined)
+            .exhaustive()}
+          rootPathHint={match(lifecycleType)
+            .with('CLOUDFORMATION', () => 'Provide the folder path in the repository where the template is located')
+            .with('TERRAFORM', () => 'Provide the folder path in the repository where the manifest is located')
+            .with('GENERIC', undefined, () => undefined)
+            .exhaustive()}
+          disabled={isSourceLocked}
+          openContainerRegistryCreateEditModal={openContainerRegistryCreateEditModal}
+        />
       </Section>
 
       <Section className="gap-4">
-        <Heading>{isJobGitSource(service.source) ? 'Build and deploy' : 'Deploy'}</Heading>
-        {isJobGitSource(service.source) && buildContent}
-        {service.job_type === 'CRON' && <EntrypointCmdInputs />}
-        <AutoDeploySection
-          serviceId={service.id}
-          source={isJobGitSource(service.source) ? 'GIT' : 'CONTAINER_REGISTRY'}
-        />
+        <Heading>{isGitSelected ? 'Build and deploy' : 'Deploy'}</Heading>
+        {isGitSelected && (isGitStored ? buildContent : <BuildSettings />)}
+        {!isLifecycleJob && <EntrypointCmdInputs />}
+        {isGitSelected === isGitStored && (
+          <AutoDeploySection serviceId={service.id} source={isGitStored ? 'GIT' : 'CONTAINER_REGISTRY'} />
+        )}
       </Section>
 
       <Section className="gap-4">

@@ -177,11 +177,22 @@ describe('ServiceNew', () => {
     expect(screen.getByRole('heading', { name: 'Base services' })).toBeInTheDocument()
     expect(screen.getByText('Application')).toBeInTheDocument()
     expect(screen.queryByText('Container Database')).not.toBeInTheDocument()
-    expect(screen.getByText('Lifecycle Job')).toBeInTheDocument()
-    expect(screen.getByText('Cron Job')).toBeInTheDocument()
+    expect(screen.getByText('Job')).toBeInTheDocument()
+    expect(screen.queryByText('Lifecycle Job')).not.toBeInTheDocument()
+    expect(screen.queryByText('Cron Job')).not.toBeInTheDocument()
     expect(screen.getByText('Helm')).toBeInTheDocument()
     expect(screen.getAllByText('Terraform').length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText('Agent task')).not.toBeInTheDocument()
+  })
+
+  it('should offer a single Job card, which asks when the job runs in its creation flow', () => {
+    const { container } = renderWithProviders(
+      <ServiceNew organizationId="org-1" projectId="project-1" environmentId="env-1" availableTemplates={[]} />
+    )
+    expect(
+      container.querySelector('a[href="/organization/org-1/project/project-1/environment/env-1/service/create/job"]')
+    ).toBeInTheDocument()
+    expect(screen.queryByText('KEDA Job')).not.toBeInTheDocument()
   })
 
   it('does not offer agent creation in the service catalog even when enabled', () => {
@@ -199,10 +210,12 @@ describe('ServiceNew', () => {
       <ServiceNew organizationId="org-1" projectId="project-1" environmentId="env-1" availableTemplates={[]} />
     )
 
-    await userEvent.hover(screen.getByRole('img', { name: 'Lifecycle Job details' }))
+    await userEvent.hover(screen.getByRole('img', { name: 'Job details' }))
 
     expect(
-      await screen.findAllByText('Execute any type of script coming from Git or a Container Registry.')
+      await screen.findAllByText(
+        'Execute any type of script from Git or a Container Registry: on a schedule, on environment changes, or on queue or metric activity.'
+      )
     ).not.toHaveLength(0)
   })
 
@@ -595,7 +608,7 @@ describe('ServiceNew', () => {
 
       expect(base.queryByText('Try it free for 14 days')).not.toBeInTheDocument()
       expect(screen.getAllByText('Try it free for 14 days')).toHaveLength(blueprints.length)
-      for (const type of ['application', 'lifecycle-job', 'cron-job', 'helm']) {
+      for (const type of ['application', 'job', 'helm']) {
         expect(
           container.querySelector(
             `a[href="/organization/org-1/project/project-1/environment/env-1/service/create/${type}"]`

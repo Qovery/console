@@ -213,9 +213,9 @@ export function Spotlight({ organizationId, open, onOpenChange }: SpotlightProps
         iconName: 'key',
       },
       {
-        label: 'View my webhooks',
-        onSelect: navigateToOrganizationRoute(ORGANIZATION_SETTINGS_ROUTES.webhook),
-        iconName: 'tower-broadcast',
+        label: 'View my notifications',
+        onSelect: navigateToOrganizationRoute(ORGANIZATION_SETTINGS_ROUTES.notifications),
+        iconName: 'bell',
       },
       {
         label: 'View my API tokens',

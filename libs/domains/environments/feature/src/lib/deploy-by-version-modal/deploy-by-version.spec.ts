@@ -1,8 +1,10 @@
 import { type Commit } from 'qovery-typescript-axios'
 import {
+  applicationFactoryMock,
   containerFactoryMock,
   gitContainerFactoryMock,
   helmFactoryMock,
+  imageApplicationFactoryMock,
   terraformFactoryMock,
 } from '@qovery/shared/factories'
 import {
@@ -12,6 +14,7 @@ import {
   containerVersionsToOptions,
   countDeployByVersionServices,
   createInitialSelections,
+  getLatestVersion,
   sortVersions,
   toVersionedService,
   versionsToOptions,
@@ -152,6 +155,51 @@ describe('deploy by version', () => {
     expect(toVersionedService(gitContainer)).toBeUndefined()
   })
 
+  it('offers registry tags for an image application and commits for a Git application', () => {
+    const imageApplication = imageApplicationFactoryMock(1)[0]
+    const gitApplication = applicationFactoryMock(1)[0]
+
+    expect(toVersionedService(imageApplication)).toMatchObject({
+      id: imageApplication.id,
+      serviceType: 'APPLICATION',
+      sourceType: 'container',
+      currentVersion: '1.4.2',
+      containerRegistryId: 'registry-id',
+      imageName: 'qovery/console',
+    })
+    expect(toVersionedService(gitApplication)).toMatchObject({
+      id: gitApplication.id,
+      serviceType: 'APPLICATION',
+      sourceType: 'git',
+    })
+  })
+
+  it('deploys an image application by tag and a Git application by commit', () => {
+    const imageApplication: DeployByVersionService = {
+      id: 'image-application',
+      name: 'Image application',
+      iconUri: 'app://qovery-console/application',
+      serviceType: 'APPLICATION',
+      sourceType: 'container',
+      currentVersion: '1.4.2',
+      containerRegistryId: 'registry',
+      imageName: 'qovery/console',
+      versions: [{ value: '1.5.0' }, { value: '1.4.2' }],
+      isSkipped: false,
+    }
+    const applications = [services[0], imageApplication]
+
+    const payload = buildDeployByVersionPayload(applications, createInitialSelections(applications))
+
+    expect(payload).toEqual({
+      applications: [
+        { application_id: 'application', git_commit_id: 'app-new' },
+        { application_id: 'image-application', image_tag: '1.5.0' },
+      ],
+    })
+    expect(countDeployByVersionServices(payload)).toBe(2)
+  })
+
   it('includes a regular Terraform service and reads its deployed commit', () => {
     const terraform = terraformFactoryMock(1)[0]
     const gitRepository = terraform.terraform_files_source?.git?.git_repository
@@ -198,13 +246,93 @@ describe('deploy by version', () => {
 
     expect(selections).toEqual({
       container: { selected: true, version: '2.0.0' },
-      'container-job': { selected: false, version: '' },
+      'container-job': { selected: false, version: '1.0.0' },
     })
 
     selections.container = { selected: true, version: 'latest' }
     selections['container-job'] = { selected: true, version: 'latest' }
 
     expect(buildDeployByVersionPayload([container, containerJob], selections)).toEqual({})
+  })
+
+  describe('container pre-selection', () => {
+    const cloudflared = (currentVersion: string, versions: string[]): DeployByVersionService => ({
+      id: 'cloudflared',
+      name: 'cloudflared',
+      iconUri: 'app://qovery-console/container',
+      serviceType: 'CONTAINER',
+      sourceType: 'container',
+      currentVersion,
+      containerRegistryId: 'registry',
+      imageName: 'cloudflare/cloudflared',
+      versions: containerVersionsToOptions(versions),
+      isSkipped: false,
+    })
+
+    it('never pre-selects an older tag from a truncated tag list', () => {
+      const service = cloudflared('2026.10.7', [
+        '2023.10.0-arm64',
+        '2023.10.0-amd64',
+        '2023.10.0',
+        '2023.9.1',
+        'latest',
+      ])
+
+      expect(getLatestVersion(service)).toBeUndefined()
+      expect(createInitialSelections([service])).toEqual({
+        cloudflared: { selected: false, version: '2026.10.7' },
+      })
+    })
+
+    it('pre-selects the newest tag without an architecture suffix', () => {
+      const service = cloudflared('2026.10.7', [
+        '2026.10.7-arm64',
+        '2026.12.0-arm64',
+        '2026.10.7',
+        '2026.12.0-amd64',
+        '2026.12.0',
+      ])
+
+      expect(getLatestVersion(service)).toBe('2026.12.0')
+      expect(createInitialSelections([service])).toEqual({
+        cloudflared: { selected: true, version: '2026.12.0' },
+      })
+    })
+
+    it('keeps the suffix of the deployed tag', () => {
+      const service = cloudflared('2026.10.7-arm64', ['2026.12.0', '2026.12.0-amd64', '2026.12.0-arm64'])
+
+      expect(createInitialSelections([service])).toEqual({
+        cloudflared: { selected: true, version: '2026.12.0-arm64' },
+      })
+    })
+
+    it('pre-selects nothing when the deployed tag is not a version', () => {
+      const service = cloudflared('main-4f2a9c1', ['2026.12.0', 'main-9a8b7c6'])
+
+      expect(getLatestVersion(service)).toBeUndefined()
+      expect(createInitialSelections([service]).cloudflared.selected).toBe(false)
+    })
+
+    it('labels the deployed tag as latest when nothing newer has its shape', () => {
+      const service = cloudflared('2026.12.0', ['2026.12.0-arm64', '2026.12.0'])
+
+      expect(getLatestVersion(service)).toBe('2026.12.0')
+      expect(createInitialSelections([service]).cloudflared.selected).toBe(false)
+    })
+  })
+
+  it('deploys a typed image tag that is not in the fetched list, but never latest', () => {
+    const container = services[1]
+    const gitApplication = services[0]
+
+    expect(
+      buildDeployByVersionPayload([container, gitApplication], {
+        container: { selected: true, version: '3.0.0' },
+        application: { selected: true, version: 'unknown-commit' },
+      })
+    ).toEqual({ containers: [{ id: 'container', image_tag: '3.0.0' }] })
+    expect(buildDeployByVersionPayload([container], { container: { selected: true, version: 'latest' } })).toEqual({})
   })
 
   it('preserves commit metadata for the version menu', () => {

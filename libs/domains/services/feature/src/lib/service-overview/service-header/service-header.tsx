@@ -21,6 +21,7 @@ import {
   IconEnum,
   ServiceTypeEnum,
   isContainerGitSource,
+  isContainerImageSource,
   isHelmGitSource,
   isHelmRepositorySource,
   isJobContainerSource,
@@ -212,6 +213,7 @@ function ServiceHeaderMetadata({ service }: ServiceHeaderMetadataProps) {
 
   const containerImage = match(service)
     .with({ serviceType: ServiceTypeEnum.JOB, source: P.when(isJobContainerSource) }, ({ source }) => source.image)
+    .with({ serviceType: 'APPLICATION', source: P.when(isContainerImageSource) }, ({ source }) => source.image)
     .with({ serviceType: ServiceTypeEnum.CONTAINER, source: P.when(isContainerGitSource) }, () => undefined)
     .with({ serviceType: ServiceTypeEnum.CONTAINER }, ({ image_name, tag, registry }) => ({
       image_name,
@@ -380,6 +382,7 @@ function ServiceHeaderMetadata({ service }: ServiceHeaderMetadataProps) {
       {'auto_deploy' in service &&
         service.auto_deploy &&
         match(service)
+          .with({ serviceType: 'APPLICATION', source: P.when(isContainerImageSource) }, () => null)
           .with({ serviceType: 'APPLICATION' }, { serviceType: 'TERRAFORM' }, () => (
             <AutoDeployBadge serviceId={service.id} />
           ))

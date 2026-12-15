@@ -7,7 +7,6 @@ import {
   ApplicationBuildAnalysisApi,
   ApplicationConfigurationApi,
   ApplicationCustomDomainApi,
-  type DeployRequest as ApplicationDeployRequest,
   ApplicationDeploymentHistoryApi,
   ApplicationDeploymentRestrictionApi,
   type ApplicationDeploymentRestrictionRequest,
@@ -27,10 +26,10 @@ import {
   type ContainerAdvancedSettings,
   ContainerConfigurationApi,
   ContainerCustomDomainApi,
-  type ContainerDeployRequest,
   ContainerDeploymentHistoryApi,
   ContainerMainCallsApi,
   type ContainerRequest,
+  type ContainerSourceResponseOneOf,
   type ContainerSourceResponseOneOf1,
   ContainersApi,
   type CustomDomainRequest,
@@ -57,11 +56,9 @@ import {
   HelmMainCallsApi,
   type HelmRequest,
   HelmsApi,
-  JobActionsApi,
   type JobAdvancedSettings,
   JobBuildAnalysisApi,
   JobConfigurationApi,
-  type JobDeployRequest,
   JobDeploymentHistoryApi,
   JobDeploymentRestrictionApi,
   type JobDeploymentRestrictionRequest,
@@ -70,6 +67,7 @@ import {
   type JobRequest,
   JobsApi,
   type RebootServicesRequest,
+  type DeployRequest as ServiceDeployRequest,
   type ServiceDeploymentRestrictionRequest,
   ServiceMainCallsApi,
   type Status,
@@ -99,8 +97,13 @@ import {
   type ServiceMetricsDto,
   type TerraformStatusDto,
 } from 'qovery-ws-typescript-axios'
-import { match } from 'ts-pattern'
-import { type ServiceTypeEnum, isContainerGitSource, isHelmGitSource } from '@qovery/shared/enums'
+import { P, match } from 'ts-pattern'
+import {
+  type ServiceTypeEnum,
+  isContainerGitSource,
+  isContainerImageSource,
+  isHelmGitSource,
+} from '@qovery/shared/enums'
 
 const environmentApi = new EnvironmentMainCallsApi()
 const environmentActionApi = new EnvironmentActionsApi()
@@ -139,7 +142,6 @@ const applicationActionsApi = new ApplicationActionsApi()
 const containerActionsApi = new ContainerActionsApi()
 const databaseActionsApi = new DatabaseActionsApi()
 const helmActionsApi = new HelmActionsApi()
-const jobActionsApi = new JobActionsApi()
 const terraformActionsApi = new TerraformActionsApi()
 
 const applicationConfigurationApi = new ApplicationConfigurationApi()
@@ -215,6 +217,7 @@ export type AgenticWorkflow = _AgenticWorkflow & {
   serviceType: AgenticWorkflowType
   icon_uri: string
 }
+export type ApplicationWithImageSource = Application & { source: ContainerSourceResponseOneOf }
 export type AnyService = Application | Database | Container | Job | Helm | Terraform | ArgoCd | AgenticWorkflow
 export type BlueprintService = AnyService & {
   blueprint_id: string
@@ -244,6 +247,10 @@ export function isContainer(service: AnyService): service is Container {
 
 export function isGitContainer(service: AnyService): service is Container & { source: ContainerSourceResponseOneOf1 } {
   return isContainer(service) && isContainerGitSource(service.source)
+}
+
+export function isApplicationWithImageSource(service: AnyService): service is ApplicationWithImageSource {
+  return isApplication(service) && isContainerImageSource(service.source)
 }
 
 export function isDatabase(service: AnyService): service is Database {
@@ -482,10 +489,10 @@ export const services = createQueryKeys('services', {
     queryKey: [serviceId, serviceType],
     async queryFn() {
       const fn = match(serviceType)
-        .with('APPLICATION', () => applicationMainCallsApi.getApplicationStatus.bind(applicationMainCallsApi))
-        .with('CONTAINER', () => containerMainCallsApi.getContainerStatus.bind(containerMainCallsApi))
+        .with('APPLICATION', 'CONTAINER', 'JOB', 'CRON_JOB', 'LIFECYCLE_JOB', () =>
+          serviceMainCallsApi.getServiceStatus.bind(serviceMainCallsApi)
+        )
         .with('DATABASE', () => databaseMainCallsApi.getDatabaseStatus.bind(databaseMainCallsApi))
-        .with('JOB', 'CRON_JOB', 'LIFECYCLE_JOB', () => jobMainCallsApi.getJobStatus.bind(jobMainCallsApi))
         .with('HELM', () => helmMainCallsApi.getHelmStatus.bind(helmMainCallsApi))
         .with('TERRAFORM', () => terraformMainCallsApi.getTerraform.bind(terraformMainCallsApi)) // TODO [QOV-821] should it be replaced with `getTerraformStatus` ?
         .with(
@@ -581,7 +588,10 @@ export const services = createQueryKeys('services', {
     props:
       | {
           serviceId: string
-          serviceType: Extract<ServiceType, 'APPLICATION' | 'JOB' | 'CRON_JOB' | 'LIFECYCLE_JOB' | 'TERRAFORM'>
+          serviceType: Extract<
+            ServiceType,
+            'APPLICATION' | 'CONTAINER' | 'JOB' | 'CRON_JOB' | 'LIFECYCLE_JOB' | 'TERRAFORM'
+          >
         }
       | {
           serviceId: string
@@ -600,6 +610,7 @@ export const services = createQueryKeys('services', {
             'APPLICATION',
             async () => (await applicationMainCallsApi.listApplicationCommit(serviceId)).data.results
           )
+          .with('CONTAINER', async () => (await containerMainCallsApi.listContainerCommit(serviceId)).data.results)
           .with(
             'JOB',
             'CRON_JOB',
@@ -964,19 +975,14 @@ type EditServiceRequest = {
 type DeployRequest =
   | {
       serviceId: string
-      serviceType: ApplicationType
-      request?: ApplicationDeployRequest
-    }
-  | {
-      serviceId: string
-      serviceType: ContainerType
-      request?: ContainerDeployRequest
+      serviceType: ApplicationType | ContainerType
+      request?: ServiceDeployRequest
     }
   | {
       serviceId: string
       serviceType: JobType
       forceEvent?: JobForceEvent
-      request?: JobDeployRequest
+      request?: ServiceDeployRequest
     }
   | {
       serviceId: string
@@ -1323,7 +1329,7 @@ export const mutations = {
         serviceType,
       }))
       .with('JOB', 'CRON_JOB', 'LIFECYCLE_JOB', (serviceType) => ({
-        mutation: jobActionsApi.redeployJob.bind(jobActionsApi),
+        mutation: serviceMainCallsApi.redeployService.bind(serviceMainCallsApi),
         serviceType,
       }))
       .with('HELM', (serviceType) => ({
@@ -1351,12 +1357,8 @@ export const mutations = {
   },
   async deployService(props: DeployRequest) {
     const { mutation } = match(props)
-      .with({ serviceType: 'APPLICATION' }, ({ serviceId, serviceType, request }) => ({
-        mutation: applicationActionsApi.deployApplication.bind(applicationActionsApi, serviceId, request),
-        serviceType,
-      }))
-      .with({ serviceType: 'CONTAINER' }, ({ serviceId, serviceType, request }) => ({
-        mutation: containerActionsApi.deployContainer.bind(containerActionsApi, serviceId, request),
+      .with({ serviceType: P.union('APPLICATION', 'CONTAINER') }, ({ serviceId, serviceType, request }) => ({
+        mutation: serviceMainCallsApi.deployService.bind(serviceMainCallsApi, serviceId, undefined, request),
         serviceType,
       }))
       .with({ serviceType: 'DATABASE' }, ({ serviceId, serviceType }) => ({
@@ -1364,7 +1366,7 @@ export const mutations = {
         serviceType,
       }))
       .with({ serviceType: 'JOB' }, ({ serviceId, serviceType, forceEvent, request }) => ({
-        mutation: jobActionsApi.deployJob.bind(jobActionsApi, serviceId, forceEvent, request),
+        mutation: serviceMainCallsApi.deployService.bind(serviceMainCallsApi, serviceId, forceEvent, request),
         serviceType,
       }))
       .with({ serviceType: 'HELM' }, ({ serviceId, serviceType, request }) => ({
@@ -1401,20 +1403,12 @@ export const mutations = {
   },
   async stopService({ serviceId, serviceType }: { serviceId: string; serviceType: EditableServiceType }) {
     const { mutation } = match(serviceType)
-      .with('APPLICATION', (serviceType) => ({
-        mutation: applicationActionsApi.stopApplication.bind(applicationActionsApi),
-        serviceType,
-      }))
-      .with('CONTAINER', (serviceType) => ({
-        mutation: containerActionsApi.stopContainer.bind(containerActionsApi),
+      .with('APPLICATION', 'CONTAINER', 'JOB', 'CRON_JOB', 'LIFECYCLE_JOB', (serviceType) => ({
+        mutation: serviceMainCallsApi.stopService.bind(serviceMainCallsApi),
         serviceType,
       }))
       .with('DATABASE', (serviceType) => ({
         mutation: databaseActionsApi.stopDatabase.bind(databaseActionsApi),
-        serviceType,
-      }))
-      .with('JOB', 'CRON_JOB', 'LIFECYCLE_JOB', (serviceType) => ({
-        mutation: jobActionsApi.stopJob.bind(jobActionsApi),
         serviceType,
       }))
       .with('HELM', (serviceType) => ({ mutation: helmActionsApi.stopHelm.bind(helmActionsApi), serviceType }))
@@ -1443,20 +1437,12 @@ export const mutations = {
     skipDestroy?: boolean
   }) {
     const { mutation } = match(serviceType)
-      .with('APPLICATION', (serviceType) => ({
-        mutation: applicationActionsApi.uninstallApplication.bind(applicationActionsApi),
-        serviceType,
-      }))
-      .with('CONTAINER', (serviceType) => ({
-        mutation: containerActionsApi.uninstallContainer.bind(containerActionsApi),
+      .with('APPLICATION', 'CONTAINER', 'JOB', 'CRON_JOB', 'LIFECYCLE_JOB', (serviceType) => ({
+        mutation: serviceMainCallsApi.uninstallService.bind(serviceMainCallsApi),
         serviceType,
       }))
       .with('DATABASE', (serviceType) => ({
         mutation: databaseActionsApi.uninstallDatabase.bind(databaseActionsApi),
-        serviceType,
-      }))
-      .with('JOB', 'CRON_JOB', 'LIFECYCLE_JOB', (serviceType) => ({
-        mutation: jobActionsApi.uninstallJob.bind(jobActionsApi),
         serviceType,
       }))
       .with('HELM', (serviceType) => ({ mutation: helmActionsApi.uninstallHelm.bind(helmActionsApi), serviceType }))

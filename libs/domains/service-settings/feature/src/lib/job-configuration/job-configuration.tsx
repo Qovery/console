@@ -9,6 +9,13 @@ import { ServiceTypeEnum } from '@qovery/shared/enums'
 import { type JobConfigureData, type JobGeneralData } from '@qovery/shared/interfaces'
 import { Button, STICKY_FORM_ACTIONS_CLASS_NAME, Section } from '@qovery/shared/ui'
 import { joinArgsWithQuotes, parseCmd } from '@qovery/shared/util-js'
+import {
+  getScheduledJobCommand,
+  hasValidScalers,
+  toJobKedaScheduleFields,
+  toJobKedaScheduleRequest,
+  toScalerFormData,
+} from '@qovery/shared/util-services'
 
 export const JobConfiguration = () => {
   const { organizationId = '', projectId = '', environmentId = '', serviceId = '' } = useParams({ strict: false })
@@ -23,8 +30,20 @@ export const JobConfiguration = () => {
     .with({ job_type: 'CRON' }, (s) => {
       const { cronjob } = s.schedule
       return {
+        trigger: 'CRON' as const,
         schedule: cronjob?.scheduled_at,
         timezone: cronjob?.timezone,
+        // Used if KEDA is chosen as the trigger
+        keda: toJobKedaScheduleFields(undefined),
+        scalers: [],
+      }
+    })
+    .with({ job_type: 'KEDA' }, (s) => {
+      const { keda } = s.schedule
+      return {
+        trigger: 'KEDA' as const,
+        keda: toJobKedaScheduleFields(keda),
+        scalers: toScalerFormData(keda?.scalers ?? []),
       }
     })
     .with({ job_type: 'LIFECYCLE' }, (s) => {
@@ -72,13 +91,27 @@ export const JobConfiguration = () => {
     if (!service) return
 
     const schedule = match(service)
-      .with({ job_type: 'CRON' }, (s) => {
+      .with({ job_type: 'CRON' }, { job_type: 'KEDA' }, (s) => {
+        // The command is set in the general settings: it is kept when the trigger changes
+        const command = getScheduledJobCommand(s)
+
+        if (data.trigger === 'KEDA') {
+          return {
+            keda: toJobKedaScheduleRequest({
+              fields: data.keda,
+              scalers: data.scalers,
+              entrypoint: command.entrypoint,
+              args: command.arguments,
+            }),
+          }
+        }
+
         return {
           cronjob: {
             scheduled_at: data.schedule || '',
             timezone: data.timezone,
-            entrypoint: s.schedule.cronjob?.entrypoint,
-            arguments: s.schedule.cronjob?.arguments,
+            entrypoint: command.entrypoint ?? undefined,
+            arguments: command.arguments,
           },
         }
       })
@@ -121,6 +154,9 @@ export const JobConfiguration = () => {
     })
   })
 
+  // KEDA needs a scaler to start the job, and each row needs a type and a configuration: none is dropped silently
+  const isKedaWithoutValidScaler = methods.watch('trigger') === 'KEDA' && !hasValidScalers(methods.watch('scalers'))
+
   if (!service) return
 
   return (
@@ -131,12 +167,17 @@ export const JobConfiguration = () => {
             <div>
               <SettingsHeading
                 title={match(service)
-                  .with({ service_type: 'JOB', job_type: 'CRON' }, () => 'Job configuration')
+                  .with(
+                    { service_type: 'JOB', job_type: 'CRON' },
+                    { service_type: 'JOB', job_type: 'KEDA' },
+                    () => 'Job configuration'
+                  )
                   .with({ service_type: 'JOB', job_type: 'LIFECYCLE' }, () => 'Triggers')
                   .otherwise(() => '')}
                 description={match(service)
                   .with(
                     { service_type: 'JOB', job_type: 'CRON' },
+                    { service_type: 'JOB', job_type: 'KEDA' },
                     () => 'Job configuration allows you to control the behavior of your service.'
                   )
                   .with(
@@ -148,13 +189,17 @@ export const JobConfiguration = () => {
               <div className="max-w-content-with-navigation-left">
                 <form onSubmit={onSubmit} className="space-y-10">
                   <JobConfigurationForm
-                    jobType={service.job_type === 'CRON' ? ServiceTypeEnum.CRON_JOB : ServiceTypeEnum.LIFECYCLE_JOB}
+                    jobType={
+                      service.job_type === 'LIFECYCLE' ? ServiceTypeEnum.LIFECYCLE_JOB : ServiceTypeEnum.CRON_JOB
+                    }
+                    // Refetched after each save
+                    savedTrigger={service.job_type === 'KEDA' ? 'KEDA' : 'CRON'}
                   />
                   <div className={clsx('flex justify-end', STICKY_FORM_ACTIONS_CLASS_NAME)}>
                     <Button
                       type="submit"
                       size="lg"
-                      disabled={!methods.formState.isValid}
+                      disabled={!methods.formState.isValid || isKedaWithoutValidScaler}
                       loading={isLoadingEditService}
                     >
                       Save

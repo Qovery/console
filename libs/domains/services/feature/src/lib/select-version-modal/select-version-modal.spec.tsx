@@ -30,6 +30,8 @@ jest.mock('../hooks/use-helm-charts-versions/use-helm-charts-versions', () => {
   }
 })
 
+let mockContainerVersions = ['1.2.3', '1.2.4']
+
 jest.mock('@qovery/domains/organizations/feature', () => {
   return {
     ...jest.requireActual('@qovery/domains/organizations/feature'),
@@ -37,7 +39,7 @@ jest.mock('@qovery/domains/organizations/feature', () => {
       data: [
         {
           image_name: 'datadog',
-          versions: ['1.2.3', '1.2.4'],
+          versions: mockContainerVersions,
         },
       ],
       isLoading: false,
@@ -47,6 +49,10 @@ jest.mock('@qovery/domains/organizations/feature', () => {
 })
 
 describe('SelectVersionModal', () => {
+  beforeEach(() => {
+    mockContainerVersions = ['1.2.3', '1.2.4']
+  })
+
   it('should match snapshot', () => {
     const onCancel = jest.fn()
     const onSubmit = jest.fn()
@@ -156,5 +162,57 @@ describe('SelectVersionModal', () => {
     })
     await userEvent.click(screen.getByRole('button', { name: /deploy/i }))
     expect(onSubmit).toHaveBeenCalledWith('3.65.3')
+  })
+
+  it('should submit an image tag typed by the user', async () => {
+    const onSubmit = jest.fn()
+    const { userEvent } = renderWithProviders(
+      <SelectVersionModal
+        title="Deploy other version"
+        description="Type a version to deploy"
+        organizationId="1"
+        containerSource={containerSource}
+        submitLabel="Deploy"
+        onCancel={jest.fn()}
+        onSubmit={onSubmit}
+      >
+        For X service
+      </SelectVersionModal>
+    )
+    await selectEvent.create(screen.getByLabelText('Version'), '2026.12.0', {
+      container: document.body,
+      createOptionText: 'Select "2026.12.0"',
+    })
+    await userEvent.click(screen.getByRole('button', { name: /deploy/i }))
+    expect(onSubmit).toHaveBeenCalledWith('2026.12.0')
+  })
+
+  it('should offer a typed tag that differs from a listed tag only by case, but no exact duplicate', async () => {
+    mockContainerVersions = ['release', '1.2.3']
+    const onSubmit = jest.fn()
+    const { userEvent } = renderWithProviders(
+      <SelectVersionModal
+        title="Deploy other version"
+        description="Type a version to deploy"
+        organizationId="1"
+        containerSource={containerSource}
+        submitLabel="Deploy"
+        onCancel={jest.fn()}
+        onSubmit={onSubmit}
+      >
+        For X service
+      </SelectVersionModal>
+    )
+
+    await userEvent.type(screen.getByLabelText('Version'), 'release')
+    expect(screen.queryByText('Select "release"')).not.toBeInTheDocument()
+    await userEvent.clear(screen.getByLabelText('Version'))
+
+    await selectEvent.create(screen.getByLabelText('Version'), 'Release', {
+      container: document.body,
+      createOptionText: 'Select "Release"',
+    })
+    await userEvent.click(screen.getByRole('button', { name: /deploy/i }))
+    expect(onSubmit).toHaveBeenCalledWith('Release')
   })
 })

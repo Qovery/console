@@ -36,3 +36,7 @@ export function isJobContainerSource(source?: BaseJobResponseAllOfSource): sourc
 export function isContainerGitSource(source?: ContainerSourceResponse): source is ContainerSourceResponseOneOf1 {
   return !!source && 'git_repository' in source
 }
+
+export function isContainerImageSource(source?: ContainerSourceResponse): source is ContainerSourceResponseOneOf {
+  return !!source && 'image' in source
+}

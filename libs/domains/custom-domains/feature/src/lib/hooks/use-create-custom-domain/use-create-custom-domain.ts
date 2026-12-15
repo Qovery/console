@@ -17,6 +17,9 @@ export function useCreateCustomDomain({
 
   return useMutation(mutations.createCustomDomain, {
     onSuccess(_, { serviceType, serviceId }) {
+      queryClient.invalidateQueries({ queryKey: queries.customDomains.organizationList._def })
+      // A changed domain must not keep the DNS status of its previous state on the organization Domains tab.
+      queryClient.invalidateQueries({ queryKey: queries.customDomains.organizationCheck._def })
       queryClient.invalidateQueries({
         queryKey: queries.services.customDomains({ serviceId, serviceType }).queryKey,
       })

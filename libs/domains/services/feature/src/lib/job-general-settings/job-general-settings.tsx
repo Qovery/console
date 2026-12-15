@@ -1,10 +1,11 @@
 import { type Organization } from 'qovery-typescript-axios'
 import { type ReactNode } from 'react'
-import { Controller, useFormContext } from 'react-hook-form'
-import { IconEnum, type JobType, ServiceTypeEnum } from '@qovery/shared/enums'
+import { useFormContext } from 'react-hook-form'
+import { type JobType } from '@qovery/shared/enums'
 import { type JobGeneralData } from '@qovery/shared/interfaces'
-import { BlockContent, Icon, InputSelect } from '@qovery/shared/ui'
+import { BlockContent, InputSelect } from '@qovery/shared/ui'
 import { GeneralContainerSettings } from '../general-container-settings/general-container-settings'
+import { ServiceSourceSetting } from '../service-source-setting/service-source-setting'
 
 export interface JobGeneralSettingProps {
   organization?: Organization
@@ -22,44 +23,14 @@ export interface JobGeneralSettingProps {
 }
 
 export function JobGeneralSettings(props: JobGeneralSettingProps) {
-  const { control, watch } = useFormContext<JobGeneralData>()
+  const { watch } = useFormContext<JobGeneralData>()
   const watchServiceType = watch('serviceType')
   const watchTemplateType = watch('template_type')
   const organizationId = props.organization?.id
 
   return (
     <>
-      {!props.isEdition && (
-        <Controller
-          name="serviceType"
-          control={control}
-          rules={{
-            required: 'Please select a source.',
-          }}
-          render={({ field, fieldState: { error } }) => (
-            <InputSelect
-              dataTestId="input-select-source"
-              onChange={field.onChange}
-              value={field.value}
-              options={[
-                {
-                  value: ServiceTypeEnum.APPLICATION,
-                  label: 'Git provider',
-                  icon: <Icon name={IconEnum.GIT} className="w-4" />,
-                },
-                {
-                  value: ServiceTypeEnum.CONTAINER,
-                  label: 'Container Registry',
-                  icon: <Icon name={IconEnum.CONTAINER} className="w-4" />,
-                },
-              ]}
-              label="Application source"
-              error={error?.message}
-              disabled={!!watchTemplateType}
-            />
-          )}
-        />
-      )}
+      {!props.isEdition && <ServiceSourceSetting disabled={!!watchTemplateType} />}
       {watchServiceType && (
         <>
           {watchServiceType === 'APPLICATION' &&

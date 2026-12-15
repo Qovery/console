@@ -1,6 +1,6 @@
 import { BuildModeEnum, TerraformAutoDeployConfigTerraformActionEnum } from 'qovery-typescript-axios'
 import { P, match } from 'ts-pattern'
-import { type EditableService } from '@qovery/domains/services/data-access'
+import { type EditableService, isApplicationWithImageSource } from '@qovery/domains/services/data-access'
 import { isHelmGitSource, isHelmRepositorySource, isJobContainerSource, isJobGitSource } from '@qovery/shared/enums'
 import { type ApplicationGeneralData, type JobGeneralData } from '@qovery/shared/interfaces'
 import { joinArgsWithQuotes } from '@qovery/shared/util-js'
@@ -8,6 +8,7 @@ import {
   type DatabaseGeneralData,
   type HelmGeneralData,
   type TerraformGeneralData,
+  getStoredSourceType,
 } from './service-general-settings-payloads'
 
 export type ServiceGeneralData =
@@ -28,6 +29,7 @@ export function getServiceGeneralDefaultValues(service: EditableService): Partia
 
   return match(service)
     .with({ serviceType: 'APPLICATION' }, (application) => ({
+      serviceType: getStoredSourceType(application),
       auto_deploy: application.auto_deploy,
       dockerfile_path: application.dockerfile_path ?? 'Dockerfile',
       docker_target_build_stage: application.docker_target_build_stage,
@@ -36,6 +38,13 @@ export function getServiceGeneralDefaultValues(service: EditableService): Partia
       cmd_arguments: application.arguments?.length ? joinArgsWithQuotes(application.arguments) : '',
       labels_groups: application.labels_groups?.map((group) => group.id),
       annotations_groups: application.annotations_groups?.map((group) => group.id),
+      ...(isApplicationWithImageSource(application) && {
+        // An image application has no build mode: a switch to Git builds with a Dockerfile
+        build_mode: BuildModeEnum.DOCKER,
+        registry: application.source.image.registry.id,
+        image_name: application.source.image.image_name,
+        image_tag: application.source.image.tag,
+      }),
     }))
     .with({ serviceType: 'CONTAINER' }, (container) => ({
       registry: container.registry?.id,
@@ -57,12 +66,20 @@ export function getServiceGeneralDefaultValues(service: EditableService): Partia
             image_entry_point: cronjob?.entrypoint,
           }
         })
+        .with({ job_type: 'KEDA' }, (kedaJob) => {
+          const { keda } = kedaJob.schedule
+          return {
+            cmd_arguments: keda?.arguments?.length ? joinArgsWithQuotes(keda.arguments) : '',
+            image_entry_point: keda?.entrypoint ?? undefined,
+          }
+        })
         .with({ job_type: 'LIFECYCLE' }, (lifecycleJob) => ({
           template_type: lifecycleJob.schedule.lifecycle_type,
         }))
         .exhaustive()
 
       return {
+        serviceType: getStoredSourceType(job),
         auto_deploy: job.auto_deploy,
         build_mode: BuildModeEnum.DOCKER,
         dockerfile_path: isJobGitSource(job.source) ? job.source.docker?.dockerfile_path : 'Dockerfile',

@@ -1,59 +1,127 @@
+import { useParams } from '@tanstack/react-router'
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports
 import cronstrue from 'cronstrue'
 import { Controller, useFormContext } from 'react-hook-form'
+import { useCluster } from '@qovery/domains/clusters/feature'
+import { useEnvironment } from '@qovery/domains/environments/feature'
 import { EntrypointCmdInputs, TimezoneSetting } from '@qovery/domains/services/feature'
 import { type JobType, ServiceTypeEnum } from '@qovery/shared/enums'
 import { type JobConfigureData } from '@qovery/shared/interfaces'
-import { Callout, EnableBox, ExternalLink, Heading, Icon, InputText, Section } from '@qovery/shared/ui'
+import { Callout, EnableBox, ExternalLink, Heading, Icon, InputSelect, InputText, Section } from '@qovery/shared/ui'
 import { formatCronExpression } from '@qovery/shared/util-js'
+import { JobKedaTriggerFields } from './job-keda-trigger-fields'
+
+const TRIGGER_OPTIONS = [
+  { label: 'Cron schedule', value: 'CRON' },
+  { label: 'Event-driven (KEDA)', value: 'KEDA' },
+]
 
 export interface JobConfigurationFormProps {
   jobType: JobType
+  // Set by the creation flows, where the trigger is chosen on the general step: it can't be changed here
+  fixedTrigger?: 'CRON' | 'KEDA'
+  // The trigger of the job as last saved. Leaving KEDA deletes its scalers, so the warning follows what is saved,
+  // not what the form started with
+  savedTrigger?: 'CRON' | 'KEDA'
 }
 
 export function JobConfigurationForm(props: JobConfigurationFormProps) {
-  const { control, watch } = useFormContext<JobConfigureData>()
+  const { control, watch, trigger } = useFormContext<JobConfigureData>()
+  const { organizationId = '', environmentId = '' } = useParams({ strict: false })
+  const { data: environment } = useEnvironment({ environmentId })
+  const { data: cluster } = useCluster({ organizationId, clusterId: environment?.cluster_id ?? '' })
 
   const watchSchedule = watch('schedule')
   const watchTimezone = watch('timezone') ?? 'Etc/UTC'
   const watchMaxDuration = watch('max_duration')
+  const isKedaTrigger = watch('trigger') === 'KEDA'
+  // A job already run by KEDA keeps the choice, so that its settings stay visible
+  const canChooseTrigger = !props.fixedTrigger && (Boolean(cluster?.keda?.enabled) || props.savedTrigger === 'KEDA')
 
   return (
     <>
       {props.jobType === ServiceTypeEnum.CRON_JOB ? (
         <Section className="gap-4">
-          <div className="flex justify-between">
-            <Heading>CRON</Heading>
-            <ExternalLink href="https://crontab.guru" size="sm">
-              CRON expression builder
-            </ExternalLink>
-          </div>
-          <Controller
-            name="schedule"
-            control={control}
-            rules={{
-              required: 'Value required',
-              validate: (value) => {
-                return (
-                  cronstrue.toString(value || '', { throwExceptionOnParseError: false }).indexOf('An error') === -1 ||
-                  'Invalid cron expression'
-                )
-              },
-            }}
-            render={({ field, fieldState: { error } }) => (
-              <InputText
-                name={field.name}
-                onChange={field.onChange}
-                value={field.value}
-                label="Schedule - Cron expression"
-                hint={
-                  formatCronExpression(watchSchedule) ? formatCronExpression(watchSchedule) + ` (${watchTimezone})` : ''
-                }
-                error={error?.message}
-              />
+          <div className="space-y-1">
+            <div className="flex justify-between">
+              <Heading>{canChooseTrigger ? 'Trigger' : isKedaTrigger ? 'KEDA job scaling' : 'CRON'}</Heading>
+              {!isKedaTrigger && (
+                <ExternalLink href="https://crontab.guru" size="sm">
+                  CRON expression builder
+                </ExternalLink>
+              )}
+            </div>
+            {isKedaTrigger && (
+              <p className="text-sm text-neutral-subtle">
+                Set the polling interval, job limits, and history.{' '}
+                <ExternalLink href="https://keda.sh/docs/2.19/reference/scaledjob-spec/" size="sm">
+                  ScaledJob reference
+                </ExternalLink>
+              </p>
             )}
-          />
-          <TimezoneSetting />
+          </div>
+          {canChooseTrigger && (
+            <Controller
+              name="trigger"
+              control={control}
+              render={({ field }) => (
+                <InputSelect
+                  label="Run this job"
+                  options={TRIGGER_OPTIONS}
+                  value={field.value || 'CRON'}
+                  onChange={(value) => {
+                    field.onChange(value)
+                    // The rules of the cron and KEDA fields depend on the trigger
+                    trigger(['schedule', 'keda'])
+                  }}
+                  hint={isKedaTrigger ? undefined : 'Run the job at the times of a cron expression'}
+                />
+              )}
+            />
+          )}
+          {props.savedTrigger === 'KEDA' && !isKedaTrigger && (
+            <Callout.Root color="yellow">
+              <Callout.Icon>
+                <Icon iconName="triangle-exclamation" iconStyle="regular" />
+              </Callout.Icon>
+              <Callout.Text>Saving deletes the KEDA settings and scalers of this job.</Callout.Text>
+            </Callout.Root>
+          )}
+          {isKedaTrigger ? (
+            <JobKedaTriggerFields />
+          ) : (
+            <>
+              <Controller
+                name="schedule"
+                control={control}
+                rules={{
+                  validate: (value, formValues) => {
+                    if (formValues.trigger === 'KEDA') return true
+                    if (!value) return 'Value required'
+                    return (
+                      cronstrue.toString(value, { throwExceptionOnParseError: false }).indexOf('An error') === -1 ||
+                      'Invalid cron expression'
+                    )
+                  },
+                }}
+                render={({ field, fieldState: { error } }) => (
+                  <InputText
+                    name={field.name}
+                    onChange={field.onChange}
+                    value={field.value}
+                    label="Schedule - Cron expression"
+                    hint={
+                      formatCronExpression(watchSchedule)
+                        ? formatCronExpression(watchSchedule) + ` (${watchTimezone})`
+                        : ''
+                    }
+                    error={error?.message}
+                  />
+                )}
+              />
+              <TimezoneSetting />
+            </>
+          )}
         </Section>
       ) : (
         <Section className="space-y-4">

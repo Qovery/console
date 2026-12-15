@@ -4,7 +4,6 @@ import {
   RbacPrototypeProvider,
   RbacV2ModeSwitch,
   getBillingSettingsLinks,
-  getNotificationsSettingsLinks,
   hasBillingRole,
   stageAtLeast,
   useRbacPrototype,
@@ -106,10 +105,15 @@ function SettingsLayout() {
   }
 
   const notificationsLink = {
-    type: 'group',
     title: 'Notifications',
+    to: `${pathSettings}/notifications`,
     icon: 'bell' as const,
-    children: getNotificationsSettingsLinks(pathSettings),
+  }
+
+  const emailPreferencesLink = {
+    title: 'Email preferences',
+    to: `${pathSettings}/email-preferences`,
+    icon: 'envelope' as const,
   }
 
   // Policy tokens, the Copilot, skills, skill presets, agent activity and the Agent Tasks pages live
@@ -138,6 +142,7 @@ function SettingsLayout() {
     cloudCredentialsLink,
     gitRepositoriesAccessLink,
     notificationsLink,
+    emailPreferencesLink,
     // RBAC v2 prototype: in the target solution, service accounts and personal tokens replace the API tokens
     ...(isTarget ? [] : [apiTokenLink]),
     ...(isOrganizationAdmin ? [dangerZoneLink] : []),

@@ -12,7 +12,16 @@ module.exports = {
     join(__dirname, '../../libs/**/*!(*.stories|*.spec).{ts,tsx,js,jsx,html}'),
   ],
   theme: {
-    extend: {},
+    extend: {
+      keyframes: {
+        'globe-enter': {
+          from: { transform: 'translate(16px, 24px) rotate(-12deg)', opacity: '0' },
+        },
+      },
+      animation: {
+        'globe-enter': 'globe-enter 800ms cubic-bezier(0.165, 0.84, 0.44, 1)',
+      },
+    },
   },
   plugins: [],
 }

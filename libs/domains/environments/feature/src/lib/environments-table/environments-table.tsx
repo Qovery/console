@@ -2,10 +2,9 @@ import { useParams } from '@tanstack/react-router'
 import { EnvironmentModeEnum, type EnvironmentOverviewResponse } from 'qovery-typescript-axios'
 import { Suspense, useCallback, useMemo, useState } from 'react'
 import { useEnvironmentsOverview, useProject } from '@qovery/domains/projects/feature'
-import { Button, Heading, Icon, Section, Skeleton, TablePrimitives, useModal } from '@qovery/shared/ui'
+import { Button, EnvironmentMode, Heading, Icon, Section, Skeleton, TablePrimitives, useModal } from '@qovery/shared/ui'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
 import CreateCloneEnvironmentModal from '../create-clone-environment-modal/create-clone-environment-modal'
-import EnvironmentMode from '../environment-mode/environment-mode'
 import {
   EnvironmentSection,
   environmentNameCellContentClassName,

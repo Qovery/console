@@ -169,7 +169,7 @@ describe('RowEvent', () => {
     [OrganizationEventTargetType.PROJECT, '/organization/1/project/project-1/settings/general'],
     [OrganizationEventTargetType.ENVIRONMENT, '/organization/1/project/project-1/environment/environment-1'],
     [OrganizationEventTargetType.CLUSTER, '/organization/1/cluster/cluster-1/settings'],
-    [OrganizationEventTargetType.WEBHOOK, '/organization/1/settings/webhook'],
+    [OrganizationEventTargetType.WEBHOOK, '/organization/1/settings/notifications'],
     [OrganizationEventTargetType.CONTAINER_REGISTRY, '/organization/1/settings/container-registries'],
     [OrganizationEventTargetType.ENTERPRISE_CONNECTION, '/organization/1/settings/members'],
     [OrganizationEventTargetType.HELM_REPOSITORY, '/organization/1/settings/helm-repositories'],

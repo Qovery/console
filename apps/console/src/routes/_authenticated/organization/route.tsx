@@ -2,7 +2,7 @@ import { type IconName } from '@fortawesome/fontawesome-common-types'
 import { Outlet, createFileRoute, useLocation, useMatches, useParams } from '@tanstack/react-router'
 import posthog from 'posthog-js'
 import { useFeatureFlagEnabled } from 'posthog-js/react'
-import { type BlueprintDetailsResponse, type Cluster } from 'qovery-typescript-axios'
+import { type BlueprintDetailsResponse, type Cluster, type ServiceLightResponse } from 'qovery-typescript-axios'
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useClusters } from '@qovery/domains/clusters/feature'
 import { useEnvironment } from '@qovery/domains/environments/feature'
@@ -74,6 +74,13 @@ const ORGANIZATION_TABS: NavigationTab[] = [
     routeId: '/_authenticated/organization/$organizationId/clusters',
   },
   {
+    id: 'domains',
+    label: 'Domains',
+    isNew: true,
+    iconName: 'globe',
+    routeId: '/_authenticated/organization/$organizationId/domains',
+  },
+  {
     id: 'audit-logs',
     label: 'Audit Logs',
     iconName: 'lock-keyhole',
@@ -82,7 +89,6 @@ const ORGANIZATION_TABS: NavigationTab[] = [
   {
     id: 'agents',
     label: 'Agents',
-    isNew: true,
     iconName: 'robot',
     routeId: '/_authenticated/organization/$organizationId/agents',
   },
@@ -176,7 +182,6 @@ const ENVIRONMENT_TABS: NavigationTab[] = [
   {
     id: 'automation',
     label: 'Automations',
-    isNew: true,
     iconName: 'clock-nine',
     routeId: '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/automation',
   },
@@ -406,6 +411,7 @@ function useNavigationContext(): NavigationContext | null {
   })
   const hasAlerting = clusters.some((cluster) => cluster.metrics_parameters?.configuration?.alerting?.enabled)
   const currentCluster = clusters.find((cluster) => cluster.id === environment?.cluster_id)
+  const organizationTabs = ORGANIZATION_TABS.filter((tab) => hasAlerting || tab.id !== 'alerts')
   const isProfileAvailable = Boolean(clusters.find((cluster) => cluster.id === params.clusterId)?.is_catalog_managed)
   const blueprintId = service && isBlueprintService(service) && isTerraform(service) ? service.blueprint_id : ''
   const { data: blueprint } = useBlueprint({
@@ -436,7 +442,7 @@ function useNavigationContext(): NavigationContext | null {
           context.type === 'service'
             ? getServiceTabs(service, currentCluster, isAgenticWorkflowEnabled, blueprint)
             : context.type === 'organization'
-              ? context.tabs.filter((tab) => hasAlerting || tab.id !== 'alerts')
+              ? organizationTabs
               : context.type === 'cluster'
                 ? context.tabs.filter((tab) => isProfileAvailable || tab.id !== 'profile')
                 : context.type === 'environment'
@@ -456,7 +462,7 @@ function useNavigationContext(): NavigationContext | null {
     return {
       type: 'organization',
       params: { organizationId },
-      tabs: ORGANIZATION_TABS.filter((tab) => hasAlerting || tab.id !== 'alerts'),
+      tabs: organizationTabs,
     }
   }
 
@@ -596,6 +602,7 @@ const bypassLayoutRouteIds: FileRouteTypes['id'][] = [
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/terraform',
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/lifecycle-job',
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/cron-job',
+  '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/job',
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/update/blueprint',
 ]
 
@@ -672,7 +679,8 @@ function OrganizationRoute() {
         environment_id: environment.id,
         environment_name: environment.name,
         cluster_id: environment.cluster_id,
-        job_type: 'job_type' in service ? service.job_type : undefined,
+        // The API also returns KEDA in a light service, which the spec does not list yet: the spotlight handles it
+        job_type: 'job_type' in service ? (service.job_type as ServiceLightResponse['job_type']) : undefined,
       })
     }
   }, [service?.id, project?.id, environment?.id])
