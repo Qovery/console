@@ -24,6 +24,8 @@ export interface OrganizationCustomDomainFilters {
   organizationId: string
   projectId?: string
   environmentId?: string
+  // Matches the environments with this name in every project, ignoring case.
+  environmentName?: string
   search?: string
   page: number
   pageSize: number
@@ -48,11 +50,12 @@ export const customDomains = createQueryKeys('customDomains', {
     organizationId,
     projectId,
     environmentId,
+    environmentName,
     search,
     page,
     pageSize,
   }: OrganizationCustomDomainFilters) => ({
-    queryKey: [organizationId, { projectId, environmentId, search, page, pageSize }],
+    queryKey: [organizationId, { projectId, environmentId, environmentName, search, page, pageSize }],
     async queryFn({ signal }: { signal?: AbortSignal }) {
       const response = await organizationCustomDomainApi.listOrganizationCustomDomain(
         organizationId,
@@ -61,6 +64,10 @@ export const customDomains = createQueryKeys('customDomains', {
         search,
         page,
         pageSize,
+        environmentName,
+        // No sort: the API default order.
+        undefined,
+        undefined,
         { signal }
       )
       return response.data
@@ -71,11 +78,12 @@ export const customDomains = createQueryKeys('customDomains', {
     organizationId,
     projectId,
     environmentId,
+    environmentName,
     search,
     page,
     pageSize,
   }: OrganizationCustomDomainFilters) => ({
-    queryKey: [organizationId, { projectId, environmentId, search, page, pageSize }],
+    queryKey: [organizationId, { projectId, environmentId, environmentName, search, page, pageSize }],
     async queryFn({ signal }: { signal?: AbortSignal }) {
       const response = await organizationCustomDomainApi.checkOrganizationCustomDomains(
         organizationId,
@@ -84,6 +92,10 @@ export const customDomains = createQueryKeys('customDomains', {
         search,
         page,
         pageSize,
+        environmentName,
+        // No sort: the API default order.
+        undefined,
+        undefined,
         { signal }
       )
       return response.data.results

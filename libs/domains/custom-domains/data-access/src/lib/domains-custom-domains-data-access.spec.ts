@@ -16,12 +16,15 @@ it('sends organization filters, server pagination and cancellation to the genera
     organizationId: 'org',
     projectId: 'project',
     environmentId: 'env',
+    environmentName: 'production',
     search: 'example',
     page: 2,
     pageSize: 10,
   })
   expect(await query.queryFn({ signal } as Parameters<typeof query.queryFn>[0])).toEqual(response)
-  expect(list).toHaveBeenCalledWith('org', 'project', 'env', 'example', 2, 10, { signal })
+  expect(list).toHaveBeenCalledWith('org', 'project', 'env', 'example', 2, 10, 'production', undefined, undefined, {
+    signal,
+  })
   list.mockRestore()
 })
 
@@ -100,11 +103,14 @@ it('checks the DNS of a page of organization domains with the list filters', asy
     organizationId: 'org',
     projectId: 'project',
     environmentId: 'env',
+    environmentName: 'production',
     search: 'app',
     page: 2,
     pageSize: 10,
   })
   expect(await query.queryFn({ signal } as Parameters<typeof query.queryFn>[0])).toEqual(results)
-  expect(check).toHaveBeenCalledWith('org', 'project', 'env', 'app', 2, 10, { signal })
+  expect(check).toHaveBeenCalledWith('org', 'project', 'env', 'app', 2, 10, 'production', undefined, undefined, {
+    signal,
+  })
   check.mockRestore()
 })
