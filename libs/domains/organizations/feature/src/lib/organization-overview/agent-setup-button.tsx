@@ -38,7 +38,7 @@ export function AgentSetupButton({
         type="button"
         size="md"
         radius="full"
-        className="group h-9 gap-2.5 pl-[11px] pr-[15px] motion-reduce:transition-none motion-reduce:active:scale-100"
+        className="group h-9 gap-2.5 pl-[11px] pr-[15px] focus-visible:-outline-offset-2 motion-reduce:transition-none motion-reduce:active:scale-100"
         data-copied={copied}
         variant="outline"
         color="neutral"
