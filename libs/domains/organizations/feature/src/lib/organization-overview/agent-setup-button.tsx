@@ -34,19 +34,12 @@ export function AgentSetupButton({
 
   return (
     <div className="flex max-w-full flex-col items-start gap-2">
-      <Tooltip
-        open={copied}
-        content={
-          <span className="block text-center">
-            <strong className="block font-medium">Prompt copied</strong>Paste it into your coding agent.
-          </span>
-        }
-      >
+      <Tooltip open={copied} content="Paste it into your coding agent.">
         <Button
           type="button"
           size="md"
           radius="full"
-          className="group h-9 gap-2 pl-1.5 pr-3 focus-visible:-outline-offset-2 motion-reduce:transition-none motion-reduce:active:scale-100"
+          className="group h-auto min-h-9 max-w-full gap-2.5 px-3 py-1.5 focus-visible:-outline-offset-2 active:scale-100 motion-reduce:transition-none max-[400px]:gap-1.5 max-[400px]:px-2"
           data-copied={copied}
           variant="outline"
           color="neutral"
@@ -54,30 +47,31 @@ export function AgentSetupButton({
           aria-label="Onboard your agent"
           onClick={copyPrompt}
         >
+          <span aria-hidden="true" className="flex shrink-0 items-center gap-[5px]">
+            <img
+              src="/assets/ai-tools/claude.svg"
+              alt=""
+              className="size-[17px] motion-safe:transition-transform motion-safe:group-hover:rotate-[12deg]"
+            />
+            <span className="h-4 w-[15px] bg-current [mask:url('/assets/ai-tools/cursor.svg')_center/contain_no-repeat] motion-safe:transition-transform motion-safe:group-hover:-rotate-[6deg]" />
+            <img
+              src="/assets/ai-tools/codex.png"
+              alt=""
+              className="size-[17px] motion-safe:transition-transform motion-safe:group-hover:rotate-[6deg]"
+            />
+          </span>
           <span
             aria-hidden="true"
-            className="flex -space-x-1.5 [&>span]:grid [&>span]:size-6 [&>span]:place-items-center [&>span]:rounded-full [&>span]:border [&>span]:border-neutral [&>span]:bg-background"
+            className="grid min-w-0 place-items-center text-center leading-4 [perspective:300px]"
           >
-            <span>
-              <img
-                src="/assets/ai-tools/claude.svg"
-                alt=""
-                className="size-3.5 motion-safe:transition-transform motion-safe:group-hover:rotate-[12deg]"
-              />
+            <span className="col-start-1 row-start-1 group-data-[copied=true]:opacity-0 motion-safe:transition-[opacity,transform] motion-safe:duration-200 motion-safe:ease-out motion-safe:group-data-[copied=true]:[transform:translateY(-25%)_rotateX(55deg)]">
+              Onboard your agent
             </span>
-            <span>
-              <span className="size-3.5 bg-current [mask:url('/assets/ai-tools/cursor.svg')_center/contain_no-repeat] motion-safe:transition-transform motion-safe:group-hover:-rotate-[6deg]" />
-            </span>
-            <span>
-              <img
-                src="/assets/ai-tools/codex.png"
-                alt=""
-                className="size-3.5 motion-safe:transition-transform motion-safe:group-hover:rotate-[6deg]"
-              />
+            <span className="col-start-1 row-start-1 text-positive opacity-0 group-data-[copied=true]:opacity-100 motion-safe:transition-[opacity,transform] motion-safe:duration-200 motion-safe:ease-out motion-safe:group-data-[copied=false]:[transform:translateY(25%)_rotateX(-55deg)]">
+              Prompt copied
             </span>
           </span>
-          <span className="whitespace-nowrap">Onboard your agent</span>
-          <span aria-hidden="true" className="grid size-4 place-items-center text-neutral-subtle">
+          <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center text-neutral-subtle">
             <Icon
               iconName="copy"
               className="col-start-1 row-start-1 group-data-[copied=true]:opacity-0 motion-safe:transition-opacity"
