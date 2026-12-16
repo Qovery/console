@@ -1,6 +1,6 @@
 import posthog from 'posthog-js'
 import { useEffect, useState } from 'react'
-import { Button, Icon } from '@qovery/shared/ui'
+import { Button, Icon, Tooltip } from '@qovery/shared/ui'
 
 const AGENT_SKILLS_GUIDE = 'https://www.qovery.com/docs/getting-started/quickstart/agent-skills.md'
 
@@ -34,40 +34,43 @@ export function AgentSetupButton({
 
   return (
     <div className="flex max-w-full flex-col items-start gap-2">
-      <Button
-        type="button"
-        size="md"
-        radius="full"
-        className="group h-9 gap-2.5 pl-[11px] pr-[15px] focus-visible:-outline-offset-2 motion-reduce:transition-none motion-reduce:active:scale-100"
-        data-copied={copied}
-        variant="outline"
-        color="neutral"
-        data-action={`${source}__copy-agent-setup`}
-        title="Copy setup instructions for your coding agent"
-        onClick={copyPrompt}
-      >
-        <span aria-hidden="true" className="grid place-items-center">
-          <span className="col-start-1 row-start-1 flex items-center gap-[5px] group-data-[copied=true]:opacity-0 motion-safe:transition-[opacity,transform] motion-safe:group-data-[copied=true]:-translate-y-1">
-            <img
-              src="/assets/ai-tools/claude.svg"
-              alt=""
-              className="size-[17px] motion-safe:transition-transform motion-safe:group-hover:rotate-[12deg]"
-            />
-            <span className="h-4 w-[15px] bg-current [mask:url('/assets/ai-tools/cursor.svg')_center/contain_no-repeat] motion-safe:transition-transform motion-safe:group-hover:-rotate-[6deg]" />
-            <img
-              src="/assets/ai-tools/codex.png"
-              alt=""
-              className="size-[17px] motion-safe:transition-transform motion-safe:group-hover:rotate-[6deg]"
-            />
+      <Tooltip open={copied} content="Paste it into your coding agent.">
+        <Button
+          type="button"
+          size="md"
+          radius="full"
+          className="group h-9 pl-[11px] pr-[15px] focus-visible:-outline-offset-2 motion-reduce:transition-none motion-reduce:active:scale-100"
+          data-copied={copied}
+          variant="outline"
+          color="neutral"
+          data-action={`${source}__copy-agent-setup`}
+          aria-label="Onboard your agent"
+          title="Copy setup prompt for your coding agent"
+          onClick={copyPrompt}
+        >
+          <span aria-hidden="true" className="grid place-items-center">
+            <span className="col-start-1 row-start-1 flex items-center gap-[5px] group-data-[copied=true]:opacity-0 motion-safe:transition-[opacity,transform] motion-safe:group-data-[copied=true]:-translate-y-1">
+              <img
+                src="/assets/ai-tools/claude.svg"
+                alt=""
+                className="size-[17px] motion-safe:transition-transform motion-safe:group-hover:rotate-[12deg]"
+              />
+              <span className="h-4 w-[15px] bg-current [mask:url('/assets/ai-tools/cursor.svg')_center/contain_no-repeat] motion-safe:transition-transform motion-safe:group-hover:-rotate-[6deg]" />
+              <img
+                src="/assets/ai-tools/codex.png"
+                alt=""
+                className="size-[17px] motion-safe:transition-transform motion-safe:group-hover:rotate-[6deg]"
+              />
+              <span className="ml-[5px] whitespace-nowrap">Onboard your agent</span>
+            </span>
+            <span className="col-start-1 row-start-1 flex items-center gap-1 text-[13px] text-positive opacity-0 group-data-[copied=true]:opacity-100 motion-safe:transition-[opacity,transform] motion-safe:group-data-[copied=false]:translate-y-1">
+              <Icon iconName="check" /> Prompt copied
+            </span>
           </span>
-          <span className="col-start-1 row-start-1 flex items-center gap-1 text-[13px] text-positive opacity-0 group-data-[copied=true]:opacity-100 motion-safe:transition-[opacity,transform] motion-safe:group-data-[copied=false]:translate-y-1">
-            <Icon iconName="check" /> Copied
-          </span>
-        </span>
-        <span className="whitespace-nowrap">Onboard your agent</span>
-      </Button>
+        </Button>
+      </Tooltip>
       <span aria-live="polite" className="sr-only">
-        {copied ? 'Setup prompt copied. Paste it into your agent.' : ''}
+        {copied ? 'Prompt copied. Paste it into your coding agent.' : ''}
       </span>
       {copyState === 'manual' && (
         <div role="status" className="min-w-0 max-w-full text-sm text-neutral">

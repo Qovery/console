@@ -1,3 +1,4 @@
+import { Provider as TooltipProvider } from '@radix-ui/react-tooltip'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { OrganizationOverview } from './organization-overview'
 
@@ -15,7 +16,7 @@ it('keeps the same agent button available after copying and removing the checkli
     <OrganizationOverview>
       <section>Getting started</section>
     </OrganizationOverview>,
-    { wrapper: ({ children }) => children }
+    { wrapper: TooltipProvider }
   )
   expect(screen.getByText('Getting started')).toBeVisible()
   const button = screen.getByRole('button', { name: 'Onboard your agent' })
