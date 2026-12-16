@@ -45,7 +45,6 @@ export function AgentSetupButton({
           color="neutral"
           data-action={`${source}__copy-agent-setup`}
           aria-label="Onboard your agent"
-          title="Copy setup prompt for your coding agent"
           onClick={copyPrompt}
         >
           <span aria-hidden="true" className="grid place-items-center">
