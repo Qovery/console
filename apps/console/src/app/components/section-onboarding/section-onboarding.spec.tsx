@@ -23,7 +23,6 @@ jest.mock('./use-organization-onboarding', () => ({
   useUpdateOrganizationOnboarding: () => ({ mutate: mockUpdateOnboarding }),
 }))
 jest.mock('@qovery/domains/organizations/feature', () => ({
-  AgentSetupButton: ({ source }: { source: string }) => <button>{source}</button>,
   useOrganization: () => ({ data: { id: 'new-org', name: 'Acme' } }),
 }))
 jest.mock('@qovery/domains/clusters/feature', () => ({
@@ -75,7 +74,6 @@ describe('SectionOnboarding', () => {
     mockOnboarding = { status: 'IN_PROGRESS', use_cases: useCases }
     renderWithProviders(<SectionOnboarding />)
 
-    expect(screen.getByRole('button', { name: 'getting-started' })).toBeInTheDocument()
     expect(screen.getByText('Create a new cluster (Qovery Managed)')).toBeInTheDocument()
     expect(screen.getByText('Bring your own cluster')).toBeInTheDocument()
     expect(screen.getByText('Local Machine')).toBeInTheDocument()
@@ -88,7 +86,6 @@ describe('SectionOnboarding', () => {
     mockOnboarding = { status }
     renderWithProviders(<SectionOnboarding />)
     expect(screen.queryByText('Bring your own cluster')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'getting-started' })).not.toBeInTheDocument()
     expect(mockClusters).toHaveBeenCalledWith({ organizationId: 'new-org', enabled: false })
   })
 

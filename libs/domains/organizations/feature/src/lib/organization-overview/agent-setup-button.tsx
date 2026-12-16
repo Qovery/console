@@ -9,7 +9,7 @@ export function AgentSetupButton({
   source,
 }: {
   organizationId: string
-  source: 'org-overview' | 'getting-started' | 'onboarding-cluster'
+  source: 'org-overview' | 'onboarding-cluster'
 }) {
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'manual'>('idle')
   const prompt = `Set up my coding agent for Qovery organization ${organizationId}. Fetch ${AGENT_SKILLS_GUIDE} and follow the installation instructions for my agent. Then help me get started on this organization and deploy my application with Qovery until the first deployment succeeds. Stop only when I need to sign in.`
@@ -51,13 +51,13 @@ export function AgentSetupButton({
             <img
               src="/assets/ai-tools/claude.svg"
               alt=""
-              className="size-[17px] motion-safe:transition-transform motion-safe:group-hover:rotate-[24deg]"
+              className="size-[17px] motion-safe:transition-transform motion-safe:group-hover:rotate-[12deg]"
             />
-            <span className="h-4 w-[15px] bg-current [mask:url('/assets/ai-tools/cursor.svg')_center/contain_no-repeat] motion-safe:transition-transform motion-safe:group-hover:-translate-y-px motion-safe:group-hover:-rotate-[8deg]" />
+            <span className="h-4 w-[15px] bg-current [mask:url('/assets/ai-tools/cursor.svg')_center/contain_no-repeat] motion-safe:transition-transform motion-safe:group-hover:-rotate-[6deg]" />
             <img
               src="/assets/ai-tools/codex.png"
               alt=""
-              className="size-[17px] motion-safe:transition-transform motion-safe:group-hover:-translate-y-px motion-safe:group-hover:rotate-[8deg]"
+              className="size-[17px] motion-safe:transition-transform motion-safe:group-hover:rotate-[6deg]"
             />
           </span>
           <span className="col-start-1 row-start-1 flex items-center gap-1 text-[13px] text-positive opacity-0 group-data-[copied=true]:opacity-100 motion-safe:transition-[opacity,transform] motion-safe:group-data-[copied=false]:translate-y-1">

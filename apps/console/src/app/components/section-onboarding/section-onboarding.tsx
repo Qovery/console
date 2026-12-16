@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ClusterInstallationGuideModal, useClusterStatuses, useClusters } from '@qovery/domains/clusters/feature'
 import { CreateCloneEnvironmentModal, useDeploymentRule, useEnvironments } from '@qovery/domains/environments/feature'
 import { useOnboardingCompletion } from '@qovery/domains/onboarding/feature'
-import { AgentSetupButton, useOrganization } from '@qovery/domains/organizations/feature'
+import { useOrganization } from '@qovery/domains/organizations/feature'
 import { useProjects } from '@qovery/domains/projects/feature'
 import { useServiceStatuses, useServices } from '@qovery/domains/services/feature'
 import { IconEnum } from '@qovery/shared/enums'
@@ -427,14 +427,9 @@ export function SectionOnboarding() {
   )
 
   return (
-    <div data-onboarding-checklist className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <Heading level={2} className="mr-auto">
-          Getting started
-        </Heading>
-        <div className="order-last w-full sm:order-none sm:w-auto sm:max-w-full">
-          <AgentSetupButton key={organizationId} organizationId={organizationId} source="getting-started" />
-        </div>
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <Heading level={2}>Getting started</Heading>
         <button
           type="button"
           onClick={dismiss}
