@@ -13,7 +13,7 @@ describe('AgentSetupButton', () => {
 
   it('copies the setup guide for the active organization and tells the user where to paste it', async () => {
     const { userEvent } = renderWithProviders(<AgentSetupButton source="org-overview" organizationId="org-123" />)
-    await userEvent.click(screen.getByRole('button', { name: 'Set up your agent' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Onboard your agent' }))
 
     const prompt = await navigator.clipboard.readText()
     expect(prompt).toContain('Qovery organization org-123')
@@ -26,14 +26,14 @@ describe('AgentSetupButton', () => {
       source: 'org-overview',
       organization_id: 'org-123',
     })
-    expect(screen.getByRole('button', { name: 'Set up your agent' })).toHaveAttribute('data-copied', 'true')
+    expect(screen.getByRole('button', { name: 'Onboard your agent' })).toHaveAttribute('data-copied', 'true')
     expect(screen.getByText('Setup prompt copied. Paste it into your agent.')).toBeInTheDocument()
   })
 
   it('shows the prompt for manual copying when clipboard access is denied', async () => {
     const { userEvent } = renderWithProviders(<AgentSetupButton source="org-overview" organizationId="org-456" />)
     jest.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('Clipboard access denied'))
-    await userEvent.click(screen.getByRole('button', { name: 'Set up your agent' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Onboard your agent' }))
 
     expect(screen.getByRole('status')).toHaveTextContent('Qovery organization org-456')
     expect(screen.getByRole('status')).toHaveTextContent('Stop only when I need to sign in')
@@ -41,6 +41,6 @@ describe('AgentSetupButton', () => {
       source: 'org-overview',
       organization_id: 'org-456',
     })
-    expect(screen.getByRole('button', { name: 'Set up your agent' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Onboard your agent' })).toBeInTheDocument()
   })
 })

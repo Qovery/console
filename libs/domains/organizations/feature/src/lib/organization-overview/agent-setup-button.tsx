@@ -64,7 +64,7 @@ export function AgentSetupButton({
             <Icon iconName="check" /> Copied
           </span>
         </span>
-        <span className="whitespace-nowrap">Set up your agent</span>
+        <span className="whitespace-nowrap">Onboard your agent</span>
       </Button>
       <span aria-live="polite" className="sr-only">
         {copied ? 'Setup prompt copied. Paste it into your agent.' : ''}
