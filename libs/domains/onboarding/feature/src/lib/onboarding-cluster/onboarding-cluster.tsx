@@ -1,5 +1,6 @@
 import { useNavigate, useParams } from '@tanstack/react-router'
 import posthog from 'posthog-js'
+import { AgentSetupButton } from '@qovery/domains/organizations/feature'
 import { useAuth } from '@qovery/shared/auth'
 import { Button, ExternalLink, Heading, Icon, Section } from '@qovery/shared/ui'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
@@ -49,31 +50,37 @@ export function OnboardingCluster() {
           </p>
         </div>
         <div className="flex flex-col gap-2 motion-safe:animate-[slidein-up-sm_240ms_cubic-bezier(0.165,0.84,0.44,1)_both,fadein_200ms_cubic-bezier(0.165,0.84,0.44,1)_both] motion-safe:[animation-delay:40ms] motion-reduce:animate-[fadein_120ms_cubic-bezier(0.165,0.84,0.44,1)]">
-          <Button
-            size="md"
-            variant="outline"
-            color="neutral"
-            className="h-auto flex-col items-start gap-3 px-4 pb-3 pt-4 text-left font-normal shadow-sm hover:border-brand-strong"
-            onClick={createCluster}
-          >
-            <span aria-hidden className="flex h-5 items-center gap-2">
-              <span className="flex size-5 items-center justify-center">
-                <Icon name="AWS" width={20} height={20} />
+          <div className="overflow-hidden rounded-lg border border-neutral bg-surface-neutral shadow-sm">
+            <Button
+              onClick={createCluster}
+              size="md"
+              variant="outline"
+              color="neutral"
+              className="h-auto w-full flex-col items-start gap-3 rounded-none border-0 p-4 text-left font-normal shadow-none"
+            >
+              <span aria-hidden className="flex h-5 items-center gap-2">
+                <span className="flex size-5 items-center justify-center">
+                  <Icon name="AWS" width={20} height={20} />
+                </span>
+                <span className="flex size-5 items-center justify-center">
+                  <Icon name="GCP" width={20} height={20} />
+                </span>
+                <span className="flex size-5 items-center justify-center">
+                  <Icon name="SCW" width={20} height={20} />
+                </span>
               </span>
-              <span className="flex size-5 items-center justify-center">
-                <Icon name="GCP" width={20} height={20} />
+              <span className="flex flex-col gap-1">
+                <span className="font-medium">Create a cluster</span>
+                <span className="text-neutral-subtle">
+                  Set up a cluster on your infrastructure to deploy your applications with Qovery.
+                </span>
               </span>
-              <span className="flex size-5 items-center justify-center">
-                <Icon name="SCW" width={20} height={20} />
-              </span>
-            </span>
-            <span className="flex min-h-[68px] flex-col gap-1">
-              <span className="font-medium">Create a cluster</span>
-              <span className="text-neutral-subtle">
-                Set up a cluster on your infrastructure to deploy your applications with Qovery.
-              </span>
-            </span>
-          </Button>
+            </Button>
+            <div className="flex flex-wrap items-center gap-2 border-t border-neutral bg-surface-neutral-subtle px-4 py-3">
+              <span className="text-sm text-neutral-subtle">Or</span>
+              <AgentSetupButton key={organizationId} organizationId={organizationId} source="onboarding-cluster" />
+            </div>
+          </div>
           <ExternalLink
             as="button"
             href="https://console-demo.qovery.com"

@@ -12,7 +12,7 @@ describe('AgentSetupButton', () => {
   })
 
   it('copies the setup guide for the active organization and tells the user where to paste it', async () => {
-    const { userEvent } = renderWithProviders(<AgentSetupButton organizationId="org-123" />)
+    const { userEvent } = renderWithProviders(<AgentSetupButton source="org-overview" organizationId="org-123" />)
     await userEvent.click(screen.getByRole('button', { name: 'Set up your agent' }))
 
     const prompt = await navigator.clipboard.readText()
@@ -23,19 +23,22 @@ describe('AgentSetupButton', () => {
     expect(prompt).toContain('Stop only when I need to sign in')
     expect(prompt).not.toContain('Stop once the skills are installed')
     expect(posthog.capture).toHaveBeenCalledWith('organization-agent-setup-clicked', {
+      source: 'org-overview',
       organization_id: 'org-123',
     })
-    expect(screen.getByRole('button', { name: 'Paste into your agent' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Set up your agent' })).toHaveAttribute('data-copied', 'true')
+    expect(screen.getByText('Setup prompt copied. Paste it into your agent.')).toBeInTheDocument()
   })
 
   it('shows the prompt for manual copying when clipboard access is denied', async () => {
-    const { userEvent } = renderWithProviders(<AgentSetupButton organizationId="org-456" />)
+    const { userEvent } = renderWithProviders(<AgentSetupButton source="org-overview" organizationId="org-456" />)
     jest.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('Clipboard access denied'))
     await userEvent.click(screen.getByRole('button', { name: 'Set up your agent' }))
 
     expect(screen.getByRole('status')).toHaveTextContent('Qovery organization org-456')
     expect(screen.getByRole('status')).toHaveTextContent('Stop only when I need to sign in')
     expect(posthog.capture).toHaveBeenCalledWith('organization-agent-setup-clicked', {
+      source: 'org-overview',
       organization_id: 'org-456',
     })
     expect(screen.getByRole('button', { name: 'Set up your agent' })).toBeInTheDocument()

@@ -11,7 +11,7 @@ export function OrganizationOverview({ children, sidebarContent }: PropsWithChil
   const { data: organization } = useOrganization({ organizationId, suspense: true })
 
   return (
-    <div className="container mx-auto pb-10">
+    <div className="group/overview container mx-auto pb-10">
       <Section className="gap-8">
         <div className="flex flex-col gap-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -25,7 +25,9 @@ export function OrganizationOverview({ children, sidebarContent }: PropsWithChil
               />
               <span className="truncate">{organization?.name}</span>
             </Heading>
-            <AgentSetupButton key={organizationId} organizationId={organizationId} />
+            <div className="max-w-full group-has-[[data-onboarding-checklist]]/overview:hidden">
+              <AgentSetupButton key={organizationId} organizationId={organizationId} source="org-overview" />
+            </div>
           </div>
           <hr className="w-full border-neutral" />
         </div>

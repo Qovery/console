@@ -6,11 +6,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ClusterInstallationGuideModal, useClusterStatuses, useClusters } from '@qovery/domains/clusters/feature'
 import { CreateCloneEnvironmentModal, useDeploymentRule, useEnvironments } from '@qovery/domains/environments/feature'
 import { useOnboardingCompletion } from '@qovery/domains/onboarding/feature'
-import { useOrganization } from '@qovery/domains/organizations/feature'
+import { AgentSetupButton, useOrganization } from '@qovery/domains/organizations/feature'
 import { useProjects } from '@qovery/domains/projects/feature'
 import { useServiceStatuses, useServices } from '@qovery/domains/services/feature'
 import { IconEnum } from '@qovery/shared/enums'
-import { McpSuggestionCard } from '@qovery/shared/mcp-suggestion/feature'
 import { AnimatedGradientText, Button, Heading, Icon, Link, LogoIcon, useModal } from '@qovery/shared/ui'
 import { useLocalStorage, useSupportChat } from '@qovery/shared/util-hooks'
 import { twMerge } from '@qovery/shared/util-js'
@@ -428,9 +427,14 @@ export function SectionOnboarding() {
   )
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <Heading level={2}>Getting started</Heading>
+    <div data-onboarding-checklist className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <Heading level={2} className="mr-auto">
+          Getting started
+        </Heading>
+        <div className="order-last w-full sm:order-none sm:w-auto sm:max-w-full">
+          <AgentSetupButton key={organizationId} organizationId={organizationId} source="getting-started" />
+        </div>
         <button
           type="button"
           onClick={dismiss}
@@ -440,14 +444,6 @@ export function SectionOnboarding() {
           <Icon iconName="xmark" className="text-ssm" />
         </button>
       </div>
-
-      {!allRequiredDone && (
-        <McpSuggestionCard
-          variant="setup"
-          title="Let your agent do the configuration with"
-          description="Just install our AI skills and ask your agent to get you started!"
-        />
-      )}
 
       <div className="overflow-hidden rounded-lg border border-neutral bg-surface-neutral">
         <div className="flex h-12 items-center gap-4 border-b border-neutral bg-surface-neutral-subtle px-4 py-3">
