@@ -164,6 +164,8 @@ beforeEach(() => {
           { id: 'env-2', name: 'staging', project: { id: 'project-1' } },
           { id: 'env-3', name: 'production', project: { id: 'project-2' } },
           { id: 'env-4', name: 'preview', project: { id: 'project-2' } },
+          // The API matches names ignoring case: offered once, as `production`.
+          { id: 'env-5', name: 'Production', project: { id: 'project-2' } },
           { id: 'long-environment', name: 'production-environment-with-a-long-name', project: { id: 'long-project' } },
         ],
       } as unknown as ReturnType<typeof useQuery>

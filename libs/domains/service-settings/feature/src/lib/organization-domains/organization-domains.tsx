@@ -205,13 +205,17 @@ export function OrganizationDomainsContent() {
   }, [debouncedSearch, typedSearch, search, navigate])
   const { data: projects = [] } = useQuery(queries.projects.list({ organizationId }))
   const { data: environments = [] } = useQuery(queries.environments.listByOrganization({ organizationId }))
-  // The names to filter on, narrowed to the selected project's environments.
+  // The names to filter on, narrowed to the selected project's environments. The API ignores case, so names that only
+  // differ by case are one option.
   const environmentNames = [
-    ...new Set(
-      environments
-        .filter((environment) => !filters.projectId || environment.project.id === filters.projectId)
-        .map(({ name }) => name)
-    ),
+    ...environments
+      .filter((environment) => !filters.projectId || environment.project.id === filters.projectId)
+      // The first spelling of a name is kept.
+      .reduce((names, { name }) => {
+        const key = name.toLowerCase()
+        return names.has(key) ? names : names.set(key, name)
+      }, new Map<string, string>())
+      .values(),
   ].sort((a, b) => a.localeCompare(b))
   // The list and its DNS checks select the same page of domains.
   const listFilters = {
