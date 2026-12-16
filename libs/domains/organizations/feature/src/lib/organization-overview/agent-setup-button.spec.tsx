@@ -27,9 +27,9 @@ describe('AgentSetupButton', () => {
       organization_id: 'org-123',
     })
     expect(screen.getByRole('button', { name: 'Onboard your agent' })).toHaveAttribute('data-copied', 'true')
-    expect(screen.getByRole('button', { name: 'Onboard your agent' })).toHaveTextContent('Prompt copied')
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Paste it into your coding agent.')
-    expect(screen.getByText('Prompt copied. Paste it into your coding agent.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Onboard your agent' })).toHaveTextContent('Setup prompt copied')
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+    expect(screen.getByText('Setup prompt copied. Paste it into your coding agent.')).toBeInTheDocument()
   })
 
   it('shows the prompt for manual copying when clipboard access is denied', async () => {
