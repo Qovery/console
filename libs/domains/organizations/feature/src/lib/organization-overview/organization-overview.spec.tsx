@@ -17,11 +17,13 @@ it('keeps the same agent button available after copying and removing the checkli
     </OrganizationOverview>,
     { wrapper: ({ children }) => children }
   )
+  expect(screen.getByText('Getting started')).toBeVisible()
   const button = screen.getByRole('button', { name: 'Onboard your agent' })
   await userEvent.click(button)
   expect(button).toBeVisible()
   expect(await navigator.clipboard.readText()).toContain('Qovery organization org-123')
   rerender(<OrganizationOverview />)
+  expect(screen.queryByText('Getting started')).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Onboard your agent' })).toBe(button)
   expect(button).toBeVisible()
 })

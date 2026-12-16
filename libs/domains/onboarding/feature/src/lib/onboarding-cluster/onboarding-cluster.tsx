@@ -56,7 +56,7 @@ export function OnboardingCluster() {
               size="md"
               variant="outline"
               color="neutral"
-              className="h-auto w-full flex-col items-start gap-3 rounded-none border-0 p-4 text-left font-normal shadow-none"
+              className="h-auto w-full flex-col items-start gap-3 rounded-none border-0 p-4 text-left font-normal shadow-none focus-visible:-outline-offset-2"
             >
               <span aria-hidden className="flex h-5 items-center gap-2">
                 <span className="flex size-5 items-center justify-center">
