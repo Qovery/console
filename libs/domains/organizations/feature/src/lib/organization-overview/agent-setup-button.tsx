@@ -53,11 +53,11 @@ export function AgentSetupButton({
               alt=""
               className="size-[17px] motion-safe:transition-transform motion-safe:group-hover:rotate-[24deg]"
             />
-            <span className="h-4 w-[15px] bg-current [mask:url('/assets/ai-tools/cursor.svg')_center/contain_no-repeat] motion-safe:transition-transform motion-safe:group-hover:-translate-y-px" />
+            <span className="h-4 w-[15px] bg-current [mask:url('/assets/ai-tools/cursor.svg')_center/contain_no-repeat] motion-safe:transition-transform motion-safe:group-hover:-translate-y-px motion-safe:group-hover:-rotate-[8deg]" />
             <img
               src="/assets/ai-tools/codex.png"
               alt=""
-              className="size-[17px] motion-safe:transition-transform motion-safe:group-hover:-translate-y-px"
+              className="size-[17px] motion-safe:transition-transform motion-safe:group-hover:-translate-y-px motion-safe:group-hover:rotate-[8deg]"
             />
           </span>
           <span className="col-start-1 row-start-1 flex items-center gap-1 text-[13px] text-positive opacity-0 group-data-[copied=true]:opacity-100 motion-safe:transition-[opacity,transform] motion-safe:group-data-[copied=false]:translate-y-1">
