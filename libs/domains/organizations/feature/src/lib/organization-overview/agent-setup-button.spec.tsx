@@ -27,8 +27,9 @@ describe('AgentSetupButton', () => {
       organization_id: 'org-123',
     })
     expect(screen.getByRole('button', { name: 'Onboard your agent' })).toHaveAttribute('data-copied', 'true')
-    expect(screen.getByText('Prompt copied')).toBeInTheDocument()
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Paste it into your coding agent.')
+    expect(screen.getByText('Onboard your agent')).toBeVisible()
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Prompt copied')
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Paste it into your coding agent.')
     expect(screen.getByText('Prompt copied. Paste it into your coding agent.')).toBeInTheDocument()
   })
 
