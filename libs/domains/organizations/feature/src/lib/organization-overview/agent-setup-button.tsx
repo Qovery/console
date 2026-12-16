@@ -4,6 +4,9 @@ import { Button, Icon } from '@qovery/shared/ui'
 
 const AGENT_SKILLS_GUIDE = 'https://www.qovery.com/docs/getting-started/quickstart/agent-skills.md'
 
+const labelClassName =
+  'col-start-1 row-start-1 origin-left motion-safe:transition-[opacity,transform] motion-safe:duration-100 motion-safe:ease-[cubic-bezier(0.23,1,0.32,1)] motion-safe:group-focus-visible:transition-none'
+
 export function AgentSetupButton({
   organizationId,
   source,
@@ -38,7 +41,7 @@ export function AgentSetupButton({
         type="button"
         size="md"
         radius="full"
-        className="group h-auto min-h-9 max-w-full gap-2.5 px-3 py-1.5 focus-visible:-outline-offset-2 motion-reduce:transition-none motion-reduce:active:scale-100 max-[400px]:gap-1.5 max-[400px]:px-2"
+        className="group h-auto min-h-9 max-w-full gap-2.5 px-3 py-1.5 focus-visible:-outline-offset-2 focus-visible:transition-none focus-visible:active:scale-100 motion-reduce:transition-none motion-reduce:active:scale-100 max-[400px]:gap-1.5 max-[400px]:px-2"
         data-copied={copied}
         variant="outline"
         color="neutral"
@@ -50,34 +53,38 @@ export function AgentSetupButton({
           <img
             src="/assets/ai-tools/claude.svg"
             alt=""
-            className="size-[17px] motion-safe:transition-transform motion-safe:group-hover:rotate-[12deg]"
+            className="size-[17px] motion-safe:transition-transform [@media(hover:hover)_and_(pointer:fine)]:motion-safe:group-hover:rotate-[12deg]"
           />
-          <span className="h-4 w-[15px] bg-current [mask:url('/assets/ai-tools/cursor.svg')_center/contain_no-repeat] motion-safe:transition-transform motion-safe:group-hover:-rotate-[6deg]" />
+          <span className="h-4 w-[15px] bg-current [mask:url('/assets/ai-tools/cursor.svg')_center/contain_no-repeat] motion-safe:transition-transform [@media(hover:hover)_and_(pointer:fine)]:motion-safe:group-hover:-rotate-[6deg]" />
           <img
             src="/assets/ai-tools/codex.png"
             alt=""
-            className="size-[17px] motion-safe:transition-transform motion-safe:group-hover:rotate-[6deg]"
+            className="size-[17px] motion-safe:transition-transform [@media(hover:hover)_and_(pointer:fine)]:motion-safe:group-hover:rotate-[6deg]"
           />
         </span>
         <span
           aria-hidden="true"
           className="grid min-w-0 items-center justify-items-start text-left leading-4 [perspective:300px] max-[360px]:text-xs"
         >
-          <span className="col-start-1 row-start-1 group-data-[copied=true]:opacity-0 motion-safe:transition-[opacity,transform] motion-safe:duration-200 motion-safe:ease-out motion-safe:group-data-[copied=true]:[transform:translateY(-25%)_rotateX(55deg)]">
+          <span
+            className={`${labelClassName} group-data-[copied=true]:opacity-0 motion-safe:group-data-[copied=false]:delay-[20ms] motion-safe:group-data-[copied=false]:duration-[140ms] motion-safe:group-data-[copied=true]:[transform:translateY(-6px)_rotateX(24deg)]`}
+          >
             Onboard your agent
           </span>
-          <span className="col-start-1 row-start-1 tracking-tight text-positive opacity-0 group-data-[copied=true]:opacity-100 motion-safe:transition-[opacity,transform] motion-safe:duration-200 motion-safe:ease-out motion-safe:group-data-[copied=false]:[transform:translateY(25%)_rotateX(-55deg)]">
+          <span
+            className={`${labelClassName} tracking-tight text-positive opacity-0 group-data-[copied=true]:opacity-100 motion-safe:group-data-[copied=true]:delay-[20ms] motion-safe:group-data-[copied=true]:duration-[140ms] motion-safe:group-data-[copied=false]:[transform:translateY(6px)_rotateX(-24deg)]`}
+          >
             Setup prompt copied
           </span>
         </span>
         <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center text-neutral-subtle">
           <Icon
             iconName="copy"
-            className="col-start-1 row-start-1 group-data-[copied=true]:opacity-0 motion-safe:transition-opacity"
+            className="col-start-1 row-start-1 group-data-[copied=true]:opacity-0 motion-safe:transition-opacity motion-safe:duration-100 motion-safe:group-focus-visible:transition-none"
           />
           <Icon
             iconName="check"
-            className="col-start-1 row-start-1 text-positive opacity-0 group-data-[copied=true]:opacity-100 motion-safe:transition-opacity"
+            className="col-start-1 row-start-1 text-positive opacity-0 group-data-[copied=true]:opacity-100 motion-safe:transition-opacity motion-safe:duration-100 motion-safe:group-focus-visible:transition-none"
           />
         </span>
       </Button>
