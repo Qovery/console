@@ -11,7 +11,8 @@ export const organizationDomainsSearchParamsSchema = z.object({
     .catch(undefined),
   search: z.string().optional().catch(undefined),
   projectId: z.string().optional().catch(undefined),
-  environmentId: z.string().optional().catch(undefined),
+  // Matches the environments with this name in every project.
+  environmentName: z.string().optional().catch(undefined),
   // Applies to the DNS statuses of the current page.
   status: z.enum(DOMAIN_DNS_STATUSES).optional().catch(undefined),
 })
