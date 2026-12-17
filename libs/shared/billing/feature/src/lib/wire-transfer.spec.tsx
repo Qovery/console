@@ -132,7 +132,7 @@ describe('WireTransferCard', () => {
               { label: 'Reference', value: 'QVY-7K3M9PX' },
             ],
             note: 'Put this reference in the payment reference field of every transfer. It tells us the transfer is yours. To pay one invoice, add its number: QVY-7K3M9PX-INV1042.',
-          } as NonNullable<WireTransfer['bank_details']>,
+          },
         })
       ),
     })

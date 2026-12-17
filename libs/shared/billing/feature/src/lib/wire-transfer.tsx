@@ -149,12 +149,8 @@ export function WireTransferCard({ organizationId, client }: WireTransferCardPro
   )
 }
 
-// pricing-api sends the line about the transfer reference with the bank details. The SDK has no `note`
-// field yet: read it here until the SDK is bumped.
-type BankDetailsWithNote = NonNullable<WireTransfer['bank_details']> & { note?: string }
-
 function BankDetails({ view }: { view: WireTransfer }) {
-  const bank: BankDetailsWithNote | null | undefined = view.bank_details
+  const bank = view.bank_details
   if (!bank) {
     return (
       <p className="text-sm text-neutral">
