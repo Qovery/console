@@ -12,8 +12,16 @@ import { useClusters } from '@qovery/domains/clusters/feature'
 import { useProjects } from '@qovery/domains/projects/feature'
 import { isArgoCd, isEditableService } from '@qovery/domains/services/data-access'
 import { useServices } from '@qovery/domains/services/feature'
-import { Callout, ExternalLink, Icon, InputSelect, InputText, ModalCrud, useModal } from '@qovery/shared/ui'
-import { EnvironmentMode } from '../environment-mode/environment-mode'
+import {
+  Callout,
+  EnvironmentMode,
+  ExternalLink,
+  Icon,
+  InputSelect,
+  InputText,
+  ModalCrud,
+  useModal,
+} from '@qovery/shared/ui'
 import { useCloneEnvironment } from '../hooks/use-clone-environment/use-clone-environment'
 import { useCreateEnvironment } from '../hooks/use-create-environment/use-create-environment'
 

@@ -2,8 +2,8 @@ import { type VariantProps, cva } from 'class-variance-authority'
 import { type EnvironmentModeEnum } from 'qovery-typescript-axios'
 import { type ElementRef, forwardRef } from 'react'
 import { match } from 'ts-pattern'
-import { Badge, type BadgeProps } from '@qovery/shared/ui'
 import { twMerge } from '@qovery/shared/util-js'
+import { Badge, type BadgeProps } from '../../components/badge/badge'
 
 const environmentModeVariants = cva('', {
   variants: {

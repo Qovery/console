@@ -55,7 +55,6 @@ jest.mock('@qovery/shared/ui', () => ({
     enableAlertClickOutside: mockAlertClickOutside,
   }),
 }))
-jest.mock('@qovery/shared/mcp-suggestion/feature', () => ({ McpSuggestionCard: () => null }))
 
 describe('SectionOnboarding', () => {
   beforeEach(() => {

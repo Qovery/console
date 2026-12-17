@@ -104,7 +104,7 @@ describe('Spotlight', () => {
     expect(baseElement).toHaveTextContent('View my container registries')
     expect(baseElement).toHaveTextContent('View my helm repositories')
     expect(baseElement).toHaveTextContent('View my git tokens')
-    expect(baseElement).toHaveTextContent('View my webhooks')
+    expect(baseElement).toHaveTextContent('View my notifications')
     expect(baseElement).toHaveTextContent('View my API tokens')
     expect(baseElement).toHaveTextContent('View my team members')
     expect(baseElement).toHaveTextContent('Go to personal settings')

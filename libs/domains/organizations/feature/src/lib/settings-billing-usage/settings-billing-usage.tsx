@@ -200,7 +200,7 @@ export function SettingsBillingUsage() {
             heading={heading}
             onManageEmails={() =>
               navigate({
-                to: '/organization/$organizationId/settings/notifications/billing',
+                to: '/organization/$organizationId/settings/notifications',
                 params: { organizationId },
               })
             }
