@@ -84,6 +84,19 @@ describe('OnboardingCluster', () => {
   })
   afterEach(() => sessionStorage.clear())
 
+  it('copies the agent prompt without starting manual creation or losing progress', async () => {
+    const { userEvent } = renderCluster()
+    await userEvent.click(screen.getByRole('button', { name: 'Onboard your agent' }))
+    expect(await navigator.clipboard.readText()).toContain('Qovery organization created-org')
+    expect(navigate).not.toHaveBeenCalled()
+    expect(readPendingOnboarding('user-1')).toEqual(progress)
+    expect(posthog.capture).toHaveBeenCalledWith('organization-agent-setup-clicked', {
+      organization_id: 'created-org',
+      source: 'onboarding-cluster',
+      copy_result: 'copied',
+    })
+  })
+
   it('shows step two and opens the existing cloud cluster flow', async () => {
     const { userEvent } = renderCluster()
     expect(screen.getByRole('progressbar')).toHaveValue(2)

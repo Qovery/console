@@ -10,7 +10,6 @@ import { useOrganization } from '@qovery/domains/organizations/feature'
 import { useProjects } from '@qovery/domains/projects/feature'
 import { useServiceStatuses, useServices } from '@qovery/domains/services/feature'
 import { IconEnum } from '@qovery/shared/enums'
-import { McpSuggestionCard } from '@qovery/shared/mcp-suggestion/feature'
 import { AnimatedGradientText, Button, Heading, Icon, Link, LogoIcon, useModal } from '@qovery/shared/ui'
 import { useLocalStorage, useSupportChat } from '@qovery/shared/util-hooks'
 import { twMerge } from '@qovery/shared/util-js'
@@ -440,14 +439,6 @@ export function SectionOnboarding() {
           <Icon iconName="xmark" className="text-ssm" />
         </button>
       </div>
-
-      {!allRequiredDone && (
-        <McpSuggestionCard
-          variant="setup"
-          title="Let your agent do the configuration with"
-          description="Just install our AI skills and ask your agent to get you started!"
-        />
-      )}
 
       <div className="overflow-hidden rounded-lg border border-neutral bg-surface-neutral">
         <div className="flex h-12 items-center gap-4 border-b border-neutral bg-surface-neutral-subtle px-4 py-3">
