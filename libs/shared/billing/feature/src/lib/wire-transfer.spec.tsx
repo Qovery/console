@@ -129,16 +129,18 @@ describe('WireTransferCard', () => {
             rows: [
               { label: 'Account holder', value: "Example Holder SAS (Qovery's legal entity)" },
               { label: 'IBAN', value: 'FR76 3000 6000 0112 3456 7890 189' },
-              { label: 'Reference', value: 'The invoice number, then Northwind' },
+              { label: 'Reference', value: 'QVY-7K3M9PX' },
             ],
-          },
+            note: 'Put this reference in the payment reference field of every transfer. It tells us the transfer is yours. To pay one invoice, add its number: QVY-7K3M9PX-INV1042.',
+          } as NonNullable<WireTransfer['bank_details']>,
         })
       ),
     })
     renderWithProviders(<WireTransferCard organizationId="org-1" client={c} />)
 
     expect(await screen.findByText('FR76 3000 6000 0112 3456 7890 189')).toBeInTheDocument()
-    expect(screen.getByText('The invoice number, then Northwind')).toBeInTheDocument()
+    expect(screen.getByText('QVY-7K3M9PX')).toBeInTheDocument()
+    expect(screen.getByText(/To pay one invoice, add its number: QVY-7K3M9PX-INV1042\./)).toBeInTheDocument()
     expect(screen.getByText(/Each invoice is due 30 days after its date\. Pay them in EUR/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copy IBAN' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copy Reference' })).toBeInTheDocument()

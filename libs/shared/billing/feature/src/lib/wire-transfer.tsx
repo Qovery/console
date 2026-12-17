@@ -149,8 +149,12 @@ export function WireTransferCard({ organizationId, client }: WireTransferCardPro
   )
 }
 
+// pricing-api sends the line about the transfer reference with the bank details. The SDK has no `note`
+// field yet: read it here until the SDK is bumped.
+type BankDetailsWithNote = NonNullable<WireTransfer['bank_details']> & { note?: string }
+
 function BankDetails({ view }: { view: WireTransfer }) {
-  const bank = view.bank_details
+  const bank: BankDetailsWithNote | null | undefined = view.bank_details
   if (!bank) {
     return (
       <p className="text-sm text-neutral">
@@ -177,7 +181,8 @@ function BankDetails({ view }: { view: WireTransfer }) {
         ))}
       </dl>
       <p className="text-sm text-neutral-subtle">
-        Put the reference on each transfer so Qovery can match it to the invoice. Transfers take a few days to arrive.
+        {bank.note || 'Put the reference on each transfer so Qovery can match it to the invoice.'} Transfers take a few
+        days to arrive.
       </p>
       {view.request?.note && <p className="text-sm text-neutral-subtle">A note from Qovery: {view.request.note}</p>}
     </div>
