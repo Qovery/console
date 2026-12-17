@@ -24,7 +24,7 @@ import type {
   Spend,
 } from 'qovery-pricing-typescript-axios'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import type { PricingClient } from '@qovery/shared/billing/data-access'
+import { type PricingClient, type ProposalSource, reportProposal } from '@qovery/shared/billing/data-access'
 import { Badge, Button, Callout, Heading, Icon, Modal, Navbar } from '@qovery/shared/ui'
 import { BillingAlerts } from './billing-alerts'
 import { BuildUsage } from './build-usage'
@@ -43,6 +43,7 @@ import { UsageHistory } from './usage-history'
 import { UsageInsights } from './usage-insights'
 import { date, money, num, valueText } from './utils/format'
 import { estimateLineLabel } from './utils/format'
+import { proposalLinkEvents } from './utils/proposal-rules'
 import { INTERNAL_NOTHING_BILLED, changeBlockedText, signupTrialText } from './utils/subscription-rules'
 
 export interface UsagePageProps {
@@ -56,8 +57,9 @@ export interface UsagePageProps {
   /** all: offer cards and the sign-in popup (default); cards: the console's layout shows the popup. */
   offers?: 'all' | 'cards' | 'none'
   /** Opens a journey on load: the plan comparison, or the plan change (on `plan` when given). For deep links.
-   * `proposal`: the plan proposal of that id, opened on its review (the email's "Review the plan"). */
-  open?: { modal: 'compare' | 'upgrade'; plan?: string; period?: Period; proposal?: number }
+   * `proposal`: the plan proposal of that id, opened on its review (the email's "Review the plan");
+   * `source`: where the link came from (proposalSourceFromSearch), reported for Qovery staff. */
+  open?: { modal: 'compare' | 'upgrade'; plan?: string; period?: Period; proposal?: number; source?: ProposalSource }
   /** Shows <BillingAlerts> under the page heading (default). Hosts that place alerts themselves pass false. */
   alerts?: boolean
   /** Where the alerts' buttons go: the invoices page or the billing settings page. */
@@ -269,7 +271,10 @@ export function UsagePage({
     openedProposal.current = linkedProposal.id
     setProposal(linkedProposal)
     setModal('upgrade')
-  }, [canReviewProposal, linkedProposal, open?.proposal])
+    if (!linkedProposal.preview)
+      for (const e of proposalLinkEvents(open?.source ?? 'email'))
+        void reportProposal(client, organizationId, linkedProposal.id, e.event, e.source)
+  }, [canReviewProposal, client, linkedProposal, open?.proposal, open?.source, organizationId])
   const usageError = error && (
     <Callout.Root color="red">
       <Callout.Text>
@@ -304,6 +309,7 @@ export function UsagePage({
   const reviewProposal = (p: PlanProposal) => {
     setProposal(p)
     setModal('upgrade')
+    if (!p.preview) void reportProposal(client, organizationId, p.id, 'review_opened', 'card')
   }
   const sp = spend ?? u.spend
   const skuName = (sku: string) => u.entitlements.find((e) => e.sku === sku)?.name ?? sku
