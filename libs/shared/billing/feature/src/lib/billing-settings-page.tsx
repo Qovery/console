@@ -3,17 +3,18 @@
  * per subject with its own action, like Vercel's billing settings:
  *  - Payment method: the card on file, "Update payment method" (Chargebee's own page: the card
  *    never reaches Qovery), and paying through AWS Marketplace as the alternative.
- *  - Billing information: what invoices carry and where they are sent.
+ *  - Billing information: what invoices carry and where they are sent, and the currency they are
+ *    in (USD or EUR) when pricing-api offers the choice.
  *  - Billing contacts: who else receives the invoices, when Chargebee has some.
  *  - Promo code: the offer running, or the field to redeem a code (promo-code.tsx). An organization
  *    with no billing account yet sees only this card: a free offer creates its account.
  *
  *   <BillingSettingsPage organizationId={id} client={client} />
  */
-import type { AwsMarketplace, BillingInfo, BillingInfoView, PaymentMethods } from 'qovery-pricing-typescript-axios'
+import type { AwsMarketplace, BillingInfo, PaymentMethods } from 'qovery-pricing-typescript-axios'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BillingError, type PricingClient } from '@qovery/shared/billing/data-access'
-import { Badge, Button, Callout, Icon, InputText, InputTextArea } from '@qovery/shared/ui'
+import { BillingError, type BillingInfoWithCurrency, type PricingClient } from '@qovery/shared/billing/data-access'
+import { Badge, Button, Callout, Icon, InputSelect, InputText, InputTextArea } from '@qovery/shared/ui'
 import { BillingAlerts } from './billing-alerts'
 import { EmptyState } from './invoices-page'
 import {
@@ -39,6 +40,13 @@ import {
   validOfferURL,
   validateBillingInfo,
 } from './utils/billing-settings-rules'
+import {
+  currencyHint,
+  currencySavedText,
+  hasCurrencyChoice,
+  suggestedCurrency,
+  unavailableText,
+} from './utils/currency-rules'
 import { localDate } from './utils/format'
 import { INTERNAL_NOTHING_BILLED } from './utils/subscription-rules'
 
@@ -517,15 +525,22 @@ const FIELDS: { k: Field; label: string; hint?: string; wide?: boolean; type?: '
 ]
 
 function BillingInfoCard({ organizationId, client }: { organizationId: string; client: PricingClient }) {
-  const [saved, setSaved] = useState<BillingInfoView>()
+  const [saved, setSaved] = useState<BillingInfoWithCurrency>()
   const [form, setForm] = useState<BillingInfo>(emptyBillingInfo)
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({})
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({})
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const take = (v: BillingInfoView) => {
+  // The billing currency, shown when pricing-api sends it (older versions do not).
+  const [currency, setCurrency] = useState('')
+  const [currencyPicked, setCurrencyPicked] = useState(false)
+  const [currencyError, setCurrencyError] = useState('')
+  const take = (v: BillingInfoWithCurrency) => {
     setSaved(v)
     setForm(FIELDS.reduce((b, f) => ({ ...b, [f.k]: v[f.k] ?? '' }), { ...emptyBillingInfo }))
+    setCurrency(suggestedCurrency(v.billing_currency, v.country ?? '') ?? v.currency ?? '')
+    setCurrencyPicked(false)
+    setCurrencyError('')
   }
   useEffect(() => {
     client.billingInfo!(organizationId)
@@ -541,12 +556,21 @@ function BillingInfoCard({ organizationId, client }: { organizationId: string; c
       )
   }, [client, organizationId])
 
-  const dirty = !!saved && FIELDS.some((f) => (saved[f.k] ?? '') !== form[f.k])
+  const view = saved?.billing_currency
+  const showCurrency = !!saved?.currency && !!view && (hasCurrencyChoice(view) || !!view.request)
+  const currencyChanged = showCurrency && currency !== saved?.currency
+  const suggested = !currencyPicked && currencyChanged && currency === suggestedCurrency(view, form.country)
+  const dirty = !!saved && (FIELDS.some((f) => (saved[f.k] ?? '') !== form[f.k]) || currencyChanged)
   const actions = saved?.actions_available ?? false
   const set = (k: Field, v: string) => {
     const next = { ...form, [k]: v }
     setForm(next)
     if (touched[k]) setErrors((e) => ({ ...e, [k]: validateBillingInfo(next)[k] }))
+    // A suggestion follows the country until the customer picks a currency themselves.
+    if (k === 'country' && saved && !currencyPicked) {
+      setCurrency(suggestedCurrency(saved.billing_currency, v) ?? saved.currency ?? '')
+      setCurrencyError('')
+    }
   }
   async function save() {
     const all = validateBillingInfo(form)
@@ -555,13 +579,30 @@ function BillingInfoCard({ organizationId, client }: { organizationId: string; c
     if (Object.keys(all).length) return
     setBusy(true)
     setError('')
+    setCurrencyError('')
     try {
-      take(await client.saveBillingInfo!(organizationId, normalizeBillingInfo(form)))
-      notifySuccess(client, 'Billing information saved', 'Your next invoices use it.')
+      const v = await client.saveBillingInfo!(organizationId, {
+        ...normalizeBillingInfo(form),
+        ...(currencyChanged ? { currency } : {}),
+      })
+      take(v)
+      // What was saved, not a new suggestion: a later save must not switch the currency unasked.
+      setCurrency(v.currency ?? '')
+      notifySuccess(
+        client,
+        'Billing information saved',
+        v.currency_change ? currencySavedText(v.currency_change) : 'Your next invoices use it.'
+      )
     } catch (e) {
       const be = e instanceof BillingError ? e : undefined
       if (be?.field && FIELDS.some((f) => f.k === be.field))
         setErrors((x) => ({ ...x, [be.field as Field]: be.message.replace(/^./, (c) => c.toUpperCase()) }))
+      else if (be?.code === 'CURRENCY_NOT_AVAILABLE' || be?.code === 'CURRENCY_REQUEST_REQUIRED')
+        setCurrencyError(
+          be.code === 'CURRENCY_NOT_AVAILABLE'
+            ? unavailableText({ currency, mode: 'unavailable', code: be.code })
+            : 'Your subscription is billed already: we switch the currency at your next renewal.'
+        )
       else setError(errorText(e))
     }
     setBusy(false)
@@ -583,6 +624,7 @@ function BillingInfoCard({ organizationId, client }: { organizationId: string; c
                   disabled={busy}
                   onClick={() => {
                     take(saved)
+                    setCurrency(saved.currency ?? '')
                     setErrors({})
                     setTouched({})
                   }}
@@ -618,8 +660,8 @@ function BillingInfoCard({ organizationId, client }: { organizationId: string; c
             }}
             noValidate
           >
-            {FIELDS.map((f) => (
-              <div key={f.k} className={f.wide ? 'sm:col-span-2' : ''}>
+            {FIELDS.flatMap((f) => [
+              <div key={f.k} className={f.wide || (f.k === 'state' && showCurrency) ? 'sm:col-span-2' : ''}>
                 <InputText
                   name={`billing_${f.k}`}
                   label={f.label}
@@ -635,8 +677,34 @@ function BillingInfoCard({ organizationId, client }: { organizationId: string; c
                   }}
                   error={errors[f.k]}
                 />
-              </div>
-            ))}
+              </div>,
+              // The currency sits next to the country it is suggested from (the state then takes a row).
+              ...(f.k === 'country' && showCurrency && view
+                ? [
+                    <div key="currency">
+                      <InputSelect
+                        label="Billing currency"
+                        value={currency}
+                        disabled={busy || !actions}
+                        options={view.options.map((o) => ({
+                          value: o.currency,
+                          label: o.currency,
+                          isDisabled: o.mode === 'unavailable',
+                          disabledTooltip: o.mode === 'unavailable' ? unavailableText(o) : undefined,
+                        }))}
+                        onChange={(v) => {
+                          setCurrency(v as string)
+                          setCurrencyPicked(true)
+                          setCurrencyError('')
+                        }}
+                        hint={currencyHint(view, currency, suggested)}
+                        error={currencyError || undefined}
+                        dataTestId="billing-currency"
+                      />
+                    </div>,
+                  ]
+                : []),
+            ])}
           </form>
         )}
       </SectionCard>
