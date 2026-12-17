@@ -14,4 +14,10 @@ describe('CopyButton', () => {
     expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument()
     expect(screen.queryByText('Copy')).not.toBeInTheDocument()
   })
+
+  test('should use the given accessible name for an icon-only button', () => {
+    renderWithProviders(<CopyButton content="FR76 3000" iconOnly label="Copy IBAN" />)
+
+    expect(screen.getByRole('button', { name: 'Copy IBAN' })).toBeInTheDocument()
+  })
 })
