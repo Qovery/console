@@ -1,5 +1,28 @@
 import { type Probe } from 'qovery-typescript-axios'
 import { ProbeTypeEnum } from '@qovery/shared/enums'
+import { parseCmd } from './parse-cmd'
+
+export function parseHealthcheckCommand(command: unknown): string[] | undefined {
+  if (command == null) {
+    return []
+  }
+
+  let args = command
+  if (typeof command === 'string') {
+    const trimmed = command.trim()
+    if (!trimmed.startsWith('[')) {
+      return parseCmd(trimmed)
+    }
+
+    try {
+      args = JSON.parse(trimmed)
+    } catch {
+      return undefined
+    }
+  }
+
+  return Array.isArray(args) && args.every((arg) => typeof arg === 'string') ? args : undefined
+}
 
 export function formatHealthcheckProbe(
   currentData: Record<string, unknown>,
@@ -39,13 +62,12 @@ export function formatHealthcheckProbe(
       },
     }
   } else {
-    const command = currentProbeType['command']
-
-    dataType = {
-      [type]: {
-        command: !Array.isArray(command) ? JSON.parse(`${command ?? '[]'}`) : command,
-      },
+    const command = parseHealthcheckCommand(currentProbeType['command'])
+    if (!command?.[0]?.trim()) {
+      return undefined
     }
+
+    dataType = { [type]: { command } }
   }
 
   return {

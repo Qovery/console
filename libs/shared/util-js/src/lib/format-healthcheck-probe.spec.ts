@@ -40,4 +40,26 @@ describe('formatHealthcheckProbe', () => {
       failure_threshold: 3,
     })
   })
+
+  it.each([
+    { command: '["cat", "/tmp/healthy"]', expected: ['cat', '/tmp/healthy'] },
+    { command: 'cat /tmp/healthy', expected: ['cat', '/tmp/healthy'] },
+    { command: 'cat "/tmp/health check"', expected: ['cat', '/tmp/health check'] },
+    { command: 'sh -c "test -f /tmp/healthy"', expected: ['sh', '-c', 'test -f /tmp/healthy'] },
+    { command: ['cat', '/tmp/health check'], expected: ['cat', '/tmp/health check'] },
+    { command: '["echo", ""]', expected: ['echo', ''] },
+  ])('formats exec command $command', ({ command, expected }) => {
+    const result = formatHealthcheckProbe({ current_type: ProbeTypeEnum.EXEC, type: { exec: { command } } }, 8080)
+
+    expect(result?.type).toEqual({ exec: { command: expected } })
+  })
+
+  it.each([undefined, '', '   ', '[]', '[""]', '["  ", "arg"]', '  ["cat", "/tmp/healthy"', '["cat", 42]'])(
+    'rejects invalid exec command %s',
+    (command) => {
+      expect(
+        formatHealthcheckProbe({ current_type: ProbeTypeEnum.EXEC, type: { exec: { command } } }, 8080)
+      ).toBeUndefined()
+    }
+  )
 })

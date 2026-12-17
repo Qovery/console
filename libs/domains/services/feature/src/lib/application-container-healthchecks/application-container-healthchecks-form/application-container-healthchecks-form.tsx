@@ -2,6 +2,7 @@ import { Controller, useFormContext } from 'react-hook-form'
 import { ProbeTypeEnum } from '@qovery/shared/enums'
 import { type HealthcheckData } from '@qovery/shared/interfaces'
 import { Icon, InputSelectSmall, InputTextSmall, TableEdition, type TableEditionRow, Tooltip } from '@qovery/shared/ui'
+import { parseHealthcheckCommand } from '@qovery/shared/util-js'
 import { type ProbeName } from '../healthchecks-utils'
 
 export interface ApplicationContainerHealthchecksFormProps {
@@ -115,12 +116,18 @@ export function ApplicationContainerHealthchecksForm({ ports = [] }: Application
       />
     ) : null
 
-  const renderTextInput = (name: string, testId: string, enabled: boolean, defaultValue?: string) =>
+  const renderTextInput = (
+    name: string,
+    testId: string,
+    enabled: boolean,
+    { defaultValue, validate }: { defaultValue?: string; validate?: (value: unknown) => boolean | string } = {}
+  ) =>
     enabled ? (
       <Controller
         name={name as never}
         control={control}
         defaultValue={defaultValue as never}
+        rules={{ validate }}
         render={({ field, fieldState: { error } }) => (
           <InputTextSmall
             className="flex-1 shrink-0 grow"
@@ -129,7 +136,7 @@ export function ApplicationContainerHealthchecksForm({ ports = [] }: Application
             onChange={field.onChange}
             value={`${field.value ?? ''}`}
             error={error?.message}
-            errorMessagePosition="left"
+            ref={field.ref}
             label={field.name}
           />
         )}
@@ -167,7 +174,7 @@ export function ApplicationContainerHealthchecksForm({ ports = [] }: Application
           `${name}.type.${type.toLowerCase()}.path`,
           `input-${testId}-path`,
           type === ProbeTypeEnum.HTTP,
-          '/'
+          { defaultValue: '/' }
         )
       )
     )
@@ -179,7 +186,17 @@ export function ApplicationContainerHealthchecksForm({ ports = [] }: Application
         renderTextInput(
           `${name}.type.${type.toLowerCase()}.command`,
           `input-${testId}-command`,
-          type === ProbeTypeEnum.EXEC
+          type === ProbeTypeEnum.EXEC,
+          {
+            validate: (value) => {
+              const command = parseHealthcheckCommand(value)
+              if (!command) {
+                return 'Enter a valid JSON array of strings.'
+              }
+
+              return Boolean(command[0]?.trim()) || 'Command is required.'
+            },
+          }
         )
       )
     )

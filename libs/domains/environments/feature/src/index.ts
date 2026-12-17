@@ -1,5 +1,5 @@
+export { EnvironmentMode, type EnvironmentModeProps } from '@qovery/shared/ui'
 export * from './lib/environment-deployment-status-label/environment-deployment-status-label'
-export * from './lib/environment-mode/environment-mode'
 export * from './lib/environment-state-chip/environment-state-chip'
 export * from './lib/environment-avatar/environment-avatar'
 export * from './lib/terraform-export-modal/terraform-export-modal'

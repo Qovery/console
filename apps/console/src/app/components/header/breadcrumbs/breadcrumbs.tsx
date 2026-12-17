@@ -1,11 +1,11 @@
 import { useParams, useRouter } from '@tanstack/react-router'
 import { useMemo } from 'react'
 import { ClusterAvatar, useClusters } from '@qovery/domains/clusters/feature'
-import { EnvironmentMode, useEnvironments } from '@qovery/domains/environments/feature'
+import { useEnvironments } from '@qovery/domains/environments/feature'
 import { CreateOrganizationModal, useOrganization, useOrganizations } from '@qovery/domains/organizations/feature'
 import { sortProjectsByFavorite, useFavoriteProjects, useProjects } from '@qovery/domains/projects/feature'
 import { ServiceAvatar, ServiceStateChip, useServices } from '@qovery/domains/services/feature'
-import { Avatar, useModal } from '@qovery/shared/ui'
+import { Avatar, EnvironmentMode, useModal } from '@qovery/shared/ui'
 import { Separator } from '../header'
 import { BreadcrumbItem, type BreadcrumbItemData, type BreadcrumbMenuAction } from './breadcrumb-item'
 

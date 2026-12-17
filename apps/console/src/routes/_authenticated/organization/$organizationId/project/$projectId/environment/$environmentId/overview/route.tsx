@@ -12,7 +12,6 @@ import {
 import {
   DisabledManageDeploymentButton,
   EnvironmentLastDeploymentSection,
-  EnvironmentMode,
   EnvironmentStateChip,
   MenuManageDeployment,
   MenuOtherActions,
@@ -23,7 +22,7 @@ import {
 import { useEnvironmentsOverview } from '@qovery/domains/projects/feature'
 import { isArgoCd, isEditableService } from '@qovery/domains/services/data-access'
 import { ArgoCdServiceList, useServices } from '@qovery/domains/services/feature'
-import { Heading, Icon, Link, Navbar, Section, Tooltip } from '@qovery/shared/ui'
+import { EnvironmentMode, Heading, Icon, Link, Navbar, Section, Tooltip } from '@qovery/shared/ui'
 
 export const Route = createFileRoute(
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/overview'
