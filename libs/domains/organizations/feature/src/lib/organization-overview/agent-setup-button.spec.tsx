@@ -20,7 +20,10 @@ describe('AgentSetupButton', () => {
     expect(prompt).toContain('https://www.qovery.com/docs/getting-started/quickstart/agent-skills.md')
     expect(prompt).toContain('help me get started on this organization')
     expect(prompt).toContain('deploy my application with Qovery until the first deployment succeeds')
-    expect(prompt).toContain('Stop only when I need to sign in')
+    expect(prompt).toContain('Use the existing organization. Check for a usable cluster first.')
+    expect(prompt).toContain('Pause for sign-in, missing information or required approvals.')
+    expect(prompt).toContain('Confirm the plan and costs before creating resources.')
+    expect(prompt).not.toContain('Stop only when I need to sign in')
     expect(prompt).not.toContain('Stop once the skills are installed')
     expect(posthog.capture).toHaveBeenCalledWith('organization-agent-setup-clicked', {
       source: 'org-overview',
@@ -38,7 +41,7 @@ describe('AgentSetupButton', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Onboard your agent' }))
 
     expect(screen.getByRole('status')).toHaveTextContent('Qovery organization org-456')
-    expect(screen.getByRole('status')).toHaveTextContent('Stop only when I need to sign in')
+    expect(screen.getByRole('status')).toHaveTextContent('Confirm the plan and costs before creating resources.')
     expect(posthog.capture).toHaveBeenCalledWith('organization-agent-setup-clicked', {
       source: 'org-overview',
       organization_id: 'org-456',

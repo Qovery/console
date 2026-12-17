@@ -15,7 +15,7 @@ export function AgentSetupButton({
   source: 'org-overview' | 'onboarding-cluster'
 }) {
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'manual'>('idle')
-  const prompt = `Set up my coding agent for Qovery organization ${organizationId}. Fetch ${AGENT_SKILLS_GUIDE} and follow the installation instructions for my agent. Then help me get started on this organization and deploy my application with Qovery until the first deployment succeeds. Stop only when I need to sign in.`
+  const prompt = `Set up my coding agent for Qovery organization ${organizationId}. Fetch ${AGENT_SKILLS_GUIDE} and follow the installation instructions for my agent. Then help me get started on this organization and deploy my application with Qovery until the first deployment succeeds. Use the existing organization. Check for a usable cluster first. Pause for sign-in, missing information or required approvals. Confirm the plan and costs before creating resources.`
 
   const copied = copyState === 'copied'
 
