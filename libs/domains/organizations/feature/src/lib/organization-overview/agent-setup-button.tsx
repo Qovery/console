@@ -26,13 +26,19 @@ export function AgentSetupButton({
   }, [copied])
 
   const copyPrompt = async () => {
-    posthog.capture('organization-agent-setup-clicked', { organization_id: organizationId, source })
+    let copyResult: 'copied' | 'manual'
     try {
       await navigator.clipboard.writeText(prompt)
-      setCopyState('copied')
+      copyResult = 'copied'
     } catch {
-      setCopyState('manual')
+      copyResult = 'manual'
     }
+    setCopyState(copyResult)
+    posthog.capture('organization-agent-setup-clicked', {
+      organization_id: organizationId,
+      source,
+      copy_result: copyResult,
+    })
   }
 
   return (

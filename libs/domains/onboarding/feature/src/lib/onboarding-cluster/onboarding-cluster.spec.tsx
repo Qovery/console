@@ -93,6 +93,7 @@ describe('OnboardingCluster', () => {
     expect(posthog.capture).toHaveBeenCalledWith('organization-agent-setup-clicked', {
       organization_id: 'created-org',
       source: 'onboarding-cluster',
+      copy_result: 'copied',
     })
   })
 

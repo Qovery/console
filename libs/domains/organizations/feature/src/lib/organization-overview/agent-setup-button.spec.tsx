@@ -25,9 +25,11 @@ describe('AgentSetupButton', () => {
     expect(prompt).toContain('Confirm the plan and costs before creating resources.')
     expect(prompt).not.toContain('Stop only when I need to sign in')
     expect(prompt).not.toContain('Stop once the skills are installed')
+    expect(posthog.capture).toHaveBeenCalledTimes(1)
     expect(posthog.capture).toHaveBeenCalledWith('organization-agent-setup-clicked', {
       source: 'org-overview',
       organization_id: 'org-123',
+      copy_result: 'copied',
     })
     expect(screen.getByRole('button', { name: 'Onboard your agent' })).toHaveAttribute('data-copied', 'true')
     expect(screen.getByRole('button', { name: 'Onboard your agent' })).toHaveTextContent('Setup prompt copied')
@@ -42,9 +44,11 @@ describe('AgentSetupButton', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent('Qovery organization org-456')
     expect(screen.getByRole('status')).toHaveTextContent('Confirm the plan and costs before creating resources.')
+    expect(posthog.capture).toHaveBeenCalledTimes(1)
     expect(posthog.capture).toHaveBeenCalledWith('organization-agent-setup-clicked', {
       source: 'org-overview',
       organization_id: 'org-456',
+      copy_result: 'manual',
     })
     expect(screen.getByRole('button', { name: 'Onboard your agent' })).toBeInTheDocument()
   })
