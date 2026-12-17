@@ -17,6 +17,7 @@ import {
   type CancelRequest,
   type Cancellation,
   type CancellationResult,
+  type ChangePlanRequest,
   type CloseUpgradeRequestRequest,
   Configuration,
   type CreditPurchaseResult,
@@ -64,6 +65,13 @@ import {
   type UsageHistoryData,
 } from 'qovery-pricing-typescript-axios'
 import { z } from 'zod'
+
+/**
+ * When a plan change applies: now (prorated) or at the end of the term. pricing-api sends it as
+ * `effective_at` and lists the allowed values in `quote.timings`; SDK 0.1.3 generates these
+ * fields, the Console still pins 0.1.2.
+ */
+export type EffectiveAt = 'now' | 'term_end'
 
 export class BillingError extends Error {
   constructor(
@@ -149,13 +157,20 @@ export interface PricingClient {
   spendLimits(organizationId: string): Promise<Spend>
   // Optional: without them, <UsagePage> hides Change plan (billing roles only on the server).
   planOptions?(organizationId: string): Promise<PlanOptions>
-  quotePlanChange?(organizationId: string, plan: string, period?: Period): Promise<PlanChangeResult>
+  /** effectiveAt: now or at the renewal, among the quote's timings (none: the organization's default). */
+  quotePlanChange?(
+    organizationId: string,
+    plan: string,
+    period?: Period,
+    effectiveAt?: EffectiveAt
+  ): Promise<PlanChangeResult>
   /** idempotencyKey: one per review, so a double click or a retry applies once. */
   changePlan?(
     organizationId: string,
     plan: string,
     period: Period | undefined,
-    idempotencyKey: string
+    idempotencyKey: string,
+    effectiveAt?: EffectiveAt
   ): Promise<PlanChangeResult>
   /** "Keep my current plan": drops the change scheduled for the renewal. */
   keepPlan?(organizationId: string): Promise<KeepPlanResponse>
@@ -304,6 +319,16 @@ async function billingData<T>(request: Promise<AxiosResponse<T>>): Promise<T> {
   )
 }
 
+/** The plan change body; effective_at only when the customer picked a time. */
+function planChangeBody(
+  plan: string,
+  period: Period | undefined,
+  dryRun: boolean,
+  effectiveAt?: EffectiveAt
+): ChangePlanRequest & { effective_at?: EffectiveAt } {
+  return effectiveAt ? { plan, period, dry_run: dryRun, effective_at: effectiveAt } : { plan, period, dry_run: dryRun }
+}
+
 async function validatedBillingData<T>(
   request: Promise<AxiosResponse<T>>,
   schema: z.ZodType,
@@ -326,11 +351,17 @@ export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOp
       validatedBillingData(api.billingUsage({ organizationId }), billingUsageSchema, 'billing usage'),
     spendLimits: (org) => billingData(api.spendLimits({ organizationId: org })),
     planOptions: (org) => billingData(api.planOptions({ organizationId: org })),
-    quotePlanChange: (org, plan, period) =>
-      billingData(api.changePlan({ organizationId: org, changePlanRequest: { plan, period, dry_run: true } })),
-    changePlan: (org, plan, period, idempotencyKey) =>
+    quotePlanChange: (org, plan, period, effectiveAt) =>
       billingData(
-        api.changePlan({ organizationId: org, changePlanRequest: { plan, period, dry_run: false }, idempotencyKey })
+        api.changePlan({ organizationId: org, changePlanRequest: planChangeBody(plan, period, true, effectiveAt) })
+      ),
+    changePlan: (org, plan, period, idempotencyKey, effectiveAt) =>
+      billingData(
+        api.changePlan({
+          organizationId: org,
+          changePlanRequest: planChangeBody(plan, period, false, effectiveAt),
+          idempotencyKey,
+        })
       ),
     keepPlan: (org) => billingData(api.keepPlan({ organizationId: org })),
     keepSignupTrial: (org, keep, accept) =>
