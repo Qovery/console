@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 /*
  * Change plan: pick a plan (monthly or yearly, the current one marked), review what changes and
  * what it costs today and on the next invoice, then confirm. A paid plan without a card on file
- * asks for one first (Chargebee's page) and comes back. When this organization cannot change its
+ * asks for one first (Chargebee's page) and comes back, or asks Qovery to pay by bank transfer instead. When this organization cannot change its
  * plan from the console (read-only billing, an account not handed over yet, a contract, AWS
  * Marketplace, a cancellation scheduled), the flow still compares and quotes, and says what to
  * do instead of confirming. Upgrades apply now; downgrades wait for the end of the term.
@@ -21,16 +21,20 @@ import type {
   PublicPlans,
 } from 'qovery-pricing-typescript-axios'
 import { useEffect, useMemo, useState } from 'react'
+import { match } from 'ts-pattern'
 import { BillingError, type PricingClient } from '@qovery/shared/billing/data-access'
 import { Badge, Button, Callout, Heading, Icon, Modal, RadioGroup } from '@qovery/shared/ui'
 import { CompactSelect } from './compact-select'
 import { hideProposal } from './hooks/use-proposal/use-proposal'
+import { useWireTransfer } from './hooks/use-wire-transfer/use-wire-transfer'
 import { openPaymentMethodPage } from './invoices-page'
 import { errorText } from './parts'
 import { ProposalNote } from './proposals'
 import { date, money, monthly, valueText } from './utils/format'
 import { isProposalChange } from './utils/proposal-rules'
 import { changeBlockedText, changeKind, newIdempotencyKey } from './utils/subscription-rules'
+import { planCardWire } from './utils/wire-transfer-rules'
+import { WireTransferRequestForm } from './wire-transfer'
 
 /** A labelled figure in a review (what changes, today, the next invoice). */
 export function Fact({ label, children, hint }: { label: string; children: React.ReactNode; hint?: React.ReactNode }) {
@@ -71,6 +75,15 @@ export function PlanChangeFlow({
   const [period, setPeriod] = useState<Period>(proposal?.period ?? prePeriod ?? usage.billing.period)
   const [pick, setPick] = useState<string | undefined>(proposal?.plan.code ?? preselect)
   const [step, setStep] = useState<'choose' | 'card' | 'review' | 'done'>('choose')
+  // The card step's alternative to a card: the bank transfer request form (open or not, the only local state),
+  // and what pricing-api knows (a request waiting, a transfer accepted), read when the card step opens.
+  const [wireForm, setWireForm] = useState(false)
+  const wireTransfer = useWireTransfer({ organizationId, client, enabled: step === 'card' })
+  const { wire, canAsk: canAskWire } = planCardWire({
+    form: wireForm,
+    canSend: Boolean(client.requestWireTransfer),
+    status: wireTransfer.status,
+  })
   const [result, setResult] = useState<PlanChangeResult>()
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
@@ -175,8 +188,13 @@ export function PlanChangeFlow({
     try {
       const o = await client.planOptions!(organizationId)
       setOptions(o)
+      // pricing-api counts an organization paying by bank transfer as having a payment method.
       if (o.payment_method_on_file === false)
-        setError('No payment method yet. Add one on the page that opened, then try again.')
+        setError(
+          wire === 'accepted'
+            ? 'Your bank transfer is not active on your billing account yet. Try again in a minute, or contact us.'
+            : 'No payment method yet. Add one on the page that opened, then try again.'
+        )
       else setStep('review')
     } catch (e) {
       setError(errorText(e))
@@ -212,7 +230,9 @@ export function PlanChangeFlow({
     step === 'choose'
       ? 'Change plan'
       : step === 'card'
-        ? 'Add a payment method'
+        ? wire === 'accepted'
+          ? 'Pay by bank transfer'
+          : 'Add a payment method'
         : step === 'review'
           ? `${q ? changeKind(q, currentPeriod) : 'Review'}: ${chosen?.plan.name ?? ''}`
           : 'Done'
@@ -237,7 +257,15 @@ export function PlanChangeFlow({
             <p className="mt-1 text-sm text-neutral-subtle">
               {step === 'choose' &&
                 `You are on ${usage.plan.name}, billed ${currentPeriod === 'year' ? 'yearly' : 'monthly'}.`}
-              {step === 'card' && 'The new plan is paid by card. Add one, then come back here.'}
+              {step === 'card' &&
+                match(wire)
+                  .with('accepted', () => 'You pay by bank transfer: continue to review and confirm the change.')
+                  .with(
+                    'open',
+                    () => 'Your bank transfer request is waiting for Qovery. To change the plan now, add a card.'
+                  )
+                  .with('form', () => 'Pay the new plan by card, or ask Qovery to let you pay by bank transfer.')
+                  .otherwise(() => 'The new plan is paid by card. Add one, then come back here.')}
               {step === 'review' && 'Check what changes and what you pay before you confirm.'}
             </p>
           </div>
@@ -382,7 +410,14 @@ export function PlanChangeFlow({
             </>
           )}
 
-          {step === 'card' && (
+          {step === 'card' && wire === 'accepted' && (
+            <div>
+              <Button size="md" loading={busy} onClick={cardAdded}>
+                Continue
+              </Button>
+            </div>
+          )}
+          {step === 'card' && wire !== 'accepted' && (
             <div className="flex flex-col gap-3 text-sm text-neutral">
               <p>
                 Your card is saved on Chargebee's secure page, never by Qovery. It opens in a new tab: add the card
@@ -397,6 +432,38 @@ export function PlanChangeFlow({
                   I added it, continue
                 </Button>
               </div>
+              {canAskWire && wire === 'none' && (
+                <div>
+                  <Button size="md" variant="plain" color="neutral" onClick={() => setWireForm(true)}>
+                    <Icon iconName="building-columns" iconStyle="regular" />
+                    Pay by bank transfer instead
+                  </Button>
+                </div>
+              )}
+              {wire === 'form' && (
+                <div className="flex flex-col gap-3 rounded border border-neutral p-4">
+                  <p className="text-neutral-subtle">
+                    Ask Qovery to invoice you and let you pay by bank transfer. Once accepted, you can confirm this
+                    change without a card.
+                  </p>
+                  {/* The form writes pricing-api's answer into the query cache: open or accepted follows from it. */}
+                  <WireTransferRequestForm
+                    organizationId={organizationId}
+                    client={client}
+                    onSent={() => setWireForm(false)}
+                    onCancel={() => setWireForm(false)}
+                  />
+                </div>
+              )}
+              {wire === 'open' && (
+                <Callout.Root color="sky">
+                  <Callout.Text>
+                    <Callout.TextHeading>Request sent</Callout.TextHeading>
+                    Qovery emails your billing contacts the bank details once it is accepted. Then come back to confirm
+                    this change without a card.
+                  </Callout.Text>
+                </Callout.Root>
+              )}
             </div>
           )}
 
@@ -549,7 +616,16 @@ export function PlanChangeFlow({
             </>
           )}
           {step === 'card' && (
-            <Button size="lg" variant="plain" color="neutral" onClick={() => setStep('choose')}>
+            <Button
+              size="lg"
+              variant="plain"
+              color="neutral"
+              onClick={() => {
+                // Leaving the card step closes the request form: it opens again only when asked.
+                setWireForm(false)
+                setStep('choose')
+              }}
+            >
               Back
             </Button>
           )}

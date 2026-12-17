@@ -104,6 +104,71 @@ describe('usePricingClient', () => {
     expect(url.searchParams.get('service')).toBe('')
   })
 
+  it('should read and send the bank transfer request with the signed-in user token', async () => {
+    const view = { payment_mode: 'card', available: { available: true }, request: null, bank_details: null }
+    adapter.mockImplementation(async (config) => ({ config, data: view, status: 200, statusText: 'OK', headers: {} }))
+    const { result } = renderHook(() => usePricingClient())
+
+    await expect(result.current.wireTransfer?.('org-1')).resolves.toEqual(view)
+    await result.current.requestWireTransfer?.('org-1', 'We switch to yearly billing')
+
+    const [read] = adapter.mock.calls[0]
+    expect(read.method).toBe('get')
+    expect(axios.getUri(read)).toMatch(/\/organization\/org-1\/wireTransferRequest$/)
+    expect(read.headers.get('Authorization')).toBe('Bearer user-token')
+    const [ask] = adapter.mock.calls[1]
+    expect(ask.method).toBe('post')
+    expect(axios.getUri(ask)).toMatch(/\/organization\/org-1\/wireTransferRequest$/)
+    expect(JSON.parse(ask.data)).toEqual({ message: 'We switch to yearly billing' })
+    expect(ask.headers.get('Authorization')).toBe('Bearer user-token')
+  })
+
+  it('should reject a malformed bank transfer response instead of passing it to the page', async () => {
+    adapter.mockImplementation(async (config) => ({
+      config,
+      data: { payment_mode: 'wire_transfer', request: null, bank_details: { currency: 'EUR' } },
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+    }))
+    const { result } = renderHook(() => usePricingClient())
+
+    await expect(result.current.wireTransfer?.('org-1')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+    await expect(result.current.requestWireTransfer?.('org-1')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+  })
+
+  it('should reject a bank transfer response without a payment mode', async () => {
+    const view = { available: { available: true }, request: null, bank_details: null }
+    adapter.mockImplementation(async (config) => ({ config, data: view, status: 200, statusText: 'OK', headers: {} }))
+    const { result } = renderHook(() => usePricingClient())
+
+    await expect(result.current.wireTransfer?.('org-1')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+  })
+
+  it('should pass a payment mode it does not know through (the card hides it)', async () => {
+    const view = { payment_mode: 'direct_debit', available: { available: false }, request: null, bank_details: null }
+    adapter.mockImplementation(async (config) => ({ config, data: view, status: 200, statusText: 'OK', headers: {} }))
+    const { result } = renderHook(() => usePricingClient())
+
+    await expect(result.current.wireTransfer?.('org-1')).resolves.toMatchObject({ payment_mode: 'direct_debit' })
+  })
+
+  it('should turn a refused bank transfer request into a billing error', async () => {
+    adapter.mockImplementation(async (config) => ({
+      config,
+      data: { code: 'AWS_MARKETPLACE', detail: 'this organization pays through AWS Marketplace' },
+      status: 409,
+      statusText: 'Conflict',
+      headers: {},
+    }))
+    const { result } = renderHook(() => usePricingClient())
+
+    await expect(result.current.requestWireTransfer?.('org-1')).rejects.toMatchObject({
+      status: 409,
+      code: 'AWS_MARKETPLACE',
+    })
+  })
+
   it('uses a different client after the authenticated subject changes', () => {
     mockSubject = 'auth0|first'
     const { result, rerender } = renderHook(() => usePricingClient())

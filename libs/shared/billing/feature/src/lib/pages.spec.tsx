@@ -8,7 +8,7 @@ import type {
   PaymentMethods,
 } from 'qovery-pricing-typescript-axios'
 import { BillingError, type PricingClient, billing } from '@qovery/shared/billing/data-access'
-import { act, renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { act, renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { BillingSettingsPage } from './billing-settings-page'
 import { InvoicesPage } from './invoices-page'
 
@@ -238,6 +238,63 @@ describe('InvoicesPage', () => {
   })
 })
 
+describe('BillingAlerts on the invoices page', () => {
+  it('should not warn about an expired card for an organization paying by bank transfer', async () => {
+    const expired = { ...paymentMethods.payment_methods[0], expiry_year: 2020, status: 'expired' }
+    const wireTransfer = jest.fn().mockResolvedValue({
+      payment_mode: 'wire_transfer',
+      available: { available: false, code: 'ALREADY_WIRE_TRANSFER' },
+      request: null,
+      bank_details: null,
+    })
+    renderWithProviders(
+      <InvoicesPage
+        organizationId="org-1"
+        client={client({
+          invoices: jest.fn().mockResolvedValue({ ...invoicePage, invoices: [invoice({ id: 'INV-1' })] }),
+          paymentMethods: jest.fn().mockResolvedValue({ ...paymentMethods, payment_methods: [expired] }),
+          wireTransfer,
+        })}
+        access="billing"
+      />
+    )
+
+    expect(await screen.findByText('INV-1')).toBeInTheDocument()
+    await waitFor(() => expect(wireTransfer).toHaveBeenCalledWith('org-1'))
+    expect(screen.queryByText('Your card has expired')).not.toBeInTheDocument()
+  })
+
+  it('should warn about an expired card once the status says card, and when the status cannot be read', async () => {
+    const expired = { ...paymentMethods.payment_methods[0], expiry_year: 2020, status: 'expired' }
+    let answer: (v: unknown) => void = () => undefined
+    const pending = new Promise((resolve) => (answer = resolve))
+    const page = (wireTransfer: jest.Mock) =>
+      renderWithProviders(
+        <InvoicesPage
+          organizationId="org-1"
+          client={client({
+            invoices: jest.fn().mockResolvedValue({ ...invoicePage, invoices: [invoice({ id: 'INV-1' })] }),
+            paymentMethods: jest.fn().mockResolvedValue({ ...paymentMethods, payment_methods: [expired] }),
+            wireTransfer,
+          })}
+          access="billing"
+        />
+      )
+
+    const { unmount } = page(jest.fn().mockReturnValue(pending))
+    expect(await screen.findByText('INV-1')).toBeInTheDocument()
+    expect(screen.queryByText('Your card has expired')).not.toBeInTheDocument()
+    await act(async () =>
+      answer({ payment_mode: 'card', available: { available: true }, request: null, bank_details: null })
+    )
+    expect(await screen.findByText('Your card has expired')).toBeInTheDocument()
+    unmount()
+
+    page(jest.fn().mockRejectedValue(new Error('Network Error')))
+    expect(await screen.findByText('Your card has expired')).toBeInTheDocument()
+  })
+})
+
 describe('BillingSettingsPage', () => {
   it('should show the card and the billing information', async () => {
     renderWithProviders(
@@ -246,6 +303,56 @@ describe('BillingSettingsPage', () => {
 
     expect(await screen.findByText(/Visa ending in 4242/)).toBeInTheDocument()
     expect(await screen.findByDisplayValue('Northwind')).toBeInTheDocument()
+  })
+
+  it('should say no card is needed for an organization paying by bank transfer', async () => {
+    const wire = client({
+      paymentMethods: jest.fn().mockResolvedValue({ ...paymentMethods, payment_methods: [] }),
+      wireTransfer: jest.fn().mockResolvedValue({
+        payment_mode: 'wire_transfer',
+        available: { available: false, code: 'ALREADY_WIRE_TRANSFER' },
+        request: null,
+        bank_details: null,
+      }),
+    })
+    renderWithProviders(<BillingSettingsPage organizationId="org-1" client={wire} access="billing" alerts={false} />)
+
+    expect(
+      await screen.findByText('No card on file. None is needed while you pay by bank transfer.')
+    ).toBeInTheDocument()
+    expect(screen.getByText(/You pay by bank transfer, so this card is not charged/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add a card (optional)' })).toBeInTheDocument()
+  })
+
+  it('should not warn about an expired card for an organization paying by bank transfer', async () => {
+    const expired = { ...paymentMethods.payment_methods[0], expiry_year: 2020, status: 'expired' }
+    const wire = client({
+      invoices: jest.fn().mockResolvedValue({ ...invoicePage, invoices: [invoice({ id: 'INV-1' })] }),
+      paymentMethods: jest.fn().mockResolvedValue({ ...paymentMethods, payment_methods: [expired] }),
+      wireTransfer: jest.fn().mockResolvedValue({
+        payment_mode: 'wire_transfer',
+        available: { available: false, code: 'ALREADY_WIRE_TRANSFER' },
+        request: null,
+        bank_details: null,
+      }),
+    })
+    renderWithProviders(<BillingSettingsPage organizationId="org-1" client={wire} access="billing" />)
+
+    expect(await screen.findByText(/You pay by bank transfer, so this card is not charged/)).toBeInTheDocument()
+    expect(screen.queryByText('Your card has expired')).not.toBeInTheDocument()
+  })
+
+  it('should not say a card is needed while the bank transfer status is unknown', async () => {
+    const wire = client({
+      paymentMethods: jest.fn().mockResolvedValue({ ...paymentMethods, payment_methods: [] }),
+      wireTransfer: jest.fn().mockRejectedValue(new Error('Network Error')),
+    })
+    renderWithProviders(<BillingSettingsPage organizationId="org-1" client={wire} access="billing" alerts={false} />)
+
+    expect(await screen.findByText('Bank transfer status could not be loaded')).toBeInTheDocument()
+    expect(screen.getByText('No payment method on file.')).toBeInTheDocument()
+    expect(screen.queryByText(/Add a card so invoices are paid automatically/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add a payment method' })).toBeInTheDocument()
   })
 
   it('should read the usage once for the access and the promo code card', async () => {
