@@ -220,9 +220,16 @@ export function ServiceNew({
   cloudProvider,
   availableTemplates = [],
 }: ServiceNewProps) {
-  const isTerraformFeatureFlag = Boolean(useFeatureFlagEnabled('terraform'))
   const isServiceCatalogEnabled = Boolean(useFeatureFlagEnabled('service-catalog'))
-  const { showPylonForm, showChat } = useSupportChat()
+  const { showChat } = useSupportChat()
+  // Blueprints and Terraform services can be outside the plan (pricing-api decides): the list stays browsable;
+  // opening a blueprint (its details or Deploy) or the Terraform card opens the full-page paywall.
+  const paywall = useBillingPaywall(
+    organizationId,
+    { actions: isServiceCatalogEnabled ? ['blueprint.create', 'terraform.create'] : ['terraform.create'] },
+    { onContactSales: showChat, variant: 'page' }
+  )
+  const isTerraformLocked = Boolean(paywall.gate('terraform.create') && paywall.locked('terraform.create'))
 
   const serviceEmpty: ServiceBlock[] = useMemo(
     () => [
@@ -248,46 +255,25 @@ export function ServiceNew({
         link: getServicesPath(organizationId, projectId, environmentId, getCreateFlowPath('helm')),
         cloud_provider: cloudProvider,
       },
-      ...(isTerraformFeatureFlag
-        ? [
-            {
-              title: 'Terraform',
-              description: 'Deploy external cloud resources directly from your Terraform configuration.',
-              icon: <Icon name="TERRAFORM" width={32} height={32} />,
-              link: getServicesPath(organizationId, projectId, environmentId, getCreateFlowPath('terraform')),
-              cloud_provider: cloudProvider,
-              badge: 'NEW',
-            },
-          ]
-        : [
-            {
-              title: 'Terraform',
-              description: 'Terraform native service is available only for organizations on the Team plan or higher.',
-              icon: <Icon name="TERRAFORM" width={32} height={32} />,
-              onClick: () => showPylonForm('request-upgrade-plan'),
-              cloud_provider: cloudProvider,
-              disabledCTA: (
-                <p className="cursor-pointer text-xs font-medium text-neutral-subtle">
-                  Upgrade your plan <Icon iconName="chevron-right" className="ml-1 text-2xs" />
-                </p>
-              ),
-              badge: 'NEW',
-            },
-          ]),
+      {
+        title: 'Terraform',
+        description: 'Deploy external cloud resources directly from your Terraform configuration.',
+        icon: <Icon name="TERRAFORM" width={32} height={32} />,
+        // Whether the plan includes Terraform services is pricing-api's call (terraform.provider): a locked
+        // organization gets its paywall, and core answers a 402 with the same paywall if the gate was not read.
+        ...(isTerraformLocked
+          ? { onClick: () => paywall.open('terraform.create') }
+          : { link: getServicesPath(organizationId, projectId, environmentId, getCreateFlowPath('terraform')) }),
+        cloud_provider: cloudProvider,
+        badge: 'NEW',
+      },
     ],
-    [cloudProvider, environmentId, isTerraformFeatureFlag, organizationId, projectId, showPylonForm]
+    [cloudProvider, environmentId, isTerraformLocked, organizationId, paywall, projectId]
   )
 
   const [blueprintSearchInput, setBlueprintSearchInput] = useState('')
   const [selectedBlueprint, setSelectedBlueprint] = useState<BlueprintItem | null>(null)
   const [isBlueprintDetailsOpen, setIsBlueprintDetailsOpen] = useState(false)
-  // Blueprints can be outside the plan: the list stays browsable and base services are never gated;
-  // opening a blueprint (its details or Deploy) opens the full-page paywall.
-  const paywall = useBillingPaywall(
-    organizationId,
-    { actions: isServiceCatalogEnabled ? ['blueprint.create'] : [] },
-    { onContactSales: showChat, variant: 'page' }
-  )
   const blueprintGate = paywall.gate('blueprint.create')
   const blueprintLock: BlueprintLock | undefined =
     blueprintGate && paywall.locked('blueprint.create')
@@ -353,8 +339,6 @@ export function ServiceNew({
               organizationId={organizationId}
               projectId={projectId}
               environmentId={environmentId}
-              isTerraformFeatureFlag={isTerraformFeatureFlag}
-              onUpgradePlanClick={() => showPylonForm('request-upgrade-plan')}
             />
             <SectionByTag
               title="Back-end"
@@ -365,8 +349,6 @@ export function ServiceNew({
               organizationId={organizationId}
               projectId={projectId}
               environmentId={environmentId}
-              isTerraformFeatureFlag={isTerraformFeatureFlag}
-              onUpgradePlanClick={() => showPylonForm('request-upgrade-plan')}
             />
             <SectionByTag
               title="Front-end"
@@ -377,8 +359,6 @@ export function ServiceNew({
               organizationId={organizationId}
               projectId={projectId}
               environmentId={environmentId}
-              isTerraformFeatureFlag={isTerraformFeatureFlag}
-              onUpgradePlanClick={() => showPylonForm('request-upgrade-plan')}
             />
             <Section>
               <Heading className="mb-1">IAC</Heading>
@@ -403,8 +383,6 @@ export function ServiceNew({
                       projectId={projectId}
                       environmentId={environmentId}
                       cloudProvider={cloudProvider}
-                      isTerraformFeatureFlag={isTerraformFeatureFlag}
-                      onUpgradePlanClick={() => showPylonForm('request-upgrade-plan')}
                       {...service}
                     />
                   ))}
@@ -419,8 +397,6 @@ export function ServiceNew({
               organizationId={organizationId}
               projectId={projectId}
               environmentId={environmentId}
-              isTerraformFeatureFlag={isTerraformFeatureFlag}
-              onUpgradePlanClick={() => showPylonForm('request-upgrade-plan')}
             />
           </>
         )}

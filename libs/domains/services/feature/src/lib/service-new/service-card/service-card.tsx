@@ -4,7 +4,6 @@ import { type CloudProviderEnum, type LifecycleTemplateListResponseResultsInner 
 import { type ReactElement, cloneElement, useState } from 'react'
 import { Badge, Button, Heading, Icon, Link, Section, Tooltip } from '@qovery/shared/ui'
 import { twMerge } from '@qovery/shared/util-js'
-import { TemplateIds } from '@qovery/shared/util-services'
 import { ServiceIcons } from '../../service-icon/service-icon'
 import { getServicesPath, servicePathSuffix } from '../service-new-utils/service-new-utils'
 import {
@@ -161,8 +160,6 @@ interface CardOptionProps extends ServiceTemplateOptionType {
   organizationId: string
   projectId: string
   environmentId: string
-  isTerraformFeatureFlag?: boolean
-  onUpgradePlanClick?: () => void
 }
 
 function CardOption({
@@ -179,38 +176,10 @@ function CardOption({
   organizationId,
   projectId,
   environmentId,
-  isTerraformFeatureFlag,
-  onUpgradePlanClick,
 }: CardOptionProps) {
   const iconClassName = ServiceIcons[icon_uri].className
   const pathSuffix = servicePathSuffix(type, parentSlug, slug)
   const to = pathSuffix ? getServicesPath(organizationId, projectId, environmentId, pathSuffix) : undefined
-
-  const isTerraformUpgrade = template_id === TemplateIds.TERRAFORM && !isTerraformFeatureFlag && onUpgradePlanClick
-
-  if (isTerraformUpgrade) {
-    return (
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={onUpgradePlanClick}
-        onKeyDown={(e) => e.key === 'Enter' && onUpgradePlanClick()}
-        className="flex cursor-pointer items-start gap-3 rounded-sm border border-neutral bg-surface-neutral-subtle p-3 transition hover:bg-surface-neutral-componentHover"
-      >
-        <img className={twMerge('mt-1 select-none', iconClassName)} width={24} height={24} src={icon} alt={title} />
-        <span className="flex flex-1 flex-col gap-1">
-          <span className="inline-flex items-center gap-2 text-ssm font-medium text-neutral">
-            {title}
-            {badge && <ServiceBadge>{badge}</ServiceBadge>}
-          </span>
-          <span className="inline-block text-xs text-neutral-subtle">{description}</span>
-          <p className="cursor-pointer text-xs font-medium text-neutral-subtle">
-            Upgrade your plan <Icon iconName="chevron-right" className="ml-1 text-2xs" />
-          </p>
-        </span>
-      </div>
-    )
-  }
 
   if (!to) return null
 
@@ -261,8 +230,6 @@ export function CardService({
   environmentId,
   cloudProvider,
   icon_uri,
-  isTerraformFeatureFlag,
-  onUpgradePlanClick,
 }: Omit<ServiceTemplateType, 'cloud_provider'> & {
   cloud_provider?: CloudProviderEnum | string
   availableTemplates: LifecycleTemplateListResponseResultsInner[]
@@ -270,8 +237,6 @@ export function CardService({
   projectId: string
   environmentId: string
   cloudProvider?: CloudProviderEnum | string
-  isTerraformFeatureFlag: boolean
-  onUpgradePlanClick?: () => void
 }) {
   const [expanded, setExpanded] = useState(false)
   const iconClassName = icon_uri ? ServiceIcons[icon_uri].className : undefined
@@ -320,7 +285,6 @@ export function CardService({
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
               {options
                 .filter((c) => {
-                  if (c.template_id === TemplateIds.TERRAFORM && !isTerraformFeatureFlag) return true
                   if (c.template_id) {
                     return availableTemplates.reduce((acc, template) => c.template_id === template.id || acc, false)
                   }
@@ -339,8 +303,6 @@ export function CardService({
                     organizationId={organizationId}
                     projectId={projectId}
                     environmentId={environmentId}
-                    isTerraformFeatureFlag={isTerraformFeatureFlag}
-                    onUpgradePlanClick={onUpgradePlanClick}
                     {...props}
                   />
                 ))}
@@ -415,8 +377,6 @@ export function SectionByTag({
   organizationId,
   projectId,
   environmentId,
-  isTerraformFeatureFlag,
-  onUpgradePlanClick,
 }: {
   title: string
   tag: keyof typeof TagsEnum
@@ -426,8 +386,6 @@ export function SectionByTag({
   organizationId: string
   projectId: string
   environmentId: string
-  isTerraformFeatureFlag: boolean
-  onUpgradePlanClick?: () => void
 }) {
   return (
     <Section>
@@ -446,8 +404,6 @@ export function SectionByTag({
               projectId={projectId}
               environmentId={environmentId}
               cloudProvider={cloudProvider}
-              isTerraformFeatureFlag={isTerraformFeatureFlag}
-              onUpgradePlanClick={onUpgradePlanClick}
               {...service}
             />
           ))}
