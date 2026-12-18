@@ -20,6 +20,8 @@ import {
   Badge,
   CopyToClipboardButtonIcon,
   DeploymentAction,
+  DeploymentTable,
+  DeploymentTableRow,
   EmptyState,
   Icon,
   Link,
@@ -34,6 +36,7 @@ import { EventOriginIcon } from '@qovery/shared/util-icons'
 import { twMerge, upperCaseFirstLetter } from '@qovery/shared/util-js'
 import { useClusterDeploymentHistory } from '../hooks/use-cluster-deployment-history/use-cluster-deployment-history'
 import { ClusterDeploymentDurationCell } from './cluster-deployment-duration-cell'
+import { clusterDeploymentColumns } from './cluster-deployment-list-skeleton'
 
 const { Table } = TablePrimitives
 const interactiveRowTargetSelector = 'a,button,input,select,textarea,[role="button"],[role="menuitem"]'
@@ -68,10 +71,10 @@ export function ClusterDeploymentList({ organizationId, clusterId }: ClusterDepl
   const columns = useMemo(
     () => [
       columnHelper.accessor('auditing_data.created_at', {
-        header: 'Date',
+        header: clusterDeploymentColumns.date.header,
         enableColumnFilter: false,
         enableSorting: true,
-        size: 420,
+        size: clusterDeploymentColumns.date.size,
         cell: (info) => {
           const data = info.row.original
           const state = data.action_status
@@ -133,11 +136,11 @@ export function ClusterDeploymentList({ organizationId, clusterId }: ClusterDepl
       }),
       columnHelper.accessor('action_status', {
         id: 'action_status',
-        header: 'Status',
+        header: clusterDeploymentColumns.status.header,
         enableColumnFilter: true,
         enableSorting: false,
         filterFn: 'arrIncludesSome',
-        size: 196,
+        size: clusterDeploymentColumns.status.size,
         meta: {
           customFacetEntry({ value, count }) {
             return (
@@ -181,10 +184,10 @@ export function ClusterDeploymentList({ organizationId, clusterId }: ClusterDepl
         },
       }),
       columnHelper.accessor('total_duration', {
-        header: 'Duration',
+        header: clusterDeploymentColumns.duration.header,
         enableColumnFilter: false,
         enableSorting: true,
-        size: 120,
+        size: clusterDeploymentColumns.duration.size,
         cell: (info) => {
           const data = info.row.original
 
@@ -198,11 +201,11 @@ export function ClusterDeploymentList({ organizationId, clusterId }: ClusterDepl
         },
       }),
       columnHelper.accessor('auditing_data.origin', {
-        header: 'Trigger by',
+        header: clusterDeploymentColumns.triggerBy.header,
         enableColumnFilter: true,
         enableSorting: false,
         filterFn: 'arrIncludesSome',
-        size: 250,
+        size: clusterDeploymentColumns.triggerBy.size,
         meta: {
           customFacetEntry({ value, count }) {
             return (
@@ -315,67 +318,65 @@ export function ClusterDeploymentList({ organizationId, clusterId }: ClusterDepl
   }
 
   return (
-    <div className="flex grow flex-col justify-between">
-      <Table.Root className="w-full min-w-[1080px] table-fixed overflow-x-scroll text-ssm">
-        <Table.Header>
-          {table.getHeaderGroups().map((headerGroup) => (
-            <Table.Row key={headerGroup.id} className="divide-x divide-neutral">
-              {headerGroup.headers.map((header) => (
-                <Table.ColumnHeaderCell
-                  className="font-medium"
-                  key={header.id}
-                  style={{
-                    width: `${header.getSize()}px`,
-                  }}
-                >
-                  {header.column.getCanFilter() ? (
-                    <TableFilter column={header.column} />
-                  ) : header.column.getCanSort() ? (
-                    <button
-                      type="button"
-                      className="flex cursor-pointer select-none items-center gap-1 truncate"
-                      onClick={header.column.getToggleSortingHandler()}
-                    >
-                      {flexRender(header.column.columnDef.header, header.getContext())}
-                      {match(header.column.getIsSorted())
-                        .with('asc', () => <Icon className="text-ssm" iconName="arrow-down" />)
-                        .with('desc', () => <Icon className="text-ssm" iconName="arrow-up" />)
-                        .with(false, () => null)
-                        .exhaustive()}
-                    </button>
-                  ) : (
-                    flexRender(header.column.columnDef.header, header.getContext())
-                  )}
-                </Table.ColumnHeaderCell>
-              ))}
-            </Table.Row>
-          ))}
-        </Table.Header>
-        <Table.Body>
-          {table.getRowModel().rows.map((row) => (
-            <Table.Row
-              key={row.id}
-              role="link"
-              tabIndex={0}
-              className="h-[68px] cursor-pointer divide-x divide-neutral border-neutral hover:bg-surface-neutral-subtle focus:bg-surface-neutral-subtle"
-              onClick={(event) => handleRowClick(event, row)}
-              onKeyDown={(event) => handleRowKeyDown(event, row)}
-            >
-              {row.getVisibleCells().map((cell) => (
-                <Table.Cell
-                  key={cell.id}
-                  style={{
-                    width: `${cell.column.getSize()}px`,
-                  }}
-                >
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                </Table.Cell>
-              ))}
-            </Table.Row>
-          ))}
-        </Table.Body>
-      </Table.Root>
-    </div>
+    <DeploymentTable>
+      <Table.Header>
+        {table.getHeaderGroups().map((headerGroup) => (
+          <Table.Row key={headerGroup.id} className="divide-x divide-neutral">
+            {headerGroup.headers.map((header) => (
+              <Table.ColumnHeaderCell
+                className="font-medium"
+                key={header.id}
+                style={{
+                  width: `${header.getSize()}px`,
+                }}
+              >
+                {header.column.getCanFilter() ? (
+                  <TableFilter column={header.column} />
+                ) : header.column.getCanSort() ? (
+                  <button
+                    type="button"
+                    className="flex cursor-pointer select-none items-center gap-1 truncate"
+                    onClick={header.column.getToggleSortingHandler()}
+                  >
+                    {flexRender(header.column.columnDef.header, header.getContext())}
+                    {match(header.column.getIsSorted())
+                      .with('asc', () => <Icon className="text-ssm" iconName="arrow-down" />)
+                      .with('desc', () => <Icon className="text-ssm" iconName="arrow-up" />)
+                      .with(false, () => null)
+                      .exhaustive()}
+                  </button>
+                ) : (
+                  flexRender(header.column.columnDef.header, header.getContext())
+                )}
+              </Table.ColumnHeaderCell>
+            ))}
+          </Table.Row>
+        ))}
+      </Table.Header>
+      <Table.Body>
+        {table.getRowModel().rows.map((row) => (
+          <DeploymentTableRow
+            key={row.id}
+            role="link"
+            tabIndex={0}
+            className="cursor-pointer border-neutral hover:bg-surface-neutral-subtle focus:bg-surface-neutral-subtle"
+            onClick={(event) => handleRowClick(event, row)}
+            onKeyDown={(event) => handleRowKeyDown(event, row)}
+          >
+            {row.getVisibleCells().map((cell) => (
+              <Table.Cell
+                key={cell.id}
+                style={{
+                  width: `${cell.column.getSize()}px`,
+                }}
+              >
+                {flexRender(cell.column.columnDef.cell, cell.getContext())}
+              </Table.Cell>
+            ))}
+          </DeploymentTableRow>
+        ))}
+      </Table.Body>
+    </DeploymentTable>
   )
 }
 

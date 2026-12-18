@@ -79,7 +79,7 @@ describe('Chart.Container', () => {
     })
 
     it('renders chart skeleton when isEmpty is true', () => {
-      const { container } = renderWithProviders(
+      renderWithProviders(
         <Chart.Container isEmpty className="h-[300px] w-full">
           <ComposedChart data={[]}>
             <Line dataKey="cpu" />
@@ -87,13 +87,13 @@ describe('Chart.Container', () => {
         </Chart.Container>
       )
 
-      const overlay = container.querySelector('[class*="absolute"][class*="inset-0"]')
+      const overlay = screen.getByRole('status')
       expect(overlay).toBeInTheDocument()
       expect(overlay).toHaveClass('visible', 'opacity-100')
     })
 
     it('has correct pointer events when isEmpty', () => {
-      const { container } = renderWithProviders(
+      renderWithProviders(
         <Chart.Container isEmpty className="h-[300px] w-full">
           <ComposedChart data={[]}>
             <Line dataKey="cpu" />
@@ -101,7 +101,7 @@ describe('Chart.Container', () => {
         </Chart.Container>
       )
 
-      const overlay = container.querySelector('[class*="absolute"][class*="inset-0"]')
+      const overlay = screen.getByRole('status')
       expect(overlay).toHaveStyle({ pointerEvents: 'none' })
     })
   })
@@ -121,7 +121,7 @@ describe('Chart.Container', () => {
     })
 
     it('renders chart skeleton when isLoading is true', () => {
-      const { container } = renderWithProviders(
+      renderWithProviders(
         <Chart.Container isLoading className="h-[300px] w-full">
           <ComposedChart data={sampleData}>
             <Line dataKey="cpu" />
@@ -129,13 +129,13 @@ describe('Chart.Container', () => {
         </Chart.Container>
       )
 
-      const overlay = container.querySelector('[class*="absolute"][class*="inset-0"]')
+      const overlay = screen.getByRole('status')
       expect(overlay).toBeInTheDocument()
       expect(overlay).toHaveClass('visible', 'opacity-100')
     })
 
     it('has correct pointer events when isLoading', () => {
-      const { container } = renderWithProviders(
+      renderWithProviders(
         <Chart.Container isLoading className="h-[300px] w-full">
           <ComposedChart data={sampleData}>
             <Line dataKey="cpu" />
@@ -143,7 +143,7 @@ describe('Chart.Container', () => {
         </Chart.Container>
       )
 
-      const overlay = container.querySelector('[class*="absolute"][class*="inset-0"]')
+      const overlay = screen.getByRole('status')
       expect(overlay).toHaveStyle({ pointerEvents: 'auto' })
     })
 

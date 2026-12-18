@@ -17,7 +17,7 @@ import { FlatProviders, makeProvider } from 'react-flat-providers'
 import { offerPaywallFromError } from '@qovery/shared/billing/feature'
 import { devopsCopilotAxios } from '@qovery/shared/devops-copilot/data-access'
 import { slackBotAxios } from '@qovery/shared/slack-bot/data-access'
-import { LoaderSpinner, type ToastStatus, toast, toastError } from '@qovery/shared/ui'
+import { LoaderSpinner, SkeletonProvider, type ToastStatus, toast, toastError } from '@qovery/shared/ui'
 import { useCaptureUtmParams } from '@qovery/shared/util-hooks'
 import {
   DEVOPS_COPILOT_API_BASE_URL,
@@ -235,6 +235,7 @@ root.render(
     <FlatProviders
       providers={[
         ThemeProvider,
+        SkeletonProvider,
         TooltipProvider,
         Auth0Wrapper,
         makeProvider(QueryClientProvider, { client: queryClient }),
