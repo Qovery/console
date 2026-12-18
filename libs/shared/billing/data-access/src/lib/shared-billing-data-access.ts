@@ -85,6 +85,7 @@ const wireTransferSchema = z.object({
       currency: z.string(),
       net_term_days: z.number(),
       rows: z.array(z.object({ label: z.string(), value: z.string() })),
+      note: z.string().optional(),
     })
     .nullable(),
 })
