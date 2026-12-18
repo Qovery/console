@@ -64,8 +64,16 @@ import {
   type TrialStartResult,
   type UsageHistoryData,
   type WireTransfer,
+  type WireTransferBankDetails,
 } from 'qovery-pricing-typescript-axios'
 import { z } from 'zod'
+
+const bankDetailsSchema = z.object({
+  currency: z.string(),
+  net_term_days: z.number(),
+  rows: z.array(z.object({ label: z.string(), value: z.string() })),
+  note: z.string().optional(),
+}) satisfies z.ZodType<WireTransferBankDetails>
 
 /** The bank transfer view, checked like the promo code calls so a page never reads a field that is not there. A
  * payment mode this console does not know stays a string: the pages hide the card for it. */
@@ -81,14 +89,7 @@ const wireTransferSchema = z.object({
       note: z.string(),
     })
     .nullable(),
-  bank_details: z
-    .object({
-      currency: z.string(),
-      net_term_days: z.number(),
-      rows: z.array(z.object({ label: z.string(), value: z.string() })),
-      note: z.string().optional(),
-    })
-    .nullable(),
+  bank_details: bankDetailsSchema.nullable(),
 })
 
 /** When a plan change applies: now (prorated) or at the end of the term; `quote.timings` lists the allowed values. */
