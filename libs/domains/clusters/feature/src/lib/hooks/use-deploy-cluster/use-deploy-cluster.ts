@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { mutations } from '@qovery/domains/clusters/data-access'
 import { queries } from '@qovery/state/util-queries'
 
-export function useDeployCluster() {
+export function useDeployCluster({ silently = false } = {}) {
   const queryClient = useQueryClient()
 
   return useMutation(mutations.deployCluster, {
@@ -15,10 +15,12 @@ export function useDeployCluster() {
       })
     },
     meta: {
-      notifyOnSuccess: {
-        title: 'Your cluster is being deployed',
-      },
-      notifyOnError: true,
+      notifyOnSuccess: silently
+        ? false
+        : {
+            title: 'Your cluster is being deployed',
+          },
+      notifyOnError: !silently,
     },
   })
 }

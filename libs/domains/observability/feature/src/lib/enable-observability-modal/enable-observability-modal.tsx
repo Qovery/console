@@ -95,7 +95,7 @@ export function EnableObservabilityButton({
   const { showChat } = useSupportChat()
   const { data: cluster } = useCluster({ organizationId, clusterId })
   const { mutateAsync: editCluster } = useEditCluster({ silently: true })
-  const { mutateAsync: deployCluster } = useDeployCluster()
+  const { mutateAsync: deployCluster } = useDeployCluster({ silently: true })
   const { openModalConfirmation } = useModalConfirmation()
   const paywall = useBillingPaywall(
     organizationId,
@@ -103,13 +103,22 @@ export function EnableObservabilityButton({
     { onContactSales: showChat, variant: 'page' }
   )
   const locked = paywall.locked('observe.enable')
+  const loading = paywall.pending || !cluster
+
+  if (cluster?.metrics_parameters?.enabled) {
+    return (
+      <p className="text-sm text-neutral-subtle">
+        Observe is on for this cluster. This service doesn't report Observe metrics yet.
+      </p>
+    )
+  }
 
   const confirm = () => {
     if (!cluster) return
     openModalConfirmation({
       title: 'Turn on Observe',
       description:
-        'The cluster redeploys to install it: about 15 to 20 minutes, no downtime. To confirm, enter the name of the cluster:',
+        'Every service on this cluster gets Observe metrics. The cluster redeploys to install Observe: about 15 to 20 minutes, no downtime. To confirm, enter the name of the cluster:',
       name: cluster.name,
       action: async () => {
         try {
@@ -122,9 +131,15 @@ export function EnableObservabilityButton({
           await deployCluster({ organizationId, clusterId })
         } catch {
           toast(
-            'error',
-            'Observe is on, the cluster is not redeployed',
-            'Redeploy the cluster from the cluster page to install Observe.'
+            'warning',
+            `Observe is saved for ${cluster.name}, not installed yet`,
+            'Update the cluster to install it.',
+            () =>
+              navigate({
+                to: '/organization/$organizationId/cluster/$clusterId/overview',
+                params: { organizationId, clusterId },
+              }),
+            'Go to the cluster'
           )
           return
         }
@@ -150,9 +165,9 @@ export function EnableObservabilityButton({
         variant="solid"
         type="button"
         size="md"
-        loading={paywall.pending}
+        loading={loading}
         onClick={() => {
-          if (paywall.pending) return
+          if (loading) return
           callback?.()
           posthog.capture('observe-contact-us-clicked', { source, path: locked ? 'paywall' : 'enable' })
           if (locked) paywall.open('observe.enable')

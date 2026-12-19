@@ -2,8 +2,9 @@ import { type Cluster } from 'qovery-typescript-axios'
 import { type ClusterGeneralData } from '@qovery/shared/interfaces'
 
 /**
- * Staff choose alerting and CloudWatch in the form. Everyone else changes `enabled` only: every
- * other metrics field stays as the cluster has it.
+ * Staff choose alerting and CloudWatch in the form. Everyone else changes `enabled` only: turning
+ * on or saving with it on keeps every other metrics field as the cluster has it. Off sends
+ * `enabled: false` alone, as q-core reads the kind of the configuration to decide.
  */
 export function getMetricsParameters(
   cluster: Cluster,
@@ -12,7 +13,7 @@ export function getMetricsParameters(
 ): Cluster['metrics_parameters'] {
   const current = cluster.metrics_parameters?.configuration
   if (!form?.enabled) {
-    return !isQoveryAdminUser && current ? { enabled: false, configuration: current } : { enabled: false }
+    return { enabled: false }
   }
 
   const source = isQoveryAdminUser ? form.configuration : current
