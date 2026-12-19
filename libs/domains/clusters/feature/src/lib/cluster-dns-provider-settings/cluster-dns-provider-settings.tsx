@@ -27,7 +27,7 @@ import {
 const SECRET_HINT =
   'For security reasons, this secret is not returned by the API and must be filled again to save changes.'
 const DNS_PROVIDER_DOCUMENTATION_URL =
-  'https://www.qovery.com/docs/configuration/clusters#custom-domain-and-wildcard-tls-beta'
+  'https://www.qovery.com/docs/configuration/clusters#custom-domain-and-wildcard-tls'
 
 export interface ClusterDnsProviderFormValues {
   provider: ClusterDnsProviderRequest['dns_provider']['provider']
@@ -198,7 +198,7 @@ function DnsProviderFields({ disabled }: { disabled: boolean }) {
           <Controller
             name="cloudflareApiToken"
             control={control}
-            rules={{ required: disabled ? false : 'Please enter the Cloudflare API token.' }}
+            rules={{ required: 'Please enter the Cloudflare API token.' }}
             render={({ field, fieldState: { error } }) => (
               <InputText
                 name={field.name}
@@ -252,7 +252,7 @@ function DnsProviderFields({ disabled }: { disabled: boolean }) {
           <Controller
             name="route53AwsSecretAccessKey"
             control={control}
-            rules={{ required: disabled ? false : 'Please enter the AWS secret access key.' }}
+            rules={{ required: 'Please enter the AWS secret access key.' }}
             render={({ field, fieldState: { error } }) => (
               <InputText
                 name={field.name}

@@ -4,13 +4,13 @@ import { Suspense, useState } from 'react'
 import {
   ClusterDnsProviderPaywall,
   ClusterDnsProviderSettings,
+  dnsProviderSubmitError,
   useCluster,
   useClusterDnsProvider,
   useEditClusterDnsProvider,
 } from '@qovery/domains/clusters/feature'
 import { LoaderSpinner, toast } from '@qovery/shared/ui'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
-import { isForbiddenError } from '@qovery/shared/util-js'
 
 export const Route = createFileRoute(
   '/_authenticated/organization/$organizationId/cluster/$clusterId/settings/dns-provider'
@@ -52,9 +52,6 @@ function RouteComponent() {
   )
 }
 
-const isPaymentRequiredError = (error: unknown): boolean =>
-  (error as { response?: { status?: number } } | null | undefined)?.response?.status === 402
-
 function ClusterDnsProviderSettingsFeature() {
   const { clusterId = '' } = useParams({ strict: false })
   const [submitError, setSubmitError] = useState<string>()
@@ -71,14 +68,12 @@ function ClusterDnsProviderSettingsFeature() {
         clusterDnsProviderRequest,
       })
     } catch (error) {
-      if (isPaymentRequiredError(error)) {
-        // The mutation cache offers the paywall to BillingPaywallHost.
-      } else if (isForbiddenError(error)) {
-        const message = "You don't have permission to change this cluster's DNS provider."
-        setSubmitError(message)
-        toast('error', 'DNS provider update blocked', message)
-      } else {
-        toast('error', 'Unable to update DNS provider')
+      const result = dnsProviderSubmitError(error)
+      if (result.kind !== 'other') setSubmitError(result.submitError)
+      if (result.kind === 'forbidden') {
+        toast('error', result.toastTitle, result.submitError)
+      } else if (result.kind === 'other') {
+        toast('error', result.toastTitle)
       }
 
       return undefined

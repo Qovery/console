@@ -22,7 +22,7 @@ const gate = (allowed: boolean): Gate => ({
   name: 'Custom DNS provider',
   allowed,
   reason: allowed ? undefined : 'not_in_plan',
-  limit: false,
+  limit: 0,
   used: 0,
   requested: 1,
   paywall: allowed
@@ -100,6 +100,7 @@ describe('ClusterDnsProviderPaywall', () => {
     jest.spyOn(BillingApi.prototype, 'gates').mockReturnValue(new Promise(() => undefined))
     renderPaywall()
 
+    expect(screen.getByTestId('spinner')).toBeInTheDocument()
     expect(screen.queryByRole('form', { name: 'DNS provider form' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
   })

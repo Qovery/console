@@ -120,15 +120,14 @@ export const GATED_FEATURES: Record<string, GatedFeature> = {
   'dns.custom_provider': {
     icon: 'globe',
     title: 'Custom DNS provider',
-    description: "Serve your cluster's domains from the DNS provider you already use: Cloudflare or Route53.",
+    description: "Serve your cluster's domains from the DNS provider you already use.",
     capabilities: [
       { icon: 'cloud', label: 'Cloudflare or Route53' },
       { icon: 'globe', label: 'Your own domain on every service of the cluster' },
-      { icon: 'lock', label: 'Wildcard TLS certificates handled' },
-      { icon: 'arrow-right-arrow-left', label: 'Switch back to Qovery DNS at any time' },
+      { icon: 'lock', label: 'Wildcard TLS certificates for your domain' },
     ],
     preview: 'generic',
-    learnMoreUrl: 'https://www.qovery.com/docs/configuration/clusters#custom-domain-and-wildcard-tls-beta',
+    learnMoreUrl: 'https://www.qovery.com/docs/configuration/clusters#custom-domain-and-wildcard-tls',
   },
   'members.seats': {
     icon: 'users',

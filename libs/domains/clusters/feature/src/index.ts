@@ -98,6 +98,7 @@ export * from './lib/hooks/use-cluster-running-status-socket/use-cluster-running
 export * from './lib/hooks/use-secret-manager-associated-services/use-secret-manager-associated-services'
 export * from './lib/hooks/use-secret-manager-provider-secrets/use-secret-manager-provider-secrets'
 export * from './lib/gpu-resources-settings/gpu-resources-settings'
+export * from './lib/utils/dns-provider-submit-error'
 export * from './lib/utils/has-gpu-instance'
 export * from './lib/utils/karpenter-feature-value'
 export * from './lib/utils/derive-global-spot-enabled'
