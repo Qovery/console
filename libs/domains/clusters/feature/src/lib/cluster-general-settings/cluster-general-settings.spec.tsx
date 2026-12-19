@@ -25,8 +25,9 @@ jest.mock('@qovery/shared/util-hooks', () => ({
 }))
 
 const mockOpen = jest.fn()
+const mockProceed = jest.fn()
 const mockUseBillingPaywall = jest.fn()
-const paywallState = { locked: false }
+const paywallState = { locked: false, pending: false }
 jest.mock('@qovery/shared/billing/feature', () => ({
   useBillingPaywall: (...args: unknown[]) => mockUseBillingPaywall(...args),
 }))
@@ -35,10 +36,13 @@ beforeEach(() => {
   jest.clearAllMocks()
   mockUserRole.isQoveryAdminUser = false
   paywallState.locked = false
+  paywallState.pending = false
+  mockProceed.mockImplementation((action: string, run: () => void) => (paywallState.locked ? mockOpen(action) : run()))
   mockUseBillingPaywall.mockImplementation(() => ({
     locked: () => paywallState.locked,
     open: mockOpen,
-    pending: false,
+    proceed: mockProceed,
+    pending: paywallState.pending,
     element: <div data-testid="paywall-element" />,
   }))
 })
@@ -161,6 +165,7 @@ describe('ClusterGeneralSettings', () => {
 
       await userEvent.click(screen.getAllByRole('switch')[1])
 
+      expect(mockProceed).toHaveBeenCalledWith('observe.enable', expect.any(Function))
       expect(mockOpen).toHaveBeenCalledWith('observe.enable')
       expect(screen.getAllByRole('switch')[1]).not.toBeChecked()
       expect(mockUseBillingPaywall).toHaveBeenCalledWith(
@@ -180,12 +185,24 @@ describe('ClusterGeneralSettings', () => {
       expect(screen.getAllByRole('switch')[1]).toBeChecked()
     })
 
+    it('should ignore the click while the gate is being read', async () => {
+      paywallState.pending = true
+      const { userEvent } = renderDetail(false)
+
+      await userEvent.click(screen.getAllByRole('switch')[1])
+
+      expect(mockProceed).not.toHaveBeenCalled()
+      expect(mockOpen).not.toHaveBeenCalled()
+      expect(screen.getAllByRole('switch')[1]).not.toBeChecked()
+    })
+
     it('should turn off without reading the gate', async () => {
       paywallState.locked = true
       const { userEvent } = renderDetail(true)
 
       await userEvent.click(screen.getAllByRole('switch')[1])
 
+      expect(mockProceed).not.toHaveBeenCalled()
       expect(mockOpen).not.toHaveBeenCalled()
       expect(screen.getAllByRole('switch')[1]).not.toBeChecked()
     })

@@ -33,16 +33,18 @@ jest.mock('@qovery/domains/environments/feature', () => ({
   }),
 }))
 
+const mockCluster = { id: 'cluster-1', cloud_provider: 'AWS', metrics_parameters: { enabled: false } }
 jest.mock('@qovery/domains/clusters/feature', () => ({
   useClusterStatus: () => ({ data: { is_deployed: true } }),
-  useCluster: () => ({ data: { id: 'cluster-1', cloud_provider: 'AWS', metrics_parameters: { enabled: false } } }),
+  useCluster: () => ({ data: mockCluster }),
 }))
 
+const mockService = { id: 'service-1', name: 'my-service', serviceType: 'APPLICATION' }
 jest.mock('@qovery/domains/services/feature', () => ({
   getRdsBlueprintEngine: () => undefined,
   useBlueprint: () => ({ data: undefined }),
   useDeploymentStatus: () => ({ data: { state: 'DEPLOYED' } }),
-  useService: () => ({ data: { id: 'service-1', name: 'my-service', serviceType: 'APPLICATION' } }),
+  useService: () => ({ data: mockService }),
 }))
 
 jest.mock('@qovery/domains/observability/feature', () => ({
@@ -80,6 +82,8 @@ describe('Monitoring dashboard without Observe', () => {
     jest.clearAllMocks()
     paywallState.pending = false
     paywallState.locked = false
+    mockCluster.metrics_parameters.enabled = false
+    mockService.serviceType = 'APPLICATION'
     mockUseBillingPaywall.mockImplementation(() => ({
       pending: paywallState.pending,
       locked: () => paywallState.locked,
@@ -118,6 +122,18 @@ describe('Monitoring dashboard without Observe', () => {
     expect(screen.getByText('Observability is here!')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Turn on Observe (cluster-1)' })).toBeInTheDocument()
     expect(screen.queryByTestId('gated-page')).not.toBeInTheDocument()
+  })
+
+  it('should say Observe is on, never the paywall, when the cluster already has it', () => {
+    mockCluster.metrics_parameters.enabled = true
+    paywallState.locked = true
+    paywallState.pending = true
+    mockService.serviceType = 'HELM'
+    renderWithProviders(<Dashboard />)
+
+    expect(screen.queryByTestId('gated-page')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('spinner')).not.toBeInTheDocument()
+    expect(screen.getByText('Observe is on for this cluster')).toBeInTheDocument()
   })
 
   it('should show a spinner while the gate is being read', () => {
