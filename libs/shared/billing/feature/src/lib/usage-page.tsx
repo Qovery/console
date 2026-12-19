@@ -292,9 +292,13 @@ export function UsagePage({
     openedProposal.current = linkedProposal.id
     setProposal(linkedProposal)
     setModal('upgrade')
-    if (!linkedProposal.preview)
-      for (const e of proposalLinkEvents(open?.source ?? 'email'))
-        void reportProposal(client, organizationId, linkedProposal.id, e.event, e.source)
+    if (!linkedProposal.preview) {
+      const proposalId = linkedProposal.id
+      const events = proposalLinkEvents(open?.source ?? 'email')
+      void (async () => {
+        for (const e of events) await reportProposal(client, organizationId, proposalId, e.event, e.source)
+      })()
+    }
   }, [canReviewProposal, client, linkedProposal, open?.proposal, open?.source, organizationId])
   // ?offer=yearly: once the usage is read, the offer's review, when the organization has one.
   const openedYearly = useRef(false)

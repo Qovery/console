@@ -50,11 +50,12 @@ export function useProposal(
   const proposal = query.proposal
   const proposalId = proposal?.id
   const isPreview = proposal?.preview
-  const viewed = useRef<{ organizationId: string; proposalId: number } | undefined>(undefined)
+  const viewed = useRef<{ organizationId: string; proposalId: number; source: 'card' | 'bar' } | undefined>(undefined)
   useEffect(() => {
     if (proposalId === undefined || isPreview || (!client.proposalEvent && !client.viewProposal)) return
-    if (viewed.current?.organizationId === organizationId && viewed.current.proposalId === proposalId) return
-    viewed.current = { organizationId, proposalId }
+    const last = viewed.current
+    if (last?.organizationId === organizationId && last.proposalId === proposalId && last.source === source) return
+    viewed.current = { organizationId, proposalId, source }
     queryClient
       .fetchQuery({
         ...billing.proposalView({ client, organizationId, proposalId, source }),
