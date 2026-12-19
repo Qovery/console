@@ -29,10 +29,10 @@ describe('getMetricsParameters', () => {
       expect(result).toEqual({ enabled: true, configuration })
     })
 
-    it('turns metrics off and keeps the configuration', () => {
+    it('turns metrics off with enabled false alone, as q-core reads the kind', () => {
       const result = getMetricsParameters(clusterWithMetrics(true), { enabled: false }, false)
 
-      expect(result).toEqual({ enabled: false, configuration })
+      expect(result).toEqual({ enabled: false })
     })
 
     it('turns on a cluster that had no metrics with the defaults of the staff path', () => {

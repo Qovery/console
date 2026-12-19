@@ -27,12 +27,21 @@ jest.mock('@qovery/shared/util-hooks', () => ({
 }))
 
 const mockEditCluster = jest.fn()
+const mockUseEditCluster = jest.fn()
+const mockUseDeployCluster = jest.fn()
 const mockDeployCluster = jest.fn()
 const cluster = { id: 'cluster-1', name: 'my-cluster', cloud_provider: 'AWS', metrics_parameters: { enabled: false } }
+const mockClusterState: { data: Record<string, unknown> | undefined } = { data: cluster }
 jest.mock('@qovery/domains/clusters/feature', () => ({
-  useCluster: () => ({ data: cluster }),
-  useEditCluster: () => ({ mutateAsync: mockEditCluster }),
-  useDeployCluster: () => ({ mutateAsync: mockDeployCluster }),
+  useCluster: () => mockClusterState,
+  useEditCluster: (...args: unknown[]) => {
+    mockUseEditCluster(...args)
+    return { mutateAsync: mockEditCluster }
+  },
+  useDeployCluster: (...args: unknown[]) => {
+    mockUseDeployCluster(...args)
+    return { mutateAsync: mockDeployCluster }
+  },
   clusterRequestWithMetricsEnabled: (c: typeof cluster) => ({ ...c, metrics_parameters: { enabled: true } }),
 }))
 
@@ -53,6 +62,7 @@ describe('EnableObservabilityButton', () => {
     jest.clearAllMocks()
     paywallState.locked = false
     paywallState.pending = false
+    mockClusterState.data = cluster
     mockEditCluster.mockResolvedValue({})
     mockDeployCluster.mockResolvedValue({})
     mockProceed.mockImplementation((_action: string, go: () => void) => go())
@@ -73,6 +83,7 @@ describe('EnableObservabilityButton', () => {
 
     expect(mockProceed).toHaveBeenCalledWith('observe.enable', expect.any(Function))
     expect(await screen.findByText('Turn on Observe', { selector: 'h2' })).toBeInTheDocument()
+    expect(screen.getByText(/Every service on this cluster gets Observe metrics/)).toBeInTheDocument()
     expect(screen.getByText(/about 15 to 20 minutes, no downtime/)).toBeInTheDocument()
     expect(screen.getByTestId('copy-cta')).toHaveTextContent('my-cluster')
     expect(mockEditCluster).not.toHaveBeenCalled()
@@ -150,7 +161,7 @@ describe('EnableObservabilityButton', () => {
     expect(mockToast).not.toHaveBeenCalled()
   })
 
-  it('should say to redeploy from the cluster page when the deploy is rejected', async () => {
+  it('should warn that Observe is saved but not installed, with an Update action, when the deploy is rejected', async () => {
     mockDeployCluster.mockRejectedValue(new Error('busy'))
     const { userEvent } = renderButton()
 
@@ -160,12 +171,64 @@ describe('EnableObservabilityButton', () => {
 
     await waitFor(() =>
       expect(mockToast).toHaveBeenCalledWith(
-        'error',
-        expect.any(String),
-        expect.stringMatching(/redeploy.*cluster page/i)
+        'warning',
+        'Observe is saved for my-cluster, not installed yet',
+        expect.stringMatching(/Update/),
+        expect.any(Function),
+        'Go to the cluster'
       )
     )
     expect(mockEditCluster).toHaveBeenCalledTimes(1)
+  })
+
+  it('should show no toast of its own when the edit is refused with a 402, and not deploy', async () => {
+    mockEditCluster.mockRejectedValue({ response: { status: 402 } })
+    const { userEvent } = renderButton()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Turn on Observe' }))
+    await userEvent.type(await screen.findByPlaceholderText('Enter the current name'), 'my-cluster')
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+
+    await waitFor(() => expect(mockEditCluster).toHaveBeenCalled())
+    expect(mockDeployCluster).not.toHaveBeenCalled()
+    expect(mockToast).not.toHaveBeenCalled()
+  })
+
+  it('should run the edit and the deploy silently so each outcome shows one toast', async () => {
+    const { userEvent } = renderButton()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Turn on Observe' }))
+    await userEvent.type(await screen.findByPlaceholderText('Enter the current name'), 'my-cluster')
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+
+    await waitFor(() => expect(mockDeployCluster).toHaveBeenCalled())
+    expect(mockUseEditCluster).toHaveBeenCalledWith({ silently: true })
+    expect(mockUseDeployCluster).toHaveBeenCalledWith({ silently: true })
+  })
+
+  it('should offer no button, no edit and no chat when the cluster already has Observe', () => {
+    mockClusterState.data = { ...cluster, metrics_parameters: { enabled: true } }
+    renderButton()
+
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.getByText(/Observe is on for this cluster/)).toBeInTheDocument()
+    expect(mockEditCluster).not.toHaveBeenCalled()
+    expect(mockShowChat).not.toHaveBeenCalled()
+  })
+
+  it('should do nothing on a click while the cluster is loading', async () => {
+    mockClusterState.data = undefined
+    const callback = jest.fn()
+    const { userEvent } = renderButton({ callback })
+
+    expect(screen.getByTestId('spinner')).toBeInTheDocument()
+    screen.getByRole('button').focus()
+    await userEvent.keyboard('{Enter}')
+
+    expect(callback).not.toHaveBeenCalled()
+    expect(posthog.capture).not.toHaveBeenCalled()
+    expect(mockProceed).not.toHaveBeenCalled()
+    expect(mockOpen).not.toHaveBeenCalled()
   })
 
   it('should read the observe.enable gate of the route organization', () => {
