@@ -111,7 +111,7 @@ describe('GatedPage', () => {
         client={client}
         paywall={{
           ...blueprints([upgrade]),
-          sku: 'agents',
+          sku: 'dns',
           title: 'Custom DNS provider',
           headline: 'Use your own DNS provider',
           benefits: ['Bring your provider'],
