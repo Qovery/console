@@ -1,4 +1,5 @@
 import { differenceInCalendarDays } from 'date-fns'
+import { BillingApi, type Gate } from 'qovery-pricing-typescript-axios'
 import {
   type Organization,
   OrganizationEventOrigin,
@@ -8,7 +9,7 @@ import {
 } from 'qovery-typescript-axios'
 import { eventsFactoryMock } from '@qovery/shared/factories'
 import { type TableHeadProps } from '@qovery/shared/ui'
-import { renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { AuditLogs, type AuditLogsProps } from './audit-logs'
 
 // Renders the real table and keeps the columns the page gives it.
@@ -24,6 +25,11 @@ jest.mock('@qovery/shared/ui', () => {
     },
   }
 })
+
+let mockEnabledFeatureFlags: string[] = []
+jest.mock('posthog-js/react', () => ({
+  useFeatureFlagEnabled: (flag: string) => mockEnabledFeatureFlags.includes(flag),
+}))
 
 function lastDataHead(): TableHeadProps<OrganizationEventResponse>[] {
   return mockTableProps.mock.lastCall[0].dataHead
@@ -147,29 +153,20 @@ describe.skip('PageGeneral', () => {
     )
   })
 
-  it('should render organizationMaxLimitReached state with upgrade button', () => {
+  it('should render organizationMaxLimitReached state with talk to us button', () => {
     renderWithProviders(<AuditLogs {...props} organizationMaxLimitReached={true} />)
 
-    screen.getByText(/days limit reached/)
-    const upgradeButton = screen.getByRole('button', { name: /Upgrade plan/i })
-    expect(upgradeButton).toBeInTheDocument()
-  })
-
-  it('should call showChat when clicking upgrade plan button', async () => {
-    const { userEvent } = renderWithProviders(<AuditLogs {...props} organizationMaxLimitReached={true} />)
-
-    const upgradeButton = screen.getByRole('button', { name: /Upgrade plan/i })
-    await userEvent.click(upgradeButton)
-
-    expect(props.showChat).toHaveBeenCalled()
+    screen.getByText(/limit reached/)
+    const talkToUsButton = screen.getByRole('button', { name: 'Talk to us' })
+    expect(talkToUsButton).toBeInTheDocument()
   })
 
   it('should render locked placeholder rows when organizationMaxLimitReached', () => {
     renderWithProviders(<AuditLogs {...props} organizationMaxLimitReached={true} />)
 
-    // Should render the upgrade button and limit reached message
-    screen.getByText(/days limit reached/)
-    screen.getByRole('button', { name: /Upgrade plan/i })
+    // Should render the talk to us button and limit reached message
+    screen.getByText(/limit reached/)
+    screen.getByRole('button', { name: 'Talk to us' })
   })
 
   it('should render with custom retention days in empty message', () => {
@@ -350,5 +347,131 @@ describe('AuditLogs retention', () => {
     expect(lastDataHead()[3].hierarchicalFilter?.getEmptyResultText('project_id')).toBe(
       'No Project found in the selected timestamp period.'
     )
+  })
+})
+
+describe('AuditLogs retention limit banner', () => {
+  const organization = organizationWithRetention(15)
+  const showChat = jest.fn()
+  // Event rows read the router: these cases render none.
+  const renderBanner = (overrides: Partial<AuditLogsProps> = {}) =>
+    renderWithProviders(
+      <AuditLogs
+        {...props}
+        events={[]}
+        organization={organization}
+        organizationMaxLimitReached
+        showChat={showChat}
+        {...overrides}
+      />
+    )
+
+  const retentionGate = (allowed: boolean): Gate => ({
+    sku: 'audit.retention_days',
+    name: 'Log and audit retention',
+    allowed,
+    reason: allowed ? '' : 'limit_reached',
+    limit: 15,
+    used: 0,
+    requested: 16,
+    paywall: allowed
+      ? undefined
+      : {
+          sku: 'audit.retention_days',
+          title: 'Log and audit retention',
+          message: 'Your Free plan includes 15 days.',
+          headline: 'Keep your audit logs for longer',
+          benefits: [],
+          audience: 'billing',
+          options: [{ type: 'contact_sales', label: 'Talk to us' }],
+        },
+  })
+  const answerGates = (gates: Gate[]) =>
+    jest.spyOn(BillingApi.prototype, 'gates').mockResolvedValue({
+      data: { gates },
+      status: 200,
+    } as Awaited<ReturnType<BillingApi['gates']>>)
+
+  beforeEach(() => {
+    mockEnabledFeatureFlags = ['billing-paywall', 'audit-retention-paywall']
+    showChat.mockClear()
+  })
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  it('should open the paywall, read at one day more than the plan, when the gate is locked', async () => {
+    const gates = answerGates([retentionGate(false)])
+    const { userEvent } = renderBanner()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Extend retention' }))
+
+    expect(gates).toHaveBeenCalledWith(expect.objectContaining({ skus: 'audit.retention_days:16' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Log and audit retention' })).toBeInTheDocument()
+    expect(showChat).not.toHaveBeenCalled()
+  })
+
+  it('should open the chat without reading the gate when the audit-retention-paywall flag is off', async () => {
+    mockEnabledFeatureFlags = ['billing-paywall']
+    const gates = answerGates([retentionGate(false)])
+    const { userEvent } = renderBanner()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Talk to us' }))
+
+    expect(showChat).toHaveBeenCalled()
+    expect(gates).not.toHaveBeenCalled()
+  })
+
+  it('should open the chat without reading the gate when the billing-paywall flag is off', async () => {
+    mockEnabledFeatureFlags = ['audit-retention-paywall']
+    const gates = answerGates([retentionGate(false)])
+    const { userEvent } = renderBanner()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Talk to us' }))
+
+    expect(showChat).toHaveBeenCalled()
+    expect(gates).not.toHaveBeenCalled()
+  })
+
+  it('should open the chat when the gate allows more days', async () => {
+    const gates = answerGates([retentionGate(true)])
+    const { userEvent } = renderBanner()
+
+    await waitFor(() => expect(gates).toHaveBeenCalled())
+    await userEvent.click(screen.getByRole('button', { name: 'Talk to us' }))
+
+    expect(showChat).toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Extend retention' })).not.toBeInTheDocument()
+  })
+
+  it('should open the chat when the gate cannot be read', async () => {
+    const gates = jest.spyOn(BillingApi.prototype, 'gates').mockRejectedValue(new Error('INVALID_GATE'))
+    const { userEvent } = renderBanner()
+
+    await waitFor(() => expect(gates).toHaveBeenCalled())
+    await userEvent.click(screen.getByRole('button', { name: 'Talk to us' }))
+
+    expect(showChat).toHaveBeenCalled()
+  })
+
+  it('should keep the button enabled and open the chat while the gate is read', async () => {
+    jest.spyOn(BillingApi.prototype, 'gates').mockReturnValue(new Promise(() => undefined))
+    const { userEvent } = renderBanner()
+
+    const button = screen.getByRole('button', { name: 'Talk to us' })
+    expect(button).toBeEnabled()
+    await userEvent.click(button)
+
+    expect(showChat).toHaveBeenCalled()
+  })
+
+  it('should read no gate before the organization loads', async () => {
+    const gates = answerGates([retentionGate(false)])
+    const { userEvent } = renderBanner({ organization: undefined })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Talk to us' }))
+
+    expect(showChat).toHaveBeenCalled()
+    expect(gates).not.toHaveBeenCalled()
   })
 })

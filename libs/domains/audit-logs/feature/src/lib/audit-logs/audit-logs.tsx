@@ -1,4 +1,6 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { subDays } from 'date-fns'
+import { useFeatureFlagEnabled } from 'posthog-js/react'
 import {
   type Organization,
   OrganizationEventOrigin,
@@ -7,6 +9,7 @@ import {
 } from 'qovery-typescript-axios'
 import { type Dispatch, type RefObject, type SetStateAction, useEffect, useMemo, useRef, useState } from 'react'
 import { type ValidTargetIds } from '@qovery/domains/audit-logs/data-access'
+import { useBillingPaywall } from '@qovery/shared/billing/feature'
 import { AUDIT_LOG_EVENT_TYPES, type AuditLogsParams } from '@qovery/shared/router'
 import {
   Button,
@@ -22,6 +25,7 @@ import {
   type TableHeadProps,
 } from '@qovery/shared/ui'
 import { type SelectedTimestamps } from '@qovery/shared/ui'
+import { queries } from '@qovery/state/util-queries'
 import FilterSection from '../filter-section/filter-section'
 import RowEventFeature from '../row-event-feature/row-event-feature'
 import {
@@ -58,6 +62,9 @@ export interface AuditLogsProps {
 
 // q-core's events query window: it clamps any longer range to it, whatever the retention.
 const AUDIT_LOGS_MAX_RANGE_IN_DAYS = 30
+
+const AUDIT_RETENTION_PAYWALL_FEATURE_FLAG = 'audit-retention-paywall'
+const AUDIT_RETENTION_SKU = 'audit.retention_days'
 
 // Calculate default timestamps for display (not stored in URL)
 function getDefaultTimestamps(queryParams: AuditLogsParams, retentionDays?: number): SelectedTimestamps {
@@ -233,6 +240,32 @@ export function AuditLogs({
 }: AuditLogsProps) {
   const retentionDays = organization?.organization_plan?.audit_logs_retention_in_days
   const [expandedEventTimestamp, setExpandedEventTimestamp] = useState<string | null>(null)
+  const queryClient = useQueryClient()
+
+  const isRetentionPaywallEnabled = useFeatureFlagEnabled(AUDIT_RETENTION_PAYWALL_FEATURE_FLAG) === true
+  // A limit gate is read at the quantity asked for: one day more than the plan keeps.
+  const paywallKeys = useMemo(
+    () => ({
+      skus:
+        isRetentionPaywallEnabled && organizationMaxLimitReached && retentionDays !== undefined
+          ? [`${AUDIT_RETENTION_SKU}:${retentionDays + 1}`]
+          : [],
+    }),
+    [isRetentionPaywallEnabled, organizationMaxLimitReached, retentionDays]
+  )
+  const paywallOptions = useMemo(
+    () => ({
+      variant: 'page' as const,
+      onContactSales: showChat,
+      onDone: () => {
+        queryClient.invalidateQueries({ queryKey: ['organization', organizationId, 'events'] })
+        queryClient.invalidateQueries({ queryKey: queries.organizations.details({ organizationId }).queryKey })
+      },
+    }),
+    [showChat, queryClient, organizationId]
+  )
+  const paywall = useBillingPaywall(organizationId, paywallKeys, paywallOptions)
+  const isRetentionLocked = paywall.locked(AUDIT_RETENTION_SKU)
 
   // Use ref of queryParams to always have the latest filters active when filtering the target type menus
   const queryParamsRef = useRef(queryParams)
@@ -342,9 +375,12 @@ export function AuditLogs({
                 <div className="flex h-14 items-center justify-center border-b border-neutral">
                   <p className="flex items-center gap-3 text-sm text-neutral">
                     {retentionDays === undefined ? 'Retention limit reached.' : `${retentionDays} days limit reached.`}
-                    <Button type="button" variant="outline" onClick={() => showChat()}>
-                      <span>Upgrade plan</span>
-                      <Icon iconName="arrow-up-right-from-square" className="text-neutral" />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => (isRetentionLocked ? paywall.open(AUDIT_RETENTION_SKU) : showChat())}
+                    >
+                      {isRetentionLocked ? 'Extend retention' : 'Talk to us'}
                     </Button>
                   </p>
                 </div>
@@ -388,6 +424,7 @@ export function AuditLogs({
         pageSize={pageSize}
         onPageSizeChange={onPageSizeChange}
       />
+      {paywall.element}
     </Section>
   )
 }
