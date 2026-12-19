@@ -582,7 +582,11 @@ export function PlanChangeFlow({
                         className="flex flex-col gap-2"
                         value={at ?? ''}
                         disabled={busy}
-                        onValueChange={(v) => setAt(v as EffectiveAt)}
+                        onValueChange={(v) => {
+                          if (v === at) return
+                          setAt(v as EffectiveAt)
+                          setKey(newIdempotencyKey())
+                        }}
                       >
                         {timings.map((t) => {
                           const b = billAt(result ?? {}, t)
@@ -606,7 +610,7 @@ export function PlanChangeFlow({
                                     : !ok
                                       ? 'Sort out the limits below first.'
                                       : b && b.due_today > 0
-                                        ? `${money(b.due_today, q.currency)} charged today, prorated for the rest of your term. New limits apply at once.`
+                                        ? `${money(b.due_today, b.currency)} charged today, prorated for the rest of your term. New limits apply at once.`
                                         : 'Nothing to pay today. New limits apply at once.'}
                                 </div>
                               </div>

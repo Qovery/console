@@ -1,6 +1,6 @@
 import type { BillingUsage, PlanOptions, Quote, WireTransfer } from 'qovery-pricing-typescript-axios'
-import { type PricingClient } from '@qovery/shared/billing/data-access'
-import { renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { BillingError, type PricingClient } from '@qovery/shared/billing/data-access'
+import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { PlanChangeFlow } from './plan-change'
 
 const quote: Quote = {
@@ -189,12 +189,14 @@ const timingQuote = {
   auto_addons: [],
   message: '',
 }
-const bill = (dueToday: number, effectiveOn: string) => ({
+const timingBill = (dueToday: number, effectiveOn: string) => ({
   due_today: dueToday,
   charge_today: dueToday,
   currency: 'USD',
   effective_on: effectiveOn,
 })
+
+const timingBills = { term_end: timingBill(0, '2026-12-31'), now: timingBill(40000, '2026-12-01') }
 
 const timingClient = {
   mode: 'preview',
@@ -211,8 +213,8 @@ const timingClient = {
   }),
   quotePlanChange: async () => ({
     quote: timingQuote,
-    bill: bill(0, '2026-12-31'),
-    bills: { term_end: bill(0, '2026-12-31'), now: bill(40000, '2026-12-01') },
+    bill: timingBill(0, '2026-12-31'),
+    bills: timingBills,
   }),
 } as unknown as PricingClient
 
@@ -234,5 +236,71 @@ describe('PlanChangeFlow timing', () => {
 
     expect(await screen.findByText('Preview: this is what the customer would get')).toBeInTheDocument()
     expect(screen.getByText(/from today\. Nothing was changed\./)).toBeInTheDocument()
+  })
+  const liveClient = (changePlan: jest.Mock, bills = timingBills) =>
+    ({
+      ...timingClient,
+      mode: 'live',
+      quotePlanChange: async () => ({ quote: timingQuote, bill: bills.term_end, bills }),
+      changePlan,
+    }) as unknown as PricingClient
+
+  async function openTimingReview(c: PricingClient) {
+    const rendered = renderWithProviders(
+      <PlanChangeFlow
+        organizationId="org-1"
+        client={c}
+        usage={timingUsage}
+        preselect="GROWTH_2026"
+        onClose={jest.fn()}
+        onDone={jest.fn()}
+      />
+    )
+    await rendered.userEvent.click(await screen.findByRole('button', { name: 'Review' }))
+    return rendered
+  }
+
+  it('should use a new idempotency key when the timing changes after a failed confirm', async () => {
+    const changePlan = jest
+      .fn()
+      .mockRejectedValueOnce(new BillingError(503, 'UNAVAILABLE', 'Unavailable'))
+      .mockResolvedValue({ applied: true, quote: timingQuote })
+    const { userEvent } = await openTimingReview(liveClient(changePlan))
+
+    await userEvent.click(await screen.findByText('Apply now'))
+    await userEvent.click(screen.getByRole('button', { name: /Confirm and pay/ }))
+    await waitFor(() => expect(changePlan).toHaveBeenCalledTimes(1))
+    await userEvent.click(screen.getByText(/At renewal on/))
+    await userEvent.click(await screen.findByRole('button', { name: 'Schedule the change' }))
+
+    await waitFor(() => expect(changePlan).toHaveBeenCalledTimes(2))
+    expect(changePlan.mock.calls[1][3]).not.toBe(changePlan.mock.calls[0][3])
+    expect(changePlan.mock.calls[0][4]).toEqual({ effectiveAt: 'now' })
+    expect(changePlan.mock.calls[1][4]).toEqual({ effectiveAt: 'term_end' })
+  })
+
+  it('should keep the idempotency key when the same timing is confirmed again', async () => {
+    const changePlan = jest
+      .fn()
+      .mockRejectedValueOnce(new BillingError(503, 'UNAVAILABLE', 'Unavailable'))
+      .mockResolvedValue({ applied: true, quote: timingQuote })
+    const { userEvent } = await openTimingReview(liveClient(changePlan))
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Schedule the change' }))
+    await waitFor(() => expect(changePlan).toHaveBeenCalledTimes(1))
+    await userEvent.click(await screen.findByRole('button', { name: 'Schedule the change' }))
+
+    await waitFor(() => expect(changePlan).toHaveBeenCalledTimes(2))
+    expect(changePlan.mock.calls[1][3]).toBe(changePlan.mock.calls[0][3])
+  })
+
+  it('should describe "Apply now" in the currency of its own bill', async () => {
+    const eurBills = {
+      term_end: timingBill(0, '2026-12-31'),
+      now: { ...timingBill(40000, '2026-12-01'), currency: 'EUR' },
+    }
+    await openTimingReview(liveClient(jest.fn(), eurBills))
+
+    expect(await screen.findByText(/€.*charged today/)).toBeInTheDocument()
   })
 })

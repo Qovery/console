@@ -262,7 +262,7 @@ export interface PricingClient {
     period?: Period,
     options?: PlanChangeOptions
   ): Promise<PlanChangeResult>
-  /** idempotencyKey: one per review, so a double click or a retry applies once. */
+  /** idempotencyKey: one per review and timing, so a double click or a retry applies once. */
   changePlan?(
     organizationId: string,
     plan: string,
