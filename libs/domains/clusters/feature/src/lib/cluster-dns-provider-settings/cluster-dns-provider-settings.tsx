@@ -3,7 +3,6 @@ import {
   CloudflareDnsProviderRequestProviderEnum,
   type ClusterDnsProviderRequest,
   type ClusterDnsProviderResponse,
-  PlanEnum,
   QoveryDnsProviderRequestProviderEnum,
   Route53DnsProviderRequestProviderEnum,
   Route53StaticCredentialsRequestTypeEnum,
@@ -21,7 +20,6 @@ import {
   InputSelect,
   InputText,
   InputToggle,
-  Link,
   STICKY_FORM_ACTIONS_CLASS_NAME,
   Section,
 } from '@qovery/shared/ui'
@@ -29,7 +27,7 @@ import {
 const SECRET_HINT =
   'For security reasons, this secret is not returned by the API and must be filled again to save changes.'
 const DNS_PROVIDER_DOCUMENTATION_URL =
-  'https://www.qovery.com/docs/configuration/clusters#custom-domain-and-wildcard-tls-beta'
+  'https://www.qovery.com/docs/configuration/clusters#custom-domain-and-wildcard-tls'
 
 export interface ClusterDnsProviderFormValues {
   provider: ClusterDnsProviderRequest['dns_provider']['provider']
@@ -48,17 +46,6 @@ export const DNS_PROVIDER_OPTIONS: Value[] = [
   { label: 'Cloudflare', value: 'CLOUDFLARE' },
   { label: 'Route53', value: 'ROUTE53' },
 ]
-
-export function canEditDnsProvider(plan?: string): boolean {
-  return (
-    plan === PlanEnum.BUSINESS ||
-    plan === PlanEnum.BUSINESS_2025 ||
-    plan === PlanEnum.ENTERPRISE ||
-    plan === PlanEnum.ENTERPRISE_YEARLY ||
-    plan === PlanEnum.ENTERPRISE_2025 ||
-    plan === PlanEnum.SCALE_2026
-  )
-}
 
 export function createClusterDnsProviderFormValues(
   clusterDnsProvider?: ClusterDnsProviderResponse
@@ -211,7 +198,7 @@ function DnsProviderFields({ disabled }: { disabled: boolean }) {
           <Controller
             name="cloudflareApiToken"
             control={control}
-            rules={{ required: disabled ? false : 'Please enter the Cloudflare API token.' }}
+            rules={{ required: 'Please enter the Cloudflare API token.' }}
             render={({ field, fieldState: { error } }) => (
               <InputText
                 name={field.name}
@@ -265,7 +252,7 @@ function DnsProviderFields({ disabled }: { disabled: boolean }) {
           <Controller
             name="route53AwsSecretAccessKey"
             control={control}
-            rules={{ required: disabled ? false : 'Please enter the AWS secret access key.' }}
+            rules={{ required: 'Please enter the AWS secret access key.' }}
             render={({ field, fieldState: { error } }) => (
               <InputText
                 name={field.name}
@@ -320,18 +307,14 @@ function DnsProviderFields({ disabled }: { disabled: boolean }) {
 }
 
 export interface ClusterDnsProviderSettingsProps {
-  organizationId: string
   clusterDnsProvider?: ClusterDnsProviderResponse
-  disabled?: boolean
   submitError?: string
   isSubmitting?: boolean
   onSubmit: (request: ClusterDnsProviderRequest) => Promise<ClusterDnsProviderResponse | undefined>
 }
 
 export function ClusterDnsProviderSettings({
-  organizationId,
   clusterDnsProvider,
-  disabled = false,
   submitError,
   isSubmitting,
   onSubmit,
@@ -367,26 +350,6 @@ export function ClusterDnsProviderSettings({
         />
         <div className="max-w-content-with-navigation-left">
           <form onSubmit={methods.handleSubmit(handleSubmit)}>
-            {disabled && (
-              <Callout.Root color="sky" className="mb-4">
-                <Callout.Icon>
-                  <Icon iconName="lock" iconStyle="regular" />
-                </Callout.Icon>
-                <Callout.Text>
-                  <Callout.TextHeading>
-                    Changing the DNS provider requires a Scale, Business or Enterprise plan.
-                  </Callout.TextHeading>
-                  <Callout.TextDescription>
-                    You can review the current configuration here or upgrade from{' '}
-                    <Link to="/organization/$organizationId/settings/usage" params={{ organizationId }}>
-                      Billing & plans
-                    </Link>
-                    .
-                  </Callout.TextDescription>
-                </Callout.Text>
-              </Callout.Root>
-            )}
-
             {submitError && (
               <Callout.Root color="red" className="mb-4">
                 <Callout.Icon>
@@ -399,7 +362,7 @@ export function ClusterDnsProviderSettings({
             )}
 
             <BlockContent title="Current DNS provider">
-              <DnsProviderFields disabled={disabled || Boolean(isSubmitting)} />
+              <DnsProviderFields disabled={Boolean(isSubmitting)} />
             </BlockContent>
 
             <div className={clsx('flex justify-end', STICKY_FORM_ACTIONS_CLASS_NAME)}>
@@ -408,7 +371,7 @@ export function ClusterDnsProviderSettings({
                 type="submit"
                 size="lg"
                 loading={isSubmitting}
-                disabled={disabled || !methods.formState.isValid}
+                disabled={!methods.formState.isValid}
               >
                 Save
               </Button>
