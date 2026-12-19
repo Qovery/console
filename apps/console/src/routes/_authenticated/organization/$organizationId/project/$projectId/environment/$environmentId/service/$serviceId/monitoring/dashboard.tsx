@@ -28,9 +28,10 @@ import {
   useDeploymentStatus,
   useService,
 } from '@qovery/domains/services/feature'
+import { GatedPage, useBillingPaywall, usePricingClient } from '@qovery/shared/billing/feature'
 import { monitoringDashboardSearchParamsSchema } from '@qovery/shared/router'
 import { Badge, Button, EmptyState, Heading, Icon, LoaderSpinner, Section, Tooltip } from '@qovery/shared/ui'
-import { useDocumentTitle } from '@qovery/shared/util-hooks'
+import { useDocumentTitle, useSupportChat } from '@qovery/shared/util-hooks'
 
 export const Route = createFileRoute(
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/monitoring/dashboard'
@@ -133,26 +134,12 @@ function RouteComponent() {
 
   if (!hasMetrics)
     return (
-      <div className="relative">
-        <Section className="relative h-full w-full gap-4 border-t border-neutral p-8 pt-10">
-          <Heading weight="medium" level={2}>
-            Service health check
-          </Heading>
-          <PlaceholderMonitoring />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent to-background"></div>
-        </Section>
-        <div className="absolute left-1/2 top-1/2 mt-9 flex h-max min-w-[860px] -translate-x-1/2 -translate-y-1/2 items-center gap-10 rounded border border-neutral bg-surface-neutral p-6 shadow-lg xl:top-[74%] xl:min-w-[1200px]">
-          <div className="flex w-1/2 flex-col gap-8">
-            <EnableObservabilityContent className="text-sm leading-normal" />
-            <div className="flex items-center gap-4">
-              <EnableObservabilityButton source="monitoring-teaser" />
-            </div>
-          </div>
-          <div className="relative left-4 flex h-full w-1/2 items-center 2xl:left-0">
-            <EnableObservabilityVideo />
-          </div>
-        </div>
-      </div>
+      <MonitoringTeaser
+        key={environment?.organization.id}
+        organizationId={environment?.organization.id ?? ''}
+        clusterId={environment?.cluster_id ?? ''}
+        observeOn={cluster?.metrics_parameters?.enabled === true}
+      />
     )
 
   if (managedDatabaseEngine && hasMetrics && isManagedDatabase(service)) {
@@ -185,6 +172,76 @@ function RouteComponent() {
     </div>
   ) : (
     <ServiceDashboard queryParams={search} setQueryParams={setDashboardQueryParams} />
+  )
+}
+
+function MonitoringTeaser({
+  organizationId,
+  clusterId,
+  observeOn,
+}: {
+  organizationId: string
+  clusterId: string
+  observeOn: boolean
+}) {
+  const { showChat } = useSupportChat()
+  const client = usePricingClient()
+  const paywall = useBillingPaywall(organizationId, { actions: ['observe.enable'] })
+
+  if (observeOn) {
+    return (
+      <div className="px-10 py-7">
+        <EmptyState
+          title="Observe is on for this cluster"
+          description="This service doesn't report Observe metrics yet."
+          icon="circle-question"
+        />
+      </div>
+    )
+  }
+
+  if (paywall.pending) {
+    return (
+      <div className="flex min-h-page-container items-center justify-center">
+        <LoaderSpinner />
+      </div>
+    )
+  }
+
+  if (paywall.locked('observe.enable')) {
+    return (
+      <GatedPage
+        organizationId={organizationId}
+        client={client}
+        gate={paywall.gate('observe.enable')}
+        onContactSales={showChat}
+        keepOpenAfterDone
+        onDone={paywall.reload}
+      />
+    )
+  }
+
+  return (
+    <div className="relative">
+      <Section className="relative h-full w-full gap-4 border-t border-neutral p-8 pt-10">
+        <Heading weight="medium" level={2}>
+          Service health check
+        </Heading>
+        <PlaceholderMonitoring />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent to-background"></div>
+      </Section>
+      <div className="absolute left-1/2 top-1/2 mt-9 flex h-max min-w-[860px] -translate-x-1/2 -translate-y-1/2 items-center gap-10 rounded border border-neutral bg-surface-neutral p-6 shadow-lg xl:top-[74%] xl:min-w-[1200px]">
+        <div className="flex w-1/2 flex-col gap-8">
+          <EnableObservabilityContent className="text-sm leading-normal" />
+          <div className="flex items-center gap-4">
+            <EnableObservabilityButton source="monitoring-teaser" clusterId={clusterId} />
+          </div>
+        </div>
+        <div className="relative left-4 flex h-full w-1/2 items-center 2xl:left-0">
+          <EnableObservabilityVideo />
+        </div>
+      </div>
+    </div>
   )
 }
 

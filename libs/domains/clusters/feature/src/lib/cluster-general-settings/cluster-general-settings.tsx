@@ -1,12 +1,55 @@
+import { useParams } from '@tanstack/react-router'
 import { Controller, useFormContext } from 'react-hook-form'
+import { useBillingPaywall } from '@qovery/shared/billing/feature'
 import { useUserRole } from '@qovery/shared/iam/feature'
 import { type ClusterGeneralData } from '@qovery/shared/interfaces'
 import { InputText, InputTextArea, InputToggle } from '@qovery/shared/ui'
+import { useSupportChat } from '@qovery/shared/util-hooks'
 import { isZonesCountProvider } from '../cluster-zones-count-setting/cluster-zones-count-setting'
 import { GkeKmsKey } from '../gcp-kms-key/gke-kms-key'
 
 export interface ClusterGeneralSettingsProps {
   fromDetail?: boolean
+}
+
+function MetricsEnabledToggle() {
+  const { control } = useFormContext<ClusterGeneralData>()
+  const { organizationId = '' } = useParams({ strict: false })
+  const { showChat } = useSupportChat()
+  const paywall = useBillingPaywall(
+    organizationId,
+    { actions: ['observe.enable'] },
+    { onContactSales: showChat, variant: 'page' }
+  )
+
+  return (
+    <>
+      <Controller
+        name="metrics_parameters.enabled"
+        control={control}
+        render={({ field }) => (
+          <div className="mt-5">
+            <InputToggle
+              value={field.value}
+              onChange={(enabled) => {
+                if (!enabled || field.value) {
+                  field.onChange(enabled)
+                  return
+                }
+                if (paywall.pending) return
+                paywall.proceed('observe.enable', () => field.onChange(true))
+              }}
+              title="Metrics enabled"
+              description="Enable Observe metrics for the cluster. Saving applies at the next cluster redeploy."
+              align="top"
+              small
+            />
+          </div>
+        )}
+      />
+      {paywall.element}
+    </>
+  )
 }
 
 export function ClusterGeneralSettings(props: ClusterGeneralSettingsProps) {
@@ -87,24 +130,9 @@ export function ClusterGeneralSettings(props: ClusterGeneralSettingsProps) {
         )}
       />
       {cloudProvider === 'GCP' && <GkeKmsKey fromDetail={fromDetail} />}
+      {fromDetail && <MetricsEnabledToggle />}
       {fromDetail && isQoveryAdminUser && (
         <>
-          <Controller
-            name="metrics_parameters.enabled"
-            control={control}
-            render={({ field }) => (
-              <div className="mt-5">
-                <InputToggle
-                  value={field.value}
-                  onChange={field.onChange}
-                  title="Metrics enabled"
-                  description="Enable metrics for the cluster (Qovery admin only)"
-                  align="top"
-                  small
-                />
-              </div>
-            )}
-          />
           <Controller
             name="metrics_parameters.configuration.alerting.enabled"
             control={control}

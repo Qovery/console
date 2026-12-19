@@ -1,9 +1,15 @@
-import { useParams } from '@tanstack/react-router'
+import { useNavigate, useParams } from '@tanstack/react-router'
 import clsx from 'clsx'
 import posthog from 'posthog-js'
 import { useEffect, useState } from 'react'
+import {
+  clusterRequestWithMetricsEnabled,
+  useCluster,
+  useDeployCluster,
+  useEditCluster,
+} from '@qovery/domains/clusters/feature'
 import { useBillingPaywall } from '@qovery/shared/billing/feature'
-import { Button } from '@qovery/shared/ui'
+import { Button, toast, useModalConfirmation } from '@qovery/shared/ui'
 import { useSupportChat } from '@qovery/shared/util-hooks'
 import { twMerge } from '@qovery/shared/util-js'
 
@@ -75,21 +81,83 @@ export type EnableObservabilitySource = 'monitoring-teaser' | 'logs-placeholder'
 
 export function EnableObservabilityButton({
   source,
+  clusterId,
   callback,
   text = 'Turn on Observe',
 }: {
   source: EnableObservabilitySource
+  clusterId: string
   callback?: () => void
   text?: string
 }) {
   const { organizationId = '' } = useParams({ strict: false })
+  const navigate = useNavigate()
   const { showChat } = useSupportChat()
+  const { data: cluster, isInitialLoading: isClusterLoading } = useCluster({ organizationId, clusterId })
+  const { mutateAsync: editCluster } = useEditCluster({ silently: true })
+  const { mutateAsync: deployCluster } = useDeployCluster({ silently: true })
+  const { openModalConfirmation } = useModalConfirmation()
   const paywall = useBillingPaywall(
     organizationId,
     { actions: ['observe.enable'] },
     { onContactSales: showChat, variant: 'page' }
   )
   const locked = paywall.locked('observe.enable')
+  const loading = paywall.pending || (!locked && isClusterLoading)
+
+  if (cluster?.metrics_parameters?.enabled) {
+    return (
+      <p className="text-sm text-neutral-subtle">
+        Observe is on for this cluster. This service doesn't report Observe metrics yet.
+      </p>
+    )
+  }
+
+  const confirm = () => {
+    if (!cluster) return
+    openModalConfirmation({
+      title: 'Turn on Observe',
+      description:
+        'Every service on this cluster gets Observe metrics. The cluster redeploys to install Observe: about 15 to 20 minutes, no downtime. To confirm, enter the name of the cluster:',
+      name: cluster.name,
+      action: async () => {
+        try {
+          await editCluster({ organizationId, clusterId, clusterRequest: clusterRequestWithMetricsEnabled(cluster) })
+        } catch (error) {
+          // A 402 opens the paywall: close the confirmation. Other errors are already notified and keep it open for a retry.
+          if ((error as { response?: { status?: number } })?.response?.status === 402) return
+          throw error
+        }
+        try {
+          await deployCluster({ organizationId, clusterId })
+        } catch {
+          toast(
+            'warning',
+            `Observe is saved for ${cluster.name}, not installed yet`,
+            'Update the cluster to install it.',
+            () =>
+              navigate({
+                to: '/organization/$organizationId/cluster/$clusterId/overview',
+                params: { organizationId, clusterId },
+              }),
+            'Go to the cluster'
+          )
+          return
+        }
+        toast(
+          'success',
+          'Observe is being installed',
+          `${cluster.name} redeploys: about 15 to 20 minutes, no downtime.`,
+          () =>
+            navigate({
+              to: '/organization/$organizationId/cluster/$clusterId/cluster-logs',
+              params: { organizationId, clusterId },
+            }),
+          'See cluster logs'
+        )
+      },
+    })
+  }
 
   return (
     <>
@@ -98,13 +166,17 @@ export function EnableObservabilityButton({
         variant="solid"
         type="button"
         size="md"
-        loading={paywall.pending}
+        loading={loading}
         onClick={() => {
-          if (paywall.pending) return
+          if (loading) return
+          if (!locked && !cluster) {
+            toast('error', 'Cluster unavailable', "Observe can't be turned on: the cluster could not be loaded.")
+            return
+          }
           callback?.()
-          posthog.capture('observe-contact-us-clicked', { source, path: locked ? 'paywall' : 'chat' })
+          posthog.capture('observe-contact-us-clicked', { source, path: locked ? 'paywall' : 'enable' })
           if (locked) paywall.open('observe.enable')
-          else paywall.proceed('observe.enable', showChat)
+          else paywall.proceed('observe.enable', confirm)
         }}
       >
         {text}
