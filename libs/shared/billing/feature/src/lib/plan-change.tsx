@@ -352,38 +352,40 @@ export function PlanChangeFlow({
           {step === 'choose' && (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <CompactSelect
-                  ariaLabel="Billing period"
-                  value={period}
-                  disabled={busy}
-                  onChange={(v) => {
-                    if (busy) return
-                    setPeriod(v as Period)
-                    setPick(undefined)
-                  }}
-                  options={[
-                    { value: 'month', label: 'Monthly' },
-                    { value: 'year', label: saving ? `Yearly (save ${Math.round(saving)}%)` : 'Yearly' },
-                  ]}
-                />
-                {currencies.length > 0 && !proposal && (
+                <div className="flex flex-wrap items-center gap-2">
                   <CompactSelect
-                    ariaLabel="Currency"
-                    // The choice, even while its prices load (cur follows the answer).
-                    value={currency ?? accountCurrency}
+                    ariaLabel="Billing period"
+                    value={period}
                     disabled={busy}
                     onChange={(v) => {
                       if (busy) return
-                      setCurrency(v === accountCurrency ? undefined : v)
+                      setPeriod(v as Period)
                       setPick(undefined)
-                      setAsked(false)
                     }}
                     options={[
-                      accountCurrency,
-                      ...currencies.map((o) => o.currency).filter((c) => c !== accountCurrency),
-                    ].map((c) => ({ value: c, label: c }))}
+                      { value: 'month', label: 'Monthly' },
+                      { value: 'year', label: saving ? `Yearly (save ${Math.round(saving)}%)` : 'Yearly' },
+                    ]}
                   />
-                )}
+                  {currencies.length > 0 && !proposal && (
+                    <CompactSelect
+                      ariaLabel="Currency"
+                      // The choice, even while its prices load (cur follows the answer).
+                      value={currency ?? accountCurrency}
+                      disabled={busy}
+                      onChange={(v) => {
+                        if (busy) return
+                        setCurrency(v === accountCurrency ? undefined : v)
+                        setPick(undefined)
+                        setAsked(false)
+                      }}
+                      options={[
+                        accountCurrency,
+                        ...currencies.map((o) => o.currency).filter((c) => c !== accountCurrency),
+                      ].map((c) => ({ value: c, label: c }))}
+                    />
+                  )}
+                </div>
                 {options?.scheduled_change && (
                   <span className="text-sm text-neutral-subtle">
                     {options.scheduled_change.name} is planned from {date(options.scheduled_change.effective_on)}
