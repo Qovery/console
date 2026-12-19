@@ -286,12 +286,7 @@ describe('yearly billing', () => {
       ),
     }
     renderWithProviders(
-      <UsagePage
-        organizationId="org-arcadia"
-        client={client}
-        offers="none"
-        open={{ modal: 'upgrade', yearly: true }}
-      />
+      <UsagePage organizationId="org-arcadia" client={client} offers="none" open={{ modal: 'upgrade', yearly: true }} />
     )
     expect(await screen.findByText('Business 2025')).toBeInTheDocument()
     await waitFor(() => expect(client.cancellation).toHaveBeenCalled())
@@ -306,12 +301,7 @@ describe('yearly billing', () => {
       cancellation: jest.fn().mockRejectedValue(new Error('no cancellation')),
     }
     renderWithProviders(
-      <UsagePage
-        organizationId="org-arcadia"
-        client={client}
-        offers="none"
-        open={{ modal: 'upgrade', yearly: true }}
-      />
+      <UsagePage organizationId="org-arcadia" client={client} offers="none" open={{ modal: 'upgrade', yearly: true }} />
     )
     expect(await screen.findByText('Check what changes and what you pay before you confirm.')).toBeInTheDocument()
   })
