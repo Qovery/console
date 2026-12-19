@@ -91,10 +91,10 @@ const wireTransferSchema = z.object({
 })
 
 /*
- * Billing currency (pricing-api INTEGRATION.md 3.4m). SDK 0.1.6 generates these types and the
- * billingCurrency operations; the Console still pins 0.1.2, so they are declared here and the
- * calls go through the same Axios instance. Older pricing-api versions send none of these
- * fields: every one is optional, and no choice is shown without them.
+ * Billing currency (pricing-api INTEGRATION.md 3.4m). These types are declared here, and the
+ * calls go through the same Axios instance, until the Console reads them from the SDK. Older
+ * pricing-api versions send none of these fields: every one is optional, and no choice is shown
+ * without them.
  */
 export type CurrencyMode = 'current' | 'now' | 'request' | 'requested' | 'unavailable'
 
@@ -447,7 +447,7 @@ export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOp
   const configuration = new Configuration({ basePath, accessToken: getToken ? async () => getToken() : undefined })
   const http = axios.create({ baseURL: basePath, validateStatus: () => true })
   const api = new BillingApi(configuration, basePath, http)
-  // Routes SDK 0.1.2 does not generate (billing currency): the same instance, the same token.
+  // Billing currency routes, called outside the SDK: the same instance, the same token.
   const raw = async <T>(method: 'GET' | 'PUT' | 'DELETE', path: string, data?: unknown) => {
     const token = getToken ? await getToken() : undefined
     return billingData(
