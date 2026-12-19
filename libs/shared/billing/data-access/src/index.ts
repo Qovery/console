@@ -9,6 +9,7 @@ export {
   type CurrencyMode,
   type CurrencyOption,
   type CurrencyRequest,
+  type EffectiveAt,
   type PlanChangeOptions,
   type PlanOptionsWithCurrency,
   type PricingClient,

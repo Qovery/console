@@ -146,3 +146,39 @@ describe('createPricingClient bank transfer', () => {
     await expect(client.requestWireTransfer!('org-1')).rejects.toMatchObject({ status: 409, code: 'ALREADY_INVOICED' })
   })
 })
+
+describe('createPricingClient plan changes', () => {
+  const originalAdapter = axios.defaults.adapter
+  const adapter = jest.fn<ReturnType<AxiosAdapter>, [InternalAxiosRequestConfig]>()
+  const body = (call: number) => JSON.parse(adapter.mock.calls[call][0].data)
+
+  beforeEach(() => {
+    adapter.mockReset()
+    adapter.mockImplementation(async (config) => ({ config, status: 200, statusText: '', headers: {}, data: {} }))
+    axios.defaults.adapter = adapter
+  })
+
+  afterEach(() => {
+    axios.defaults.adapter = originalAdapter
+  })
+
+  it.each([
+    ['no options', undefined, {}],
+    ['a timing', { effectiveAt: 'now' as const }, { effective_at: 'now' }],
+    ['a currency', { currency: 'EUR' }, { currency: 'EUR' }],
+    [
+      'a timing and a currency',
+      { effectiveAt: 'term_end' as const, currency: 'EUR' },
+      { effective_at: 'term_end', currency: 'EUR' },
+    ],
+  ])('sends the plan change body for %s', async (_, options, extra) => {
+    const client = createPricingClient({ pricingApiUrl: 'https://billing-api.example' })
+
+    await client.quotePlanChange!('org-1', 'GROWTH_2026', 'month', options)
+    await client.changePlan!('org-1', 'GROWTH_2026', 'month', 'key-1', options)
+
+    expect(body(0)).toEqual({ plan: 'GROWTH_2026', period: 'month', dry_run: true, ...extra })
+    expect(body(1)).toEqual({ plan: 'GROWTH_2026', period: 'month', dry_run: false, ...extra })
+    expect(adapter.mock.calls[1][0].headers.get('Idempotency-Key')).toBe('key-1')
+  })
+})
