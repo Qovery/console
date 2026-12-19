@@ -1,6 +1,6 @@
 import type { PaywallInfo, PaywallOption } from 'qovery-pricing-typescript-axios'
 import type { PricingClient } from '@qovery/shared/billing/data-access'
-import { act, renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { act, renderWithProviders, screen, within } from '@qovery/shared/util-tests'
 import { GatedPage } from './gated-page'
 import { Paywall } from './paywall'
 
@@ -111,7 +111,7 @@ describe('GatedPage', () => {
         client={client}
         paywall={{
           ...blueprints([upgrade]),
-          sku: 'agents',
+          sku: 'dns',
           title: 'Custom DNS provider',
           headline: 'Use your own DNS provider',
           benefits: ['Bring your provider'],
@@ -187,6 +187,33 @@ describe('GatedPage previews', () => {
     )
     expect(screen.queryByTestId('gated-preview-switch')).not.toBeInTheDocument()
     expect(screen.getByTestId('gated-preview')).toHaveTextContent('Okta')
+  })
+
+  it('fills agent tasks from its entry, with the drawn preview and the add-on as the main action', () => {
+    renderWithProviders(
+      <GatedPage
+        organizationId="org-1"
+        client={client}
+        paywall={{
+          ...blueprints([{ ...addon, addon: 'agents', addon_name: 'Agent tasks', amount: 10000 }, upgrade]),
+          sku: 'agents',
+          title: '',
+          headline: '',
+          benefits: [],
+        }}
+      />
+    )
+    expect(screen.getByRole('heading', { level: 1, name: 'Agent tasks' })).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('gated-preview')).getByText('Runs on a schedule, a webhook or by hand')
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add agent tasks for $100/month' })).toBeInTheDocument()
+    expect(screen.queryByTestId('gated-preview-switch')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('gated-preview-image')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Learn more/ })).toHaveAttribute(
+      'href',
+      'https://www.qovery.com/docs/configuration/agent-tasks/overview'
+    )
   })
 
   it('shows the still instead of the loop under reduced motion', () => {
