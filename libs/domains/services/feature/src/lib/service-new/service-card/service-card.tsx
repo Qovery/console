@@ -1,10 +1,11 @@
 import clsx from 'clsx'
 import posthog from 'posthog-js'
+import { type Gate } from 'qovery-pricing-typescript-axios'
 import { type CloudProviderEnum, type LifecycleTemplateListResponseResultsInner } from 'qovery-typescript-axios'
 import { type ReactElement, cloneElement, useState } from 'react'
+import { PaywallLock } from '@qovery/shared/billing/feature'
 import { Badge, Button, Heading, Icon, Link, Section, Tooltip } from '@qovery/shared/ui'
 import { twMerge } from '@qovery/shared/util-js'
-import { TemplateIds } from '@qovery/shared/util-services'
 import { ServiceIcons } from '../../service-icon/service-icon'
 import { getServicesPath, servicePathSuffix } from '../service-new-utils/service-new-utils'
 import {
@@ -22,7 +23,7 @@ export type ServiceBlock = {
   link?: string
   search?: Record<string, string>
   onClick?: () => void
-  disabledCTA?: ReactElement
+  lock?: { gate: Gate; open: () => void }
   badge?: string
   showDescription?: boolean
 }
@@ -37,7 +38,22 @@ function resizeIcon(icon: ReactElement, size: 20 | 32) {
     : cloneElement(iconWithClassName, { width: size, height: size, className })
 }
 
-export function BaseServiceCard({ title, description, icon, link, search, onClick, showDescription }: ServiceBlock) {
+export function BaseServiceCard({
+  title,
+  description,
+  icon,
+  link,
+  search,
+  onClick: onClickProp,
+  lock,
+  showDescription,
+}: ServiceBlock) {
+  const onClick = lock?.open ?? onClickProp
+  const trailing = lock ? (
+    <PaywallLock gate={lock.gate} className="shrink-0" />
+  ) : (
+    <Icon iconName="chevron-right" className="shrink-0 text-sm text-neutral-subtle" />
+  )
   const className = clsx(
     'flex w-full rounded-lg border border-neutral bg-surface-neutral p-4 text-left transition [box-shadow:0px_0px_4px_0px_rgba(0,0,0,0.01),0px_2px_3px_0px_rgba(0,0,0,0.02)] hover:bg-surface-neutral-subtle',
     showDescription ? 'min-h-40 flex-col items-start justify-between gap-4' : 'h-14 items-center justify-between gap-3'
@@ -59,14 +75,14 @@ export function BaseServiceCard({ title, description, icon, link, search, onClic
           </span>
         </span>
       </span>
-      <Icon iconName="chevron-right" className="shrink-0 text-sm text-neutral-subtle" />
+      {trailing}
     </>
   )
   const detailedContent = (
     <>
       <span className="flex w-full items-start justify-between gap-3">
         {resizeIcon(icon, 32)}
-        <Icon iconName="chevron-right" className="shrink-0 text-sm text-neutral-subtle" />
+        {trailing}
       </span>
       <span className="flex w-full min-w-0 flex-col gap-1">
         <span className="text-sm font-medium leading-5 text-neutral">{title}</span>
@@ -96,18 +112,17 @@ export function BaseServiceCard({ title, description, icon, link, search, onClic
   return <div className={className}>{content}</div>
 }
 
-export function Card({ title, description, icon, link, onClick, disabledCTA, badge }: ServiceBlock) {
+export function Card({ title, description, icon, link, onClick: onClickProp, lock, badge }: ServiceBlock) {
+  const onClick = lock?.open ?? onClickProp
   const Wrapper = ({ children }: { children: ReactElement }) => {
-    const className = twMerge(
-      'flex cursor-pointer items-center justify-between gap-5 rounded border border-neutral px-5 py-4 transition [box-shadow:0px_2px_8px_-1px_rgba(27,36,44,0.08),0px_2px_2px_-1px_rgba(27,36,44,0.04)]',
-      disabledCTA ? 'border-neutral bg-surface-neutral-subtle' : 'hover:bg-surface-neutral-subtle'
-    )
+    const className =
+      'flex cursor-pointer items-center justify-between gap-5 rounded border border-neutral px-5 py-4 transition hover:bg-surface-neutral-subtle [box-shadow:0px_2px_8px_-1px_rgba(27,36,44,0.08),0px_2px_2px_-1px_rgba(27,36,44,0.04)]'
 
     if (onClick) {
       return (
-        <div onClick={onClick} className={className}>
+        <button type="button" onClick={onClick} className={clsx(className, 'w-full text-left')}>
           {children}
-        </div>
+        </button>
       )
     }
 
@@ -126,16 +141,16 @@ export function Card({ title, description, icon, link, onClick, disabledCTA, bad
   return (
     <Wrapper>
       <>
-        <div className="space-y-2">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <h3 className="text-ssm font-medium text-neutral">{title}</h3>
+        <span className="block space-y-2">
+          <span className="block space-y-1">
+            <span className="flex items-center gap-2">
+              <span className="text-ssm font-medium text-neutral">{title}</span>
               {badge && <ServiceBadge>{badge}</ServiceBadge>}
-            </div>
-            <p className="max-w-96 text-xs text-neutral-subtle">{description}</p>
-          </div>
-          {disabledCTA}
-        </div>
+            </span>
+            <span className="block max-w-96 text-xs text-neutral-subtle">{description}</span>
+          </span>
+          {lock && <PaywallLock gate={lock.gate} />}
+        </span>
         {icon}
       </>
     </Wrapper>
@@ -161,8 +176,6 @@ interface CardOptionProps extends ServiceTemplateOptionType {
   organizationId: string
   projectId: string
   environmentId: string
-  isTerraformFeatureFlag?: boolean
-  onUpgradePlanClick?: () => void
 }
 
 function CardOption({
@@ -174,43 +187,14 @@ function CardOption({
   type,
   recommended,
   badge,
-  template_id,
   icon_uri,
   organizationId,
   projectId,
   environmentId,
-  isTerraformFeatureFlag,
-  onUpgradePlanClick,
 }: CardOptionProps) {
   const iconClassName = ServiceIcons[icon_uri].className
   const pathSuffix = servicePathSuffix(type, parentSlug, slug)
   const to = pathSuffix ? getServicesPath(organizationId, projectId, environmentId, pathSuffix) : undefined
-
-  const isTerraformUpgrade = template_id === TemplateIds.TERRAFORM && !isTerraformFeatureFlag && onUpgradePlanClick
-
-  if (isTerraformUpgrade) {
-    return (
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={onUpgradePlanClick}
-        onKeyDown={(e) => e.key === 'Enter' && onUpgradePlanClick()}
-        className="flex cursor-pointer items-start gap-3 rounded-sm border border-neutral bg-surface-neutral-subtle p-3 transition hover:bg-surface-neutral-componentHover"
-      >
-        <img className={twMerge('mt-1 select-none', iconClassName)} width={24} height={24} src={icon} alt={title} />
-        <span className="flex flex-1 flex-col gap-1">
-          <span className="inline-flex items-center gap-2 text-ssm font-medium text-neutral">
-            {title}
-            {badge && <ServiceBadge>{badge}</ServiceBadge>}
-          </span>
-          <span className="inline-block text-xs text-neutral-subtle">{description}</span>
-          <p className="cursor-pointer text-xs font-medium text-neutral-subtle">
-            Upgrade your plan <Icon iconName="chevron-right" className="ml-1 text-2xs" />
-          </p>
-        </span>
-      </div>
-    )
-  }
 
   if (!to) return null
 
@@ -261,8 +245,6 @@ export function CardService({
   environmentId,
   cloudProvider,
   icon_uri,
-  isTerraformFeatureFlag,
-  onUpgradePlanClick,
 }: Omit<ServiceTemplateType, 'cloud_provider'> & {
   cloud_provider?: CloudProviderEnum | string
   availableTemplates: LifecycleTemplateListResponseResultsInner[]
@@ -270,8 +252,6 @@ export function CardService({
   projectId: string
   environmentId: string
   cloudProvider?: CloudProviderEnum | string
-  isTerraformFeatureFlag: boolean
-  onUpgradePlanClick?: () => void
 }) {
   const [expanded, setExpanded] = useState(false)
   const iconClassName = icon_uri ? ServiceIcons[icon_uri].className : undefined
@@ -320,7 +300,6 @@ export function CardService({
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
               {options
                 .filter((c) => {
-                  if (c.template_id === TemplateIds.TERRAFORM && !isTerraformFeatureFlag) return true
                   if (c.template_id) {
                     return availableTemplates.reduce((acc, template) => c.template_id === template.id || acc, false)
                   }
@@ -339,8 +318,6 @@ export function CardService({
                     organizationId={organizationId}
                     projectId={projectId}
                     environmentId={environmentId}
-                    isTerraformFeatureFlag={isTerraformFeatureFlag}
-                    onUpgradePlanClick={onUpgradePlanClick}
                     {...props}
                   />
                 ))}
@@ -415,8 +392,6 @@ export function SectionByTag({
   organizationId,
   projectId,
   environmentId,
-  isTerraformFeatureFlag,
-  onUpgradePlanClick,
 }: {
   title: string
   tag: keyof typeof TagsEnum
@@ -426,8 +401,6 @@ export function SectionByTag({
   organizationId: string
   projectId: string
   environmentId: string
-  isTerraformFeatureFlag: boolean
-  onUpgradePlanClick?: () => void
 }) {
   return (
     <Section>
@@ -446,8 +419,6 @@ export function SectionByTag({
               projectId={projectId}
               environmentId={environmentId}
               cloudProvider={cloudProvider}
-              isTerraformFeatureFlag={isTerraformFeatureFlag}
-              onUpgradePlanClick={onUpgradePlanClick}
               {...service}
             />
           ))}
