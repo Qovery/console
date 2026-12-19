@@ -507,6 +507,44 @@ describe('Currency in the plan picker', () => {
     await screen.findByText('$374')
     expect(screen.queryByLabelText('Currency')).not.toBeInTheDocument()
   })
+
+  it('should send the picked currency and the picked timing together when confirming', async () => {
+    const planOptions = jest.fn((_org: string, currency?: string) =>
+      Promise.resolve(optionsIn(currency ?? 'USD', 'now'))
+    )
+    const timed = {
+      ...quote,
+      quote: { ...quote.quote, effective_at: 'term_end', timings: ['term_end', 'now'] },
+      bills: { term_end: quote.bill, now: quote.bill },
+    } as unknown as PlanChangeResult
+    const changePlan = jest.fn().mockResolvedValue({ ...timed, applied: true })
+    const client: PricingClient = {
+      mode: 'live',
+      publicPlans: jest.fn().mockResolvedValue(publicPlans),
+      billingUsage: jest.fn(),
+      spendLimits: jest.fn(),
+      planOptions,
+      quotePlanChange: jest.fn().mockResolvedValue(timed),
+      changePlan,
+    }
+    const { userEvent } = renderWithProviders(
+      <PlanChangeFlow organizationId="org-1" client={client} usage={usage} onClose={jest.fn()} onDone={jest.fn()} />
+    )
+    await screen.findByText('$374')
+    await userEvent.selectOptions(screen.getByLabelText('Currency'), 'option:EUR')
+    expect(await screen.findByText('€349')).toBeInTheDocument()
+    await userEvent.click(screen.getByLabelText(/Starter/))
+    await userEvent.click(screen.getByRole('button', { name: 'Review' }))
+    await userEvent.click(await screen.findByText('Apply now'))
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+
+    await waitFor(() =>
+      expect(changePlan).toHaveBeenCalledWith('org-1', 'STARTER_2026', 'month', expect.any(String), {
+        currency: 'EUR',
+        effectiveAt: 'now',
+      })
+    )
+  })
 })
 
 describe('The Console client', () => {
