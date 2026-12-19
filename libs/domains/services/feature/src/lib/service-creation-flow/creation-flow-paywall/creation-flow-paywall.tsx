@@ -16,11 +16,11 @@ export interface CreationFlowPaywallProps {
 /**
  * A creation flow behind a paywall: locked → the full-page paywall instead of the flow; included →
  * the intro on first use when staff turned it on (Continue shows the flow, Not now exits).
- * Keyed by organization, so switching organizations starts from that organization's own gate.
+ * Keyed by organization and action, so switching either starts from that gate's own state.
  */
 export function CreationFlowPaywall(props: CreationFlowPaywallProps) {
   const { organizationId = '' } = useParams({ strict: false })
-  return <Gate key={organizationId} organizationId={organizationId} {...props} />
+  return <Gate key={`${organizationId}:${props.action}`} organizationId={organizationId} {...props} />
 }
 
 function Gate({ organizationId, action, onExit, children }: CreationFlowPaywallProps & { organizationId: string }) {
