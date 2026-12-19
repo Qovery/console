@@ -383,4 +383,28 @@ describe('PlanChangeFlow timing', () => {
 
     expect(await screen.findByText(/at the end of the term\. Nothing was changed\./)).toBeInTheDocument()
   })
+
+  it('should open a direct review that offers the timing and confirms with it', async () => {
+    const changePlan = jest.fn().mockResolvedValue({ applied: true, quote: timingQuote })
+    const { userEvent } = renderWithProviders(
+      <PlanChangeFlow
+        organizationId="org-1"
+        client={liveClient(changePlan)}
+        usage={timingUsage}
+        preselect="GROWTH_2026"
+        direct
+        onClose={jest.fn()}
+        onDone={jest.fn()}
+      />
+    )
+
+    await userEvent.click(await screen.findByText('Apply now'))
+    await userEvent.click(screen.getByRole('button', { name: /Confirm and pay/ }))
+
+    await waitFor(() =>
+      expect(changePlan).toHaveBeenCalledWith('org-1', 'GROWTH_2026', 'month', expect.stringMatching(/.+/), {
+        effectiveAt: 'now',
+      })
+    )
+  })
 })
