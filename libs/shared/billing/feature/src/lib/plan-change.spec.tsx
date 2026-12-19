@@ -303,4 +303,84 @@ describe('PlanChangeFlow timing', () => {
 
     expect(await screen.findByText(/€.*charged today/)).toBeInTheDocument()
   })
+  const renewalOnly = () => {
+    const renewalQuote = { ...timingQuote, timings: ['term_end'] }
+    const planOptions = async () => ({
+      currency: 'USD',
+      period: 'month',
+      term_end: '2026-12-31T00:00:00Z',
+      payment_method_on_file: true,
+      results: [
+        { plan: { code: 'STARTER_2026', name: 'Starter' }, current: true, highlights: [] },
+        { plan: { code: 'GROWTH_2026', name: 'Growth' }, current: false, highlights: [], quote: renewalQuote },
+      ],
+    })
+    const quotePlanChange = async () => ({ quote: renewalQuote, bill: timingBill(0, '2026-12-31') })
+    return { renewalQuote, planOptions, quotePlanChange }
+  }
+
+  it('should say a renewal-only change applies at the renewal and confirm it without a timing choice', async () => {
+    const { renewalQuote, planOptions, quotePlanChange } = renewalOnly()
+    const changePlan = jest.fn().mockResolvedValue({ applied: true, quote: renewalQuote })
+    const c = { ...liveClient(changePlan), planOptions, quotePlanChange } as unknown as PricingClient
+    const { userEvent } = await openTimingReview(c)
+
+    expect(await screen.findByText(/Plan changes apply at your renewal/)).toBeInTheDocument()
+    expect(screen.queryByText('Apply now')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Schedule the change' }))
+
+    await waitFor(() =>
+      expect(changePlan).toHaveBeenCalledWith('org-1', 'GROWTH_2026', 'month', expect.any(String), undefined)
+    )
+  })
+
+  it('should flag the plans of the picker by when they apply', async () => {
+    renderWithProviders(
+      <PlanChangeFlow
+        organizationId="org-1"
+        client={timingClient}
+        usage={timingUsage}
+        onClose={jest.fn()}
+        onDone={jest.fn()}
+      />
+    )
+
+    expect(await screen.findByText('Now or at your renewal')).toBeInTheDocument()
+  })
+
+  it('should flag a plan that only applies at the renewal', async () => {
+    const { planOptions } = renewalOnly()
+    const c = { ...timingClient, planOptions } as unknown as PricingClient
+    renderWithProviders(
+      <PlanChangeFlow organizationId="org-1" client={c} usage={timingUsage} onClose={jest.fn()} onDone={jest.fn()} />
+    )
+
+    expect(await screen.findByText('From your renewal')).toBeInTheDocument()
+  })
+
+  it('should hold "Apply now" back while the usage limits are not met', async () => {
+    const blocked = { ...timingQuote, conflicts: [{ resource: 'clusters' }] }
+    const c = {
+      ...timingClient,
+      quotePlanChange: async () => ({ quote: blocked, bill: timingBill(0, '2026-12-31'), bills: timingBills }),
+    } as unknown as PricingClient
+    await openTimingReview(c)
+
+    expect(await screen.findByText('Sort out the limits below first.')).toBeInTheDocument()
+  })
+
+  it('should say nothing is due today when applying now costs nothing', async () => {
+    const free = { term_end: timingBill(0, '2026-12-31'), now: timingBill(0, '2026-12-01') }
+    await openTimingReview(liveClient(jest.fn(), free))
+
+    expect(await screen.findByText('Nothing to pay today. New limits apply at once.')).toBeInTheDocument()
+  })
+
+  it('should say a previewed renewal change applies at the end of the term', async () => {
+    const { userEvent } = await openTimingReview(timingClient)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Schedule the change' }))
+
+    expect(await screen.findByText(/at the end of the term\. Nothing was changed\./)).toBeInTheDocument()
+  })
 })

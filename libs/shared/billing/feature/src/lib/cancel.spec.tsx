@@ -1,7 +1,7 @@
 import type { Cancellation } from 'qovery-pricing-typescript-axios'
 import type { PricingClient } from '@qovery/shared/billing/data-access'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
-import { CancelDialog } from './cancel'
+import { CancelDialog, PlannedBanners } from './cancel'
 
 it('requires a selected reason before cancellation, without requiring written feedback', async () => {
   const cancel = jest.fn().mockResolvedValue({ status: 'cancelled' })
@@ -34,4 +34,28 @@ it('requires a selected reason before cancellation, without requiring written fe
   expect(cancel).toHaveBeenCalledWith('org-a', { confirm: 'Northwind', reason: 'other', feedback: undefined })
   expect(onDone).toHaveBeenCalled()
   expect(onClose).toHaveBeenCalled()
+})
+
+describe('PlannedBanners scheduled plan change', () => {
+  const scheduled = { name: 'Starter', effective_on: '2026-12-31' }
+  const render = (change: object) => {
+    const client = { mode: 'live', keepPlan: jest.fn().mockResolvedValue({}) } as unknown as PricingClient
+    return renderWithProviders(
+      <PlannedBanners organizationId="org-a" client={client} scheduled={change as never} onChanged={jest.fn()} />
+    )
+  }
+
+  it('offers to keep the current plan for a change the customer scheduled', async () => {
+    render(scheduled)
+
+    expect(await screen.findByRole('button', { name: 'Keep my current plan' })).toBeInTheDocument()
+    expect(screen.queryByText(/agreed with Qovery/)).not.toBeInTheDocument()
+  })
+
+  it('says a change agreed with Qovery goes through the account manager', async () => {
+    render({ ...scheduled, by_qovery: true })
+
+    expect(await screen.findByText(/agreed with Qovery/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Keep my current plan' })).not.toBeInTheDocument()
+  })
 })

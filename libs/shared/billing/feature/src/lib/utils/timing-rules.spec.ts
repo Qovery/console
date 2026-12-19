@@ -15,6 +15,7 @@ describe('plan change timing', () => {
     expect(canApplyAt({ ...base, direction: 'downgrade', conflicts: [{}] }, 'now')).toBe(false)
     expect(canApplyAt({ ...base, direction: 'downgrade', conflicts: [{}] }, 'term_end')).toBe(true)
     expect(canApplyAt({ ...base, can_apply: false }, 'term_end')).toBe(false)
+    expect(canApplyAt({ ...base, direction: 'same' }, 'now')).toBe(false)
   })
 
   it('notes when a plan in the picker would apply', () => {
