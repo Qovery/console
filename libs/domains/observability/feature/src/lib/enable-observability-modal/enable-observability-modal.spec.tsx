@@ -90,7 +90,7 @@ describe('EnableObservabilityButton', () => {
     paywallState.pending = true
     renderWithProviders(<EnableObservabilityButton source="monitoring-teaser" />)
 
-    expect(screen.getByRole('button')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByTestId('spinner')).toBeInTheDocument()
   })
 
   it('should let the text override the default label', () => {
