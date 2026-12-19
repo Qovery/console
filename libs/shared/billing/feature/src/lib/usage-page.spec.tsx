@@ -1,6 +1,6 @@
 import type { BillingUsage, Entitlement } from 'qovery-pricing-typescript-axios'
 import type { PricingClient } from '@qovery/shared/billing/data-access'
-import { renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { UsagePage } from './usage-page'
 
 const limit = {
@@ -244,6 +244,76 @@ describe('yearly billing', () => {
     expect(await screen.findByText('Business 2025')).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(client.quotePlanChange).not.toHaveBeenCalled()
+  })
+
+  it.each(['scheduled', 'requested'])(
+    'should not open the review from the email link when a %s cancellation arrives after the usage',
+    async (status) => {
+      let resolveCancellation: (c: unknown) => void = () => undefined
+      const client = {
+        ...changeClient({ ...monthly, yearly_offer: offer }),
+        cancellation: jest.fn().mockReturnValue(
+          new Promise((resolve) => {
+            resolveCancellation = resolve
+          })
+        ),
+      }
+      renderWithProviders(
+        <UsagePage
+          organizationId="org-arcadia"
+          client={client}
+          offers="none"
+          open={{ modal: 'upgrade', yearly: true }}
+        />
+      )
+      expect(await screen.findByText('Business 2025')).toBeInTheDocument()
+      await waitFor(() => expect(client.cancellation).toHaveBeenCalled())
+      resolveCancellation({ mode: 'available', current: { status } })
+      await waitFor(() => expect(screen.queryByText(/billed yearly/)).not.toBeInTheDocument())
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(client.quotePlanChange).not.toHaveBeenCalled()
+    }
+  )
+
+  it('should open the review from the email link when no cancellation is planned and it arrives after the usage', async () => {
+    let resolveCancellation: (c: unknown) => void = () => undefined
+    const client = {
+      ...changeClient({ ...monthly, yearly_offer: offer }),
+      cancellation: jest.fn().mockReturnValue(
+        new Promise((resolve) => {
+          resolveCancellation = resolve
+        })
+      ),
+    }
+    renderWithProviders(
+      <UsagePage
+        organizationId="org-arcadia"
+        client={client}
+        offers="none"
+        open={{ modal: 'upgrade', yearly: true }}
+      />
+    )
+    expect(await screen.findByText('Business 2025')).toBeInTheDocument()
+    await waitFor(() => expect(client.cancellation).toHaveBeenCalled())
+    resolveCancellation({ mode: 'available', current: null })
+    expect(await screen.findByText('Check what changes and what you pay before you confirm.')).toBeInTheDocument()
+    expect(client.quotePlanChange).toHaveBeenCalledWith('org-arcadia', 'SCALE_2026', 'year')
+  })
+
+  it('should open the review from the email link when the cancellation read fails', async () => {
+    const client = {
+      ...changeClient({ ...monthly, yearly_offer: offer }),
+      cancellation: jest.fn().mockRejectedValue(new Error('no cancellation')),
+    }
+    renderWithProviders(
+      <UsagePage
+        organizationId="org-arcadia"
+        client={client}
+        offers="none"
+        open={{ modal: 'upgrade', yearly: true }}
+      />
+    )
+    expect(await screen.findByText('Check what changes and what you pay before you confirm.')).toBeInTheDocument()
   })
 
   it('should show no yearly card when pricing-api offers none (a legacy plan without a successor)', async () => {

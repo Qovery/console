@@ -74,3 +74,30 @@ describe('yearlyOfferFromSearch', () => {
     expect(yearlyOfferFromSearch('?proposal=3')).toBe(false)
   })
 })
+
+describe('yearlyOfferCopy without discount_until', () => {
+  const noDate = { discount_until: undefined }
+
+  it('should not name a date in the yearly card of the same plan', () => {
+    const c = yearlyOfferCopy({ ...legacy, ...noDate, kind: 'same_plan' })
+    expect(c.body).not.toMatch(/until|\(\s*\)|\s\.|\(offer/i)
+    expect(c.body).toContain('with 20% off')
+    expect(c.body).toMatch(/then \$35,988 a year\. Today:/)
+  })
+
+  it('should not name a date in the move to the successor plan', () => {
+    const c = yearlyOfferCopy({ ...legacy, ...noDate })
+    expect(c.body).not.toMatch(/until|\(\s*\)|\s\.\s/i)
+    expect(c.body).toContain('then $35,988 a year ($10,800 more than today). Scale adds')
+  })
+})
+
+describe('yearlyOfferCopy without gains or changes', () => {
+  it('should not throw and say nothing of what is missing', () => {
+    const offer = { ...legacy, gains: undefined, changes: undefined } as unknown as YearlyOffer
+    const c = yearlyOfferCopy(offer)
+    expect(c.body).not.toContain('adds')
+    expect(c.body).not.toContain('Also changes')
+    expect(c.body).toContain('One change: the plan and the billing period switch together.')
+  })
+})
