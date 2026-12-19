@@ -623,6 +623,17 @@ describe('ServiceNew', () => {
       expect(screen.getByRole('button', { name: 'Start a 14-day trial' })).toBeInTheDocument()
     })
 
+    it('shows the lock on the Terraform card when pricing-api locks it', async () => {
+      mockBillingFlag.mockReturnValue(true)
+      mockGates.current = [lockedTerraform]
+      renderWithProviders(
+        <ServiceNew organizationId="org-1" projectId="project-1" environmentId="env-1" availableTemplates={[]} />
+      )
+      const base = within(screen.getByRole('heading', { name: 'Base services' }).closest('section') as HTMLElement)
+
+      expect(await base.findByRole('button', { name: /Terraform.*Try it free/ })).toBeInTheDocument()
+    })
+
     it('links the Terraform card when the Terraform gate is allowed', async () => {
       mockBillingFlag.mockReturnValue(true)
       mockGates.current = [{ ...lockedTerraform, allowed: true }]
