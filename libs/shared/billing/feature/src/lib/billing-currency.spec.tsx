@@ -443,6 +443,29 @@ describe('Currency in the plan picker', () => {
     await screen.findByText('$374')
     expect(screen.queryByLabelText('Currency')).not.toBeInTheDocument()
   })
+
+  it('should show no currency switch when no other currency is available', async () => {
+    const only = {
+      ...optionsIn('USD', 'now'),
+      currencies: [
+        { currency: 'USD', mode: 'current' },
+        { currency: 'EUR', mode: 'unavailable', code: 'CURRENCY_NOT_AVAILABLE' },
+      ],
+    } as unknown as PlanOptionsWithCurrency
+    const client: PricingClient = {
+      mode: 'live',
+      publicPlans: jest.fn().mockResolvedValue(publicPlans),
+      billingUsage: jest.fn(),
+      spendLimits: jest.fn(),
+      planOptions: jest.fn().mockResolvedValue(only),
+      quotePlanChange: jest.fn(),
+    }
+    renderWithProviders(
+      <PlanChangeFlow organizationId="org-1" client={client} usage={usage} onClose={jest.fn()} onDone={jest.fn()} />
+    )
+    await screen.findByText('$374')
+    expect(screen.queryByLabelText('Currency')).not.toBeInTheDocument()
+  })
 })
 
 describe('The Console client', () => {
