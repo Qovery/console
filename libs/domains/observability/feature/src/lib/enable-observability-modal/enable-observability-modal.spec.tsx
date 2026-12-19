@@ -20,7 +20,7 @@ jest.mock('@qovery/shared/util-hooks', () => ({
 }))
 
 const mockOpen = jest.fn()
-const mockProceed = jest.fn((_action: string, go: () => void) => go())
+const mockProceed = jest.fn()
 const mockUseBillingPaywall = jest.fn()
 const paywallState = { locked: false, pending: false }
 
@@ -33,6 +33,7 @@ describe('EnableObservabilityButton', () => {
     jest.clearAllMocks()
     paywallState.locked = false
     paywallState.pending = false
+    mockProceed.mockImplementation((_action: string, go: () => void) => go())
     mockUseBillingPaywall.mockImplementation(() => ({
       locked: () => paywallState.locked,
       open: mockOpen,
@@ -44,7 +45,9 @@ describe('EnableObservabilityButton', () => {
 
   it('should open the support chat when the gate is open', async () => {
     const callback = jest.fn()
-    const { userEvent } = renderWithProviders(<EnableObservabilityButton source="logs-placeholder" callback={callback} />)
+    const { userEvent } = renderWithProviders(
+      <EnableObservabilityButton source="logs-placeholder" callback={callback} />
+    )
 
     await userEvent.click(screen.getByRole('button', { name: 'Turn on Observe' }))
 

@@ -4,7 +4,7 @@ import posthog from 'posthog-js'
 import { type Cluster, type Environment, type EnvironmentStatus, type Status } from 'qovery-typescript-axios'
 import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
 import { match } from 'ts-pattern'
-import { EnableObservabilityButtonContactUs } from '@qovery/domains/observability/feature'
+import { EnableObservabilityButton } from '@qovery/domains/observability/feature'
 import { useRunningStatus, useService } from '@qovery/domains/services/feature'
 import { TablePrimitives } from '@qovery/shared/ui'
 import { useServiceHistoryLogs } from '../hooks/use-service-history-logs/use-service-history-logs'
@@ -50,7 +50,7 @@ function Placeholder({
           <p className="text-sm text-neutral-subtle">Want to search on a larger time period? Try it with Observe</p>
         </div>
         <div className="max-w-max">
-          <EnableObservabilityButtonContactUs source="logs-placeholder" text="Unlock with Observe plan" />
+          <EnableObservabilityButton source="logs-placeholder" text="Unlock with Observe plan" />
         </div>
       </div>
     )
