@@ -474,4 +474,13 @@ describe('AuditLogs retention limit banner', () => {
     expect(showChat).toHaveBeenCalled()
     expect(gates).not.toHaveBeenCalled()
   })
+
+  it('should read no gate while the retention limit is not reached', async () => {
+    const gates = answerGates([retentionGate(false)])
+    renderBanner({ organizationMaxLimitReached: false })
+
+    expect(await screen.findByTestId('empty-result')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Extend retention|Talk to us/ })).not.toBeInTheDocument()
+    expect(gates).not.toHaveBeenCalled()
+  })
 })
