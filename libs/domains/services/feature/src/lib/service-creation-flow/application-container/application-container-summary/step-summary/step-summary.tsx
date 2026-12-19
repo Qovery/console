@@ -136,7 +136,7 @@ export function ApplicationContainerStepSummary({
               variable_parent_id: match(scope)
                 .with('ENVIRONMENT', () => environmentId)
                 .with('APPLICATION', 'CONTAINER', 'JOB', 'HELM', 'TERRAFORM', () => service.id)
-                .with('PROJECT', 'BUILT_IN', 'AGENTIC_WORKFLOW', () => {
+                .with('PROJECT', 'BUILT_IN', 'AGENTIC_WORKFLOW', 'BUILD', () => {
                   throw new Error('Unsupported external secret scope for service creation')
                 })
                 .exhaustive(),
