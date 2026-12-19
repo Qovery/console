@@ -134,10 +134,7 @@ function RouteComponent() {
 
   if (!hasMetrics)
     return (
-      <MonitoringTeaser
-        organizationId={environment?.organization.id ?? ''}
-        clusterId={environment?.cluster_id ?? ''}
-      />
+      <MonitoringTeaser organizationId={environment?.organization.id ?? ''} clusterId={environment?.cluster_id ?? ''} />
     )
 
   if (managedDatabaseEngine && hasMetrics && isManagedDatabase(service)) {
