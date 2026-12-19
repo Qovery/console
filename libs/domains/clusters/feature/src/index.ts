@@ -54,6 +54,7 @@ export * from './lib/cluster-credentials-settings/cluster-restrictive-permission
 export * from './lib/cluster-wide-credentials-banner/cluster-wide-credentials-banner'
 export * from './lib/cluster-credentials-settings/cluster-wide-permission-credentials-settings'
 export * from './lib/cluster-credentials-settings/save-cluster-credentials'
+export * from './lib/cluster-dns-provider-paywall/cluster-dns-provider-paywall'
 export * from './lib/cluster-dns-provider-settings/cluster-dns-provider-settings'
 export * from './lib/hooks/use-cluster-cloud-provider-info/use-cluster-cloud-provider-info'
 export * from './lib/hooks/use-cluster-dns-provider/use-cluster-dns-provider'

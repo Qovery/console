@@ -111,7 +111,7 @@ describe('GatedPage', () => {
         client={client}
         paywall={{
           ...blueprints([upgrade]),
-          sku: 'dns.custom_provider',
+          sku: 'agents',
           title: 'Custom DNS provider',
           headline: 'Use your own DNS provider',
           benefits: ['Bring your provider'],
@@ -169,7 +169,7 @@ describe('GatedPage previews', () => {
         client={client}
         paywall={{
           ...blueprints([upgrade]),
-          sku: 'dns.custom_provider',
+          sku: 'agents',
           media: { url: 'https://www.qovery.com/dns.png', kind: 'image' },
         }}
       />

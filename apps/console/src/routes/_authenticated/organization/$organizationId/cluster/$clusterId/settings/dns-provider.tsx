@@ -2,13 +2,12 @@ import { Navigate, createFileRoute, useParams } from '@tanstack/react-router'
 import { type ClusterDnsProviderRequest } from 'qovery-typescript-axios'
 import { Suspense, useState } from 'react'
 import {
+  ClusterDnsProviderPaywall,
   ClusterDnsProviderSettings,
-  canEditDnsProvider,
   useCluster,
   useClusterDnsProvider,
   useEditClusterDnsProvider,
 } from '@qovery/domains/clusters/feature'
-import { useOrganization } from '@qovery/domains/organizations/feature'
 import { LoaderSpinner, toast } from '@qovery/shared/ui'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
 import { isForbiddenError } from '@qovery/shared/util-js'
@@ -46,20 +45,22 @@ function RouteComponent() {
 
   return (
     <Suspense fallback={loader}>
-      <ClusterDnsProviderSettingsFeature />
+      <ClusterDnsProviderPaywall>
+        <ClusterDnsProviderSettingsFeature />
+      </ClusterDnsProviderPaywall>
     </Suspense>
   )
 }
 
+const isPaymentRequiredError = (error: unknown): boolean =>
+  (error as { response?: { status?: number } } | null | undefined)?.response?.status === 402
+
 function ClusterDnsProviderSettingsFeature() {
-  const { organizationId = '', clusterId = '' } = useParams({ strict: false })
+  const { clusterId = '' } = useParams({ strict: false })
   const [submitError, setSubmitError] = useState<string>()
-  const { data: organization } = useOrganization({ organizationId, suspense: true })
   const { data: clusterDnsProvider } = useClusterDnsProvider({ clusterId, suspense: true })
   const { mutateAsync: editClusterDnsProvider, isLoading: isEditClusterDnsProviderLoading } =
     useEditClusterDnsProvider()
-
-  const isEditable = canEditDnsProvider(organization?.plan)
 
   const onSubmit = async (clusterDnsProviderRequest: ClusterDnsProviderRequest) => {
     setSubmitError(undefined)
@@ -70,8 +71,10 @@ function ClusterDnsProviderSettingsFeature() {
         clusterDnsProviderRequest,
       })
     } catch (error) {
-      if (isForbiddenError(error)) {
-        const message = 'Changing the DNS provider requires a Scale, Business or Enterprise plan.'
+      if (isPaymentRequiredError(error)) {
+        // The mutation cache offers the paywall to BillingPaywallHost.
+      } else if (isForbiddenError(error)) {
+        const message = "You don't have permission to change this cluster's DNS provider."
         setSubmitError(message)
         toast('error', 'DNS provider update blocked', message)
       } else {
@@ -85,9 +88,7 @@ function ClusterDnsProviderSettingsFeature() {
   return (
     <ClusterDnsProviderSettings
       key={JSON.stringify(clusterDnsProvider?.dns_provider)}
-      organizationId={organizationId}
       clusterDnsProvider={clusterDnsProvider}
-      disabled={!isEditable}
       submitError={submitError}
       isSubmitting={isEditClusterDnsProviderLoading}
       onSubmit={onSubmit}

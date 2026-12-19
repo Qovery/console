@@ -135,8 +135,8 @@ describe('console paywall', () => {
       offerPaywallFromError(
         refusal(402, {
           action: 'dns_provider.edit',
-          sku: 'dns.custom_provider',
-          paywall: { ...paywall, sku: 'dns.custom_provider', title: 'Custom DNS provider' },
+          sku: 'agents',
+          paywall: { ...paywall, sku: 'agents', title: 'Custom DNS provider' },
         })
       )
     })
