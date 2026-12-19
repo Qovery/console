@@ -44,7 +44,7 @@ import { UsageInsights } from './usage-insights'
 import { date, money, num, valueText } from './utils/format'
 import { estimateLineLabel } from './utils/format'
 import { INTERNAL_NOTHING_BILLED, changeBlockedText, signupTrialText } from './utils/subscription-rules'
-import { type YearlyOffer, yearlyOfferCopy, yearlyOfferOf } from './utils/yearly-offer-rules'
+import { type YearlyOffer, isEnding, yearlyOfferCopy, yearlyOfferOf } from './utils/yearly-offer-rules'
 
 export interface UsagePageProps {
   organizationId: string
@@ -203,6 +203,8 @@ export function UsagePage({
   const [spend, setSpend] = useState<Spend>()
   const [plan, setPlan] = useState<PlanOptions>()
   const [cancellation, setCancellation] = useState<Cancellation>()
+  // The cancellation read is over (loaded, failed, or nothing to read): the yearly deep link decides then.
+  const [cancellationSettled, setCancellationSettled] = useState(false)
   const [reactivation, setReactivation] = useState<Reactivation>()
   // The view the reactivation flow opened with: it stays mounted after the page reloads.
   const [reactivating, setReactivating] = useState<Reactivation>()
@@ -224,9 +226,11 @@ export function UsagePage({
       const request = usage ? Promise.resolve(usage) : client.billingUsage(organizationId)
       request
         .then((x) => {
-          setU(x)
           setError('')
           // What is planned (a plan change, a cancellation) and what can be changed: billing roles only.
+          if (x.access === 'member' || !client.cancellation) setCancellationSettled(true)
+          else setCancellationSettled(false)
+          setU(x)
           if (x.access === 'member') return
           client
             .planOptions?.(organizationId)
@@ -234,8 +238,14 @@ export function UsagePage({
             .catch(() => setPlan(undefined))
           client
             .cancellation?.(organizationId)
-            .then(setCancellation)
-            .catch(() => setCancellation(undefined))
+            .then((c) => {
+              setCancellation(c)
+              setCancellationSettled(true)
+            })
+            .catch(() => {
+              setCancellation(undefined)
+              setCancellationSettled(true)
+            })
           // Once the subscription ended: when it ended and how to start it again.
           if (x.billing.status === 'cancelled')
             client
@@ -277,15 +287,16 @@ export function UsagePage({
   // ?offer=yearly: once the usage is read, the offer's review, when the organization has one.
   const openedYearly = useRef(false)
   useEffect(() => {
-    if (!open?.yearly || openedYearly.current || !u) return
+    if (!open?.yearly || openedYearly.current || !u || !cancellationSettled) return
     openedYearly.current = true
     const o = yearlyOfferOf(u)
-    // The card's gates: a billing role that can change the plan, billed monthly, not cancelled.
+    // The card's gates: a billing role that can change the plan, billed monthly, not cancelled or ending.
     const eligible =
       u.access !== 'member' &&
       !u.billing.internal &&
       u.billing.status !== 'cancelled' &&
       u.billing.cadence === 'monthly' &&
+      !isEnding(u.billing.status === 'cancelled', cancellation?.current?.status) &&
       !!client.planOptions &&
       !!client.quotePlanChange
     if (!o || !eligible) return
@@ -294,7 +305,7 @@ export function UsagePage({
     setComparePeriod('year')
     setDirect(true)
     setModal('upgrade')
-  }, [open?.yearly, u, client])
+  }, [open?.yearly, u, cancellation, cancellationSettled, client])
   const usageError = error && (
     <Callout.Root color="red">
       <Callout.Text>
@@ -350,10 +361,7 @@ export function UsagePage({
     .filter((l) => l.kind === 'overage' && l.meter)
     .reduce((a, l) => a + l.amount / (u.estimate?.period === 'year' ? 12 : 1), 0)
   const ended = u.billing.status === 'cancelled'
-  const ending =
-    !ended &&
-    cancellation?.current &&
-    (cancellation.current.status === 'scheduled' || cancellation.current.status === 'requested')
+  const ending = isEnding(ended, cancellation?.current?.status)
   const cancelBlocked =
     cancellation?.mode === 'unavailable' ? changeBlockedText(cancellation.unavailable ?? undefined, 'cancel') : null
   // An offer's button opens the journey it is about.

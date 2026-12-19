@@ -22,8 +22,8 @@ export interface YearlyOffer {
   percent: number
   discount: boolean
   discount_until?: string
-  gains: { label: string; today: string; new: string }[]
-  changes: { label: string; today: string; new: string }[]
+  gains?: { label: string; today: string; new: string }[]
+  changes?: { label: string; today: string; new: string }[]
 }
 
 /** The offer in the usage payload, undefined when the organization has none (or an older pricing-api). */
@@ -47,26 +47,27 @@ const versusToday = (d: number, currency: string) =>
 export function yearlyOfferCopy(o: YearlyOffer): YearlyOfferCopy {
   const cur = o.currency
   const pct = `${o.percent}%`
+  const until = o.discount_until ? date(o.discount_until) : ''
   if (o.kind === 'same_plan') {
     return {
       heading: o.discount ? `Save with yearly billing: ${pct} off your first year` : 'Save with yearly billing',
       body: o.discount
-        ? `${o.to_plan_name} billed yearly: ${money(o.first_year, cur)} the first year with ${pct} off (offer open until ${date(o.discount_until)}), then ${money(o.yearly, cur)} a year. Today: ${money(o.today_year, cur)} a year.`
+        ? `${o.to_plan_name} billed yearly: ${money(o.first_year, cur)} the first year with ${pct} off${until ? ` (offer open until ${until})` : ''}, then ${money(o.yearly, cur)} a year. Today: ${money(o.today_year, cur)} a year.`
         : 'Yearly plans cost about 20% less than 12 monthly payments.',
       cta: 'Switch to yearly billing',
     }
   }
   const price = o.discount
-    ? `${o.to_plan_name} billed yearly: ${money(o.first_year, cur)} the first year with ${pct} off (${versusToday(o.first_year - o.today_year, cur)}), then ${money(o.yearly, cur)} a year (${versusToday(o.yearly - o.today_year, cur)}). Offer open until ${date(o.discount_until)}.`
+    ? `${o.to_plan_name} billed yearly: ${money(o.first_year, cur)} the first year with ${pct} off (${versusToday(o.first_year - o.today_year, cur)}), then ${money(o.yearly, cur)} a year (${versusToday(o.yearly - o.today_year, cur)}).${until ? ` Offer open until ${until}.` : ''}`
     : `${o.to_plan_name} billed yearly: ${money(o.yearly, cur)} a year (${versusToday(o.yearly - o.today_year, cur)}).`
-  const adds = o.gains.length
+  const adds = o.gains?.length
     ? ` ${o.to_plan_name} adds ${o.gains
         .slice(0, 3)
         .map((g) => `${g.label} (${g.new})`)
         .join(', ')}.`
     : ''
   // What else differs from today (a lower limit), said before the review.
-  const lower = o.changes.length
+  const lower = o.changes?.length
     ? ` Also changes: ${o.changes.map((c) => `${c.label} (${c.today} → ${c.new})`).join(', ')}.`
     : ''
   return {
@@ -74,6 +75,10 @@ export function yearlyOfferCopy(o: YearlyOffer): YearlyOfferCopy {
     body: `${o.plan_name} is no longer sold. Today you pay ${money(o.today_year, cur)} a year. ${price}${adds}${lower} One change: the plan and the billing period switch together.`,
     cta: `Review the move to ${o.to_plan_name}`,
   }
+}
+
+export function isEnding(ended: boolean, status?: string): boolean {
+  return !ended && (status === 'scheduled' || status === 'requested')
 }
 
 /** ?offer=yearly: the yearly offer email's button, opened on the offer's review. */
