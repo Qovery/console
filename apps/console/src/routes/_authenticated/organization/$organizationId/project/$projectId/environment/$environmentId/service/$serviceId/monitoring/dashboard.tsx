@@ -7,7 +7,7 @@ import { useCluster, useClusterStatus } from '@qovery/domains/clusters/feature'
 import { useEnvironment } from '@qovery/domains/environments/feature'
 import {
   DatabaseRdsDashboard,
-  EnableObservabilityButtonContactUs,
+  EnableObservabilityButton,
   EnableObservabilityContent,
   EnableObservabilityVideo,
   ServiceDashboard,
@@ -145,8 +145,7 @@ function RouteComponent() {
           <div className="flex w-1/2 flex-col gap-8">
             <EnableObservabilityContent className="text-sm leading-normal" />
             <div className="flex items-center gap-4">
-              <EnableObservabilityButtonContactUs source="monitoring-teaser" />
-              <span className="text-sm font-semibold text-neutral-subtle">Starting from $299/month</span>
+              <EnableObservabilityButton source="monitoring-teaser" />
             </div>
           </div>
           <div className="relative left-4 flex h-full w-1/2 items-center 2xl:left-0">

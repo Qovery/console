@@ -1,7 +1,9 @@
+import { useParams } from '@tanstack/react-router'
 import clsx from 'clsx'
 import posthog from 'posthog-js'
 import { useEffect, useState } from 'react'
-import { Button, useModal } from '@qovery/shared/ui'
+import { useBillingPaywall } from '@qovery/shared/billing/feature'
+import { Button } from '@qovery/shared/ui'
 import { useSupportChat } from '@qovery/shared/util-hooks'
 import { twMerge } from '@qovery/shared/util-js'
 
@@ -43,7 +45,6 @@ export function EnableObservabilityContent({ className }: { className?: string }
 export function EnableObservabilityVideo() {
   const [showIframe, setShowIframe] = useState(false)
 
-  // Hack to avoid having small glitch when the modal is opened
   useEffect(() => {
     const timer = setTimeout(() => {
       setShowIframe(true)
@@ -70,54 +71,45 @@ export function EnableObservabilityVideo() {
   )
 }
 
-export type EnableObservabilityContactUsSource = 'monitoring-teaser' | 'logs-placeholder' | 'overview-modal'
+export type EnableObservabilitySource = 'monitoring-teaser' | 'logs-placeholder'
 
-export function EnableObservabilityButtonContactUs({
+export function EnableObservabilityButton({
   source,
   callback,
-  text = 'Contact us',
+  text = 'Turn on Observe',
 }: {
-  source: EnableObservabilityContactUsSource
+  source: EnableObservabilitySource
   callback?: () => void
   text?: string
 }) {
-  const { showPylonForm } = useSupportChat()
+  const { organizationId = '' } = useParams({ strict: false })
+  const { showChat } = useSupportChat()
+  const paywall = useBillingPaywall(
+    organizationId,
+    { actions: ['observe.enable'] },
+    { onContactSales: showChat, variant: 'page' }
+  )
+  const locked = paywall.locked('observe.enable')
 
   return (
-    <Button
-      color="brand"
-      variant="solid"
-      type="button"
-      size="md"
-      onClick={() => {
-        callback?.()
-        posthog.capture('observe-contact-us-clicked', { source })
-        showPylonForm('request-access-observability')
-      }}
-    >
-      {text}
-    </Button>
+    <>
+      <Button
+        color="brand"
+        variant="solid"
+        type="button"
+        size="md"
+        loading={paywall.pending}
+        onClick={() => {
+          if (paywall.pending) return
+          callback?.()
+          posthog.capture('observe-contact-us-clicked', { source, path: locked ? 'paywall' : 'chat' })
+          if (locked) paywall.open('observe.enable')
+          else paywall.proceed('observe.enable', showChat)
+        }}
+      >
+        {text}
+      </Button>
+      {paywall.element}
+    </>
   )
 }
-
-export function EnableObservabilityModal() {
-  const { closeModal, enableAlertClickOutside } = useModal()
-  enableAlertClickOutside(false)
-
-  return (
-    <div className="relative flex flex-col gap-6 overflow-hidden pb-[104px]">
-      <div className="px-8 pt-10">
-        <EnableObservabilityContent />
-      </div>
-      <div className="px-5">
-        <EnableObservabilityVideo />
-      </div>
-      <div className="fixed bottom-0 left-0 right-0 flex items-center justify-end gap-4 rounded-b border-t border-neutral bg-surface-neutral p-4 text-sm font-medium text-neutral shadow-[0_-6px_12px_-6px_rgba(16,30,54,0.06)]">
-        <span>Starting from $299/month</span>
-        <EnableObservabilityButtonContactUs source="overview-modal" callback={() => closeModal()} />
-      </div>
-    </div>
-  )
-}
-
-export default EnableObservabilityModal
