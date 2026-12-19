@@ -96,6 +96,23 @@ describe('EnableObservabilityButton', () => {
     expect(screen.getByTestId('spinner')).toBeInTheDocument()
   })
 
+  it('should do nothing on keyboard activation while the gate is being read', async () => {
+    paywallState.pending = true
+    const callback = jest.fn()
+    const { userEvent } = renderWithProviders(
+      <EnableObservabilityButton source="monitoring-teaser" callback={callback} />
+    )
+
+    screen.getByRole('button').focus()
+    await userEvent.keyboard('{Enter}')
+    await userEvent.keyboard(' ')
+
+    expect(callback).not.toHaveBeenCalled()
+    expect(posthog.capture).not.toHaveBeenCalled()
+    expect(mockProceed).not.toHaveBeenCalled()
+    expect(mockOpen).not.toHaveBeenCalled()
+  })
+
   it('should let the text override the default label', () => {
     renderWithProviders(<EnableObservabilityButton source="logs-placeholder" text="Unlock with Observe plan" />)
 

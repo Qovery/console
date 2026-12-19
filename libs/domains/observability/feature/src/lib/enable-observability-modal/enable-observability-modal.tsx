@@ -45,7 +45,6 @@ export function EnableObservabilityContent({ className }: { className?: string }
 export function EnableObservabilityVideo() {
   const [showIframe, setShowIframe] = useState(false)
 
-  // Hack to avoid having small glitch when the modal is opened
   useEffect(() => {
     const timer = setTimeout(() => {
       setShowIframe(true)
@@ -101,6 +100,7 @@ export function EnableObservabilityButton({
         size="md"
         loading={paywall.pending}
         onClick={() => {
+          if (paywall.pending) return
           callback?.()
           posthog.capture('observe-contact-us-clicked', { source, path: locked ? 'paywall' : 'chat' })
           if (locked) paywall.open('observe.enable')
