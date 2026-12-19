@@ -46,6 +46,15 @@ describe('computeAvailableEnvironmentVariableScope', () => {
         APIVariableScopeEnum.AGENTIC_WORKFLOW,
       ])
     })
+
+    it('should use the build scope for a build', () => {
+      const scopes = computeAvailableScope(undefined, false, 'BUILD')
+      expect(scopes).toEqual([
+        APIVariableScopeEnum.PROJECT,
+        APIVariableScopeEnum.ENVIRONMENT,
+        APIVariableScopeEnum.BUILD,
+      ])
+    })
   })
 
   describe('when the scope is set', () => {
@@ -88,5 +97,9 @@ describe('generateScopeLabel', () => {
 
   it('should return Service for agentic workflow scope', () => {
     expect(generateScopeLabel(APIVariableScopeEnum.AGENTIC_WORKFLOW)).toBe('Service')
+  })
+
+  it('should return Service for build scope', () => {
+    expect(generateScopeLabel(APIVariableScopeEnum.BUILD)).toBe('Service')
   })
 })

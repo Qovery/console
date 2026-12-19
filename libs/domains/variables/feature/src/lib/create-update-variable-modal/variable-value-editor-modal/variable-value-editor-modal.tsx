@@ -5,7 +5,10 @@ import { type VariableScope } from '@qovery/domains/variables/data-access'
 import { Button, CodeEditor, Icon, ModalCrud } from '@qovery/shared/ui'
 import { CodeEditorVariable } from '../../code-editor-variable/code-editor-variable'
 
-type VariableValueEditorModalScope = Extract<VariableScope, 'APPLICATION' | 'CONTAINER' | 'JOB' | 'HELM' | 'TERRAFORM'>
+type VariableValueEditorModalScope = Extract<
+  VariableScope,
+  'APPLICATION' | 'CONTAINER' | 'JOB' | 'HELM' | 'TERRAFORM' | 'BUILD'
+>
 
 const VALUE_EDITOR_HEIGHT = 'calc(100dvh - 238px)'
 

@@ -23,7 +23,7 @@ function scopeHierarchy(targetScope: APIVariableScopeEnum) {
     .with('BUILT_IN', () => baseHierarchy.slice(0, 1))
     .with('PROJECT', () => baseHierarchy.slice(0, 2))
     .with('ENVIRONMENT', () => baseHierarchy)
-    .with('APPLICATION', 'CONTAINER', 'HELM', 'JOB', 'TERRAFORM', 'AGENTIC_WORKFLOW', (serviceScope) => [
+    .with('APPLICATION', 'CONTAINER', 'HELM', 'JOB', 'TERRAFORM', 'AGENTIC_WORKFLOW', 'BUILD', (serviceScope) => [
       ...baseHierarchy,
       {
         name: serviceScope,
@@ -44,6 +44,7 @@ function targetToScope(target: keyof typeof APIVariableScopeEnum | keyof typeof 
     .with('PROJECT', () => APIVariableScopeEnum.PROJECT)
     .with('ENVIRONMENT', () => APIVariableScopeEnum.ENVIRONMENT)
     .with('TERRAFORM', () => APIVariableScopeEnum.TERRAFORM)
+    .with('BUILD', () => APIVariableScopeEnum.BUILD)
     .exhaustive()
 }
 
@@ -88,7 +89,8 @@ export function generateScopeLabel(scope: APIVariableScopeEnum): string {
     scope === APIVariableScopeEnum.CONTAINER ||
     scope === APIVariableScopeEnum.HELM ||
     scope === APIVariableScopeEnum.TERRAFORM ||
-    scope === APIVariableScopeEnum.AGENTIC_WORKFLOW
+    scope === APIVariableScopeEnum.AGENTIC_WORKFLOW ||
+    scope === APIVariableScopeEnum.BUILD
   )
     return 'Service'
   return upperCaseFirstLetter(scope) as string

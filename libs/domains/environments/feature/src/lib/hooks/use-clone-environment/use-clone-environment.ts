@@ -10,6 +10,8 @@ export function useCloneEnvironment() {
       queryClient.invalidateQueries({
         queryKey: queries.environments.list({ projectId: project.id }).queryKey,
       })
+      // The organization isn't known here: refresh every organization's list.
+      queryClient.invalidateQueries({ queryKey: queries.environments.listByOrganization._def })
     },
     meta: {
       notifyOnSuccess: {
