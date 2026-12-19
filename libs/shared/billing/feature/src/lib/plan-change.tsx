@@ -215,21 +215,24 @@ export function PlanChangeFlow({
     }
   }
   async function cardAdded() {
+    const n = ++loads.current
     setBusy(true)
     setError('')
     try {
       const o = await client.planOptions!(organizationId, currency)
-      setOptions(o)
-      // pricing-api counts an organization paying by bank transfer as having a payment method.
-      if (o.payment_method_on_file === false)
-        setError(
-          wire === 'accepted'
-            ? 'Your bank transfer is not active on your billing account yet. Try again in a minute, or contact us.'
-            : 'No payment method yet. Add one on the page that opened, then try again.'
-        )
-      else setStep('review')
+      if (n === loads.current) {
+        setOptions(o)
+        // pricing-api counts an organization paying by bank transfer as having a payment method.
+        if (o.payment_method_on_file === false)
+          setError(
+            wire === 'accepted'
+              ? 'Your bank transfer is not active on your billing account yet. Try again in a minute, or contact us.'
+              : 'No payment method yet. Add one on the page that opened, then try again.'
+          )
+        else setStep('review')
+      }
     } catch (e) {
-      setError(errorText(e))
+      if (n === loads.current) setError(errorText(e))
     }
     setBusy(false)
   }
