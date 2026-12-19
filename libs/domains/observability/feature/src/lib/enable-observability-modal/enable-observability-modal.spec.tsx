@@ -1,22 +1,39 @@
 import posthog from 'posthog-js'
-import { renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { type ComponentProps } from 'react'
+import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { EnableObservabilityButton } from './enable-observability-modal'
 
 jest.mock('posthog-js', () => ({
   capture: jest.fn(),
 }))
 
+const mockNavigate = jest.fn()
 jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
   useParams: () => ({ organizationId: 'org-1' }),
+  useNavigate: () => mockNavigate,
 }))
 
-const mockShowPylonForm = jest.fn()
-const mockShowChat = jest.fn()
+const mockToast = jest.fn()
+jest.mock('@qovery/shared/ui', () => ({
+  ...jest.requireActual('@qovery/shared/ui'),
+  toast: (...args: unknown[]) => mockToast(...args),
+}))
 
+const mockShowChat = jest.fn()
 jest.mock('@qovery/shared/util-hooks', () => ({
   ...jest.requireActual('@qovery/shared/util-hooks'),
-  useSupportChat: () => ({ showPylonForm: mockShowPylonForm, showChat: mockShowChat }),
+  useSupportChat: () => ({ showChat: mockShowChat }),
+}))
+
+const mockEditCluster = jest.fn()
+const mockDeployCluster = jest.fn()
+const cluster = { id: 'cluster-1', name: 'my-cluster', cloud_provider: 'AWS', metrics_parameters: { enabled: false } }
+jest.mock('@qovery/domains/clusters/feature', () => ({
+  useCluster: () => ({ data: cluster }),
+  useEditCluster: () => ({ mutateAsync: mockEditCluster }),
+  useDeployCluster: () => ({ mutateAsync: mockDeployCluster }),
+  clusterRequestWithMetricsEnabled: (c: typeof cluster) => ({ ...c, metrics_parameters: { enabled: true } }),
 }))
 
 const mockOpen = jest.fn()
@@ -28,11 +45,16 @@ jest.mock('@qovery/shared/billing/feature', () => ({
   useBillingPaywall: (...args: unknown[]) => mockUseBillingPaywall(...args),
 }))
 
+const renderButton = (props: Partial<ComponentProps<typeof EnableObservabilityButton>> = {}) =>
+  renderWithProviders(<EnableObservabilityButton source="monitoring-teaser" clusterId="cluster-1" {...props} />)
+
 describe('EnableObservabilityButton', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     paywallState.locked = false
     paywallState.pending = false
+    mockEditCluster.mockResolvedValue({})
+    mockDeployCluster.mockResolvedValue({})
     mockProceed.mockImplementation((_action: string, go: () => void) => go())
     mockUseBillingPaywall.mockImplementation(() => ({
       locked: () => paywallState.locked,
@@ -43,43 +65,111 @@ describe('EnableObservabilityButton', () => {
     }))
   })
 
-  it('should open the support chat when the gate is open', async () => {
+  it('should ask for a confirmation naming the cluster and the redeploy when the gate is open', async () => {
     const callback = jest.fn()
-    const { userEvent } = renderWithProviders(
-      <EnableObservabilityButton source="logs-placeholder" callback={callback} />
-    )
+    const { userEvent } = renderButton({ source: 'logs-placeholder', callback })
 
     await userEvent.click(screen.getByRole('button', { name: 'Turn on Observe' }))
 
-    expect(mockProceed).toHaveBeenCalledWith('observe.enable', mockShowChat)
-    expect(mockShowChat).toHaveBeenCalledTimes(1)
-    expect(mockShowPylonForm).not.toHaveBeenCalled()
-    expect(mockOpen).not.toHaveBeenCalled()
+    expect(mockProceed).toHaveBeenCalledWith('observe.enable', expect.any(Function))
+    expect(await screen.findByText('Turn on Observe', { selector: 'h2' })).toBeInTheDocument()
+    expect(screen.getByText(/about 15 to 20 minutes, no downtime/)).toBeInTheDocument()
+    expect(screen.getByTestId('copy-cta')).toHaveTextContent('my-cluster')
+    expect(mockEditCluster).not.toHaveBeenCalled()
+    expect(mockDeployCluster).not.toHaveBeenCalled()
     expect(callback).toHaveBeenCalledTimes(1)
     expect(posthog.capture).toHaveBeenCalledWith('observe-contact-us-clicked', {
       source: 'logs-placeholder',
-      path: 'chat',
+      path: 'enable',
     })
+  })
+
+  it('should edit the cluster with metrics on, then deploy it, once confirmed', async () => {
+    const { userEvent } = renderButton()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Turn on Observe' }))
+    await userEvent.type(await screen.findByPlaceholderText('Enter the current name'), 'my-cluster')
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+
+    await waitFor(() =>
+      expect(mockDeployCluster).toHaveBeenCalledWith({ organizationId: 'org-1', clusterId: 'cluster-1' })
+    )
+    expect(mockEditCluster).toHaveBeenCalledWith({
+      organizationId: 'org-1',
+      clusterId: 'cluster-1',
+      clusterRequest: { ...cluster, metrics_parameters: { enabled: true } },
+    })
+    expect(mockEditCluster.mock.invocationCallOrder[0]).toBeLessThan(mockDeployCluster.mock.invocationCallOrder[0])
+    expect(mockShowChat).not.toHaveBeenCalled()
+    expect(mockToast).toHaveBeenCalledWith(
+      'success',
+      expect.any(String),
+      expect.any(String),
+      expect.any(Function),
+      expect.any(String)
+    )
+  })
+
+  it('should neither edit nor deploy when the confirmation is cancelled, and send no more events', async () => {
+    const { userEvent } = renderButton()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Turn on Observe' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+
+    expect(mockEditCluster).not.toHaveBeenCalled()
+    expect(mockDeployCluster).not.toHaveBeenCalled()
+    expect(posthog.capture).toHaveBeenCalledTimes(1)
   })
 
   it('should open the paywall when the gate is locked', async () => {
     paywallState.locked = true
-    const { userEvent } = renderWithProviders(<EnableObservabilityButton source="monitoring-teaser" />)
+    const { userEvent } = renderButton()
 
     await userEvent.click(screen.getByRole('button', { name: 'Turn on Observe' }))
 
     expect(mockOpen).toHaveBeenCalledWith('observe.enable')
     expect(mockProceed).not.toHaveBeenCalled()
+    expect(mockEditCluster).not.toHaveBeenCalled()
     expect(mockShowChat).not.toHaveBeenCalled()
-    expect(mockShowPylonForm).not.toHaveBeenCalled()
     expect(posthog.capture).toHaveBeenCalledWith('observe-contact-us-clicked', {
       source: 'monitoring-teaser',
       path: 'paywall',
     })
   })
 
+  it('should not deploy when the edit is rejected', async () => {
+    mockEditCluster.mockRejectedValue(new Error('403'))
+    const { userEvent } = renderButton()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Turn on Observe' }))
+    await userEvent.type(await screen.findByPlaceholderText('Enter the current name'), 'my-cluster')
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+
+    await waitFor(() => expect(mockEditCluster).toHaveBeenCalled())
+    expect(mockDeployCluster).not.toHaveBeenCalled()
+    expect(mockToast).not.toHaveBeenCalled()
+  })
+
+  it('should say to redeploy from the cluster page when the deploy is rejected', async () => {
+    mockDeployCluster.mockRejectedValue(new Error('busy'))
+    const { userEvent } = renderButton()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Turn on Observe' }))
+    await userEvent.type(await screen.findByPlaceholderText('Enter the current name'), 'my-cluster')
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+
+    await waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith(
+        'error',
+        expect.any(String),
+        expect.stringMatching(/redeploy.*cluster page/i)
+      )
+    )
+    expect(mockEditCluster).toHaveBeenCalledTimes(1)
+  })
+
   it('should read the observe.enable gate of the route organization', () => {
-    renderWithProviders(<EnableObservabilityButton source="monitoring-teaser" />)
+    renderButton()
 
     expect(mockUseBillingPaywall).toHaveBeenCalledWith(
       'org-1',
@@ -89,20 +179,12 @@ describe('EnableObservabilityButton', () => {
     expect(screen.getByTestId('paywall-element')).toBeInTheDocument()
   })
 
-  it('should show a loading state while the gate is being read', () => {
-    paywallState.pending = true
-    renderWithProviders(<EnableObservabilityButton source="monitoring-teaser" />)
-
-    expect(screen.getByTestId('spinner')).toBeInTheDocument()
-  })
-
-  it('should do nothing on keyboard activation while the gate is being read', async () => {
+  it('should show a loading state and do nothing while the gate is being read', async () => {
     paywallState.pending = true
     const callback = jest.fn()
-    const { userEvent } = renderWithProviders(
-      <EnableObservabilityButton source="monitoring-teaser" callback={callback} />
-    )
+    const { userEvent } = renderButton({ callback })
 
+    expect(screen.getByTestId('spinner')).toBeInTheDocument()
     screen.getByRole('button').focus()
     await userEvent.keyboard('{Enter}')
     await userEvent.keyboard(' ')
@@ -114,7 +196,7 @@ describe('EnableObservabilityButton', () => {
   })
 
   it('should let the text override the default label', () => {
-    renderWithProviders(<EnableObservabilityButton source="logs-placeholder" text="Unlock with Observe plan" />)
+    renderButton({ source: 'logs-placeholder', text: 'Unlock with Observe plan' })
 
     expect(screen.getByRole('button', { name: 'Unlock with Observe plan' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Turn on Observe' })).not.toBeInTheDocument()

@@ -3,7 +3,12 @@ import clsx from 'clsx'
 import { type Cluster, type ClusterFeatureStringResponse, KubernetesEnum } from 'qovery-typescript-axios'
 import { useMemo } from 'react'
 import { FormProvider, useForm } from 'react-hook-form'
-import { ClusterGeneralSettings, useCluster, useEditCluster } from '@qovery/domains/clusters/feature'
+import {
+  ClusterGeneralSettings,
+  getMetricsParameters,
+  useCluster,
+  useEditCluster,
+} from '@qovery/domains/clusters/feature'
 import { LabelSetting } from '@qovery/domains/organizations/feature'
 import { SettingsHeading } from '@qovery/shared/console-shared'
 import { useUserRole } from '@qovery/shared/iam/feature'
@@ -69,31 +74,7 @@ function ClusterGeneralSettingsForm({ cluster }: { cluster: Cluster }) {
     if (data) {
       const cloneCluster = handleSubmit(data, cluster)
 
-      if (isQoveryAdminUser) {
-        if (data.metrics_parameters?.enabled) {
-          cloneCluster.metrics_parameters = {
-            enabled: data.metrics_parameters?.enabled ?? false,
-            configuration: {
-              kind: 'MANAGED_BY_QOVERY',
-              resource_profile: cloneCluster.metrics_parameters?.configuration?.resource_profile,
-              cloud_watch_export_config: {
-                ...cloneCluster.metrics_parameters?.configuration?.cloud_watch_export_config,
-                enabled: data.metrics_parameters?.configuration?.cloud_watch_export_config?.enabled ?? false,
-              },
-              high_availability: cloneCluster.metrics_parameters?.configuration?.high_availability,
-              internal_network_monitoring: cloneCluster.metrics_parameters?.configuration?.internal_network_monitoring,
-              alerting: {
-                ...cloneCluster.metrics_parameters?.configuration?.alerting,
-                enabled: data.metrics_parameters?.configuration?.alerting?.enabled ?? false,
-              },
-            },
-          }
-        } else {
-          cloneCluster.metrics_parameters = {
-            enabled: false,
-          }
-        }
-      }
+      cloneCluster.metrics_parameters = getMetricsParameters(cluster, data.metrics_parameters, isQoveryAdminUser)
 
       editCluster({
         organizationId,

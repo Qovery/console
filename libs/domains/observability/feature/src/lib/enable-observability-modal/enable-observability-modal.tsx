@@ -1,9 +1,15 @@
-import { useParams } from '@tanstack/react-router'
+import { useNavigate, useParams } from '@tanstack/react-router'
 import clsx from 'clsx'
 import posthog from 'posthog-js'
 import { useEffect, useState } from 'react'
+import {
+  clusterRequestWithMetricsEnabled,
+  useCluster,
+  useDeployCluster,
+  useEditCluster,
+} from '@qovery/domains/clusters/feature'
 import { useBillingPaywall } from '@qovery/shared/billing/feature'
-import { Button } from '@qovery/shared/ui'
+import { Button, toast, useModalConfirmation } from '@qovery/shared/ui'
 import { useSupportChat } from '@qovery/shared/util-hooks'
 import { twMerge } from '@qovery/shared/util-js'
 
@@ -75,21 +81,67 @@ export type EnableObservabilitySource = 'monitoring-teaser' | 'logs-placeholder'
 
 export function EnableObservabilityButton({
   source,
+  clusterId,
   callback,
   text = 'Turn on Observe',
 }: {
   source: EnableObservabilitySource
+  clusterId: string
   callback?: () => void
   text?: string
 }) {
   const { organizationId = '' } = useParams({ strict: false })
+  const navigate = useNavigate()
   const { showChat } = useSupportChat()
+  const { data: cluster } = useCluster({ organizationId, clusterId })
+  const { mutateAsync: editCluster } = useEditCluster({ silently: true })
+  const { mutateAsync: deployCluster } = useDeployCluster()
+  const { openModalConfirmation } = useModalConfirmation()
   const paywall = useBillingPaywall(
     organizationId,
     { actions: ['observe.enable'] },
     { onContactSales: showChat, variant: 'page' }
   )
   const locked = paywall.locked('observe.enable')
+
+  const confirm = () => {
+    if (!cluster) return
+    openModalConfirmation({
+      title: 'Turn on Observe',
+      description:
+        'The cluster redeploys to install it: about 15 to 20 minutes, no downtime. To confirm, enter the name of the cluster:',
+      name: cluster.name,
+      action: async () => {
+        try {
+          await editCluster({ organizationId, clusterId, clusterRequest: clusterRequestWithMetricsEnabled(cluster) })
+        } catch {
+          // useEditCluster already notified the error, a 402 opens the paywall.
+          return
+        }
+        try {
+          await deployCluster({ organizationId, clusterId })
+        } catch {
+          toast(
+            'error',
+            'Observe is on, the cluster is not redeployed',
+            'Redeploy the cluster from the cluster page to install Observe.'
+          )
+          return
+        }
+        toast(
+          'success',
+          'Observe is being installed',
+          `${cluster.name} redeploys: about 15 to 20 minutes, no downtime.`,
+          () =>
+            navigate({
+              to: '/organization/$organizationId/cluster/$clusterId/cluster-logs',
+              params: { organizationId, clusterId },
+            }),
+          'See cluster logs'
+        )
+      },
+    })
+  }
 
   return (
     <>
@@ -102,9 +154,9 @@ export function EnableObservabilityButton({
         onClick={() => {
           if (paywall.pending) return
           callback?.()
-          posthog.capture('observe-contact-us-clicked', { source, path: locked ? 'paywall' : 'chat' })
+          posthog.capture('observe-contact-us-clicked', { source, path: locked ? 'paywall' : 'enable' })
           if (locked) paywall.open('observe.enable')
-          else paywall.proceed('observe.enable', showChat)
+          else paywall.proceed('observe.enable', confirm)
         }}
       >
         {text}
