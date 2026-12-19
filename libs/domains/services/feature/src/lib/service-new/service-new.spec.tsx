@@ -1,15 +1,15 @@
 import { within } from '@testing-library/react'
 import posthog from 'posthog-js'
 import { BillingApi, type Gate } from 'qovery-pricing-typescript-axios'
-import type { BlueprintItem } from 'qovery-typescript-axios'
+import type { BlueprintItem, LifecycleTemplateListResponseResultsInner } from 'qovery-typescript-axios'
 import type { ReactNode } from 'react'
+import { TemplateIds } from '@qovery/shared/util-services'
 import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { OTHER_BLUEPRINT_CATEGORY } from '../blueprint-utils/blueprint-utils'
 import { ServiceNew } from './service-new'
 
 const mockBillingFlag = jest.fn(() => false)
 const mockUseFeatureFlagEnabled = jest.fn(() => false)
-const mockShowPylonForm = jest.fn()
 const mockUseBlueprintCatalog = jest.fn(() => ({ data: undefined }))
 const blueprintReadmeResponse = {
   content: '# AWS S3 Bucket\n\nBlueprint documentation',
@@ -64,7 +64,7 @@ jest.mock('@qovery/shared/ui', () => {
 
 jest.mock('@qovery/shared/util-hooks', () => ({
   ...jest.requireActual('@qovery/shared/util-hooks'),
-  useSupportChat: () => ({ showPylonForm: mockShowPylonForm, showChat: jest.fn() }),
+  useSupportChat: () => ({ showChat: jest.fn() }),
 }))
 
 // The gates pricing-api answers (the billing-paywall flag on): none by default, nothing locked.
@@ -88,6 +88,26 @@ const lockedBlueprints: Gate = {
     benefits: ['Pick a blueprint (RDS, ElastiCache, S3 and more) and fill a short form.'],
     audience: 'billing',
     options: [{ type: 'start_trial', label: 'Try it free for 14 days', days: 14, includes: 'Blueprints' }],
+  },
+}
+
+const lockedTerraform: Gate = {
+  action: 'terraform.create',
+  sku: 'terraform.provider',
+  name: 'Terraform services',
+  allowed: false,
+  reason: 'not_in_plan',
+  limit: false,
+  used: 0,
+  requested: 1,
+  paywall: {
+    sku: 'terraform.provider',
+    title: 'Terraform services',
+    message: 'Terraform services are not included in your Starter plan.',
+    headline: 'Run your Terraform or OpenTofu code as a service in an environment',
+    benefits: ['Terraform or OpenTofu, from your Git repository'],
+    audience: 'billing',
+    options: [{ type: 'start_trial', label: 'Try it free for 14 days', days: 14, includes: 'Terraform services' }],
   },
 }
 
@@ -145,7 +165,6 @@ describe('ServiceNew', () => {
       return { data: { gates: mockGates.current ?? [] }, status: 200 } as Awaited<ReturnType<BillingApi['gates']>>
     })
     mockUseFeatureFlagEnabled.mockReturnValue(false)
-    mockShowPylonForm.mockClear()
     ;(posthog.capture as jest.Mock).mockClear()
     mockUseBlueprintCatalog.mockReturnValue({ data: undefined })
     mockUseBlueprintCatalogServiceReadme.mockReturnValue({
@@ -545,6 +564,114 @@ describe('ServiceNew', () => {
         'a[href="/organization/org-1/project/project-1/environment/env-1/organization/org-1/project/project-1/environment/env-1/service/create/application"]'
       )
     ).not.toBeInTheDocument()
+  })
+
+  describe('Terraform', () => {
+    const terraformCreateHref = '/organization/org-1/project/project-1/environment/env-1/service/create/terraform'
+
+    it('links the Terraform card to its creation flow on every plan, with no PostHog flag or upgrade form', () => {
+      const { container } = renderWithProviders(
+        <ServiceNew organizationId="org-1" projectId="project-1" environmentId="env-1" availableTemplates={[]} />
+      )
+
+      expect(container.querySelector(`a[href="${terraformCreateHref}"]`)).toBeInTheDocument()
+      expect(screen.queryByText(/Team plan or higher/)).not.toBeInTheDocument()
+      expect(screen.queryByText('Upgrade your plan')).not.toBeInTheDocument()
+    })
+
+    it('reads the Terraform gate from pricing-api', async () => {
+      mockBillingFlag.mockReturnValue(true)
+      renderWithProviders(
+        <ServiceNew organizationId="org-1" projectId="project-1" environmentId="env-1" availableTemplates={[]} />
+      )
+
+      await waitFor(() =>
+        expect(mockGatesCall).toHaveBeenCalledWith(expect.objectContaining({ actions: 'terraform.create' }))
+      )
+    })
+
+    it('reads the Terraform and blueprint gates together with the service catalog on', async () => {
+      mockBillingFlag.mockReturnValue(true)
+      mockUseFeatureFlagEnabled.mockImplementation((flag: string) => flag === 'service-catalog')
+      renderWithProviders(
+        <ServiceNew organizationId="org-1" projectId="project-1" environmentId="env-1" availableTemplates={[]} />
+      )
+
+      await waitFor(() =>
+        expect(mockGatesCall).toHaveBeenCalledWith(
+          expect.objectContaining({
+            actions: expect.stringMatching(/blueprint\.create.*terraform\.create|terraform\.create.*blueprint\.create/),
+          })
+        )
+      )
+    })
+
+    it('opens the full-page paywall from the Terraform card when pricing-api locks it', async () => {
+      mockBillingFlag.mockReturnValue(true)
+      mockGates.current = [lockedTerraform]
+      const { container, userEvent } = renderWithProviders(
+        <ServiceNew organizationId="org-1" projectId="project-1" environmentId="env-1" availableTemplates={[]} />
+      )
+      const base = within(screen.getByRole('heading', { name: 'Base services' }).closest('section') as HTMLElement)
+
+      await waitFor(() => expect(container.querySelector(`a[href="${terraformCreateHref}"]`)).not.toBeInTheDocument())
+      await userEvent.click(base.getByRole('button', { name: /Terraform/ }))
+
+      expect(
+        await screen.findByText('Run your Terraform or OpenTofu code as a service in an environment')
+      ).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Start a 14-day trial' })).toBeInTheDocument()
+    })
+
+    it('links the Terraform card when the Terraform gate is allowed', async () => {
+      mockBillingFlag.mockReturnValue(true)
+      mockGates.current = [{ ...lockedTerraform, allowed: true }]
+      const { container } = renderWithProviders(
+        <ServiceNew organizationId="org-1" projectId="project-1" environmentId="env-1" availableTemplates={[]} />
+      )
+
+      await waitFor(() => expect(mockGatesCall).toHaveBeenCalled())
+      expect(container.querySelector(`a[href="${terraformCreateHref}"]`)).toBeInTheDocument()
+    })
+
+    it('opens the paywall from a keyboard-reachable Terraform button in the IAC section', async () => {
+      mockBillingFlag.mockReturnValue(true)
+      mockGates.current = [lockedTerraform]
+      const { userEvent } = renderWithProviders(
+        <ServiceNew organizationId="org-1" projectId="project-1" environmentId="env-1" availableTemplates={[]} />
+      )
+      const iac = within(screen.getByRole('heading', { name: 'IAC' }).closest('section') as HTMLElement)
+
+      await userEvent.click(await iac.findByRole('button', { name: /Terraform/ }))
+
+      expect(
+        await screen.findByText('Run your Terraform or OpenTofu code as a service in an environment')
+      ).toBeInTheDocument()
+    })
+
+    it.each([
+      ['hides', [], false],
+      ['shows', [{ id: TemplateIds.TERRAFORM }], true],
+    ])(
+      '%s the Terraform option of the legacy templates by the templates the organization has',
+      async (_, templates, shown) => {
+        const { userEvent } = renderWithProviders(
+          <ServiceNew
+            organizationId="org-1"
+            projectId="project-1"
+            environmentId="env-1"
+            cloudProvider="AWS"
+            availableTemplates={templates as LifecycleTemplateListResponseResultsInner[]}
+          />
+        )
+        const data = within(screen.getByRole('heading', { name: 'Data & Storage' }).closest('section') as HTMLElement)
+
+        await userEvent.click(data.getByText('PostgreSQL'))
+
+        expect(data.getByText('Container')).toBeInTheDocument()
+        expect(Boolean(data.queryByText('Terraform'))).toBe(shown)
+      }
+    )
   })
 
   describe('when the plan does not include blueprints', () => {
