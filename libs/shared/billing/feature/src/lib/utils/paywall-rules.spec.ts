@@ -2,7 +2,7 @@
 // pricing-api client sends for them, from pricing-api's web/tests (paywall, proposals, kit-reads).
 import axios, { type AxiosAdapter, type InternalAxiosRequestConfig } from 'axios'
 import type { Gate, PaywallInfo, PlanProposal, SignupTrial1 as SignupTrial } from 'qovery-pricing-typescript-axios'
-import { createPricingClient } from '@qovery/shared/billing/data-access'
+import { BillingError, createPricingClient, reportProposal } from '@qovery/shared/billing/data-access'
 import { introChip, introPageView } from './gated'
 import {
   continueChoices,
@@ -25,7 +25,10 @@ import {
   proposalFromSearch,
   proposalHeading,
   proposalLine,
+  proposalLinkEvents,
+  proposalReviewPath,
   proposalShortLine,
+  proposalSourceFromSearch,
   snoozeLabel,
 } from './proposal-rules'
 import { SHARED_READ_MS, forgetReads, sharedRead } from './reads'
@@ -260,6 +263,70 @@ describe('plan proposals', () => {
     for (const bad of ['', '?proposal=', '?proposal=0', '?proposal=-1', '?proposal=1e3', '?proposal=12abc']) {
       expect(proposalFromSearch(bad)).toBeUndefined()
     }
+  })
+
+  it('should say where a proposal link came from, the email when it does not say', () => {
+    expect(proposalSourceFromSearch('?proposal=12&source=email')).toBe('email')
+    expect(proposalSourceFromSearch('?proposal=12')).toBe('email')
+    expect(proposalSourceFromSearch('?proposal=12&source=bar')).toBe('bar')
+    expect(proposalSourceFromSearch('?proposal=12&source=<script>')).toBe('link')
+    expect(proposalLinkEvents('email')).toEqual([
+      { event: 'email_clicked', source: 'email' },
+      { event: 'review_opened', source: 'email' },
+    ])
+    expect(proposalLinkEvents('bar')).toEqual([{ event: 'review_opened', source: 'bar' }])
+    expect(proposalReviewPath('/organization/o/settings/billing/usage', 12)).toBe(
+      '/organization/o/settings/billing/usage?proposal=12&source=bar'
+    )
+  })
+
+  it('should report through the events call, fall back to the first view, and never throw', async () => {
+    const calls: string[] = []
+    await reportProposal(
+      {
+        proposalEvent: async (o, p, e, s) => {
+          calls.push(`${o}/${p}/${e}/${s}`)
+        },
+      },
+      'org',
+      7,
+      'seen',
+      'card'
+    )
+    await reportProposal({ viewProposal: async (o, p) => void calls.push(`view ${o}/${p}`) }, 'org', 7, 'seen', 'bar')
+    await reportProposal({ viewProposal: async () => void calls.push('view') }, 'org', 7, 'review_opened', 'card')
+    await reportProposal({ proposalEvent: () => Promise.reject(new Error('403')) }, 'org', 7, 'seen', 'card')
+    // A pricing-api without the events route still records the first view
+    const notDeployed = () => Promise.reject(new BillingError(404, 'NOT_FOUND', 'Not Found'))
+    const viewProposal = async (o: string, p: number) => void calls.push(`legacy ${o}/${p}`)
+    await reportProposal({ proposalEvent: notDeployed, viewProposal }, 'org', 7, 'seen', 'card')
+    await reportProposal({ proposalEvent: notDeployed, viewProposal }, 'org', 7, 'review_opened', 'card')
+    expect(calls).toEqual(['org/7/seen/card', 'view org/7', 'legacy org/7'])
+  })
+
+  it('should send a proposal event with the user token', async () => {
+    const adapter = jest.fn<ReturnType<AxiosAdapter>, [InternalAxiosRequestConfig]>(async (config) => ({
+      config,
+      data: null,
+      status: 204,
+      statusText: 'No Content',
+      headers: {},
+    }))
+    const originalAdapter = axios.defaults.adapter
+    axios.defaults.adapter = adapter
+    try {
+      await createPricingClient({
+        pricingApiUrl: 'https://p',
+        getToken: () => Promise.resolve('t'),
+      }).proposalEvent?.('org-1', 12, 'review_opened', 'email')
+    } finally {
+      axios.defaults.adapter = originalAdapter
+    }
+    const [config] = adapter.mock.calls[0]
+    expect(axios.getUri(config)).toBe('https://p/organization/org-1/proposals/12/events')
+    expect(config.method).toBe('post')
+    expect(config.headers.get('Authorization')).toBe('Bearer t')
+    expect(JSON.parse(config.data)).toEqual({ event: 'review_opened', source: 'email' })
   })
 })
 

@@ -1,4 +1,4 @@
-import type { BillingUsage, Entitlement } from 'qovery-pricing-typescript-axios'
+import type { BillingUsage, Entitlement, PlanProposal } from 'qovery-pricing-typescript-axios'
 import type { PricingClient } from '@qovery/shared/billing/data-access'
 import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { UsagePage } from './usage-page'
@@ -311,4 +311,48 @@ describe('yearly billing', () => {
     expect(await screen.findByText('Business 2025')).toBeInTheDocument()
     expect(screen.queryByText(/billed yearly|Save with yearly billing/)).not.toBeInTheDocument()
   })
+})
+
+it('reports the email click and then the review opened, the second only once the first settled', async () => {
+  let settleClick: () => void = () => undefined
+  const proposalEvent = jest.fn((_org: string, _id: number, event: string) =>
+    event === 'email_clicked' ? new Promise<void>((resolve) => (settleClick = resolve)) : Promise.resolve()
+  )
+  const client = {
+    ...readOnlyClient(),
+    publicPlans: jest.fn().mockReturnValue(new Promise(() => undefined)),
+    proposals: jest.fn(async () => ({
+      proposal: {
+        id: 7,
+        plan: { code: 'SCALE_2026', name: 'Scale', version: 1 },
+        period: 'year',
+        currency: 'USD',
+        sender_name: 'The Qovery team',
+        send_as: 'team',
+        message: 'Hi team',
+        headline: 'about $2,000 less a year at your current usage',
+        concession: null,
+        current: { plan_name: 'Growth', yearly: null },
+        proposed: { plan_name: 'Scale', yearly: null },
+        differences: [],
+        status: 'sent',
+        expires_at: '2026-12-21T23:59:59Z',
+        sent_at: '2026-11-21T10:00:00Z',
+        snooze_days: [3, 7, 14],
+        dismiss_reasons: [],
+      } as unknown as PlanProposal,
+    })),
+    quoteProposal: jest.fn().mockReturnValue(new Promise(() => undefined)),
+    acceptProposal: jest.fn(),
+    proposalEvent,
+  }
+  renderWithProviders(
+    <UsagePage organizationId="org-northwind" client={client} offers="none" open={{ modal: 'upgrade', proposal: 7 }} />
+  )
+
+  await waitFor(() => expect(proposalEvent).toHaveBeenCalledWith('org-northwind', 7, 'email_clicked', 'email'))
+  const reported = () => proposalEvent.mock.calls.map(([, , event]) => event).filter((event) => event !== 'seen')
+  expect(reported()).toEqual(['email_clicked'])
+  settleClick()
+  await waitFor(() => expect(reported()).toEqual(['email_clicked', 'review_opened']))
 })
