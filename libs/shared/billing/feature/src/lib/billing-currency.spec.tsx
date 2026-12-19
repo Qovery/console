@@ -1,4 +1,5 @@
 import type { BillingUsage, PlanChangeResult, PublicPlans } from 'qovery-pricing-typescript-axios'
+import { useState } from 'react'
 import {
   type BillingCurrencyView,
   BillingError,
@@ -353,6 +354,46 @@ describe('Currency in the plan picker', () => {
     await act(async () => pending['EUR'](optionsIn('EUR', 'now')))
     expect(screen.getByText('$374')).toBeInTheDocument()
     expect(screen.queryByText('€349')).not.toBeInTheDocument()
+  })
+
+  it('should keep the latest plan options when a card check answers out of order', async () => {
+    const noCard = { ...optionsIn('USD', 'now'), payment_method_on_file: false } as PlanOptionsWithCurrency
+    const pending: Array<(o: PlanOptionsWithCurrency) => void> = []
+    const planOptions = jest.fn(
+      () =>
+        new Promise<PlanOptionsWithCurrency>((resolve) => {
+          pending.push(resolve)
+        })
+    )
+    const clientWith = (): PricingClient => ({
+      mode: 'live',
+      publicPlans: jest.fn().mockResolvedValue(publicPlans),
+      billingUsage: jest.fn(),
+      spendLimits: jest.fn(),
+      planOptions,
+      quotePlanChange: jest.fn().mockResolvedValue(quote),
+    })
+    let swapClient = () => undefined as void
+    function Harness() {
+      const [client, setClient] = useState(clientWith)
+      swapClient = () => setClient(clientWith())
+      return (
+        <PlanChangeFlow organizationId="org-1" client={client} usage={usage} onClose={jest.fn()} onDone={jest.fn()} />
+      )
+    }
+    const { userEvent } = renderWithProviders(<Harness />)
+    await act(async () => pending[0](noCard))
+    await userEvent.click(await screen.findByLabelText(/Starter/))
+    await userEvent.click(screen.getByRole('button', { name: 'Review' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'I added it, continue' }))
+    await waitFor(() => expect(planOptions).toHaveBeenCalledTimes(2))
+    // A new client (a refreshed token) reads the options again while the card check is in flight.
+    act(() => swapClient())
+    await waitFor(() => expect(planOptions).toHaveBeenCalledTimes(3))
+    await act(async () => pending[2](noCard))
+    await act(async () => pending[1]({ ...noCard, payment_method_on_file: true } as PlanOptionsWithCurrency))
+    expect(screen.getByRole('button', { name: 'I added it, continue' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument()
   })
 
   it('should not review the old currency while the new prices load', async () => {
