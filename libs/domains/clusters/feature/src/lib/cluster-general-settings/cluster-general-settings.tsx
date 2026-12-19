@@ -32,11 +32,12 @@ function MetricsEnabledToggle() {
             <InputToggle
               value={field.value}
               onChange={(enabled) => {
-                if (enabled && !field.value && paywall.locked('observe.enable')) {
-                  paywall.open('observe.enable')
+                if (!enabled || field.value) {
+                  field.onChange(enabled)
                   return
                 }
-                field.onChange(enabled)
+                if (paywall.pending) return
+                paywall.proceed('observe.enable', () => field.onChange(true))
               }}
               title="Metrics enabled"
               description="Enable Observe metrics for the cluster. Saving applies at the next cluster redeploy."

@@ -93,7 +93,7 @@ export function EnableObservabilityButton({
   const { organizationId = '' } = useParams({ strict: false })
   const navigate = useNavigate()
   const { showChat } = useSupportChat()
-  const { data: cluster } = useCluster({ organizationId, clusterId })
+  const { data: cluster, isInitialLoading: isClusterLoading } = useCluster({ organizationId, clusterId })
   const { mutateAsync: editCluster } = useEditCluster({ silently: true })
   const { mutateAsync: deployCluster } = useDeployCluster({ silently: true })
   const { openModalConfirmation } = useModalConfirmation()
@@ -103,7 +103,7 @@ export function EnableObservabilityButton({
     { onContactSales: showChat, variant: 'page' }
   )
   const locked = paywall.locked('observe.enable')
-  const loading = paywall.pending || !cluster
+  const loading = paywall.pending || (!locked && isClusterLoading)
 
   if (cluster?.metrics_parameters?.enabled) {
     return (
@@ -123,9 +123,10 @@ export function EnableObservabilityButton({
       action: async () => {
         try {
           await editCluster({ organizationId, clusterId, clusterRequest: clusterRequestWithMetricsEnabled(cluster) })
-        } catch {
-          // useEditCluster already notified the error, a 402 opens the paywall.
-          return
+        } catch (error) {
+          // A 402 opens the paywall: close the confirmation. Other errors are already notified and keep it open for a retry.
+          if ((error as { response?: { status?: number } })?.response?.status === 402) return
+          throw error
         }
         try {
           await deployCluster({ organizationId, clusterId })
@@ -168,6 +169,10 @@ export function EnableObservabilityButton({
         loading={loading}
         onClick={() => {
           if (loading) return
+          if (!locked && !cluster) {
+            toast('error', 'Cluster unavailable', "Observe can't be turned on: the cluster could not be loaded.")
+            return
+          }
           callback?.()
           posthog.capture('observe-contact-us-clicked', { source, path: locked ? 'paywall' : 'enable' })
           if (locked) paywall.open('observe.enable')

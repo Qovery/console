@@ -134,7 +134,12 @@ function RouteComponent() {
 
   if (!hasMetrics)
     return (
-      <MonitoringTeaser organizationId={environment?.organization.id ?? ''} clusterId={environment?.cluster_id ?? ''} />
+      <MonitoringTeaser
+        key={environment?.organization.id}
+        organizationId={environment?.organization.id ?? ''}
+        clusterId={environment?.cluster_id ?? ''}
+        observeOn={cluster?.metrics_parameters?.enabled === true}
+      />
     )
 
   if (managedDatabaseEngine && hasMetrics && isManagedDatabase(service)) {
@@ -170,10 +175,30 @@ function RouteComponent() {
   )
 }
 
-function MonitoringTeaser({ organizationId, clusterId }: { organizationId: string; clusterId: string }) {
+function MonitoringTeaser({
+  organizationId,
+  clusterId,
+  observeOn,
+}: {
+  organizationId: string
+  clusterId: string
+  observeOn: boolean
+}) {
   const { showChat } = useSupportChat()
   const client = usePricingClient()
   const paywall = useBillingPaywall(organizationId, { actions: ['observe.enable'] })
+
+  if (observeOn) {
+    return (
+      <div className="px-10 py-7">
+        <EmptyState
+          title="Observe is on for this cluster"
+          description="This service doesn't report Observe metrics yet."
+          icon="circle-question"
+        />
+      </div>
+    )
+  }
 
   if (paywall.pending) {
     return (
