@@ -133,7 +133,7 @@ export function PlanChangeFlow({
   // The plans on screen are for another currency than the one chosen: their prices are still loading.
   const stale = !!options && (currency ?? accountCurrency) !== cur
   // The other currencies pricing-api offers this organization (none from older versions).
-  const currencies = (options?.currencies ?? []).filter((o) => o.mode !== 'unavailable')
+  const currencies = (options?.currencies ?? []).filter((o) => o.mode !== 'current' && o.mode !== 'unavailable')
   const currencyOption = cur !== accountCurrency ? options?.currency_option : undefined
   const switching = currencyOption?.mode === 'now'
   const askOnly = currencyOption?.mode === 'request' || currencyOption?.mode === 'requested'
