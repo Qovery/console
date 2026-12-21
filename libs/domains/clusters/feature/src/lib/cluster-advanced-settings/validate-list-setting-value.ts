@@ -1,4 +1,4 @@
-const CIDR_EXAMPLE = '["10.0.0.0/8"]'
+const CIDR_EXAMPLE = '["192.0.2.0/24"]'
 const DEFAULT_EXAMPLE = '["value"]'
 
 const LIST_SETTING_EXAMPLES: Record<string, string> = {

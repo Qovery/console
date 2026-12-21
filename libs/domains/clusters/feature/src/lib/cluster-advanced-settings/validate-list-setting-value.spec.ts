@@ -20,14 +20,14 @@ describe('validateListSettingValue', () => {
 
 describe('listSettingValueError', () => {
   it.each([
-    ['network.isolation.allowed_cidrs', '["10.0.0.0/8"]'],
-    ['database.postgresql.allowed_cidrs', '["10.0.0.0/8"]'],
-    ['database.mysql.allowed_cidrs', '["10.0.0.0/8"]'],
-    ['database.mongodb.allowed_cidrs', '["10.0.0.0/8"]'],
-    ['database.redis.allowed_cidrs', '["10.0.0.0/8"]'],
-    ['k8s.api.allowed_public_access_cidrs', '["10.0.0.0/8"]'],
-    ['aws.eks.alb_controller.load_balancer_source_ranges', '["10.0.0.0/8"]'],
-    ['envoy.client_ip_detection.x_forwarded_for.trusted_cidrs', '["10.0.0.0/8"]'],
+    ['network.isolation.allowed_cidrs', '["192.0.2.0/24"]'],
+    ['database.postgresql.allowed_cidrs', '["192.0.2.0/24"]'],
+    ['database.mysql.allowed_cidrs', '["192.0.2.0/24"]'],
+    ['database.mongodb.allowed_cidrs', '["192.0.2.0/24"]'],
+    ['database.redis.allowed_cidrs', '["192.0.2.0/24"]'],
+    ['k8s.api.allowed_public_access_cidrs', '["192.0.2.0/24"]'],
+    ['aws.eks.alb_controller.load_balancer_source_ranges', '["192.0.2.0/24"]'],
+    ['envoy.client_ip_detection.x_forwarded_for.trusted_cidrs', '["192.0.2.0/24"]'],
     ['network.isolation.allowed_namespaces', '["monitoring"]'],
     ['aws.cloudwatch.eks_logs_types', '["api", "audit"]'],
     ['aws.eks.node_iam_policy_arns', '["arn:aws:iam::123456789012:policy/example"]'],

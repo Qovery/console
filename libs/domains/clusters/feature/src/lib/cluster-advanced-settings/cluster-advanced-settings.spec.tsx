@@ -445,12 +445,12 @@ describe('ClusterAdvancedSettings', () => {
 
       const warningIcon = await screen.findByTestId('warning-icon-left')
       await userEvent.hover(warningIcon)
-      expect(await screen.findAllByText('Enter a JSON list, for example ["10.0.0.0/8"].')).not.toHaveLength(0)
+      expect(await screen.findAllByText('Enter a JSON list, for example ["192.0.2.0/24"].')).not.toHaveLength(0)
       expect(screen.getByTestId('submit-button')).toBeDisabled()
     })
 
     it.each([
-      ['database.postgresql.allowed_cidrs', '["10.0.0.0/8"]'],
+      ['database.postgresql.allowed_cidrs', '["192.0.2.0/24"]'],
       ['network.isolation.allowed_namespaces', '["monitoring"]'],
     ])('should give %s its own example', async (key, example) => {
       const { userEvent, container } = renderListSettings()
@@ -472,7 +472,7 @@ describe('ClusterAdvancedSettings', () => {
       await setValue(userEvent, textarea, '10.0.0.0/8')
 
       const invalidTextbox = await screen.findByRole('textbox', {
-        description: 'Enter a JSON list, for example ["10.0.0.0/8"].',
+        description: 'Enter a JSON list, for example ["192.0.2.0/24"].',
       })
       expect(invalidTextbox).toBe(textarea)
       expect(invalidTextbox).toHaveAttribute('aria-invalid', 'true')
