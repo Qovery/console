@@ -263,6 +263,7 @@ describe('SettingsNetwork', () => {
 
     expect(screen.getByText(/services couldn't be loaded, so these settings can't be edited/)).toBeInTheDocument()
     expect(screen.getByText('Isolation is requested.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Open ports', level: 3 })).toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'Open ports' })).toHaveTextContent(/^8443\/TCP$/)
     expect(screen.queryByRole('switch', { name: 'Isolate this environment' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
@@ -420,7 +421,7 @@ describe('SettingsNetwork form', () => {
     await userEvent.click(toggle())
     expect(screen.getByText('Open ports')).toBeInTheDocument()
     expect(
-      screen.getByText(/not the rest of the environment. It accepts connections from every pod of the cluster/)
+      screen.getByText(/not to the rest of the environment. It accepts connections from every pod of the cluster/)
     ).toBeInTheDocument()
     await userEvent.click(save())
 
@@ -442,6 +443,18 @@ describe('SettingsNetwork form', () => {
     await act(() => openModalConfirmation.mock.calls[0][0].action())
 
     expect(sentPayload()).toEqual({ name: 'staging', mode: 'STAGING', isolated: false })
+  })
+
+  it('adds the first open port from the empty state', async () => {
+    const { userEvent } = setup({ env: isolatedEnvironment({ isolation_open_ports: [] }), services: [webhook] })
+
+    expect(screen.getByText('No open ports')).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Service' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Add port' }))
+
+    expect(screen.getAllByRole('combobox', { name: 'Service' })).toHaveLength(1)
+    expect(screen.getByPlaceholderText('Container port')).toBeInTheDocument()
+    expect(screen.queryByText('No open ports')).not.toBeInTheDocument()
   })
 
   it('sends an empty list only when the person removed every open port', async () => {

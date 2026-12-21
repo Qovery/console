@@ -94,10 +94,10 @@ function OpenPortsEditor({ services }: { services: AnyService[] }) {
         </Callout.Icon>
         <Callout.Text>
           <Callout.TextDescription>
-            An open port opens one container port of one service, not the rest of the environment. It accepts
-            connections from every pod of the cluster and from any address that can reach the service's pods, not only
-            from the caller you have in mind. Use TLS and check the caller on that port. For an agent that runs on the
-            cluster, such as monitoring, ask a cluster admin to allow its namespace instead.
+            An open port lets in connections to one container port of one service, not to the rest of the environment.
+            It accepts connections from every pod of the cluster and from any address that can reach the service's pods,
+            not only from the caller you have in mind. Use TLS and check the caller on that port. For an agent that runs
+            on the cluster, such as monitoring, ask a cluster admin to allow its namespace instead.
           </Callout.TextDescription>
         </Callout.Text>
       </Callout.Root>
@@ -195,6 +195,7 @@ function OpenPortsEditor({ services }: { services: AnyService[] }) {
                           id={`open-port-${field.id}`}
                           name={portField.name}
                           label="Container port"
+                          placeholder="Container port"
                           value={portField.value}
                           onChange={(event) => {
                             portField.onChange(event.currentTarget.value)
