@@ -9,7 +9,7 @@ export interface UseNetworkIsolationStatusProps {
   environmentId: string
 }
 
-export const isEnvironmentDeploymentRunning = (state?: StateEnum) =>
+const isEnvironmentDeploymentRunning = (state?: StateEnum) =>
   state !== undefined && (isCancelBuildAvailable(state) || state === 'QUEUED' || state === 'CANCELING')
 
 export function useNetworkIsolationStatus({ environmentId }: UseNetworkIsolationStatusProps) {
@@ -31,7 +31,8 @@ export function useNetworkIsolationStatus({ environmentId }: UseNetworkIsolation
     wasDeploymentRunning.current = isDeploymentRunning
   }, [isDeploymentRunning, refetch])
 
-  return query
+  // eslint-disable-next-line @tanstack/query/no-rest-destructuring -- the caller gets the whole query
+  return { ...query, isDeploymentRunning }
 }
 
 export default useNetworkIsolationStatus

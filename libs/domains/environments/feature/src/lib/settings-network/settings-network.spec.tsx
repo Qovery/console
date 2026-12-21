@@ -7,10 +7,9 @@ import {
 } from 'qovery-typescript-axios'
 import * as clustersDomain from '@qovery/domains/clusters/feature'
 import { type AnyService } from '@qovery/domains/services/data-access'
-import * as servicesDomain from '@qovery/domains/services/feature'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import * as useDeployEnvironmentImport from '../hooks/use-deploy-environment/use-deploy-environment'
-import * as useDeploymentStatusImport from '../hooks/use-deployment-status/use-deployment-status'
+import * as useEnvironmentServicesImport from '../hooks/use-environment-services/use-environment-services'
 import * as useEnvironmentImport from '../hooks/use-environment/use-environment'
 import * as useNetworkIsolationStatusImport from '../hooks/use-network-isolation-status/use-network-isolation-status'
 import { SettingsNetwork } from './settings-network'
@@ -36,20 +35,26 @@ type StatusQuery = Partial<{
   isDeploymentRunning: boolean
 }>
 
+type ListQuery<T> = Partial<{ data: T[]; isLoading: boolean; isError: boolean }>
+
 const deployEnvironment = jest.fn()
 
 function setup({
   env = environment(),
   environmentLoading = false,
   clusters = [cluster()],
+  clustersQuery = {},
   status = { data: { isolated: true, state: 'APPLIED', reason: null } },
   services = [],
+  servicesQuery = {},
 }: {
   env?: Environment
   environmentLoading?: boolean
   clusters?: Cluster[]
+  clustersQuery?: ListQuery<Cluster>
   status?: StatusQuery
   services?: AnyService[]
+  servicesQuery?: ListQuery<AnyService>
 } = {}) {
   jest.spyOn(useEnvironmentImport, 'useEnvironment').mockReturnValue({
     data: environmentLoading ? undefined : env,
@@ -58,19 +63,21 @@ function setup({
   jest.spyOn(clustersDomain, 'useClusters').mockReturnValue({
     data: clusters,
     isLoading: false,
+    isError: false,
+    ...clustersQuery,
   } as ReturnType<typeof clustersDomain.useClusters>)
-  jest.spyOn(servicesDomain, 'useServices').mockReturnValue({
+  jest.spyOn(useEnvironmentServicesImport, 'useEnvironmentServices').mockReturnValue({
     data: services,
-  } as unknown as ReturnType<typeof servicesDomain.useServices>)
-  const { isDeploymentRunning, ...statusQuery } = status
+    isLoading: false,
+    isError: false,
+    ...servicesQuery,
+  } as unknown as ReturnType<typeof useEnvironmentServicesImport.useEnvironmentServices>)
   jest.spyOn(useNetworkIsolationStatusImport, 'useNetworkIsolationStatus').mockReturnValue({
     isLoading: false,
     isError: false,
-    ...statusQuery,
+    isDeploymentRunning: false,
+    ...status,
   } as unknown as ReturnType<typeof useNetworkIsolationStatusImport.useNetworkIsolationStatus>)
-  jest.spyOn(useDeploymentStatusImport, 'useDeploymentStatus').mockReturnValue({
-    data: { state: isDeploymentRunning ? 'DEPLOYING' : 'DEPLOYED' },
-  } as ReturnType<typeof useDeploymentStatusImport.useDeploymentStatus>)
   jest.spyOn(useDeployEnvironmentImport, 'useDeployEnvironment').mockReturnValue({
     mutate: deployEnvironment,
     isLoading: false,
@@ -180,6 +187,28 @@ describe('SettingsNetwork', () => {
     expect(ports).toHaveTextContent('Service not found · 53/UDP')
   })
 
+  const isolatedWithPorts = () =>
+    environment({
+      isolated: true,
+      isolation_open_ports: [{ service_id: 'service-1', port: 8443, protocol: 'TCP' }],
+    })
+
+  it('shows a skeleton for the open ports while the services load', () => {
+    setup({ env: isolatedWithPorts(), servicesQuery: { data: undefined, isLoading: true } })
+
+    expect(screen.getByText('Open ports')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Open ports' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Service not found/)).not.toBeInTheDocument()
+  })
+
+  it('lists the open ports without a service name when the services read fails', () => {
+    setup({ env: isolatedWithPorts(), servicesQuery: { data: undefined, isError: true } })
+
+    const ports = screen.getByRole('list', { name: 'Open ports' })
+    expect(ports).toHaveTextContent(/^8443\/TCP$/)
+    expect(screen.queryByText(/Service not found/)).not.toBeInTheDocument()
+  })
+
   it("says isolation isn't requested and lists no ports when there are none", () => {
     setup({
       env: environment({ isolated: false, isolation_open_ports: [] }),
@@ -201,6 +230,25 @@ describe('SettingsNetwork', () => {
     expect(screen.getByText(UNSUPPORTED_LINE)).toBeInTheDocument()
     expect(screen.queryByText('Isolation status')).not.toBeInTheDocument()
     expect(screen.queryByText("Isolation isn't requested.")).not.toBeInTheDocument()
+  })
+
+  it('shows a skeleton, neither the status nor the unavailable line, while the clusters load', () => {
+    setup({ env: environment({ isolated: false }), clustersQuery: { data: undefined, isLoading: true } })
+
+    expect(screen.queryByText('Isolation status')).not.toBeInTheDocument()
+    expect(screen.queryByText(UNSUPPORTED_LINE)).not.toBeInTheDocument()
+  })
+
+  it("shows the API's status, not the unavailable line, when the clusters read fails", () => {
+    setup({
+      env: environment({ isolated: false }),
+      clustersQuery: { data: undefined, isError: true },
+      status: { data: { isolated: false, state: 'NOT_APPLIED', reason: 'ISOLATION_OFF' } },
+    })
+
+    expect(screen.getByText('Isolation status')).toBeInTheDocument()
+    expect(screen.getByText('Off')).toBeInTheDocument()
+    expect(screen.queryByText(UNSUPPORTED_LINE)).not.toBeInTheDocument()
   })
 
   it('keeps the status on an unsupported cluster when isolation is stored on', () => {

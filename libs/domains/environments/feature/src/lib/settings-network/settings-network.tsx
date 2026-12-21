@@ -2,24 +2,18 @@ import { useParams } from '@tanstack/react-router'
 import { type Environment } from 'qovery-typescript-axios'
 import { match } from 'ts-pattern'
 import { supportsNetworkIsolation, useClusters } from '@qovery/domains/clusters/feature'
-import { useServices } from '@qovery/domains/services/feature'
 import { SettingsHeading } from '@qovery/shared/console-shared'
 import { Badge, BlockContent, Button, Callout, Icon, Link, LoaderSpinner, Section, Skeleton } from '@qovery/shared/ui'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
 import { useDeployEnvironment } from '../hooks/use-deploy-environment/use-deploy-environment'
-import { useDeploymentStatus } from '../hooks/use-deployment-status/use-deployment-status'
+import { useEnvironmentServices } from '../hooks/use-environment-services/use-environment-services'
 import { useEnvironment } from '../hooks/use-environment/use-environment'
-import {
-  isEnvironmentDeploymentRunning,
-  useNetworkIsolationStatus,
-} from '../hooks/use-network-isolation-status/use-network-isolation-status'
+import { useNetworkIsolationStatus } from '../hooks/use-network-isolation-status/use-network-isolation-status'
 import { type NetworkIsolationStatusAction, getNetworkIsolationStatusCopy } from './network-isolation-status-copy'
 
 function NetworkIsolationStatus({ environment }: { environment: Environment }) {
   const { organizationId = '', projectId = '', environmentId = '' } = useParams({ strict: false })
-  const { data: status, isLoading, isError } = useNetworkIsolationStatus({ environmentId })
-  const { data: deploymentStatus } = useDeploymentStatus({ environmentId })
-  const isDeploymentRunning = isEnvironmentDeploymentRunning(deploymentStatus?.state)
+  const { data: status, isLoading, isError, isDeploymentRunning } = useNetworkIsolationStatus({ environmentId })
   const { mutate: deployEnvironment, isLoading: isDeploying } = useDeployEnvironment({
     organizationId,
     projectId,
@@ -92,7 +86,7 @@ function NetworkIsolationStatus({ environment }: { environment: Environment }) {
       .exhaustive()
 
   return (
-    <div className="flex flex-col items-start gap-3">
+    <div className="flex flex-col items-start gap-3" role="status">
       <div className="flex flex-col items-start gap-2">
         <Badge color={copy.badgeColor} className="font-medium">
           {copy.badgeLabel}
@@ -119,7 +113,7 @@ function NetworkIsolationStatus({ environment }: { environment: Environment }) {
               <Callout.Text>{copy.callout.text}</Callout.Text>
             </Callout.Root>
           )}
-          {copy.actions.length > 0 && <div className="flex gap-2">{copy.actions.map(renderAction)}</div>}
+          {copy.actions.length > 0 && <div className="flex flex-wrap gap-2">{copy.actions.map(renderAction)}</div>}
         </>
       )}
     </div>
@@ -127,8 +121,17 @@ function NetworkIsolationStatus({ environment }: { environment: Environment }) {
 }
 
 function RequestedIsolation({ environment }: { environment: Environment }) {
-  const { data: services = [] } = useServices({ environmentId: environment.id })
+  const {
+    data: services,
+    isLoading: isServicesLoading,
+    isError: isServicesError,
+  } = useEnvironmentServices({ environmentId: environment.id })
   const openPorts = environment.isolation_open_ports ?? []
+
+  const serviceName = (serviceId: string) => {
+    if (isServicesError || !services) return undefined
+    return services.find(({ id }) => id === serviceId)?.name ?? 'Service not found'
+  }
 
   return (
     <div className="flex flex-col gap-3 text-sm">
@@ -136,13 +139,21 @@ function RequestedIsolation({ environment }: { environment: Environment }) {
       {openPorts.length > 0 && (
         <div className="flex flex-col gap-1">
           <p className="font-medium text-neutral">Open ports</p>
-          <ul className="flex flex-col gap-1 text-neutral-subtle" aria-label="Open ports">
-            {openPorts.map(({ service_id, port, protocol }) => (
-              <li key={`${service_id}-${port}-${protocol}`}>
-                {services.find(({ id }) => id === service_id)?.name ?? 'Service not found'} · {port}/{protocol}
-              </li>
-            ))}
-          </ul>
+          {isServicesLoading ? (
+            <Skeleton width={200} height={20} />
+          ) : (
+            <ul className="flex flex-col gap-1 text-neutral-subtle" aria-label="Open ports">
+              {openPorts.map(({ service_id, port, protocol }) => {
+                const name = serviceName(service_id)
+                return (
+                  <li key={`${service_id}-${port}-${protocol}`}>
+                    {name ? `${name} · ` : ''}
+                    {port}/{protocol}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
         </div>
       )}
     </div>

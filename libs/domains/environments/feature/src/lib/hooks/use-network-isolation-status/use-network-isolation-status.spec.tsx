@@ -9,7 +9,7 @@ import {
 import { type PropsWithChildren } from 'react'
 import { renderHook, waitFor } from '@qovery/shared/util-tests'
 import * as useDeploymentStatusImport from '../use-deployment-status/use-deployment-status'
-import { isEnvironmentDeploymentRunning, useNetworkIsolationStatus } from './use-network-isolation-status'
+import { useNetworkIsolationStatus } from './use-network-isolation-status'
 
 const mockDeploymentState = (state?: StateEnum) =>
   jest
@@ -69,18 +69,24 @@ describe('useNetworkIsolationStatus', () => {
   })
 })
 
-describe('isEnvironmentDeploymentRunning', () => {
+describe('isDeploymentRunning', () => {
   it.each<StateEnum>(['QUEUED', 'DEPLOYMENT_QUEUED', 'BUILDING', 'DEPLOYING', 'RESTARTING', 'STOPPING', 'CANCELING'])(
-    'says %s is running',
+    'says a deployment runs in %s',
     (state) => {
-      expect(isEnvironmentDeploymentRunning(state)).toBe(true)
+      mockDeploymentState(state)
+      const { result } = renderStatusHook()
+
+      expect(result.current.isDeploymentRunning).toBe(true)
     }
   )
 
   it.each<StateEnum | undefined>(['DEPLOYED', 'RESTARTED', 'STOPPED', 'DEPLOYMENT_ERROR', 'CANCELED', undefined])(
-    'says %s is not running',
+    'says no deployment runs in %s',
     (state) => {
-      expect(isEnvironmentDeploymentRunning(state)).toBe(false)
+      mockDeploymentState(state)
+      const { result } = renderStatusHook()
+
+      expect(result.current.isDeploymentRunning).toBe(false)
     }
   )
 })
