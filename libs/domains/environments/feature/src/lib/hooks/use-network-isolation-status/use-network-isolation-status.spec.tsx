@@ -104,15 +104,24 @@ describe('useNetworkIsolationStatus', () => {
 })
 
 describe('isDeploymentRunning', () => {
-  it.each<StateEnum>(['QUEUED', 'DEPLOYMENT_QUEUED', 'BUILDING', 'DEPLOYING', 'RESTARTING', 'STOPPING', 'CANCELING'])(
-    'says a deployment runs in %s',
-    (state) => {
-      mockDeploymentState(state)
-      const { result } = renderStatusHook()
+  it.each<StateEnum>([
+    'QUEUED',
+    'DEPLOYMENT_QUEUED',
+    'RESTART_QUEUED',
+    'STOP_QUEUED',
+    'DELETE_QUEUED',
+    'BUILDING',
+    'DEPLOYING',
+    'RESTARTING',
+    'STOPPING',
+    'DELETING',
+    'CANCELING',
+  ])('says a deployment runs in %s', (state) => {
+    mockDeploymentState(state)
+    const { result } = renderStatusHook()
 
-      expect(result.current.isDeploymentRunning).toBe(true)
-    }
-  )
+    expect(result.current.isDeploymentRunning).toBe(true)
+  })
 
   it.each<StateEnum | undefined>(['DEPLOYED', 'RESTARTED', 'STOPPED', 'DEPLOYMENT_ERROR', 'CANCELED', undefined])(
     'says no deployment runs in %s',

@@ -1,15 +1,38 @@
 import { useParams } from '@tanstack/react-router'
 import { type Environment } from 'qovery-typescript-axios'
+import { type PropsWithChildren } from 'react'
 import { match } from 'ts-pattern'
 import { supportsNetworkIsolation, useClusters } from '@qovery/domains/clusters/feature'
 import { SettingsHeading } from '@qovery/shared/console-shared'
-import { Badge, BlockContent, Button, Callout, Icon, Link, LoaderSpinner, Section, Skeleton } from '@qovery/shared/ui'
+import {
+  Badge,
+  BlockContent,
+  Button,
+  Callout,
+  Heading,
+  Icon,
+  Link,
+  LoaderSpinner,
+  Section,
+  Skeleton,
+} from '@qovery/shared/ui'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
 import { useDeployEnvironment } from '../hooks/use-deploy-environment/use-deploy-environment'
 import { useEnvironmentServices } from '../hooks/use-environment-services/use-environment-services'
 import { useEnvironment } from '../hooks/use-environment/use-environment'
 import { useNetworkIsolationStatus } from '../hooks/use-network-isolation-status/use-network-isolation-status'
 import { type NetworkIsolationStatusAction, getNetworkIsolationStatusCopy } from './network-isolation-status-copy'
+
+function UnavailableCallout({ children }: PropsWithChildren) {
+  return (
+    <Callout.Root color="neutral">
+      <Callout.Icon>
+        <Icon iconName="circle-info" iconStyle="regular" />
+      </Callout.Icon>
+      <Callout.Text>{children}</Callout.Text>
+    </Callout.Root>
+  )
+}
 
 function NetworkIsolationStatus({ environment }: { environment: Environment }) {
   const { organizationId = '', projectId = '', environmentId = '' } = useParams({ strict: false })
@@ -27,14 +50,7 @@ function NetworkIsolationStatus({ environment }: { environment: Environment }) {
   })
 
   if (isError) {
-    return (
-      <Callout.Root color="neutral">
-        <Callout.Icon>
-          <Icon iconName="circle-info" iconStyle="regular" />
-        </Callout.Icon>
-        <Callout.Text>Status unavailable. Reload the page to try again.</Callout.Text>
-      </Callout.Root>
-    )
+    return <UnavailableCallout>Status unavailable. Reload the page to try again.</UnavailableCallout>
   }
 
   if (isLoading || isRefreshingAfterDeployment || !status) {
@@ -144,7 +160,7 @@ function RequestedIsolation({ environment }: { environment: Environment }) {
       <p className="text-neutral">{environment.isolated ? 'Isolation is requested.' : "Isolation isn't requested."}</p>
       {openPorts.length > 0 && (
         <div className="flex flex-col gap-1">
-          <p className="font-medium text-neutral">Open ports</p>
+          <Heading level={3}>Open ports</Heading>
           {isServicesLoading ? (
             <div data-testid="open-ports-loading">
               <Skeleton width={200} height={20} />
@@ -182,7 +198,7 @@ function SettingsNetworkContent() {
   }
 
   if (!environment) {
-    return null
+    return <UnavailableCallout>Environment unavailable. Reload the page to try again.</UnavailableCallout>
   }
 
   const cluster = clusters?.find(({ id }) => id === environment.cluster_id)

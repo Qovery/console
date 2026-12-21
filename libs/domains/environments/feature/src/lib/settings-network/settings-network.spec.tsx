@@ -43,6 +43,7 @@ const deployEnvironment = jest.fn()
 function setup({
   env = environment(),
   environmentLoading = false,
+  environmentError = false,
   clusters = [cluster()],
   clustersQuery = {},
   status = { data: { isolated: true, state: 'APPLIED', reason: null } },
@@ -51,6 +52,7 @@ function setup({
 }: {
   env?: Environment
   environmentLoading?: boolean
+  environmentError?: boolean
   clusters?: Cluster[]
   clustersQuery?: ListQuery<Cluster>
   status?: StatusQuery
@@ -58,8 +60,9 @@ function setup({
   servicesQuery?: ListQuery<AnyService>
 } = {}) {
   jest.spyOn(useEnvironmentImport, 'useEnvironment').mockReturnValue({
-    data: environmentLoading ? undefined : env,
+    data: environmentLoading || environmentError ? undefined : env,
     isLoading: environmentLoading,
+    isError: environmentError,
   } as ReturnType<typeof useEnvironmentImport.useEnvironment>)
   jest.spyOn(clustersDomain, 'useClusters').mockReturnValue({
     data: clusters,
@@ -99,6 +102,13 @@ describe('SettingsNetwork', () => {
 
     expect(screen.getByTestId('settings-network-loading')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Network' })).toBeInTheDocument()
+    expect(screen.queryByText('Isolation status')).not.toBeInTheDocument()
+  })
+
+  it('says the environment is unavailable when its read fails', () => {
+    setup({ environmentError: true })
+
+    expect(screen.getByText('Environment unavailable. Reload the page to try again.')).toBeInTheDocument()
     expect(screen.queryByText('Isolation status')).not.toBeInTheDocument()
   })
 
@@ -208,7 +218,7 @@ describe('SettingsNetwork', () => {
   it('shows a skeleton for the open ports while the services load', () => {
     setup({ env: isolatedWithPorts(), servicesQuery: { data: undefined, isLoading: true } })
 
-    expect(screen.getByText('Open ports')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Open ports' })).toBeInTheDocument()
     expect(screen.getByTestId('open-ports-loading')).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Open ports' })).not.toBeInTheDocument()
     expect(screen.queryByText(/Service not found/)).not.toBeInTheDocument()
