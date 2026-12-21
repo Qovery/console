@@ -9,7 +9,7 @@ import {
 import { type PropsWithChildren } from 'react'
 import { act, renderHook, waitFor } from '@qovery/shared/util-tests'
 import * as useDeploymentStatusImport from '../use-deployment-status/use-deployment-status'
-import { useNetworkIsolationStatus } from './use-network-isolation-status'
+import { settleDeploymentEnd, useNetworkIsolationStatus } from './use-network-isolation-status'
 
 type StatusResponse = AxiosResponse<EnvironmentNetworkIsolationStatusResponse>
 
@@ -260,4 +260,32 @@ describe('isDeploymentRunning', () => {
       expect(result.current.isDeploymentRunning).toBe(false)
     }
   )
+})
+
+describe('settleDeploymentEnd', () => {
+  it('settles the deployment end of the environment it was read for', () => {
+    expect(settleDeploymentEnd({ environmentId: 'environment-id', ended: 2, settled: 1 }, 'environment-id', 2)).toEqual(
+      {
+        environmentId: 'environment-id',
+        ended: 2,
+        settled: 2,
+      }
+    )
+  })
+
+  it('never lowers what is already settled', () => {
+    expect(settleDeploymentEnd({ environmentId: 'environment-id', ended: 3, settled: 3 }, 'environment-id', 2)).toEqual(
+      {
+        environmentId: 'environment-id',
+        ended: 3,
+        settled: 3,
+      }
+    )
+  })
+
+  it("leaves another environment's state as it is", () => {
+    const otherEnvironment = { environmentId: 'other-environment-id', ended: 0, settled: 0 }
+
+    expect(settleDeploymentEnd(otherEnvironment, 'environment-id', 1)).toBe(otherEnvironment)
+  })
 })

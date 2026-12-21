@@ -12,6 +12,16 @@ export interface UseNetworkIsolationStatusProps {
 const isEnvironmentDeploymentRunning = (state?: StateEnum) =>
   state !== undefined && (isCancelBuildAvailable(state) || state === 'QUEUED' || state === 'CANCELING')
 
+export interface DeploymentEnds {
+  environmentId: string
+  ended: number
+  settled: number
+}
+
+// A read can settle after a switch, before its effect's cleanup: it counts only for its own environment.
+export const settleDeploymentEnd = (ends: DeploymentEnds, environmentId: string, ended: number): DeploymentEnds =>
+  ends.environmentId === environmentId ? { ...ends, settled: Math.max(ends.settled, ended) } : ends
+
 export function useNetworkIsolationStatus({ environmentId }: UseNetworkIsolationStatusProps) {
   const { data: deploymentStatus } = useDeploymentStatus({ environmentId })
   const isDeploymentRunning = isEnvironmentDeploymentRunning(deploymentStatus?.state)
@@ -26,7 +36,7 @@ export function useNetworkIsolationStatus({ environmentId }: UseNetworkIsolation
   // so the cached status is held back from the render where a deployment ends until the read after the latest end
   // settles. Counting the ends keeps a second end, while the first read is pending, from being lost.
   const [wasDeploymentRunning, setWasDeploymentRunning] = useState(isDeploymentRunning)
-  const [deploymentEnds, setDeploymentEnds] = useState({ environmentId, ended: 0, settled: 0 })
+  const [deploymentEnds, setDeploymentEnds] = useState<DeploymentEnds>({ environmentId, ended: 0, settled: 0 })
   if (deploymentEnds.environmentId !== environmentId) {
     setDeploymentEnds({ environmentId, ended: 0, settled: 0 })
     setWasDeploymentRunning(isDeploymentRunning)
@@ -50,7 +60,7 @@ export function useNetworkIsolationStatus({ environmentId }: UseNetworkIsolation
       .then(() => (isCurrent ? refetch() : undefined))
       .finally(() => {
         if (isCurrent) {
-          setDeploymentEnds((ends) => ({ ...ends, settled: Math.max(ends.settled, ended) }))
+          setDeploymentEnds((ends) => settleDeploymentEnd(ends, environmentId, ended))
         }
       })
     return () => {
