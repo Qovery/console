@@ -11,6 +11,14 @@ import { act, renderHook, waitFor } from '@qovery/shared/util-tests'
 import * as useDeploymentStatusImport from '../use-deployment-status/use-deployment-status'
 import { useNetworkIsolationStatus } from './use-network-isolation-status'
 
+type StatusResponse = AxiosResponse<EnvironmentNetworkIsolationStatusResponse>
+
+const pending = () => {
+  let resolve: (response: StatusResponse) => void = () => undefined
+  const promise = new Promise<StatusResponse>((settle) => (resolve = settle))
+  return { promise, resolve }
+}
+
 const mockDeploymentState = (state?: StateEnum) =>
   jest
     .spyOn(useDeploymentStatusImport, 'useDeploymentStatus')
@@ -18,12 +26,15 @@ const mockDeploymentState = (state?: StateEnum) =>
       typeof useDeploymentStatusImport.useDeploymentStatus
     >)
 
-function renderStatusHook() {
+function renderStatusHook({ firstRead }: { firstRead?: Promise<StatusResponse> } = {}) {
   const getStatus = jest
     .spyOn(EnvironmentMainCallsApi.prototype, 'getEnvironmentNetworkIsolationStatus')
     .mockResolvedValue({
       data: { isolated: true, state: 'APPLIED', reason: null },
-    } as AxiosResponse<EnvironmentNetworkIsolationStatusResponse>)
+    } as StatusResponse)
+  if (firstRead) {
+    getStatus.mockReturnValueOnce(firstRead)
+  }
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const wrapper = ({ children }: PropsWithChildren) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -80,12 +91,6 @@ describe('useNetworkIsolationStatus', () => {
   })
 
   it('holds the cached status back until the read after the latest of two deployment ends settles', async () => {
-    type StatusResponse = AxiosResponse<EnvironmentNetworkIsolationStatusResponse>
-    const pending = () => {
-      let resolve: (response: StatusResponse) => void = () => undefined
-      const promise = new Promise<StatusResponse>((settle) => (resolve = settle))
-      return { promise, resolve }
-    }
     mockDeploymentState('DEPLOYING')
     const { result, rerender, getStatus } = renderStatusHook()
     await waitFor(() => expect(result.current.data).toBeDefined())
@@ -111,6 +116,32 @@ describe('useNetworkIsolationStatus', () => {
     expect(result.current.isRefreshingAfterDeployment).toBe(true)
 
     secondRead.resolve({
+      data: { isolated: true, state: 'PENDING_REDEPLOY', reason: 'SETTINGS_CHANGED' },
+    } as StatusResponse)
+    await waitFor(() => expect(result.current.isRefreshingAfterDeployment).toBe(false))
+    expect(result.current.data).toEqual({ isolated: true, state: 'PENDING_REDEPLOY', reason: 'SETTINGS_CHANGED' })
+  })
+
+  it('drops a first read still in flight when the deployment ends, for the read after it', async () => {
+    const firstRead = pending()
+    const readAfterDeployment = pending()
+    mockDeploymentState('DEPLOYING')
+    const { result, rerender, getStatus } = renderStatusHook({ firstRead: firstRead.promise })
+    await waitFor(() => expect(getStatus).toHaveBeenCalledTimes(1))
+
+    getStatus.mockReturnValueOnce(readAfterDeployment.promise)
+    mockDeploymentState('DEPLOYED')
+    rerender()
+    await waitFor(() => expect(getStatus).toHaveBeenCalledTimes(2))
+
+    await act(async () => {
+      firstRead.resolve({ data: { isolated: true, state: 'APPLIED', reason: null } } as StatusResponse)
+      await firstRead.promise
+    })
+    expect(result.current.data).toBeUndefined()
+    expect(result.current.isRefreshingAfterDeployment).toBe(true)
+
+    readAfterDeployment.resolve({
       data: { isolated: true, state: 'PENDING_REDEPLOY', reason: 'SETTINGS_CHANGED' },
     } as StatusResponse)
     await waitFor(() => expect(result.current.isRefreshingAfterDeployment).toBe(false))

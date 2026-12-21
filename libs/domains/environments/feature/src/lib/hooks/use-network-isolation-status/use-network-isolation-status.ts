@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { type StateEnum } from 'qovery-typescript-axios'
 import { useEffect, useState } from 'react'
 import { isCancelBuildAvailable } from '@qovery/shared/util-js'
@@ -16,6 +16,7 @@ export function useNetworkIsolationStatus({ environmentId }: UseNetworkIsolation
   const { data: deploymentStatus } = useDeploymentStatus({ environmentId })
   const isDeploymentRunning = isEnvironmentDeploymentRunning(deploymentStatus?.state)
 
+  const queryClient = useQueryClient()
   const { data, isLoading, isError, refetch } = useQuery({
     ...queries.environments.networkIsolationStatus({ environmentId }),
     enabled: Boolean(environmentId),
@@ -36,9 +37,13 @@ export function useNetworkIsolationStatus({ environmentId }: UseNetworkIsolation
 
   useEffect(() => {
     if (deploymentEnds > 0) {
-      refetch().finally(() => setSettledDeploymentEnds((settled) => Math.max(settled, deploymentEnds)))
+      // Without cached data, refetch() joins a read in flight, which may predate the deployment's end.
+      queryClient
+        .cancelQueries({ queryKey: queries.environments.networkIsolationStatus({ environmentId }).queryKey })
+        .then(() => refetch())
+        .finally(() => setSettledDeploymentEnds((settled) => Math.max(settled, deploymentEnds)))
     }
-  }, [deploymentEnds, refetch])
+  }, [deploymentEnds, environmentId, queryClient, refetch])
 
   const isRefreshingAfterDeployment = settledDeploymentEnds < deploymentEnds
 
