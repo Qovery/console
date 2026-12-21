@@ -188,7 +188,9 @@ export function ClusterAdvancedSettings({
                                     .length === 0)
                                   ? false
                                   : 'Please enter a value.',
-                              validate: row.isList ? validateListSettingValue : undefined,
+                              validate: row.isList
+                                ? (value: string) => validateListSettingValue(row.key, value)
+                                : undefined,
                             }}
                             defaultValue=""
                             render={({ field, fieldState: { error } }) => (

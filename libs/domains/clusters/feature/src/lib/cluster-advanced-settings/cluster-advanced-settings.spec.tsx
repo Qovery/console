@@ -383,7 +383,8 @@ describe('ClusterAdvancedSettings', () => {
 
   describe('list settings', () => {
     const listSettings = {
-      'list.setting': [],
+      'database.postgresql.allowed_cidrs': [],
+      'network.isolation.allowed_namespaces': [],
       'text.setting': 'value',
     } as unknown as ClusterAdvancedSettings
 
@@ -396,10 +397,12 @@ describe('ClusterAdvancedSettings', () => {
             clusterAdvancedSettings={listSettings}
             defaultAdvancedSettings={listSettings}
             formBaseline={listSettings}
+            showNetworkIsolationSettings
           />,
           {
             defaultValues: {
-              'list.setting': '[]',
+              'database.postgresql.allowed_cidrs': '[]',
+              'network.isolation.allowed_namespaces': '[]',
               'text.setting': 'value',
             },
           }
@@ -421,7 +424,9 @@ describe('ClusterAdvancedSettings', () => {
     it.each(['[]', '["a"]', ''])('should accept %p in a list setting', async (value) => {
       const { userEvent, container } = renderListSettings()
 
-      const textarea = container.querySelector('textarea[name="list.setting"]') as HTMLTextAreaElement
+      const textarea = container.querySelector(
+        'textarea[name="database.postgresql.allowed_cidrs"]'
+      ) as HTMLTextAreaElement
       await setValue(userEvent, textarea, value)
 
       await waitFor(() => expect(textarea).toHaveValue(value))
@@ -433,7 +438,9 @@ describe('ClusterAdvancedSettings', () => {
     it('should refuse a list setting value that is not a JSON list', async () => {
       const { userEvent, container } = renderListSettings()
 
-      const textarea = container.querySelector('textarea[name="list.setting"]') as HTMLTextAreaElement
+      const textarea = container.querySelector(
+        'textarea[name="database.postgresql.allowed_cidrs"]'
+      ) as HTMLTextAreaElement
       await setValue(userEvent, textarea, '10.0.0.0/8')
 
       const warningIcon = await screen.findByTestId('warning-icon-left')
@@ -442,10 +449,26 @@ describe('ClusterAdvancedSettings', () => {
       expect(screen.getByTestId('submit-button')).toBeDisabled()
     })
 
+    it.each([
+      ['database.postgresql.allowed_cidrs', '["10.0.0.0/8"]'],
+      ['network.isolation.allowed_namespaces', '["monitoring"]'],
+    ])('should give %s its own example', async (key, example) => {
+      const { userEvent, container } = renderListSettings()
+
+      const textarea = container.querySelector(`textarea[name="${key}"]`) as HTMLTextAreaElement
+      await setValue(userEvent, textarea, 'not-a-list')
+
+      expect(await screen.findByRole('textbox', { description: `Enter a JSON list, for example ${example}.` })).toBe(
+        textarea
+      )
+    })
+
     it('should tie the list format error to the list setting for assistive technologies', async () => {
       const { userEvent, container } = renderListSettings()
 
-      const textarea = container.querySelector('textarea[name="list.setting"]') as HTMLTextAreaElement
+      const textarea = container.querySelector(
+        'textarea[name="database.postgresql.allowed_cidrs"]'
+      ) as HTMLTextAreaElement
       await setValue(userEvent, textarea, '10.0.0.0/8')
 
       const invalidTextbox = await screen.findByRole('textbox', {
