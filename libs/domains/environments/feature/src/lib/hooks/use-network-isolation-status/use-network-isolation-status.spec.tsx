@@ -169,6 +169,44 @@ describe('useNetworkIsolationStatus', () => {
     expect(result.current.isRefreshingAfterDeployment).toBe(false)
   })
 
+  it('holds the status back after a new end on an environment revisited while its old read was pending', async () => {
+    mockDeploymentState('DEPLOYING')
+    const { result, rerender, getStatus } = renderStatusHook()
+    await waitFor(() => expect(result.current.data).toBeDefined())
+
+    const oldRead = pending()
+    getStatus.mockReturnValueOnce(oldRead.promise)
+    mockDeploymentState('DEPLOYED')
+    rerender({ environmentId: 'environment-id' })
+    await waitFor(() => expect(getStatus).toHaveBeenCalledTimes(2))
+
+    rerender({ environmentId: 'other-environment-id' })
+    await waitFor(() => expect(result.current.data).toBeDefined())
+    rerender({ environmentId: 'environment-id' })
+    await act(async () => {
+      oldRead.resolve({ data: { isolated: true, state: 'APPLIED', reason: null } } as StatusResponse)
+      await oldRead.promise
+    })
+
+    const newRead = pending()
+    getStatus.mockReturnValueOnce(newRead.promise)
+    mockDeploymentState('DEPLOYING')
+    rerender({ environmentId: 'environment-id' })
+    mockDeploymentState('DEPLOYED')
+    rerender({ environmentId: 'environment-id' })
+    await waitFor(() => expect(getStatus).toHaveBeenCalledTimes(4))
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(result.current.isRefreshingAfterDeployment).toBe(true)
+
+    newRead.resolve({
+      data: { isolated: true, state: 'PENDING_REDEPLOY', reason: 'SETTINGS_CHANGED' },
+    } as StatusResponse)
+    await waitFor(() => expect(result.current.isRefreshingAfterDeployment).toBe(false))
+    expect(result.current.data).toEqual({ isolated: true, state: 'PENDING_REDEPLOY', reason: 'SETTINGS_CHANGED' })
+  })
+
   it('does not hold the status back while nothing runs', async () => {
     mockDeploymentState('DEPLOYED')
     const { result, rerender } = renderStatusHook()

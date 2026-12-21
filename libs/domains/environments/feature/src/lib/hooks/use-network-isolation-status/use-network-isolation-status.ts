@@ -39,16 +39,22 @@ export function useNetworkIsolationStatus({ environmentId }: UseNetworkIsolation
 
   const { ended, settled } = deploymentEnds
   useEffect(() => {
-    if (ended > 0) {
-      // Without cached data, refetch() joins a read in flight, which may predate the deployment's end.
-      queryClient
-        .cancelQueries({ queryKey: queries.environments.networkIsolationStatus({ environmentId }).queryKey })
-        .then(() => refetch())
-        .finally(() =>
-          setDeploymentEnds((ends) =>
-            ends.environmentId === environmentId ? { ...ends, settled: Math.max(ends.settled, ended) } : ends
-          )
-        )
+    if (ended === 0) {
+      return
+    }
+    // A later end or an environment switch supersedes this read: it must neither read again nor settle.
+    let isCurrent = true
+    // Without cached data, refetch() joins a read in flight, which may predate the deployment's end.
+    queryClient
+      .cancelQueries({ queryKey: queries.environments.networkIsolationStatus({ environmentId }).queryKey })
+      .then(() => (isCurrent ? refetch() : undefined))
+      .finally(() => {
+        if (isCurrent) {
+          setDeploymentEnds((ends) => ({ ...ends, settled: Math.max(ends.settled, ended) }))
+        }
+      })
+    return () => {
+      isCurrent = false
     }
   }, [ended, environmentId, queryClient, refetch])
 
