@@ -95,6 +95,7 @@ describe('SettingsNetwork', () => {
   it('shows a skeleton while the environment loads', () => {
     setup({ environmentLoading: true })
 
+    expect(screen.getByTestId('settings-network-loading')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Network' })).toBeInTheDocument()
     expect(screen.queryByText('Isolation status')).not.toBeInTheDocument()
   })
@@ -197,12 +198,24 @@ describe('SettingsNetwork', () => {
     setup({ env: isolatedWithPorts(), servicesQuery: { data: undefined, isLoading: true } })
 
     expect(screen.getByText('Open ports')).toBeInTheDocument()
+    expect(screen.getByTestId('open-ports-loading')).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Open ports' })).not.toBeInTheDocument()
     expect(screen.queryByText(/Service not found/)).not.toBeInTheDocument()
   })
 
   it('lists the open ports without a service name when the services read fails', () => {
     setup({ env: isolatedWithPorts(), servicesQuery: { data: undefined, isError: true } })
+
+    const ports = screen.getByRole('list', { name: 'Open ports' })
+    expect(ports).toHaveTextContent(/^8443\/TCP$/)
+    expect(screen.queryByText(/Service not found/)).not.toBeInTheDocument()
+  })
+
+  it('lists the open ports without a service name when a refetch of the services fails', () => {
+    setup({
+      env: isolatedWithPorts(),
+      servicesQuery: { data: [{ id: 'other-service', name: 'other' } as AnyService], isError: true },
+    })
 
     const ports = screen.getByRole('list', { name: 'Open ports' })
     expect(ports).toHaveTextContent(/^8443\/TCP$/)
@@ -235,6 +248,7 @@ describe('SettingsNetwork', () => {
   it('shows a skeleton, neither the status nor the unavailable line, while the clusters load', () => {
     setup({ env: environment({ isolated: false }), clustersQuery: { data: undefined, isLoading: true } })
 
+    expect(screen.getByTestId('settings-network-loading')).toBeInTheDocument()
     expect(screen.queryByText('Isolation status')).not.toBeInTheDocument()
     expect(screen.queryByText(UNSUPPORTED_LINE)).not.toBeInTheDocument()
   })

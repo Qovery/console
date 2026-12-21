@@ -16,13 +16,12 @@ export function useNetworkIsolationStatus({ environmentId }: UseNetworkIsolation
   const { data: deploymentStatus } = useDeploymentStatus({ environmentId })
   const isDeploymentRunning = isEnvironmentDeploymentRunning(deploymentStatus?.state)
 
-  const query = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     ...queries.environments.networkIsolationStatus({ environmentId }),
     enabled: Boolean(environmentId),
   })
 
   // The deployment status comes from the WebSocket: a deploy or restart that ends may have changed what is applied.
-  const { refetch } = query
   const wasDeploymentRunning = useRef(isDeploymentRunning)
   useEffect(() => {
     if (wasDeploymentRunning.current && !isDeploymentRunning) {
@@ -31,8 +30,7 @@ export function useNetworkIsolationStatus({ environmentId }: UseNetworkIsolation
     wasDeploymentRunning.current = isDeploymentRunning
   }, [isDeploymentRunning, refetch])
 
-  // eslint-disable-next-line @tanstack/query/no-rest-destructuring -- the caller gets the whole query
-  return { ...query, isDeploymentRunning }
+  return { data, isLoading, isError, refetch, isDeploymentRunning }
 }
 
 export default useNetworkIsolationStatus

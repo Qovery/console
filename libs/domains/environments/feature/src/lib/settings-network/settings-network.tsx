@@ -140,7 +140,9 @@ function RequestedIsolation({ environment }: { environment: Environment }) {
         <div className="flex flex-col gap-1">
           <p className="font-medium text-neutral">Open ports</p>
           {isServicesLoading ? (
-            <Skeleton width={200} height={20} />
+            <div data-testid="open-ports-loading">
+              <Skeleton width={200} height={20} />
+            </div>
           ) : (
             <ul className="flex flex-col gap-1 text-neutral-subtle" aria-label="Open ports">
               {openPorts.map(({ service_id, port, protocol }) => {
@@ -166,7 +168,11 @@ function SettingsNetworkContent() {
   const { data: clusters, isLoading: isClustersLoading } = useClusters({ organizationId })
 
   if (isEnvironmentLoading || isClustersLoading) {
-    return <Skeleton width="100%" height={120} />
+    return (
+      <div data-testid="settings-network-loading">
+        <Skeleton width="100%" height={120} />
+      </div>
+    )
   }
 
   if (!environment) {
