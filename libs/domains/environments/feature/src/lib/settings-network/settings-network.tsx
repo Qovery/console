@@ -1,0 +1,204 @@
+import { useParams } from '@tanstack/react-router'
+import { type Environment } from 'qovery-typescript-axios'
+import { match } from 'ts-pattern'
+import { supportsNetworkIsolation, useClusters } from '@qovery/domains/clusters/feature'
+import { useServices } from '@qovery/domains/services/feature'
+import { SettingsHeading } from '@qovery/shared/console-shared'
+import { Badge, BlockContent, Button, Callout, Icon, Link, LoaderSpinner, Section, Skeleton } from '@qovery/shared/ui'
+import { useDocumentTitle } from '@qovery/shared/util-hooks'
+import { useDeployEnvironment } from '../hooks/use-deploy-environment/use-deploy-environment'
+import { useDeploymentStatus } from '../hooks/use-deployment-status/use-deployment-status'
+import { useEnvironment } from '../hooks/use-environment/use-environment'
+import {
+  isEnvironmentDeploymentRunning,
+  useNetworkIsolationStatus,
+} from '../hooks/use-network-isolation-status/use-network-isolation-status'
+import { type NetworkIsolationStatusAction, getNetworkIsolationStatusCopy } from './network-isolation-status-copy'
+
+function NetworkIsolationStatus({ environment }: { environment: Environment }) {
+  const { organizationId = '', projectId = '', environmentId = '' } = useParams({ strict: false })
+  const { data: status, isLoading, isError } = useNetworkIsolationStatus({ environmentId })
+  const { data: deploymentStatus } = useDeploymentStatus({ environmentId })
+  const isDeploymentRunning = isEnvironmentDeploymentRunning(deploymentStatus?.state)
+  const { mutate: deployEnvironment, isLoading: isDeploying } = useDeployEnvironment({
+    organizationId,
+    projectId,
+    environmentId,
+  })
+
+  if (isError) {
+    return (
+      <Callout.Root color="neutral">
+        <Callout.Icon>
+          <Icon iconName="circle-info" iconStyle="regular" />
+        </Callout.Icon>
+        <Callout.Text>Status unavailable. Reload the page to try again.</Callout.Text>
+      </Callout.Root>
+    )
+  }
+
+  if (isLoading || !status) {
+    return (
+      <div className="flex flex-col gap-2" data-testid="network-isolation-status-loading">
+        <Skeleton width={96} height={24} />
+        <Skeleton width="100%" height={20} />
+      </div>
+    )
+  }
+
+  const copy = getNetworkIsolationStatusCopy(status)
+
+  const renderAction = (action: NetworkIsolationStatusAction) =>
+    match(action)
+      .with('REDEPLOY', 'DEPLOY', (action) => (
+        <Button
+          key={action}
+          type="button"
+          variant="outline"
+          color="neutral"
+          size="md"
+          loading={isDeploying}
+          onClick={() => deployEnvironment({ environmentId })}
+        >
+          {action === 'DEPLOY' ? 'Deploy now' : 'Redeploy now'}
+        </Button>
+      ))
+      .with('DEPLOYMENT_LOGS', (action) => (
+        <Link
+          key={action}
+          as="button"
+          variant="outline"
+          color="neutral"
+          size="md"
+          to="/organization/$organizationId/project/$projectId/environment/$environmentId/deployments"
+          params={{ organizationId, projectId, environmentId }}
+        >
+          See deployment logs
+        </Link>
+      ))
+      .with('CLUSTER_ADVANCED_SETTINGS', (action) => (
+        <Link
+          key={action}
+          as="button"
+          variant="outline"
+          color="neutral"
+          size="md"
+          to="/organization/$organizationId/cluster/$clusterId/settings/advanced-settings"
+          params={{ organizationId, clusterId: environment.cluster_id }}
+        >
+          Cluster advanced settings
+        </Link>
+      ))
+      .exhaustive()
+
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <div className="flex flex-col items-start gap-2">
+        <Badge color={copy.badgeColor} className="font-medium">
+          {copy.badgeLabel}
+        </Badge>
+        {copy.sentence && <p className="text-sm text-neutral">{copy.sentence}</p>}
+      </div>
+      {isDeploymentRunning ? (
+        <Callout.Root color="neutral" className="w-full">
+          <Callout.Icon>
+            <LoaderSpinner className="w-4" />
+          </Callout.Icon>
+          <Callout.Text>A deployment is running. The status updates when it ends.</Callout.Text>
+        </Callout.Root>
+      ) : (
+        <>
+          {copy.callout && (
+            <Callout.Root color={copy.callout.color} className="w-full">
+              <Callout.Icon>
+                <Icon
+                  iconName={copy.callout.color === 'yellow' ? 'triangle-exclamation' : 'circle-info'}
+                  iconStyle="regular"
+                />
+              </Callout.Icon>
+              <Callout.Text>{copy.callout.text}</Callout.Text>
+            </Callout.Root>
+          )}
+          {copy.actions.length > 0 && <div className="flex gap-2">{copy.actions.map(renderAction)}</div>}
+        </>
+      )}
+    </div>
+  )
+}
+
+function RequestedIsolation({ environment }: { environment: Environment }) {
+  const { data: services = [] } = useServices({ environmentId: environment.id })
+  const openPorts = environment.isolation_open_ports ?? []
+
+  return (
+    <div className="flex flex-col gap-3 text-sm">
+      <p className="text-neutral">{environment.isolated ? 'Isolation is requested.' : "Isolation isn't requested."}</p>
+      {openPorts.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <p className="font-medium text-neutral">Open ports</p>
+          <ul className="flex flex-col gap-1 text-neutral-subtle" aria-label="Open ports">
+            {openPorts.map(({ service_id, port, protocol }) => (
+              <li key={`${service_id}-${port}-${protocol}`}>
+                {services.find(({ id }) => id === service_id)?.name ?? 'Service not found'} · {port}/{protocol}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function SettingsNetworkContent() {
+  const { organizationId = '', environmentId = '' } = useParams({ strict: false })
+  const { data: environment, isLoading: isEnvironmentLoading } = useEnvironment({ environmentId })
+  const { data: clusters, isLoading: isClustersLoading } = useClusters({ organizationId })
+
+  if (isEnvironmentLoading || isClustersLoading) {
+    return <Skeleton width="100%" height={120} />
+  }
+
+  if (!environment) {
+    return null
+  }
+
+  const cluster = clusters?.find(({ id }) => id === environment.cluster_id)
+
+  if (cluster && !supportsNetworkIsolation(cluster) && !environment.isolated) {
+    return (
+      <p className="text-sm text-neutral-subtle">
+        Network isolation isn't available on this cluster kind. It works on managed AWS (EKS), Azure (AKS), Google Cloud
+        (GKE) and Scaleway (Kapsule) clusters.
+      </p>
+    )
+  }
+
+  return (
+    <>
+      <BlockContent title="Isolation status">
+        <NetworkIsolationStatus environment={environment} />
+      </BlockContent>
+      <BlockContent title="Isolation">
+        <RequestedIsolation environment={environment} />
+      </BlockContent>
+    </>
+  )
+}
+
+export function SettingsNetwork() {
+  useDocumentTitle('Environment - Network settings')
+
+  return (
+    <div className="flex w-full flex-col justify-between">
+      <Section className="px-4 pb-8 pt-6 md:px-8">
+        <SettingsHeading
+          title="Network"
+          description="Choose which connections can reach this environment's services from outside the environment."
+        />
+        <div className="max-w-content-with-navigation-left">
+          <SettingsNetworkContent />
+        </div>
+      </Section>
+    </div>
+  )
+}

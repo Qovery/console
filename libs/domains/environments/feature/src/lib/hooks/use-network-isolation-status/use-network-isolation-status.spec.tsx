@@ -1,0 +1,86 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { type AxiosResponse } from 'axios'
+import {
+  EnvironmentMainCallsApi,
+  type EnvironmentNetworkIsolationStatusResponse,
+  type EnvironmentStatus,
+  type StateEnum,
+} from 'qovery-typescript-axios'
+import { type PropsWithChildren } from 'react'
+import { renderHook, waitFor } from '@qovery/shared/util-tests'
+import * as useDeploymentStatusImport from '../use-deployment-status/use-deployment-status'
+import { isEnvironmentDeploymentRunning, useNetworkIsolationStatus } from './use-network-isolation-status'
+
+const mockDeploymentState = (state?: StateEnum) =>
+  jest
+    .spyOn(useDeploymentStatusImport, 'useDeploymentStatus')
+    .mockReturnValue({ data: state ? ({ state } as EnvironmentStatus) : undefined } as ReturnType<
+      typeof useDeploymentStatusImport.useDeploymentStatus
+    >)
+
+function renderStatusHook() {
+  const getStatus = jest
+    .spyOn(EnvironmentMainCallsApi.prototype, 'getEnvironmentNetworkIsolationStatus')
+    .mockResolvedValue({
+      data: { isolated: true, state: 'APPLIED', reason: null },
+    } as AxiosResponse<EnvironmentNetworkIsolationStatusResponse>)
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  )
+  const hook = renderHook(() => useNetworkIsolationStatus({ environmentId: 'environment-id' }), { wrapper })
+  return { ...hook, getStatus }
+}
+
+afterEach(() => {
+  jest.restoreAllMocks()
+})
+
+describe('useNetworkIsolationStatus', () => {
+  it('reads the status of the environment', async () => {
+    mockDeploymentState('DEPLOYED')
+    const { result, getStatus } = renderStatusHook()
+
+    await waitFor(() => expect(result.current.data).toEqual({ isolated: true, state: 'APPLIED', reason: null }))
+    expect(getStatus).toHaveBeenCalledWith('environment-id')
+  })
+
+  it('reads the status again when a running deployment ends', async () => {
+    mockDeploymentState('DEPLOYING')
+    const { rerender, getStatus } = renderStatusHook()
+    await waitFor(() => expect(getStatus).toHaveBeenCalledTimes(1))
+
+    mockDeploymentState('DEPLOYED')
+    rerender()
+
+    await waitFor(() => expect(getStatus).toHaveBeenCalledTimes(2))
+  })
+
+  it('does not read the status again while nothing runs', async () => {
+    mockDeploymentState('DEPLOYED')
+    const { rerender, getStatus } = renderStatusHook()
+    await waitFor(() => expect(getStatus).toHaveBeenCalledTimes(1))
+
+    mockDeploymentState('STOPPED')
+    rerender()
+
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(getStatus).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('isEnvironmentDeploymentRunning', () => {
+  it.each<StateEnum>(['QUEUED', 'DEPLOYMENT_QUEUED', 'BUILDING', 'DEPLOYING', 'RESTARTING', 'STOPPING', 'CANCELING'])(
+    'says %s is running',
+    (state) => {
+      expect(isEnvironmentDeploymentRunning(state)).toBe(true)
+    }
+  )
+
+  it.each<StateEnum | undefined>(['DEPLOYED', 'RESTARTED', 'STOPPED', 'DEPLOYMENT_ERROR', 'CANCELED', undefined])(
+    'says %s is not running',
+    (state) => {
+      expect(isEnvironmentDeploymentRunning(state)).toBe(false)
+    }
+  )
+})
