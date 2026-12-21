@@ -39,8 +39,12 @@ function renderStatusHook({ firstRead }: { firstRead?: Promise<StatusResponse> }
   const wrapper = ({ children }: PropsWithChildren) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   )
-  const hook = renderHook(() => useNetworkIsolationStatus({ environmentId: 'environment-id' }), { wrapper })
-  return { ...hook, getStatus }
+  const hook = renderHook(
+    ({ environmentId }: { environmentId: string } = { environmentId: 'environment-id' }) =>
+      useNetworkIsolationStatus({ environmentId }),
+    { wrapper, initialProps: { environmentId: 'environment-id' } }
+  )
+  return { ...hook, getStatus, queryClient }
 }
 
 afterEach(() => {
@@ -146,6 +150,23 @@ describe('useNetworkIsolationStatus', () => {
     } as StatusResponse)
     await waitFor(() => expect(result.current.isRefreshingAfterDeployment).toBe(false))
     expect(result.current.data).toEqual({ isolated: true, state: 'PENDING_REDEPLOY', reason: 'SETTINGS_CHANGED' })
+  })
+
+  it("does not cancel another environment's first read after a deployment ended on the previous one", async () => {
+    mockDeploymentState('DEPLOYING')
+    const { result, rerender, getStatus, queryClient } = renderStatusHook()
+    await waitFor(() => expect(result.current.data).toBeDefined())
+    mockDeploymentState('DEPLOYED')
+    rerender({ environmentId: 'environment-id' })
+    await waitFor(() => expect(result.current.isRefreshingAfterDeployment).toBe(false))
+    const cancelQueries = jest.spyOn(queryClient, 'cancelQueries')
+
+    rerender({ environmentId: 'other-environment-id' })
+
+    await waitFor(() => expect(result.current.data).toBeDefined())
+    expect(cancelQueries).not.toHaveBeenCalled()
+    expect(getStatus.mock.calls.filter(([id]) => id === 'other-environment-id')).toHaveLength(1)
+    expect(result.current.isRefreshingAfterDeployment).toBe(false)
   })
 
   it('does not hold the status back while nothing runs', async () => {

@@ -26,26 +26,33 @@ export function useNetworkIsolationStatus({ environmentId }: UseNetworkIsolation
   // so the cached status is held back from the render where a deployment ends until the read after the latest end
   // settles. Counting the ends keeps a second end, while the first read is pending, from being lost.
   const [wasDeploymentRunning, setWasDeploymentRunning] = useState(isDeploymentRunning)
-  const [deploymentEnds, setDeploymentEnds] = useState(0)
-  const [settledDeploymentEnds, setSettledDeploymentEnds] = useState(0)
-  if (wasDeploymentRunning !== isDeploymentRunning) {
+  const [deploymentEnds, setDeploymentEnds] = useState({ environmentId, ended: 0, settled: 0 })
+  if (deploymentEnds.environmentId !== environmentId) {
+    setDeploymentEnds({ environmentId, ended: 0, settled: 0 })
+    setWasDeploymentRunning(isDeploymentRunning)
+  } else if (wasDeploymentRunning !== isDeploymentRunning) {
     setWasDeploymentRunning(isDeploymentRunning)
     if (wasDeploymentRunning) {
-      setDeploymentEnds((ends) => ends + 1)
+      setDeploymentEnds((ends) => ({ ...ends, ended: ends.ended + 1 }))
     }
   }
 
+  const { ended, settled } = deploymentEnds
   useEffect(() => {
-    if (deploymentEnds > 0) {
+    if (ended > 0) {
       // Without cached data, refetch() joins a read in flight, which may predate the deployment's end.
       queryClient
         .cancelQueries({ queryKey: queries.environments.networkIsolationStatus({ environmentId }).queryKey })
         .then(() => refetch())
-        .finally(() => setSettledDeploymentEnds((settled) => Math.max(settled, deploymentEnds)))
+        .finally(() =>
+          setDeploymentEnds((ends) =>
+            ends.environmentId === environmentId ? { ...ends, settled: Math.max(ends.settled, ended) } : ends
+          )
+        )
     }
-  }, [deploymentEnds, environmentId, queryClient, refetch])
+  }, [ended, environmentId, queryClient, refetch])
 
-  const isRefreshingAfterDeployment = settledDeploymentEnds < deploymentEnds
+  const isRefreshingAfterDeployment = settled < ended
 
   return { data, isLoading, isError, refetch, isDeploymentRunning, isRefreshingAfterDeployment }
 }
