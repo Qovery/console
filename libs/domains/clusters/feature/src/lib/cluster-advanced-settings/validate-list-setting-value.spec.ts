@@ -31,7 +31,7 @@ describe('listSettingValueError', () => {
     ['network.isolation.allowed_namespaces', '["monitoring"]'],
     ['aws.cloudwatch.eks_logs_types', '["api", "audit"]'],
     ['aws.eks.node_iam_policy_arns', '["arn:aws:iam::123456789012:policy/example"]'],
-    ['k8s.gateway.load_balancer_ip_allocation_ids', '["eipalloc-0123456789abcdef0"]'],
+    ['k8s.gateway.load_balancer_ip_allocation_ids', '["value"]'],
     ['envoy.client_validation.ca_certificates', '[{"name": "example-ca", "ca_crt": "<PEM certificate>"}]'],
     ['some.future.list_setting', '["value"]'],
   ])('gives %s the example %s', (key, example) => {
