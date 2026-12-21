@@ -4,6 +4,7 @@ import clsx from 'clsx'
 import { type Environment } from 'qovery-typescript-axios'
 import { useState } from 'react'
 import { Controller, FormProvider, useFieldArray, useForm, useFormContext } from 'react-hook-form'
+import { match } from 'ts-pattern'
 import { type AnyService, isArgoCd } from '@qovery/domains/services/data-access'
 import { ServiceAvatar } from '@qovery/domains/services/feature'
 import {
@@ -168,6 +169,7 @@ function OpenPortsEditor({ services }: { services: AnyService[] }) {
                               name={serviceField.name}
                               ariaLabel="Service"
                               ariaInvalid={Boolean(error)}
+                              ariaDescribedBy={error ? serviceErrorId(field.id) : undefined}
                               items={serviceItems}
                               defaultValue={serviceField.value}
                               onChange={(value) => {
@@ -192,6 +194,7 @@ function OpenPortsEditor({ services }: { services: AnyService[] }) {
                       }}
                       render={({ field: portField, fieldState: { error } }) => (
                         <InputTextSmall
+                          ref={(input) => describePortInput(input, error ? portErrorId(field.id) : undefined)}
                           id={`open-port-${field.id}`}
                           name={portField.name}
                           label="Container port"
@@ -239,7 +242,7 @@ function OpenPortsEditor({ services }: { services: AnyService[] }) {
                       <Icon iconName="trash-can" iconStyle="regular" />
                     </Button>
                   </div>
-                  <OpenPortRowMessage index={index} isServiceMissing={isServiceMissing} />
+                  <OpenPortRowMessage rowId={field.id} index={index} isServiceMissing={isServiceMissing} />
                 </li>
               )
             })}
@@ -256,14 +259,49 @@ function OpenPortsEditor({ services }: { services: AnyService[] }) {
   )
 }
 
-function OpenPortRowMessage({ index, isServiceMissing }: { index: number; isServiceMissing: boolean }) {
-  const { getFieldState, formState } = useFormContext<NetworkIsolationFormValues>()
-  const error =
-    getFieldState(`openPorts.${index}.service_id`, formState).error ??
-    getFieldState(`openPorts.${index}.port`, formState).error
+const serviceErrorId = (rowId: string) => `open-port-${rowId}-service-error`
+const portErrorId = (rowId: string) => `open-port-${rowId}-port-error`
 
-  if (error?.message) {
-    return <p className="text-xs font-medium text-negative">{error.message}</p>
+// InputTextSmall takes no aria props, so they go on its native input
+function describePortInput(input: HTMLInputElement | null, errorId: string | undefined) {
+  if (!input) return
+  if (errorId) {
+    input.setAttribute('aria-invalid', 'true')
+    input.setAttribute('aria-describedby', errorId)
+  } else {
+    input.removeAttribute('aria-invalid')
+    input.removeAttribute('aria-describedby')
+  }
+}
+
+function OpenPortRowMessage({
+  rowId,
+  index,
+  isServiceMissing,
+}: {
+  rowId: string
+  index: number
+  isServiceMissing: boolean
+}) {
+  const { getFieldState, formState } = useFormContext<NetworkIsolationFormValues>()
+  const serviceError = getFieldState(`openPorts.${index}.service_id`, formState).error?.message
+  const portError = getFieldState(`openPorts.${index}.port`, formState).error?.message
+
+  if (serviceError || portError) {
+    return (
+      <>
+        {serviceError && (
+          <p id={serviceErrorId(rowId)} className="text-xs font-medium text-negative">
+            {serviceError}
+          </p>
+        )}
+        {portError && (
+          <p id={portErrorId(rowId)} className="text-xs font-medium text-negative">
+            {portError}
+          </p>
+        )}
+      </>
+    )
   }
   if (isServiceMissing) {
     return <p className="text-xs font-medium text-warning">This service no longer exists. You can remove this port.</p>
@@ -274,9 +312,16 @@ function OpenPortRowMessage({ index, isServiceMissing }: { index: number; isServ
 export interface NetworkIsolationFormProps {
   environment: Environment
   services: AnyService[]
+  isClusterKnown: boolean
+  isServicesRefreshFailed: boolean
 }
 
-export function NetworkIsolationForm({ environment, services }: NetworkIsolationFormProps) {
+export function NetworkIsolationForm({
+  environment,
+  services,
+  isClusterKnown,
+  isServicesRefreshFailed,
+}: NetworkIsolationFormProps) {
   const { environmentId = '' } = useParams({ strict: false })
   const queryClient = useQueryClient()
   const { openModalConfirmation } = useModalConfirmation()
@@ -286,7 +331,24 @@ export function NetworkIsolationForm({ environment, services }: NetworkIsolation
   const methods = useForm<NetworkIsolationFormValues>({ mode: 'onChange', defaultValues: loaded })
   const isolated = methods.watch('isolated')
 
-  const isToggleBlockedByArgoCd = !loaded.isolated && services.some(isArgoCd)
+  const turnOnBlockedReason = match({
+    isStoredOn: loaded.isolated,
+    hasArgoCdApps: services.some(isArgoCd),
+    isClusterKnown,
+  })
+    .with({ isStoredOn: true }, () => undefined)
+    .with(
+      { hasArgoCdApps: true },
+      () =>
+        "Not available: this environment has apps imported from ArgoCD, whose workloads can run outside its namespace, where isolation doesn't reach."
+    )
+    .with(
+      { isClusterKnown: false },
+      () =>
+        "Not available: this environment's cluster couldn't be read, so Qovery can't tell whether isolation works on it. Reload the page to try again."
+    )
+    .otherwise(() => undefined)
+  const isEditingLocked = isSaving || isServicesRefreshFailed
 
   const save = async (draft: NetworkIsolationFormValues) => {
     setIsSaving(true)
@@ -339,57 +401,67 @@ export function NetworkIsolationForm({ environment, services }: NetworkIsolation
   return (
     <FormProvider {...methods}>
       <form onSubmit={onSubmit}>
-        <BlockContent title="Isolation">
-          <div className="flex flex-col gap-4 text-sm">
-            <Controller
-              name="isolated"
-              control={methods.control}
-              render={({ field }) => (
-                <InputToggle
-                  dataTestId="toggle-isolated"
-                  value={field.value}
-                  onChange={field.onChange}
-                  title="Isolate this environment"
-                  description="Blocks new connections from other environments on this cluster. This environment's services, Qovery's components and the cluster's allowed namespaces and IP ranges can still connect, and public ports stay reachable. Outgoing connections aren't affected. Takes effect at the next deploy or restart."
-                  disabled={isToggleBlockedByArgoCd}
-                  align="top"
-                  small
-                />
-              )}
-            />
-            {isToggleBlockedByArgoCd && (
-              <Callout.Root color="neutral">
-                <Callout.Icon>
-                  <Icon iconName="circle-info" iconStyle="regular" />
-                </Callout.Icon>
-                <Callout.Text>
-                  Not available: this environment has apps imported from ArgoCD, whose workloads can run outside its
-                  namespace, where isolation doesn't reach.
-                </Callout.Text>
-              </Callout.Root>
-            )}
-            <div className="flex flex-col gap-1 text-neutral-subtle">
-              <p>While isolated, these can still open connections to this environment's services:</p>
-              <ul className="list-disc pl-5" aria-label="Still reachable while isolated">
-                {STAYS_REACHABLE.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </div>
-            {!isolated && loaded.openPorts.length > 0 && (
-              <p className="text-neutral">
-                {loaded.openPorts.length} open port(s) are kept and apply again when isolation is turned on.
-              </p>
-            )}
-          </div>
-        </BlockContent>
-        {isolated && (
-          <BlockContent title="Open ports">
-            <OpenPortsEditor services={services} />
-          </BlockContent>
+        {isServicesRefreshFailed && (
+          <Callout.Root color="red" className="mb-5">
+            <Callout.Icon>
+              <Icon iconName="circle-exclamation" iconStyle="regular" />
+            </Callout.Icon>
+            <Callout.Text>
+              The environment's services couldn't be refreshed, so these settings can't be edited for now. Your changes
+              are kept. Reload the page to try again.
+            </Callout.Text>
+          </Callout.Root>
         )}
+        <fieldset disabled={isEditingLocked} className="min-w-0">
+          <BlockContent title="Isolation">
+            <div className="flex flex-col gap-4 text-sm">
+              <Controller
+                name="isolated"
+                control={methods.control}
+                render={({ field }) => (
+                  <InputToggle
+                    dataTestId="toggle-isolated"
+                    value={field.value}
+                    onChange={field.onChange}
+                    title="Isolate this environment"
+                    description="Blocks new connections from other environments on this cluster. This environment's services, Qovery's components and the cluster's allowed namespaces and IP ranges can still connect, and public ports stay reachable. Outgoing connections aren't affected. Takes effect at the next deploy or restart."
+                    disabled={Boolean(turnOnBlockedReason) || isEditingLocked}
+                    align="top"
+                    small
+                  />
+                )}
+              />
+              {turnOnBlockedReason && (
+                <Callout.Root color="neutral">
+                  <Callout.Icon>
+                    <Icon iconName="circle-info" iconStyle="regular" />
+                  </Callout.Icon>
+                  <Callout.Text>{turnOnBlockedReason}</Callout.Text>
+                </Callout.Root>
+              )}
+              <div className="flex flex-col gap-1 text-neutral-subtle">
+                <p>While isolated, these can still open connections to this environment's services:</p>
+                <ul className="list-disc pl-5" aria-label="Still reachable while isolated">
+                  {STAYS_REACHABLE.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+              {!isolated && loaded.openPorts.length > 0 && (
+                <p className="text-neutral">
+                  {loaded.openPorts.length} open port(s) are kept and apply again when isolation is turned on.
+                </p>
+              )}
+            </div>
+          </BlockContent>
+          {isolated && (
+            <BlockContent title="Open ports">
+              <OpenPortsEditor services={services} />
+            </BlockContent>
+          )}
+        </fieldset>
         <div className={clsx('flex justify-end', STICKY_FORM_ACTIONS_CLASS_NAME)}>
-          <Button type="submit" size="lg" loading={isSaving}>
+          <Button type="submit" size="lg" loading={isSaving} disabled={isServicesRefreshFailed}>
             Save
           </Button>
         </div>

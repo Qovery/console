@@ -200,15 +200,15 @@ function SettingsNetworkContent() {
           <NetworkIsolationStatus environment={environment} />
         </div>
       </BlockContent>
-      <EditableIsolation environment={environment} />
+      <EditableIsolation environment={environment} isClusterKnown={Boolean(cluster)} />
     </>
   )
 }
 
-function EditableIsolation({ environment }: { environment: Environment }) {
+function EditableIsolation({ environment, isClusterKnown }: { environment: Environment; isClusterKnown: boolean }) {
   const { data: services, isLoading, isError } = useEnvironmentServices({ environmentId: environment.id })
 
-  if (isError) {
+  if (isError && !services) {
     return (
       <BlockContent title="Isolation">
         <div className="flex flex-col gap-4">
@@ -235,7 +235,15 @@ function EditableIsolation({ environment }: { environment: Environment }) {
     )
   }
 
-  return <NetworkIsolationForm key={environment.id} environment={environment} services={services} />
+  return (
+    <NetworkIsolationForm
+      key={environment.id}
+      environment={environment}
+      services={services}
+      isClusterKnown={isClusterKnown}
+      isServicesRefreshFailed={isError}
+    />
+  )
 }
 
 export function SettingsNetwork() {

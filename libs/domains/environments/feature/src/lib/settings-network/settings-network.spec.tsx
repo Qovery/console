@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, focusManager } from '@tanstack/react-query'
 import { type AxiosResponse } from 'axios'
 import {
   type CloudVendorEnum,
@@ -12,7 +12,7 @@ import { useState } from 'react'
 import * as clustersDomain from '@qovery/domains/clusters/feature'
 import { type AnyService } from '@qovery/domains/services/data-access'
 import * as sharedUi from '@qovery/shared/ui'
-import { act, renderWithProviders, screen, within } from '@qovery/shared/util-tests'
+import { act, renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
 import { queries } from '@qovery/state/util-queries'
 import * as useDeployEnvironmentImport from '../hooks/use-deploy-environment/use-deploy-environment'
 import * as useEditEnvironmentImport from '../hooks/use-edit-environment/use-edit-environment'
@@ -60,6 +60,8 @@ function setup({
   servicesQuery = {},
   useStatusMock,
   freshEnvironment = env,
+  realConfirmationModal = false,
+  realServicesQuery = false,
 }: {
   env?: Environment
   environmentLoading?: boolean
@@ -71,6 +73,8 @@ function setup({
   servicesQuery?: ListQuery<AnyService>
   useStatusMock?: typeof useNetworkIsolationStatusImport.useNetworkIsolationStatus
   freshEnvironment?: Environment
+  realConfirmationModal?: boolean
+  realServicesQuery?: boolean
 } = {}) {
   jest.spyOn(useEnvironmentImport, 'useEnvironment').mockReturnValue({
     data: environmentLoading || environmentError ? undefined : env,
@@ -83,12 +87,14 @@ function setup({
     isError: false,
     ...clustersQuery,
   } as ReturnType<typeof clustersDomain.useClusters>)
-  jest.spyOn(useEnvironmentServicesImport, 'useEnvironmentServices').mockReturnValue({
-    data: services,
-    isLoading: false,
-    isError: false,
-    ...servicesQuery,
-  } as unknown as ReturnType<typeof useEnvironmentServicesImport.useEnvironmentServices>)
+  if (!realServicesQuery) {
+    jest.spyOn(useEnvironmentServicesImport, 'useEnvironmentServices').mockReturnValue({
+      data: services,
+      isLoading: false,
+      isError: false,
+      ...servicesQuery,
+    } as unknown as ReturnType<typeof useEnvironmentServicesImport.useEnvironmentServices>)
+  }
   jest.spyOn(useNetworkIsolationStatusImport, 'useNetworkIsolationStatus').mockImplementation(
     useStatusMock ??
       (() =>
@@ -105,7 +111,9 @@ function setup({
     isLoading: false,
   } as unknown as ReturnType<typeof useDeployEnvironmentImport.useDeployEnvironment>)
 
-  jest.spyOn(sharedUi, 'useModalConfirmation').mockReturnValue({ openModalConfirmation })
+  if (!realConfirmationModal) {
+    jest.spyOn(sharedUi, 'useModalConfirmation').mockReturnValue({ openModalConfirmation })
+  }
   jest.spyOn(useEditEnvironmentImport, 'useEditEnvironment').mockReturnValue({
     mutateAsync: editEnvironment,
   } as unknown as ReturnType<typeof useEditEnvironmentImport.useEditEnvironment>)
@@ -269,15 +277,27 @@ describe('SettingsNetwork', () => {
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
   })
 
-  it('shows no editable rows when a refetch of the services fails', () => {
-    setup({
-      env: isolatedWithPorts(),
-      servicesQuery: { data: [{ id: 'other-service', name: 'other' } as AnyService], isError: true },
+  it('locks the form, and keeps the draft, when a refetch of the services fails', async () => {
+    const listServices = jest
+      .spyOn(EnvironmentMainCallsApi.prototype, 'listServicesByEnvironmentId')
+      .mockResolvedValueOnce({ data: { results: [webhook] } } as AxiosResponse)
+      .mockRejectedValue(new Error('network'))
+    const { userEvent } = setup({ env: isolatedWithPorts(), realServicesQuery: true })
+
+    await userEvent.click(await screen.findByRole('switch', { name: 'Isolate this environment' }))
+    act(() => {
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
     })
 
-    expect(screen.getByRole('list', { name: 'Open ports' })).toHaveTextContent(/^8443\/TCP$/)
-    expect(screen.queryByText(/Service not found/)).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+    expect(
+      await screen.findByText(/services couldn't be refreshed, so these settings can't be edited for now/)
+    ).toBeInTheDocument()
+    expect(listServices).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('switch', { name: 'Isolate this environment' })).not.toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Isolate this environment' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    focusManager.setFocused(undefined)
   })
 
   it('shows the toggle off and no open ports when isolation is off', () => {
@@ -512,6 +532,26 @@ describe('SettingsNetwork form', () => {
     expect(editEnvironment).toHaveBeenCalledTimes(1)
   })
 
+  it('ties each row error to its control', async () => {
+    const { userEvent } = setup({ env: isolatedEnvironment(), services: [webhook] })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add port' }))
+    await userEvent.click(save())
+    await userEvent.type(screen.getAllByRole('textbox', { name: 'Container port' })[1], '70000')
+
+    expect(
+      await screen.findByRole('textbox', {
+        name: 'Container port',
+        description: 'Enter a port between 1 and 65535.',
+      })
+    ).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('combobox', { name: 'Service', description: 'Select a service.' })).toHaveAttribute(
+      'aria-invalid',
+      'true'
+    )
+    expect(screen.getAllByRole('textbox', { name: 'Container port' })[0]).not.toHaveAttribute('aria-invalid')
+  })
+
   it('allows at most 10 open ports', async () => {
     const ports = Array.from({ length: 9 }, (_, index) => ({
       service_id: 'service-1',
@@ -559,6 +599,43 @@ describe('SettingsNetwork form', () => {
 
     expect(toggle()).toBeEnabled()
     expect(screen.queryByText(/Not available: this environment has apps imported from ArgoCD/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['fails', { data: undefined, isError: true }],
+    ['lacks the environment', { data: [{ ...cluster(), id: 'other-cluster' }] }],
+  ])('disables turning isolation on when the cluster list %s', (_, clustersQuery) => {
+    setup({ env: environment({ isolated: false }), services: [webhook], clustersQuery })
+
+    expect(toggle()).toBeDisabled()
+    expect(screen.getByText(/Not available: this environment's cluster couldn't be read/)).toBeInTheDocument()
+  })
+
+  it('keeps turning isolation off possible when the cluster list fails', () => {
+    setup({ env: isolatedEnvironment(), services: [webhook], clustersQuery: { data: undefined, isError: true } })
+
+    expect(toggle()).toBeEnabled()
+    expect(screen.queryByText(/Not available/)).not.toBeInTheDocument()
+  })
+
+  it('locks the controls while a save is pending, then takes the saved values', async () => {
+    let finishSave: (environment: Environment) => void = () => undefined
+    const { userEvent } = setup({ env: isolatedEnvironment({ isolated: false }), services: [webhook] })
+    editEnvironment.mockImplementation(
+      () =>
+        new Promise<Environment>((resolve) => {
+          finishSave = resolve
+        })
+    )
+
+    await userEvent.click(toggle())
+    await userEvent.click(save())
+
+    await waitFor(() => expect(toggle()).toBeDisabled())
+    expect(screen.getByRole('button', { name: 'Remove port 8443/TCP of webhook' })).toBeDisabled()
+    await act(async () => finishSave(isolatedEnvironment()))
+    expect(toggle()).toBeEnabled()
+    expect(toggle()).toBeChecked()
   })
 
   it('keeps the toggle enabled when the environment has no ArgoCD app', () => {
@@ -629,5 +706,39 @@ describe('SettingsNetwork form', () => {
     expect(editEnvironment).not.toHaveBeenCalled()
     expect(toastError).toHaveBeenCalledWith(expect.any(Error), "Couldn't read the environment", expect.any(String))
     expect(toggle()).toBeChecked()
+  })
+})
+
+describe('SettingsNetwork turn-off confirmation', () => {
+  const env = environment({
+    mode: 'STAGING',
+    isolated: true,
+    isolation_open_ports: [{ service_id: 'service-1', port: 8443, protocol: 'TCP' }],
+  })
+
+  it('keeps the dialog open, and the draft, when the API refuses the change', async () => {
+    const { userEvent } = setup({ env, services: [webhook], realConfirmationModal: true })
+    editEnvironment.mockRejectedValue(new Error('refused'))
+
+    await userEvent.click(screen.getByRole('switch', { name: 'Isolate this environment' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.type(await screen.findByPlaceholderText('Enter "turn off"'), 'turn off')
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+
+    await waitFor(() => expect(editEnvironment).toHaveBeenCalledTimes(1))
+    expect(screen.getByPlaceholderText('Enter "turn off"')).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Isolate this environment', hidden: true })).not.toBeChecked()
+  })
+
+  it('closes the dialog once the change is saved', async () => {
+    const { userEvent } = setup({ env, services: [webhook], realConfirmationModal: true })
+
+    await userEvent.click(screen.getByRole('switch', { name: 'Isolate this environment' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.type(await screen.findByPlaceholderText('Enter "turn off"'), 'turn off')
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+
+    await waitFor(() => expect(screen.queryByPlaceholderText('Enter "turn off"')).not.toBeInTheDocument())
+    expect(editEnvironment.mock.calls[0][0].payload).toEqual({ name: 'staging', mode: 'STAGING', isolated: false })
   })
 })

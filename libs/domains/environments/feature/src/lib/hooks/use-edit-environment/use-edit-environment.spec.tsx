@@ -29,6 +29,23 @@ describe('useEditEnvironment', () => {
     })
   })
 
+  it("asks the app to toast the API's refusal", async () => {
+    jest.spyOn(EnvironmentMainCallsApi.prototype, 'editEnvironment').mockRejectedValue(new Error('refused'))
+    const queryClient = new QueryClient({ logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() } })
+    const wrapper = ({ children }: PropsWithChildren) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    )
+    const { result } = renderHook(() => useEditEnvironment(), { wrapper })
+
+    await act(() =>
+      result.current.mutateAsync({ environmentId: 'env-1', payload: { name: 'staging' } }).catch(() => undefined)
+    )
+
+    const [mutation] = queryClient.getMutationCache().getAll()
+    expect(mutation.state.status).toBe('error')
+    expect(mutation.meta).toMatchObject({ notifyOnError: true })
+  })
+
   it('leaves the status alone when the edit is refused', async () => {
     jest.spyOn(EnvironmentMainCallsApi.prototype, 'editEnvironment').mockRejectedValue(new Error('refused'))
     const queryClient = new QueryClient({ logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() } })
