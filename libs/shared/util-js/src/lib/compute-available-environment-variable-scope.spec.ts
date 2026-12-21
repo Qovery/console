@@ -67,6 +67,10 @@ describe('computeAvailableEnvironmentVariableScope', () => {
       expect(scopes).toEqual([APIVariableScopeEnum.APPLICATION])
     })
   })
+
+  it('should refuse the BUILD target, which has no scope hierarchy', () => {
+    expect(() => computeAvailableScope(undefined, false, 'BUILD')).toThrow('Unsupported variable scope: BUILD')
+  })
 })
 
 describe('getScopeHierarchy', () => {

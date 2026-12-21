@@ -61,6 +61,9 @@ export const customDomains = createQueryKeys('customDomains', {
         search,
         page,
         pageSize,
+        undefined,
+        undefined,
+        undefined,
         { signal }
       )
       return response.data
@@ -84,6 +87,9 @@ export const customDomains = createQueryKeys('customDomains', {
         search,
         page,
         pageSize,
+        undefined,
+        undefined,
+        undefined,
         { signal }
       )
       return response.data.results
