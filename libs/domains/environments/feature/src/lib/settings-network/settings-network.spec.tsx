@@ -666,7 +666,8 @@ describe('SettingsNetwork form', () => {
     expect(
       screen.getByRole('switch', {
         name: 'Isolate this environment',
-        description: /Not available: network isolation isn't available on this cluster kind/,
+        description:
+          "Not available: this environment's cluster kind doesn't support network isolation. It works on managed AWS (EKS), Azure (AKS), Google Cloud (GKE) and Scaleway (Kapsule) clusters; clone this environment onto one of them to use it.",
       })
     ).toBeDisabled()
   })

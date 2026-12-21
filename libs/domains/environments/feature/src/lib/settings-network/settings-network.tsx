@@ -22,6 +22,7 @@ import { useEnvironmentServices } from '../hooks/use-environment-services/use-en
 import { useEnvironment } from '../hooks/use-environment/use-environment'
 import { useNetworkIsolationStatus } from '../hooks/use-network-isolation-status/use-network-isolation-status'
 import { type NetworkIsolationClusterSupport, NetworkIsolationForm } from './network-isolation-form'
+import { NETWORK_ISOLATION_SUPPORTED_CLUSTERS } from './network-isolation-form-values'
 import { type NetworkIsolationStatusAction, getNetworkIsolationStatusCopy } from './network-isolation-status-copy'
 
 function UnavailableCallout({ children }: PropsWithChildren) {
@@ -192,8 +193,7 @@ function SettingsNetworkContent() {
   if (cluster && !supportsNetworkIsolation(cluster) && !environment.isolated) {
     return (
       <p className="text-sm text-neutral-subtle">
-        Network isolation isn't available on this cluster kind. It works on managed AWS (EKS), Azure (AKS), Google Cloud
-        (GKE) and Scaleway (Kapsule) clusters.
+        Network isolation isn't available on this cluster kind. It works on {NETWORK_ISOLATION_SUPPORTED_CLUSTERS}.
       </p>
     )
   }

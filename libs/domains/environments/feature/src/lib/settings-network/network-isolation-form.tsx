@@ -25,6 +25,7 @@ import { queries } from '@qovery/state/util-queries'
 import { useEditEnvironment } from '../hooks/use-edit-environment/use-edit-environment'
 import {
   MAX_OPEN_PORTS,
+  NETWORK_ISOLATION_SUPPORTED_CLUSTERS,
   type NetworkIsolationFormValues,
   buildNetworkIsolationEditPayload,
   isDuplicateOpenPort,
@@ -351,7 +352,7 @@ export function NetworkIsolationForm({
       isError: true,
     }))
     .with({ clusterSupport: 'UNSUPPORTED' }, () => ({
-      text: "Not available: network isolation isn't available on this cluster kind. It works on managed AWS (EKS), Azure (AKS), Google Cloud (GKE) and Scaleway (Kapsule) clusters.",
+      text: `Not available: this environment's cluster kind doesn't support network isolation. It works on ${NETWORK_ISOLATION_SUPPORTED_CLUSTERS}; clone this environment onto one of them to use it.`,
       isError: false,
     }))
     .otherwise(() => undefined)

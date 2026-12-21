@@ -8,6 +8,9 @@ import {
 
 export const MAX_OPEN_PORTS = 10
 
+export const NETWORK_ISOLATION_SUPPORTED_CLUSTERS =
+  'managed AWS (EKS), Azure (AKS), Google Cloud (GKE) and Scaleway (Kapsule) clusters'
+
 export interface OpenPortDraft {
   service_id: string
   port: string
