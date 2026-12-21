@@ -1,5 +1,5 @@
 import { useParams } from '@tanstack/react-router'
-import { type Environment } from 'qovery-typescript-axios'
+import { type Cluster, type Environment } from 'qovery-typescript-axios'
 import { type PropsWithChildren } from 'react'
 import { match } from 'ts-pattern'
 import { supportsNetworkIsolation, useClusters } from '@qovery/domains/clusters/feature'
@@ -21,7 +21,7 @@ import { useDeployEnvironment } from '../hooks/use-deploy-environment/use-deploy
 import { useEnvironmentServices } from '../hooks/use-environment-services/use-environment-services'
 import { useEnvironment } from '../hooks/use-environment/use-environment'
 import { useNetworkIsolationStatus } from '../hooks/use-network-isolation-status/use-network-isolation-status'
-import { NetworkIsolationForm } from './network-isolation-form'
+import { type NetworkIsolationClusterSupport, NetworkIsolationForm } from './network-isolation-form'
 import { type NetworkIsolationStatusAction, getNetworkIsolationStatusCopy } from './network-isolation-status-copy'
 
 function UnavailableCallout({ children }: PropsWithChildren) {
@@ -165,6 +165,11 @@ function RequestedIsolationSummary({ environment }: { environment: Environment }
   )
 }
 
+function toClusterSupport(cluster?: Cluster): NetworkIsolationClusterSupport {
+  if (!cluster) return 'UNKNOWN'
+  return supportsNetworkIsolation(cluster) ? 'SUPPORTED' : 'UNSUPPORTED'
+}
+
 function SettingsNetworkContent() {
   const { organizationId = '', environmentId = '' } = useParams({ strict: false })
   const { data: environment, isLoading: isEnvironmentLoading } = useEnvironment({ environmentId })
@@ -200,12 +205,18 @@ function SettingsNetworkContent() {
           <NetworkIsolationStatus environment={environment} />
         </div>
       </BlockContent>
-      <EditableIsolation environment={environment} isClusterKnown={Boolean(cluster)} />
+      <EditableIsolation environment={environment} clusterSupport={toClusterSupport(cluster)} />
     </>
   )
 }
 
-function EditableIsolation({ environment, isClusterKnown }: { environment: Environment; isClusterKnown: boolean }) {
+function EditableIsolation({
+  environment,
+  clusterSupport,
+}: {
+  environment: Environment
+  clusterSupport: NetworkIsolationClusterSupport
+}) {
   const { data: services, isLoading, isError } = useEnvironmentServices({ environmentId: environment.id })
 
   if (isError && !services) {
@@ -240,7 +251,7 @@ function EditableIsolation({ environment, isClusterKnown }: { environment: Envir
       key={environment.id}
       environment={environment}
       services={services}
-      isClusterKnown={isClusterKnown}
+      clusterSupport={clusterSupport}
       isServicesRefreshFailed={isError}
     />
   )

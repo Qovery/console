@@ -41,6 +41,8 @@ const PROTOCOL_ITEMS = [
 const OPEN_PORT_ROW_CLASS_NAME =
   'grid grid-cols-[minmax(0,1fr)_6rem_2rem] items-center gap-2 md:grid-cols-[minmax(0,1fr)_7rem_6rem_2rem] md:gap-y-0'
 
+const TURN_ON_BLOCKED_REASON_ID = 'network-isolation-turn-on-blocked-reason'
+
 const STAYS_REACHABLE = [
   "This environment's own services",
   "Qovery's gateway and metrics",
@@ -49,7 +51,7 @@ const STAYS_REACHABLE = [
   'The open ports listed below',
 ]
 
-function OpenPortsEditor({ services }: { services: AnyService[] }) {
+function OpenPortsEditor({ services, isLocked }: { services: AnyService[]; isLocked: boolean }) {
   const { control, getValues, trigger, watch } = useFormContext<NetworkIsolationFormValues>()
   const { fields, append, remove } = useFieldArray({ control, name: 'openPorts' })
   const openPorts = watch('openPorts')
@@ -206,7 +208,7 @@ function OpenPortsEditor({ services }: { services: AnyService[] }) {
                           }}
                           error={error?.message}
                           errorMessagePosition="none"
-                          disabled={isServiceMissing}
+                          disabled={isServiceMissing || isLocked}
                         />
                       )}
                     />
@@ -309,17 +311,19 @@ function OpenPortRowMessage({
   return null
 }
 
+export type NetworkIsolationClusterSupport = 'SUPPORTED' | 'UNSUPPORTED' | 'UNKNOWN'
+
 export interface NetworkIsolationFormProps {
   environment: Environment
   services: AnyService[]
-  isClusterKnown: boolean
+  clusterSupport: NetworkIsolationClusterSupport
   isServicesRefreshFailed: boolean
 }
 
 export function NetworkIsolationForm({
   environment,
   services,
-  isClusterKnown,
+  clusterSupport,
   isServicesRefreshFailed,
 }: NetworkIsolationFormProps) {
   const { environmentId = '' } = useParams({ strict: false })
@@ -334,19 +338,22 @@ export function NetworkIsolationForm({
   const turnOnBlockedReason = match({
     isStoredOn: loaded.isolated,
     hasArgoCdApps: services.some(isArgoCd),
-    isClusterKnown,
+    clusterSupport,
   })
+    .returnType<{ text: string; isError: boolean } | undefined>()
     .with({ isStoredOn: true }, () => undefined)
-    .with(
-      { hasArgoCdApps: true },
-      () =>
-        "Not available: this environment has apps imported from ArgoCD, whose workloads can run outside its namespace, where isolation doesn't reach."
-    )
-    .with(
-      { isClusterKnown: false },
-      () =>
-        "Not available: this environment's cluster couldn't be read, so Qovery can't tell whether isolation works on it. Reload the page to try again."
-    )
+    .with({ hasArgoCdApps: true }, () => ({
+      text: "Not available: this environment has apps imported from ArgoCD, whose workloads can run outside its namespace, where isolation doesn't reach.",
+      isError: false,
+    }))
+    .with({ clusterSupport: 'UNKNOWN' }, () => ({
+      text: "Not available: this environment's cluster couldn't be read, so Qovery can't tell whether isolation works on it. Reload the page to try again.",
+      isError: true,
+    }))
+    .with({ clusterSupport: 'UNSUPPORTED' }, () => ({
+      text: "Not available: network isolation isn't available on this cluster kind. It works on managed AWS (EKS), Azure (AKS), Google Cloud (GKE) and Scaleway (Kapsule) clusters.",
+      isError: false,
+    }))
     .otherwise(() => undefined)
   const isEditingLocked = isSaving || isServicesRefreshFailed
 
@@ -402,13 +409,13 @@ export function NetworkIsolationForm({
     <FormProvider {...methods}>
       <form onSubmit={onSubmit}>
         {isServicesRefreshFailed && (
-          <Callout.Root color="red" className="mb-5">
+          <Callout.Root color="red" className="mb-5" role="alert">
             <Callout.Icon>
               <Icon iconName="circle-exclamation" iconStyle="regular" />
             </Callout.Icon>
             <Callout.Text>
-              The environment's services couldn't be refreshed, so these settings can't be edited for now. Your changes
-              are kept. Reload the page to try again.
+              The environment's services couldn't be refreshed. Editing is paused until they load again; your unsaved
+              changes stay on this page.
             </Callout.Text>
           </Callout.Root>
         )}
@@ -426,17 +433,21 @@ export function NetworkIsolationForm({
                     title="Isolate this environment"
                     description="Blocks new connections from other environments on this cluster. This environment's services, Qovery's components and the cluster's allowed namespaces and IP ranges can still connect, and public ports stay reachable. Outgoing connections aren't affected. Takes effect at the next deploy or restart."
                     disabled={Boolean(turnOnBlockedReason) || isEditingLocked}
+                    ariaDescribedBy={turnOnBlockedReason ? TURN_ON_BLOCKED_REASON_ID : undefined}
                     align="top"
                     small
                   />
                 )}
               />
               {turnOnBlockedReason && (
-                <Callout.Root color="neutral">
+                <Callout.Root color={turnOnBlockedReason.isError ? 'red' : 'neutral'}>
                   <Callout.Icon>
-                    <Icon iconName="circle-info" iconStyle="regular" />
+                    <Icon
+                      iconName={turnOnBlockedReason.isError ? 'circle-exclamation' : 'circle-info'}
+                      iconStyle="regular"
+                    />
                   </Callout.Icon>
-                  <Callout.Text>{turnOnBlockedReason}</Callout.Text>
+                  <Callout.Text id={TURN_ON_BLOCKED_REASON_ID}>{turnOnBlockedReason.text}</Callout.Text>
                 </Callout.Root>
               )}
               <div className="flex flex-col gap-1 text-neutral-subtle">
@@ -456,12 +467,12 @@ export function NetworkIsolationForm({
           </BlockContent>
           {isolated && (
             <BlockContent title="Open ports">
-              <OpenPortsEditor services={services} />
+              <OpenPortsEditor services={services} isLocked={isEditingLocked} />
             </BlockContent>
           )}
         </fieldset>
         <div className={clsx('flex justify-end', STICKY_FORM_ACTIONS_CLASS_NAME)}>
-          <Button type="submit" size="lg" loading={isSaving} disabled={isServicesRefreshFailed}>
+          <Button type="submit" size="lg" loading={isSaving} disabled={isEditingLocked}>
             Save
           </Button>
         </div>

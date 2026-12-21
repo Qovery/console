@@ -130,6 +130,7 @@ afterEach(() => {
   deployEnvironment.mockReset()
   editEnvironment.mockReset()
   openModalConfirmation.mockReset()
+  focusManager.setFocused(undefined)
 })
 
 describe('SettingsNetwork', () => {
@@ -290,14 +291,13 @@ describe('SettingsNetwork', () => {
       focusManager.setFocused(true)
     })
 
-    expect(
-      await screen.findByText(/services couldn't be refreshed, so these settings can't be edited for now/)
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "The environment's services couldn't be refreshed. Editing is paused until they load again"
+    )
     expect(listServices).toHaveBeenCalledTimes(2)
     expect(screen.getByRole('switch', { name: 'Isolate this environment' })).not.toBeChecked()
     expect(screen.getByRole('switch', { name: 'Isolate this environment' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
-    focusManager.setFocused(undefined)
   })
 
   it('shows the toggle off and no open ports when isolation is off', () => {
@@ -590,8 +590,12 @@ describe('SettingsNetwork form', () => {
   it('disables the toggle with its reason on an environment with ArgoCD apps and isolation off', () => {
     setup({ env: environment({ isolated: false }), services: [webhook, argoCdApp] })
 
-    expect(toggle()).toBeDisabled()
-    expect(screen.getByText(/Not available: this environment has apps imported from ArgoCD/)).toBeInTheDocument()
+    expect(
+      screen.getByRole('switch', {
+        name: 'Isolate this environment',
+        description: /Not available: this environment has apps imported from ArgoCD/,
+      })
+    ).toBeDisabled()
   })
 
   it('keeps the toggle enabled on an environment with ArgoCD apps and isolation on', () => {
@@ -633,9 +637,38 @@ describe('SettingsNetwork form', () => {
 
     await waitFor(() => expect(toggle()).toBeDisabled())
     expect(screen.getByRole('button', { name: 'Remove port 8443/TCP of webhook' })).toBeDisabled()
-    await act(async () => finishSave(isolatedEnvironment()))
+    expect(screen.getByRole('textbox', { name: 'Container port' })).toBeDisabled()
+    expect(save()).toBeDisabled()
+    await act(async () =>
+      finishSave(
+        isolatedEnvironment({ isolation_open_ports: [{ service_id: 'service-1', port: 9000, protocol: 'UDP' }] })
+      )
+    )
     expect(toggle()).toBeEnabled()
     expect(toggle()).toBeChecked()
+    expect(screen.getByRole('textbox', { name: 'Container port' })).toHaveValue('9000')
+    expect(screen.getByRole('button', { name: 'Remove port 9000/UDP of webhook' })).toBeEnabled()
+  })
+
+  it('stops a turned-off isolation from being turned on again on an unsupported cluster', async () => {
+    const { userEvent } = setup({
+      env: isolatedEnvironment(),
+      services: [webhook],
+      clusters: [cluster('AWS', 'SELF_MANAGED')],
+    })
+
+    expect(toggle()).toBeEnabled()
+    await userEvent.click(toggle())
+    await userEvent.click(save())
+    await act(() => openModalConfirmation.mock.calls[0][0].action())
+
+    expect(sentPayload()).toEqual({ name: 'staging', mode: 'STAGING', isolated: false })
+    expect(
+      screen.getByRole('switch', {
+        name: 'Isolate this environment',
+        description: /Not available: network isolation isn't available on this cluster kind/,
+      })
+    ).toBeDisabled()
   })
 
   it('keeps the toggle enabled when the environment has no ArgoCD app', () => {
