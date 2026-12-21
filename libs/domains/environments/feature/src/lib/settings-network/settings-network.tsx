@@ -108,7 +108,7 @@ function NetworkIsolationStatus({ environment }: { environment: Environment }) {
       .exhaustive()
 
   return (
-    <div className="flex flex-col items-start gap-3" role="status">
+    <div className="flex flex-col items-start gap-3">
       <div className="flex flex-col items-start gap-2">
         <Badge color={copy.badgeColor} className="font-medium">
           {copy.badgeLabel}
@@ -215,7 +215,9 @@ function SettingsNetworkContent() {
   return (
     <>
       <BlockContent title="Isolation status">
-        <NetworkIsolationStatus environment={environment} />
+        <div role="status">
+          <NetworkIsolationStatus environment={environment} />
+        </div>
       </BlockContent>
       <BlockContent title="Isolation">
         <RequestedIsolation environment={environment} />

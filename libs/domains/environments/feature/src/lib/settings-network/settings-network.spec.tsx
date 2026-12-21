@@ -128,6 +128,22 @@ describe('SettingsNetwork', () => {
     expect(screen.queryByText('Applied')).not.toBeInTheDocument()
   })
 
+  it('puts the skeleton in the status region, so the status that replaces it is announced', () => {
+    setup({
+      status: { data: { isolated: true, state: 'APPLIED', reason: null }, isRefreshingAfterDeployment: true },
+    })
+
+    expect(screen.getAllByRole('status')).toHaveLength(1)
+    expect(screen.getByRole('status')).toContainElement(screen.getByTestId('network-isolation-status-loading'))
+  })
+
+  it('puts the status in the same single status region', () => {
+    setup()
+
+    expect(screen.getAllByRole('status')).toHaveLength(1)
+    expect(screen.getByRole('status')).toHaveTextContent('Applied')
+  })
+
   it('shows "Status unavailable" and never "Applied" when the status read fails', () => {
     setup({ status: { isError: true, data: { isolated: true, state: 'APPLIED', reason: null } } })
 
