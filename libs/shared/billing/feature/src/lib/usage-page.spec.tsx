@@ -1,6 +1,6 @@
-import type { BillingUsage, Entitlement } from 'qovery-pricing-typescript-axios'
+import type { BillingUsage, Entitlement, PlanProposal } from 'qovery-pricing-typescript-axios'
 import type { PricingClient } from '@qovery/shared/billing/data-access'
-import { renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { UsagePage } from './usage-page'
 
 const limit = {
@@ -168,4 +168,191 @@ it('keeps usage insights available when the optional usage endpoints are absent'
   renderWithProviders(<UsagePage organizationId="org-northwind" client={client} offers="none" />)
   expect(await screen.findByText('Deployment minutes per month')).toBeInTheDocument()
   expect(screen.getByText('Organization', { exact: true })).toBeInTheDocument()
+})
+
+describe('yearly billing', () => {
+  const monthly = {
+    plan: { code: 'BUSINESS_2025', name: 'Business 2025', version: 1, legacy: true },
+    billing: { ...usage.billing, period: 'month' as const, cadence: 'monthly' as const },
+  }
+  const offer = {
+    kind: 'upgrade',
+    plan: 'BUSINESS_2025',
+    plan_name: 'Business 2025',
+    to_plan: 'SCALE_2026',
+    to_plan_name: 'Scale',
+    currency: 'USD',
+    today_year: 2518800,
+    yearly: 3598800,
+    first_year: 2879040,
+    percent: 20,
+    discount: true,
+    discount_until: '2027-01-05',
+    gains: [],
+    changes: [],
+  }
+  const changeClient = (overrides: Record<string, unknown>) => ({
+    ...readOnlyClient(overrides as Partial<BillingUsage>),
+    publicPlans: jest.fn().mockResolvedValue({ plans: [] }),
+    planOptions: jest
+      .fn()
+      .mockResolvedValue({ results: [], change: { available: true }, period: 'month', currency: 'USD' }),
+    quotePlanChange: jest.fn().mockResolvedValue({
+      quote: {
+        direction: 'upgrade',
+        period: 'year',
+        effective_at: 'now',
+        currency: 'USD',
+        total: 2879040,
+        can_apply: true,
+        auto_addons: [],
+        kept_addons: [],
+        conflicts: [],
+        projected_overage: 0,
+      },
+    }),
+  })
+
+  it('should offer a legacy plan the move to its successor and open its review in one step', async () => {
+    const client = changeClient({ ...monthly, yearly_offer: offer })
+    const { userEvent } = renderWithProviders(<UsagePage organizationId="org-arcadia" client={client} offers="none" />)
+    expect(await screen.findByText('Move to Scale, billed yearly: 20% off your first year')).toBeInTheDocument()
+    expect(screen.queryByText('Save with yearly billing')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Review the move to Scale' }))
+    expect(await screen.findByText('Check what changes and what you pay before you confirm.')).toBeInTheDocument()
+    expect(client.quotePlanChange).toHaveBeenCalledWith('org-arcadia', 'SCALE_2026', 'year', undefined)
+  })
+
+  it('should open the review from the email link', async () => {
+    const client = changeClient({ ...monthly, yearly_offer: offer })
+    renderWithProviders(
+      <UsagePage organizationId="org-arcadia" client={client} offers="none" open={{ modal: 'upgrade', yearly: true }} />
+    )
+    expect(await screen.findByText('Check what changes and what you pay before you confirm.')).toBeInTheDocument()
+    expect(client.quotePlanChange).toHaveBeenCalledWith('org-arcadia', 'SCALE_2026', 'year', undefined)
+  })
+
+  it('should not open the review from the email link when the plan cannot change (billed yearly)', async () => {
+    const client = changeClient({
+      ...monthly,
+      billing: { ...monthly.billing, period: 'year', cadence: 'annual' },
+      yearly_offer: offer,
+    })
+    renderWithProviders(
+      <UsagePage organizationId="org-arcadia" client={client} offers="none" open={{ modal: 'upgrade', yearly: true }} />
+    )
+    expect(await screen.findByText('Business 2025')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(client.quotePlanChange).not.toHaveBeenCalled()
+  })
+
+  it.each(['scheduled', 'requested'])(
+    'should not open the review from the email link when a %s cancellation arrives after the usage',
+    async (status) => {
+      let resolveCancellation: (c: unknown) => void = () => undefined
+      const client = {
+        ...changeClient({ ...monthly, yearly_offer: offer }),
+        cancellation: jest.fn().mockReturnValue(
+          new Promise((resolve) => {
+            resolveCancellation = resolve
+          })
+        ),
+      }
+      renderWithProviders(
+        <UsagePage
+          organizationId="org-arcadia"
+          client={client}
+          offers="none"
+          open={{ modal: 'upgrade', yearly: true }}
+        />
+      )
+      expect(await screen.findByText('Business 2025')).toBeInTheDocument()
+      await waitFor(() => expect(client.cancellation).toHaveBeenCalled())
+      resolveCancellation({ mode: 'available', current: { status } })
+      await waitFor(() => expect(screen.queryByText(/billed yearly/)).not.toBeInTheDocument())
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(client.quotePlanChange).not.toHaveBeenCalled()
+    }
+  )
+
+  it('should open the review from the email link when no cancellation is planned and it arrives after the usage', async () => {
+    let resolveCancellation: (c: unknown) => void = () => undefined
+    const client = {
+      ...changeClient({ ...monthly, yearly_offer: offer }),
+      cancellation: jest.fn().mockReturnValue(
+        new Promise((resolve) => {
+          resolveCancellation = resolve
+        })
+      ),
+    }
+    renderWithProviders(
+      <UsagePage organizationId="org-arcadia" client={client} offers="none" open={{ modal: 'upgrade', yearly: true }} />
+    )
+    expect(await screen.findByText('Business 2025')).toBeInTheDocument()
+    await waitFor(() => expect(client.cancellation).toHaveBeenCalled())
+    resolveCancellation({ mode: 'available', current: null })
+    expect(await screen.findByText('Check what changes and what you pay before you confirm.')).toBeInTheDocument()
+    expect(client.quotePlanChange).toHaveBeenCalledWith('org-arcadia', 'SCALE_2026', 'year', undefined)
+  })
+
+  it('should open the review from the email link when the cancellation read fails', async () => {
+    const client = {
+      ...changeClient({ ...monthly, yearly_offer: offer }),
+      cancellation: jest.fn().mockRejectedValue(new Error('no cancellation')),
+    }
+    renderWithProviders(
+      <UsagePage organizationId="org-arcadia" client={client} offers="none" open={{ modal: 'upgrade', yearly: true }} />
+    )
+    expect(await screen.findByText('Check what changes and what you pay before you confirm.')).toBeInTheDocument()
+  })
+
+  it('should show no yearly card when pricing-api offers none (a legacy plan without a successor)', async () => {
+    renderWithProviders(<UsagePage organizationId="org-arcadia" client={changeClient(monthly)} offers="none" />)
+    expect(await screen.findByText('Business 2025')).toBeInTheDocument()
+    expect(screen.queryByText(/billed yearly|Save with yearly billing/)).not.toBeInTheDocument()
+  })
+})
+
+it('reports the email click and then the review opened, the second only once the first settled', async () => {
+  let settleClick: () => void = () => undefined
+  const proposalEvent = jest.fn((_org: string, _id: number, event: string) =>
+    event === 'email_clicked' ? new Promise<void>((resolve) => (settleClick = resolve)) : Promise.resolve()
+  )
+  const client = {
+    ...readOnlyClient(),
+    publicPlans: jest.fn().mockReturnValue(new Promise(() => undefined)),
+    proposals: jest.fn(async () => ({
+      proposal: {
+        id: 7,
+        plan: { code: 'SCALE_2026', name: 'Scale', version: 1 },
+        period: 'year',
+        currency: 'USD',
+        sender_name: 'The Qovery team',
+        send_as: 'team',
+        message: 'Hi team',
+        headline: 'about $2,000 less a year at your current usage',
+        concession: null,
+        current: { plan_name: 'Growth', yearly: null },
+        proposed: { plan_name: 'Scale', yearly: null },
+        differences: [],
+        status: 'sent',
+        expires_at: '2026-12-21T23:59:59Z',
+        sent_at: '2026-11-21T10:00:00Z',
+        snooze_days: [3, 7, 14],
+        dismiss_reasons: [],
+      } as unknown as PlanProposal,
+    })),
+    quoteProposal: jest.fn().mockReturnValue(new Promise(() => undefined)),
+    acceptProposal: jest.fn(),
+    proposalEvent,
+  }
+  renderWithProviders(
+    <UsagePage organizationId="org-northwind" client={client} offers="none" open={{ modal: 'upgrade', proposal: 7 }} />
+  )
+
+  await waitFor(() => expect(proposalEvent).toHaveBeenCalledWith('org-northwind', 7, 'email_clicked', 'email'))
+  const reported = () => proposalEvent.mock.calls.map(([, , event]) => event).filter((event) => event !== 'seen')
+  expect(reported()).toEqual(['email_clicked'])
+  settleClick()
+  await waitFor(() => expect(reported()).toEqual(['email_clicked', 'review_opened']))
 })

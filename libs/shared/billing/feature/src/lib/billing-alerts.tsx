@@ -1,7 +1,8 @@
 /*
  * <BillingAlerts>: what needs the billing roles' attention, for any page or the console's
- * layout: an overdue invoice, a card that expired or expires soon. Nothing for members (the
- * invoice and payment APIs are not called), nothing when all is well.
+ * layout: an overdue invoice, a card that expired or expires soon (not for an organization paying by
+ * bank transfer: no card is charged). Nothing for members (the invoice and payment APIs are not called),
+ * nothing when all is well.
  *
  *   <BillingAlerts organizationId={id} client={client} onNavigate={(to) => navigate(to === 'invoices' ? invoicesUrl : billingUrl)} />
  */
@@ -9,6 +10,7 @@ import type { CustomerInvoice, PaymentMethods } from 'qovery-pricing-typescript-
 import { useEffect, useState } from 'react'
 import type { PricingClient } from '@qovery/shared/billing/data-access'
 import { Button, Callout, Icon } from '@qovery/shared/ui'
+import { useWireTransfer } from './hooks/use-wire-transfer/use-wire-transfer'
 import { type Access, isBillingAccess, useAccess } from './parts'
 import { cardState } from './utils/billing-settings-rules'
 import { invoiceAmount } from './utils/format'
@@ -59,6 +61,7 @@ export function BillingAlerts({
       live = false
     }
   }, [access, client, organizationId, showOverdue, loadCard])
+  const { warnAboutCard } = useWireTransfer({ organizationId, client, enabled: showCard && isBillingAccess(access) })
   if (!isBillingAccess(access)) return null
   const due = amountDue(showOverdue && invoices?.organizationId === organizationId ? invoices.data : [])
   const pm = paymentMethods
@@ -67,7 +70,7 @@ export function BillingAlerts({
       ? cardResult.data
       : undefined
   const primary =
-    showCard && pm && pm.billing_channel !== 'aws_marketplace'
+    showCard && pm && pm.billing_channel !== 'aws_marketplace' && warnAboutCard
       ? pm.payment_methods.find((m) => m.primary) ?? pm.payment_methods[0]
       : undefined
   const card = primary ? cardState(primary) : 'ok'

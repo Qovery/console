@@ -1,4 +1,6 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { subDays } from 'date-fns'
+import { useFeatureFlagEnabled } from 'posthog-js/react'
 import {
   type Organization,
   OrganizationEventOrigin,
@@ -7,6 +9,7 @@ import {
 } from 'qovery-typescript-axios'
 import { type Dispatch, type RefObject, type SetStateAction, useEffect, useMemo, useRef, useState } from 'react'
 import { type ValidTargetIds } from '@qovery/domains/audit-logs/data-access'
+import { useBillingPaywall } from '@qovery/shared/billing/feature'
 import { AUDIT_LOG_EVENT_TYPES, type AuditLogsParams } from '@qovery/shared/router'
 import {
   Button,
@@ -22,6 +25,7 @@ import {
   type TableHeadProps,
 } from '@qovery/shared/ui'
 import { type SelectedTimestamps } from '@qovery/shared/ui'
+import { queries } from '@qovery/state/util-queries'
 import FilterSection from '../filter-section/filter-section'
 import RowEventFeature from '../row-event-feature/row-event-feature'
 import {
@@ -56,8 +60,14 @@ export interface AuditLogsProps {
   validTargetIds?: ValidTargetIds
 }
 
+// q-core's events query window: it clamps any longer range to it, whatever the retention.
+const AUDIT_LOGS_MAX_RANGE_IN_DAYS = 30
+
+const AUDIT_RETENTION_PAYWALL_FEATURE_FLAG = 'audit-retention-paywall'
+const AUDIT_RETENTION_SKU = 'audit.retention_days'
+
 // Calculate default timestamps for display (not stored in URL)
-function getDefaultTimestamps(queryParams: AuditLogsParams, organization?: Organization): SelectedTimestamps {
+function getDefaultTimestamps(queryParams: AuditLogsParams, retentionDays?: number): SelectedTimestamps {
   const fromTimestamp = queryParams.fromTimestamp && new Date(parseInt(queryParams.fromTimestamp, 10) * 1000)
   const toTimestamp = queryParams.toTimestamp && new Date(parseInt(queryParams.toTimestamp, 10) * 1000)
 
@@ -71,18 +81,18 @@ function getDefaultTimestamps(queryParams: AuditLogsParams, organization?: Organ
   }
 
   // If organization has >30 days retention and no URL params, select 30-day old period by default
-  if (organization) {
-    const retentionDays = organization.organization_plan?.audit_logs_retention_in_days ?? 30
-    if (retentionDays > 30) {
-      const now = new Date()
-      const endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59)
-      // Subtract 29 days to get exactly 30 days inclusive (today + 29 previous days = 30 days)
-      const startDate = subDays(new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0), 29)
-      return {
-        automaticallySelected: true,
-        fromTimestamp: startDate,
-        toTimestamp: endDate,
-      }
+  if (retentionDays !== undefined && retentionDays > AUDIT_LOGS_MAX_RANGE_IN_DAYS) {
+    const now = new Date()
+    const endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59)
+    // Today counts as one of the window's days
+    const startDate = subDays(
+      new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0),
+      AUDIT_LOGS_MAX_RANGE_IN_DAYS - 1
+    )
+    return {
+      automaticallySelected: true,
+      fromTimestamp: startDate,
+      toTimestamp: endDate,
     }
   }
 
@@ -98,24 +108,24 @@ function createTableDataHead(
   queryParams: RefObject<AuditLogsParams>,
   setTargetTypeSelectedItems: Dispatch<SetStateAction<SelectedItem[]>>,
   targetTypeSelectedItems: SelectedItem[],
-  organizationRef: React.RefObject<Organization | undefined>,
+  retentionDays: number | undefined,
+  retentionDaysRef: RefObject<number | undefined>,
   targetTypeNavigationStack?: NavigationLevel[],
   targetTypeLevel?: number,
   organizationId?: string
 ): TableHeadProps<OrganizationEventResponse>[] {
-  // Calculate retention days and determine if we need to enforce 30-day limit
-  const retentionDays = organizationRef.current?.organization_plan?.audit_logs_retention_in_days ?? 15
-  const maxRangeInDays = retentionDays > 30 ? 30 : undefined
-
   const dataHead: TableHeadProps<OrganizationEventResponse>[] = [
     {
       title: 'Timestamp',
       className: 'pl-9',
-      datePickerData: {
-        maxRangeInDays: maxRangeInDays,
-        retentionDays: retentionDays,
-        timestamps: timestamps,
-      },
+      datePickerData:
+        retentionDays === undefined
+          ? undefined
+          : {
+              maxRangeInDays: AUDIT_LOGS_MAX_RANGE_IN_DAYS,
+              retentionDays,
+              timestamps,
+            },
     },
     {
       title: 'Event',
@@ -159,14 +169,16 @@ function createTableDataHead(
         },
         getEmptyResultText: (filterKey: string, selectedItem?: SelectedItem) => {
           const queryParamsValue = queryParams.current ?? undefined
-          const retentionDays = organizationRef.current?.organization_plan?.audit_logs_retention_in_days ?? 30
-          let maxRangeInDays = retentionDays > 30 ? 'last 30 days' : `last ${retentionDays} days`
+          const targetTypeName = computeDisplayByLabel(filterKey, selectedItem)
           if (queryParamsValue?.fromTimestamp && queryParamsValue?.toTimestamp) {
-            maxRangeInDays = 'selected timestamp period'
+            return `No ${targetTypeName} found in the selected timestamp period.`
           }
 
-          const targetTypeName = computeDisplayByLabel(filterKey, selectedItem)
-          return `No ${targetTypeName} found in the ${maxRangeInDays}.`
+          const latestRetentionDays = retentionDaysRef.current
+          if (latestRetentionDays === undefined) {
+            return `No ${targetTypeName} found.`
+          }
+          return `No ${targetTypeName} found in the last ${Math.min(latestRetentionDays, AUDIT_LOGS_MAX_RANGE_IN_DAYS)} days.`
         },
       },
     },
@@ -226,8 +238,34 @@ export function AuditLogs({
   targetTypeLevel,
   validTargetIds,
 }: AuditLogsProps) {
-  const auditLogsRetentionInDays = organization?.organization_plan?.audit_logs_retention_in_days ?? 30
+  const retentionDays = organization?.organization_plan?.audit_logs_retention_in_days
   const [expandedEventTimestamp, setExpandedEventTimestamp] = useState<string | null>(null)
+  const queryClient = useQueryClient()
+
+  const isRetentionPaywallEnabled = useFeatureFlagEnabled(AUDIT_RETENTION_PAYWALL_FEATURE_FLAG) === true
+  // A limit gate is read at the quantity asked for: one day more than the plan keeps.
+  const paywallKeys = useMemo(
+    () => ({
+      skus:
+        isRetentionPaywallEnabled && organizationMaxLimitReached && retentionDays !== undefined
+          ? [`${AUDIT_RETENTION_SKU}:${retentionDays + 1}`]
+          : [],
+    }),
+    [isRetentionPaywallEnabled, organizationMaxLimitReached, retentionDays]
+  )
+  const paywallOptions = useMemo(
+    () => ({
+      variant: 'page' as const,
+      onContactSales: showChat,
+      onDone: () => {
+        queryClient.invalidateQueries({ queryKey: ['organization', organizationId, 'events'] })
+        queryClient.invalidateQueries({ queryKey: queries.organizations.details({ organizationId }).queryKey })
+      },
+    }),
+    [showChat, queryClient, organizationId]
+  )
+  const paywall = useBillingPaywall(organizationId, paywallKeys, paywallOptions)
+  const isRetentionLocked = paywall.locked(AUDIT_RETENTION_SKU)
 
   // Use ref of queryParams to always have the latest filters active when filtering the target type menus
   const queryParamsRef = useRef(queryParams)
@@ -236,12 +274,12 @@ export function AuditLogs({
   }, [queryParams])
 
   // Use ref to avoid undefined retention days for empty results indication concerning filter hierarchy header
-  const organizationRef = useRef(organization)
+  const retentionDaysRef = useRef(retentionDays)
   useEffect(() => {
-    organizationRef.current = organization
-  }, [organization])
+    retentionDaysRef.current = retentionDays
+  }, [retentionDays])
 
-  const timestamps = getDefaultTimestamps(queryParams, organization)
+  const timestamps = getDefaultTimestamps(queryParams, retentionDays)
   const dataHead = useMemo(
     () =>
       createTableDataHead(
@@ -249,7 +287,8 @@ export function AuditLogs({
         queryParamsRef,
         setTargetTypeSelectedItems,
         targetTypeSelectedItems,
-        organizationRef,
+        retentionDays,
+        retentionDaysRef,
         targetTypeNavigationStack,
         targetTypeLevel,
         organizationId
@@ -259,10 +298,11 @@ export function AuditLogs({
       queryParamsRef,
       setTargetTypeSelectedItems,
       targetTypeSelectedItems,
+      retentionDays,
+      retentionDaysRef,
       targetTypeNavigationStack,
       targetTypeLevel,
       organizationId,
-      organizationRef,
     ]
   )
 
@@ -309,8 +349,14 @@ export function AuditLogs({
                 <div>
                   <Icon iconName="wave-pulse" className="text-neutral-subtle" />
                   <p className="mt-1 text-xs font-medium text-neutral-subtle" data-testid="empty-result">
-                    No events found, we retain logs for a maximum of {auditLogsRetentionInDays} days <br /> Try to
-                    change your filters.
+                    {retentionDays === undefined ? (
+                      'No events found. Try to change your filters.'
+                    ) : (
+                      <>
+                        No events found, we retain logs for a maximum of {retentionDays} days <br /> Try to change your
+                        filters.
+                      </>
+                    )}
                   </p>
                 </div>
               </div>
@@ -328,10 +374,13 @@ export function AuditLogs({
                 ))}
                 <div className="flex h-14 items-center justify-center border-b border-neutral">
                   <p className="flex items-center gap-3 text-sm text-neutral">
-                    {auditLogsRetentionInDays} days limit reached.
-                    <Button type="button" variant="outline" onClick={() => showChat()}>
-                      <span>Upgrade plan</span>
-                      <Icon iconName="arrow-up-right-from-square" className="text-neutral" />
+                    {retentionDays === undefined ? 'Retention limit reached.' : `${retentionDays} days limit reached.`}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => (isRetentionLocked ? paywall.open(AUDIT_RETENTION_SKU) : showChat())}
+                    >
+                      {isRetentionLocked ? 'Extend retention' : 'Talk to us'}
                     </Button>
                   </p>
                 </div>
@@ -375,6 +424,7 @@ export function AuditLogs({
         pageSize={pageSize}
         onPageSizeChange={onPageSizeChange}
       />
+      {paywall.element}
     </Section>
   )
 }

@@ -435,7 +435,7 @@ export function OfferHost({
 }: OfferHostProps) {
   const bar = variant === 'bar'
   // The top bar shows one banner (barBanner): it needs the proposal before picking.
-  const pr = useProposal(organizationId, client, bar && !!onReviewProposal)
+  const pr = useProposal(organizationId, client, bar && !!onReviewProposal, 'bar')
   const o = useOffers(organizationId, client, !bar, modal)
   const one = bar && !pr.loading && (pr.proposal || !pr.loadError) ? barBanner(pr.proposal, o.banners) : undefined
   const barOffer = one?.kind === 'offer' ? one.offer : undefined

@@ -85,7 +85,11 @@ describe('OfferHost top bar', () => {
   })
 
   it('shares the proposal between the card and top bar and hides both after snoozing', async () => {
-    const c = { ...client(proposal), snoozeProposal: jest.fn().mockResolvedValue({ status: 'snoozed' }) }
+    const c = {
+      ...client(proposal),
+      proposalEvent: jest.fn(async () => undefined),
+      snoozeProposal: jest.fn().mockResolvedValue({ status: 'snoozed' }),
+    }
     const pricingClient: PricingClient = {
       mode: 'live',
       publicPlans: jest.fn(),
@@ -109,7 +113,11 @@ describe('OfferHost top bar', () => {
 
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Review' })).toHaveLength(2))
     expect(c.proposals).toHaveBeenCalledTimes(1)
-    expect(c.viewProposal).toHaveBeenCalledTimes(1)
+    // Each display is reported as seen, from where it showed; the older view call is not needed
+    await waitFor(() => expect(c.proposalEvent).toHaveBeenCalledTimes(2))
+    expect(c.proposalEvent).toHaveBeenCalledWith('org-1', proposal.id, 'seen', 'bar')
+    expect(c.proposalEvent).toHaveBeenCalledWith('org-1', proposal.id, 'seen', 'card')
+    expect(c.viewProposal).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: 'Remind me later' }))
     await userEvent.click(screen.getByRole('button', { name: '1 week' }))
 

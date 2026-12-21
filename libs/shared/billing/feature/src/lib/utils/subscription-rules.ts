@@ -117,6 +117,12 @@ export function changeBlockedText(
         body: 'Plans, payments, credits and cancellations do not apply to it.',
         contact: false,
       }
+    case 'CHANGE_SCHEDULED_BY_QOVERY':
+      return {
+        title: 'A plan change agreed with Qovery is planned',
+        body: 'Your account manager changes it with you.',
+        contact: true,
+      }
   }
   return { title: 'This change is not available', body: a.detail ?? '', contact: true }
 }

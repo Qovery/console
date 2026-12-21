@@ -117,6 +117,18 @@ export const GATED_FEATURES: Record<string, GatedFeature> = {
     media: mediaSet('self-managed-cluster'),
     learnMoreUrl: 'https://www.qovery.com/docs/getting-started/installation/kubernetes',
   },
+  'dns.custom_provider': {
+    icon: 'globe',
+    title: 'Custom DNS provider',
+    description: "Serve your cluster's domains from the DNS provider you already use.",
+    capabilities: [
+      { icon: 'cloud', label: 'Cloudflare or Route53' },
+      { icon: 'globe', label: 'Your own domain on every service of the cluster' },
+      { icon: 'lock', label: 'Wildcard TLS certificates for your domain' },
+    ],
+    preview: 'generic',
+    learnMoreUrl: 'https://www.qovery.com/docs/configuration/clusters#custom-domain-and-wildcard-tls',
+  },
   'members.seats': {
     icon: 'users',
     title: 'Members',
@@ -215,6 +227,23 @@ export const GATED_FEATURES: Record<string, GatedFeature> = {
     preview: 'generic',
     media: mediaSet('environments'),
     learnMoreUrl: 'https://www.qovery.com/docs/configuration/environment',
+  },
+  // No rendered previews yet: the drawn generic preview.
+  agents: {
+    icon: 'robot',
+    title: 'Agent tasks',
+    description:
+      'Hand recurring jobs to AI agents that run in your environments, with the same guardrails as your services.',
+    capabilities: [
+      { icon: 'magnifying-glass', label: 'Investigate incidents, optimize builds or pick up tickets' },
+      { icon: 'clock', label: 'Runs on a schedule, a webhook or by hand' },
+      { icon: 'server', label: 'Runs on your own cluster, in your cloud account' },
+      { icon: 'shield-check', label: 'Scoped access with policy tokens and a domain allowlist' },
+      { icon: 'list-check', label: 'Every run listed with its trigger, logs and cost' },
+      { icon: 'grid-2', label: 'Ready-made templates, or build your own' },
+    ],
+    preview: 'generic',
+    learnMoreUrl: 'https://www.qovery.com/docs/configuration/agent-tasks/overview',
   },
 }
 

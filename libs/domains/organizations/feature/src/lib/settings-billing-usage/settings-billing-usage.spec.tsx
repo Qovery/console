@@ -430,6 +430,177 @@ describe('SettingsBillingUsage', () => {
     expect(bodyOf(adapter, '/planChange')).toEqual([expect.objectContaining({ plan: 'scale', dry_run: true })])
   })
 
+  const wireOpen = {
+    payment_mode: 'card',
+    available: { available: false, code: 'REQUEST_OPEN' },
+    request: {
+      id: 7,
+      status: 'open',
+      message: 'Yearly, by wire',
+      requested_by: 'owner@northwind.example',
+      requested_at: '2026-12-06T09:00:00Z',
+      decided_at: null,
+      note: '',
+    },
+    bank_details: null,
+  }
+
+  it('should offer to pay by bank transfer when a plan change asks for a card, and send the request', async () => {
+    const adapter = mockUsage(baseUsage, {
+      ...journeyRoutes(),
+      '/planOptions': () => jsonResponse(200, { ...planOptions(), payment_method_on_file: false }),
+      '/wireTransferRequest': (config) =>
+        config.method === 'post'
+          ? jsonResponse(201, wireOpen)
+          : jsonResponse(200, {
+              payment_mode: 'card',
+              available: { available: true },
+              request: null,
+              bank_details: null,
+            }),
+    })
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Change plan' }))
+    await userEvent.click(await screen.findByRole('radio', { name: /scale/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Review' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Pay by bank transfer instead' }))
+    await userEvent.type(screen.getByLabelText('Message (optional)'), 'Yearly, by wire')
+    await userEvent.click(screen.getByRole('button', { name: 'Send request' }))
+
+    expect(await screen.findByText('Request sent')).toBeInTheDocument()
+    expect(bodyOf(adapter, '/wireTransferRequest')).toEqual([{ message: 'Yearly, by wire' }])
+    expect(bodyOf(adapter, '/planChange')).toEqual([expect.objectContaining({ dry_run: true })])
+  })
+
+  it('should confirm a plan change without a card once the bank transfer is accepted', async () => {
+    let wireAccepted = false
+    const adapter = mockUsage(baseUsage, {
+      ...journeyRoutes(),
+      // pricing-api counts an organization paying by bank transfer as having a payment method.
+      '/planOptions': () => jsonResponse(200, { ...planOptions(), payment_method_on_file: wireAccepted }),
+      // Already accepted for this organization (Qovery accepted it since): asking returns the accepted view.
+      '/wireTransferRequest': (config) => {
+        if (config.method !== 'post')
+          return jsonResponse(200, {
+            payment_mode: 'card',
+            available: { available: true },
+            request: null,
+            bank_details: null,
+          })
+        wireAccepted = true
+        return jsonResponse(200, {
+          ...wireOpen,
+          payment_mode: 'wire_transfer',
+          available: { available: false, code: 'ALREADY_WIRE_TRANSFER' },
+          request: { ...wireOpen.request, status: 'accepted' },
+        })
+      },
+    })
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Change plan' }))
+    await userEvent.click(await screen.findByRole('radio', { name: /scale/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Review' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Pay by bank transfer instead' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Send request' }))
+    expect(
+      await screen.findByText('You pay by bank transfer: continue to review and confirm the change.')
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add a payment method' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
+
+    expect(bodyOf(adapter, '/planChange')).toEqual([
+      expect.objectContaining({ dry_run: true }),
+      expect.objectContaining({ plan: 'scale', dry_run: false }),
+    ])
+  })
+
+  it('should say so when the accepted bank transfer is not active on the billing account yet', async () => {
+    mockUsage(baseUsage, {
+      ...journeyRoutes(),
+      '/planOptions': () => jsonResponse(200, { ...planOptions(), payment_method_on_file: false }),
+      '/wireTransferRequest': (config) =>
+        config.method === 'post'
+          ? jsonResponse(200, { ...wireOpen, request: { ...wireOpen.request, status: 'accepted' } })
+          : jsonResponse(200, {
+              payment_mode: 'card',
+              available: { available: true },
+              request: null,
+              bank_details: null,
+            }),
+    })
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Change plan' }))
+    await userEvent.click(await screen.findByRole('radio', { name: /scale/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Review' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Pay by bank transfer instead' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Send request' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Continue' }))
+
+    expect(
+      await screen.findByText(
+        'Your bank transfer is not active on your billing account yet. Try again in a minute, or contact us.'
+      )
+    ).toBeInTheDocument()
+  })
+
+  it('should still offer to pay by bank transfer when its status cannot be read', async () => {
+    mockUsage(baseUsage, {
+      ...journeyRoutes(),
+      '/planOptions': () => jsonResponse(200, { ...planOptions(), payment_method_on_file: false }),
+      '/wireTransferRequest': () => jsonResponse(503, { code: 'BILLING_UNAVAILABLE', detail: 'chargebee timeout' }),
+    })
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Change plan' }))
+    await userEvent.click(await screen.findByRole('radio', { name: /scale/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Review' }))
+
+    expect(await screen.findByRole('button', { name: 'Pay by bank transfer instead' })).toBeInTheDocument()
+  })
+
+  it('should close the bank transfer form when going back from the card step', async () => {
+    mockUsage(baseUsage, {
+      ...journeyRoutes(),
+      '/planOptions': () => jsonResponse(200, { ...planOptions(), payment_method_on_file: false }),
+      '/wireTransferRequest': () =>
+        jsonResponse(200, { payment_mode: 'card', available: { available: true }, request: null, bank_details: null }),
+    })
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Change plan' }))
+    await userEvent.click(await screen.findByRole('radio', { name: /scale/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Review' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Pay by bank transfer instead' }))
+    expect(
+      screen.getByText('Pay the new plan by card, or ask Qovery to let you pay by bank transfer.')
+    ).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Review' }))
+
+    expect(await screen.findByRole('button', { name: 'Pay by bank transfer instead' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Send request' })).not.toBeInTheDocument()
+  })
+
+  it('should not offer a second bank transfer request when one is already waiting', async () => {
+    mockUsage(baseUsage, {
+      ...journeyRoutes(),
+      '/planOptions': () => jsonResponse(200, { ...planOptions(), payment_method_on_file: false }),
+      '/wireTransferRequest': () => jsonResponse(200, wireOpen),
+    })
+    const { userEvent } = renderWithProviders(<SettingsBillingUsage />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Change plan' }))
+    await userEvent.click(await screen.findByRole('radio', { name: /scale/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Review' }))
+
+    expect(await screen.findByText('Request sent')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pay by bank transfer instead' })).not.toBeInTheDocument()
+  })
+
   it('should open the support chat when a change or a cancellation needs sales', async () => {
     mockShowChat.mockClear()
     mockUsage(
@@ -601,10 +772,14 @@ describe('SettingsBillingUsage', () => {
     expect(
       await screen.findByText('Ada Lovelace from Qovery suggests Scale: about $2,400 less a year at your current usage')
     ).toBeInTheDocument()
-    expect(calledPaths(adapter)).toContain('/organization/org-northwind/proposals/7/view')
+    // Each display is reported for Qovery staff, with where it showed
+    await waitFor(() => expect(bodyOf(adapter, '/proposals/7/events')).toEqual([{ event: 'seen', source: 'card' }]))
 
     await userEvent.click(screen.getByRole('button', { name: 'Review' }))
     expect(await screen.findByText(/already taken off above/)).toBeInTheDocument()
+    await waitFor(() =>
+      expect(bodyOf(adapter, '/proposals/7/events')).toContainEqual({ event: 'review_opened', source: 'card' })
+    )
     expect(bodyOf(adapter, '/proposals/7/accept')).toEqual([{ dry_run: true }])
     await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     expect(sentTo(adapter, '/proposals/7/accept')).toEqual([
@@ -656,6 +831,65 @@ describe('SettingsBillingUsage', () => {
       expect(await screen.findByText(/already taken off above/)).toBeInTheDocument()
       expect(bodyOf(adapter, '/proposals/7/accept')).toEqual([{ dry_run: true }])
       expect(calledPaths(adapter).filter((path) => path.endsWith('/proposals'))).toHaveLength(1)
+      // An email link without a source is the email: the click, then the review opened
+      const events = () => bodyOf(adapter, '/proposals/7/events') as { event: string }[]
+      await waitFor(() =>
+        expect(events().filter((e) => e.event !== 'seen')).toEqual([
+          { event: 'email_clicked', source: 'email' },
+          { event: 'review_opened', source: 'email' },
+        ])
+      )
+    } finally {
+      window.history.replaceState({}, '', originalUrl)
+    }
+  })
+
+  it('should report a review opened from the top bar link', async () => {
+    const originalUrl = window.location.href
+    window.history.pushState({}, '', '/organization/org-northwind/settings/usage?proposal=7&source=bar')
+    try {
+      const adapter = mockUsage(baseUsage, proposalRoutes())
+      renderWithProviders(<SettingsBillingUsage />)
+
+      expect(await screen.findByText(/already taken off above/)).toBeInTheDocument()
+      const events = () => bodyOf(adapter, '/proposals/7/events') as { event: string }[]
+      await waitFor(() =>
+        expect(events().filter((e) => e.event !== 'seen')).toEqual([{ event: 'review_opened', source: 'bar' }])
+      )
+    } finally {
+      window.history.replaceState({}, '', originalUrl)
+    }
+  })
+
+  it('should open the yearly offer review from the email link, on the plan that replaces the legacy one', async () => {
+    const originalUrl = window.location.href
+    window.history.pushState({}, '', '/organization/org-northwind/settings/usage?offer=yearly')
+    try {
+      const usage = {
+        ...baseUsage,
+        plan: { ...baseUsage.plan, legacy: true },
+        billing: { ...baseUsage.billing, period: 'month' as const, cadence: 'monthly' as const },
+        yearly_offer: {
+          kind: 'upgrade',
+          plan: 'growth',
+          plan_name: 'Growth',
+          to_plan: 'scale',
+          to_plan_name: 'Scale',
+          currency: 'USD',
+          today_year: 1078800,
+          yearly: 2499000,
+          first_year: 1999200,
+          percent: 20,
+          discount: false,
+          gains: [],
+          changes: [],
+        },
+      }
+      const adapter = mockUsage(usage, journeyRoutes())
+      renderWithProviders(<SettingsBillingUsage />)
+
+      expect(await screen.findByText('Check what changes and what you pay before you confirm.')).toBeInTheDocument()
+      expect(bodyOf(adapter, '/planChange')).toEqual([expect.objectContaining({ plan: 'scale', period: 'year' })])
     } finally {
       window.history.replaceState({}, '', originalUrl)
     }
@@ -820,7 +1054,7 @@ describe('SettingsBillingUsage', () => {
 })
 
 describe('pickConsoleCalls', () => {
-  it('should mount plan changes, promo codes, cancellation, reactivation, prepaid credits, usage history, build usage, invoice details, discounts, paywalls, plan proposals and email preferences, and leave offers out', () => {
+  it('should mount plan changes, promo codes, cancellation, reactivation, prepaid credits, usage history, build usage, invoice details, discounts, paywalls, plan proposals, email preferences and bank transfer requests, and leave offers out', () => {
     const calls = pickConsoleCalls(
       createPricingClient({
         pricingApiUrl: 'https://billing-api.qovery.com',
@@ -832,6 +1066,9 @@ describe('pickConsoleCalls', () => {
       'planOptions',
       'quotePlanChange',
       'changePlan',
+      'billingCurrency',
+      'changeBillingCurrency',
+      'withdrawBillingCurrencyRequest',
       'keepPlan',
       'previewPromoCode',
       'redeemPromoCode',
@@ -862,12 +1099,15 @@ describe('pickConsoleCalls', () => {
       'requestUpgrade',
       'proposals',
       'viewProposal',
+      'proposalEvent',
       'snoozeProposal',
       'dismissProposal',
       'quoteProposal',
       'acceptProposal',
       'emailPreferences',
       'setEmailPreference',
+      'wireTransfer',
+      'requestWireTransfer',
     ] as const) {
       expect(calls[name]).toEqual(expect.any(Function))
     }

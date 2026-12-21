@@ -2,16 +2,15 @@ import { Navigate, createFileRoute, useParams } from '@tanstack/react-router'
 import { type ClusterDnsProviderRequest } from 'qovery-typescript-axios'
 import { Suspense, useState } from 'react'
 import {
+  ClusterDnsProviderPaywall,
   ClusterDnsProviderSettings,
-  canEditDnsProvider,
+  dnsProviderSubmitError,
   useCluster,
   useClusterDnsProvider,
   useEditClusterDnsProvider,
 } from '@qovery/domains/clusters/feature'
-import { useOrganization } from '@qovery/domains/organizations/feature'
 import { LoaderSpinner, toast } from '@qovery/shared/ui'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
-import { isForbiddenError } from '@qovery/shared/util-js'
 
 export const Route = createFileRoute(
   '/_authenticated/organization/$organizationId/cluster/$clusterId/settings/dns-provider'
@@ -46,20 +45,19 @@ function RouteComponent() {
 
   return (
     <Suspense fallback={loader}>
-      <ClusterDnsProviderSettingsFeature />
+      <ClusterDnsProviderPaywall>
+        <ClusterDnsProviderSettingsFeature />
+      </ClusterDnsProviderPaywall>
     </Suspense>
   )
 }
 
 function ClusterDnsProviderSettingsFeature() {
-  const { organizationId = '', clusterId = '' } = useParams({ strict: false })
+  const { clusterId = '' } = useParams({ strict: false })
   const [submitError, setSubmitError] = useState<string>()
-  const { data: organization } = useOrganization({ organizationId, suspense: true })
   const { data: clusterDnsProvider } = useClusterDnsProvider({ clusterId, suspense: true })
   const { mutateAsync: editClusterDnsProvider, isLoading: isEditClusterDnsProviderLoading } =
     useEditClusterDnsProvider()
-
-  const isEditable = canEditDnsProvider(organization?.plan)
 
   const onSubmit = async (clusterDnsProviderRequest: ClusterDnsProviderRequest) => {
     setSubmitError(undefined)
@@ -70,12 +68,12 @@ function ClusterDnsProviderSettingsFeature() {
         clusterDnsProviderRequest,
       })
     } catch (error) {
-      if (isForbiddenError(error)) {
-        const message = 'Changing the DNS provider requires a Scale, Business or Enterprise plan.'
-        setSubmitError(message)
-        toast('error', 'DNS provider update blocked', message)
-      } else {
-        toast('error', 'Unable to update DNS provider')
+      const result = dnsProviderSubmitError(error)
+      if (result.kind !== 'other') setSubmitError(result.submitError)
+      if (result.kind === 'forbidden') {
+        toast('error', result.toastTitle, result.submitError)
+      } else if (result.kind === 'other') {
+        toast('error', result.toastTitle)
       }
 
       return undefined
@@ -85,9 +83,7 @@ function ClusterDnsProviderSettingsFeature() {
   return (
     <ClusterDnsProviderSettings
       key={JSON.stringify(clusterDnsProvider?.dns_provider)}
-      organizationId={organizationId}
       clusterDnsProvider={clusterDnsProvider}
-      disabled={!isEditable}
       submitError={submitError}
       isSubmitting={isEditClusterDnsProviderLoading}
       onSubmit={onSubmit}

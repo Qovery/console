@@ -3,15 +3,49 @@ import { type ClusterGeneralData } from '@qovery/shared/interfaces'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import ClusterGeneralSettings, { type ClusterGeneralSettingsProps } from './cluster-general-settings'
 
+const mockUserRole = { isQoveryAdminUser: false }
 jest.mock('@qovery/shared/iam/feature', () => ({
   ...jest.requireActual('@qovery/shared/iam/feature'),
   useUserRole: () => ({
-    isQoveryAdminUser: false,
+    isQoveryAdminUser: mockUserRole.isQoveryAdminUser,
     isQoveryUser: false,
     loading: false,
     roles: [],
   }),
 }))
+
+jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
+  useParams: () => ({ organizationId: 'org-1' }),
+}))
+
+jest.mock('@qovery/shared/util-hooks', () => ({
+  ...jest.requireActual('@qovery/shared/util-hooks'),
+  useSupportChat: () => ({ showChat: jest.fn() }),
+}))
+
+const mockOpen = jest.fn()
+const mockProceed = jest.fn()
+const mockUseBillingPaywall = jest.fn()
+const paywallState = { locked: false, pending: false }
+jest.mock('@qovery/shared/billing/feature', () => ({
+  useBillingPaywall: (...args: unknown[]) => mockUseBillingPaywall(...args),
+}))
+
+beforeEach(() => {
+  jest.clearAllMocks()
+  mockUserRole.isQoveryAdminUser = false
+  paywallState.locked = false
+  paywallState.pending = false
+  mockProceed.mockImplementation((action: string, run: () => void) => (paywallState.locked ? mockOpen(action) : run()))
+  mockUseBillingPaywall.mockImplementation(() => ({
+    locked: () => paywallState.locked,
+    open: mockOpen,
+    proceed: mockProceed,
+    pending: paywallState.pending,
+    element: <div data-testid="paywall-element" />,
+  }))
+})
 
 describe('ClusterGeneralSettings', () => {
   const props: ClusterGeneralSettingsProps = {
@@ -92,6 +126,86 @@ describe('ClusterGeneralSettings', () => {
     )
     expect(screen.getByText('Actions on productions clusters will be more restricted')).toBeInTheDocument()
     expect(screen.queryByText(/availability zones/)).not.toBeInTheDocument()
+  })
+
+  describe('Metrics enabled (cluster settings)', () => {
+    const detailProps: ClusterGeneralSettingsProps = { fromDetail: true }
+    const renderDetail = (metricsEnabled: boolean) =>
+      renderWithProviders(
+        wrapWithReactHookForm<ClusterGeneralData>(<ClusterGeneralSettings {...detailProps} />, {
+          defaultValues: {
+            name: 'test',
+            production: false,
+            cloud_provider: 'AWS',
+            metrics_parameters: { enabled: metricsEnabled },
+          } as ClusterGeneralData,
+        })
+      )
+
+    it('should show Metrics enabled to customers, without the alerting and CloudWatch toggles', () => {
+      renderDetail(false)
+
+      expect(screen.getByText('Metrics enabled')).toBeInTheDocument()
+      expect(screen.queryByText('Alert enabled')).not.toBeInTheDocument()
+      expect(screen.queryByText('CloudWatch exporter enabled')).not.toBeInTheDocument()
+    })
+
+    it('should keep the alerting and CloudWatch toggles for staff', () => {
+      mockUserRole.isQoveryAdminUser = true
+      renderDetail(false)
+
+      expect(screen.getByText('Metrics enabled')).toBeInTheDocument()
+      expect(screen.getByText('Alert enabled')).toBeInTheDocument()
+      expect(screen.getByText('CloudWatch exporter enabled')).toBeInTheDocument()
+    })
+
+    it('should open the paywall and leave it off when turned on with a locked gate', async () => {
+      paywallState.locked = true
+      const { userEvent } = renderDetail(false)
+
+      await userEvent.click(screen.getAllByRole('switch')[1])
+
+      expect(mockProceed).toHaveBeenCalledWith('observe.enable', expect.any(Function))
+      expect(mockOpen).toHaveBeenCalledWith('observe.enable')
+      expect(screen.getAllByRole('switch')[1]).not.toBeChecked()
+      expect(mockUseBillingPaywall).toHaveBeenCalledWith(
+        'org-1',
+        { actions: ['observe.enable'] },
+        expect.objectContaining({ variant: 'page' })
+      )
+      expect(screen.getByTestId('paywall-element')).toBeInTheDocument()
+    })
+
+    it('should turn on when the gate is open', async () => {
+      const { userEvent } = renderDetail(false)
+
+      await userEvent.click(screen.getAllByRole('switch')[1])
+
+      expect(mockOpen).not.toHaveBeenCalled()
+      expect(screen.getAllByRole('switch')[1]).toBeChecked()
+    })
+
+    it('should ignore the click while the gate is being read', async () => {
+      paywallState.pending = true
+      const { userEvent } = renderDetail(false)
+
+      await userEvent.click(screen.getAllByRole('switch')[1])
+
+      expect(mockProceed).not.toHaveBeenCalled()
+      expect(mockOpen).not.toHaveBeenCalled()
+      expect(screen.getAllByRole('switch')[1]).not.toBeChecked()
+    })
+
+    it('should turn off without reading the gate', async () => {
+      paywallState.locked = true
+      const { userEvent } = renderDetail(true)
+
+      await userEvent.click(screen.getAllByRole('switch')[1])
+
+      expect(mockProceed).not.toHaveBeenCalled()
+      expect(mockOpen).not.toHaveBeenCalled()
+      expect(screen.getAllByRole('switch')[1]).not.toBeChecked()
+    })
   })
 
   it.each(['PARTIALLY_MANAGED', 'SELF_MANAGED'] as const)(

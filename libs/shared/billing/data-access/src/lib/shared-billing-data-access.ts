@@ -17,6 +17,7 @@ import {
   type CancelRequest,
   type Cancellation,
   type CancellationResult,
+  type ChangePlanRequest,
   type CloseUpgradeRequestRequest,
   Configuration,
   type CreditPurchaseResult,
@@ -62,8 +63,119 @@ import {
   type TrialStartRequest,
   type TrialStartResult,
   type UsageHistoryData,
+  type WireTransfer,
 } from 'qovery-pricing-typescript-axios'
 import { z } from 'zod'
+
+/** The bank transfer view, checked like the promo code calls so a page never reads a field that is not there. A
+ * payment mode this console does not know stays a string: the pages hide the card for it. */
+const wireTransferSchema = z.object({
+  payment_mode: z.string(),
+  available: z.object({ available: z.boolean() }),
+  request: z
+    .object({
+      id: z.number(),
+      status: z.string(),
+      requested_by: z.string(),
+      requested_at: z.string(),
+      note: z.string(),
+    })
+    .nullable(),
+  bank_details: z
+    .object({
+      currency: z.string(),
+      net_term_days: z.number(),
+      rows: z.array(z.object({ label: z.string(), value: z.string() })),
+      note: z.string().optional(),
+    })
+    .nullable(),
+})
+
+/** When a plan change applies: now (prorated) or at the end of the term; `quote.timings` lists the allowed values. */
+export type EffectiveAt = 'now' | 'term_end'
+
+/*
+ * Billing currency (pricing-api INTEGRATION.md 3.4m). These types are declared here, and the
+ * calls go through the same Axios instance, until the Console reads them from the SDK. Older
+ * pricing-api versions send none of these fields: every one is optional, and no choice is shown
+ * without them.
+ */
+export type CurrencyMode = 'current' | 'now' | 'request' | 'requested' | 'unavailable'
+
+export interface CurrencyGap {
+  kind: 'plan' | 'addon' | 'overage' | 'negotiated'
+  code: string
+  name: string
+  version?: number
+  sku?: string
+  period?: string
+  currency: string
+  detail: string
+}
+
+export interface CurrencyOption {
+  currency: string
+  /** current, now (switches at once), request (Qovery switches it at the renewal), requested, unavailable. */
+  mode: CurrencyMode
+  code?: string
+  detail?: string
+  /** With request or requested: the renewal it applies at (YYYY-MM-DD). */
+  renews_on?: string
+  missing?: CurrencyGap[]
+}
+
+export interface CurrencyRequest {
+  id: number
+  status: 'open' | 'approved' | 'declined' | 'withdrawn' | 'done'
+  from: string
+  to: string
+  renews_on?: string
+  requested_by: string
+  requested_at: string
+}
+
+export interface BillingCurrencyView {
+  currency: string
+  options: CurrencyOption[]
+  /** Absent or null: no request waiting. */
+  request?: CurrencyRequest | null
+}
+
+export interface BillingCurrencyChange {
+  applied: boolean
+  requested?: boolean
+  currency: string
+  request?: CurrencyRequest
+  billing_currency?: BillingCurrencyView
+}
+
+/** The billing information view with the currency fields newer pricing-api versions add. */
+export type BillingInfoWithCurrency = BillingInfoView & {
+  currency?: string
+  billing_currency?: BillingCurrencyView
+  currency_change?: { currency?: string; applied?: boolean; requested?: boolean }
+}
+
+/** Plan options with the currency fields newer pricing-api versions add. */
+export type PlanOptionsWithCurrency = PlanOptions & {
+  account_currency?: string
+  currencies?: CurrencyOption[]
+  currency_request?: CurrencyRequest | null
+  currency_option?: CurrencyOption
+  results: (PlanOptions['results'][number] & { currencies?: string[] })[]
+}
+
+/** How a plan change is made: in another currency than the account's (pricing-api switches it first), and when it applies. */
+export interface PlanChangeOptions {
+  currency?: string
+  effectiveAt?: EffectiveAt
+}
+
+/** What the console reports on a plan proposal, for Qovery staff: the card or top bar shown, the
+ * review opened on it, the arrival from the proposal email's button. */
+export type ProposalEvent = 'seen' | 'review_opened' | 'email_clicked'
+/** Where it happened: the billing page's card, the top bar, the email's link, another link. */
+export type ProposalSource = 'card' | 'bar' | 'email' | 'link' | 'console'
 
 export class BillingError extends Error {
   constructor(
@@ -148,15 +260,27 @@ export interface PricingClient {
   billingUsage(organizationId: string): Promise<BillingUsage>
   spendLimits(organizationId: string): Promise<Spend>
   // Optional: without them, <UsagePage> hides Change plan (billing roles only on the server).
-  planOptions?(organizationId: string): Promise<PlanOptions>
-  quotePlanChange?(organizationId: string, plan: string, period?: Period): Promise<PlanChangeResult>
-  /** idempotencyKey: one per review, so a double click or a retry applies once. */
+  /** currency: the picker priced in it, when the account may be billed in it (see currency_option). */
+  planOptions?(organizationId: string, currency?: string): Promise<PlanOptionsWithCurrency>
+  quotePlanChange?(
+    organizationId: string,
+    plan: string,
+    period?: Period,
+    options?: PlanChangeOptions
+  ): Promise<PlanChangeResult>
+  /** idempotencyKey: one per review and timing, so a double click or a retry applies once. */
   changePlan?(
     organizationId: string,
     plan: string,
     period: Period | undefined,
-    idempotencyKey: string
+    idempotencyKey: string,
+    options?: PlanChangeOptions
   ): Promise<PlanChangeResult>
+  // Optional: the billing currency (billing roles). Without it, no currency choice is shown.
+  billingCurrency?(organizationId: string): Promise<BillingCurrencyView>
+  /** Switches at once when nothing was billed yet, or asks Qovery to switch it at the renewal. */
+  changeBillingCurrency?(organizationId: string, currency: string): Promise<BillingCurrencyChange>
+  withdrawBillingCurrencyRequest?(organizationId: string): Promise<{ withdrawn: boolean }>
   /** "Keep my current plan": drops the change scheduled for the renewal. */
   keepPlan?(organizationId: string): Promise<KeepPlanResponse>
   /** A new organization's trial: keep its plan at the end (with the consent, a card on file), or stop keeping it. */
@@ -220,7 +344,15 @@ export interface PricingClient {
   // Optional: plan proposals Qovery staff send (billing roles; members get { proposal: null }).
   // Review quotes and accepts through the plan change rules, with the proposal's concession.
   proposals?(organizationId: string): Promise<Proposals>
+  /** Older pricing-api: records the first view only. proposalEvent replaces it. */
   viewProposal?(organizationId: string, proposalId: number): Promise<void>
+  /** What the signed-in person did with the proposal, so staff know who saw it and who opened Review. */
+  proposalEvent?(
+    organizationId: string,
+    proposalId: number,
+    event: ProposalEvent,
+    source?: ProposalSource
+  ): Promise<void>
   /** Remind me later: the banner comes back after `days` (3, 7 or 14) with a reminder email. */
   snoozeProposal?(organizationId: string, proposalId: number, days: number): Promise<SnoozeProposalResponse>
   dismissProposal?(
@@ -245,10 +377,18 @@ export interface PricingClient {
   paymentMethods?(organizationId: string): Promise<PaymentMethods>
   /** Chargebee's page to add or replace a card. redirectUrl is used only when it is a Qovery origin. */
   paymentMethodSession?(organizationId: string, redirectUrl?: string): Promise<PaymentSession>
-  billingInfo?(organizationId: string): Promise<BillingInfoView>
-  saveBillingInfo?(organizationId: string, info: SaveBillingInfoRequest): Promise<BillingInfoView>
+  billingInfo?(organizationId: string): Promise<BillingInfoWithCurrency>
+  /** currency: only when the customer chose another one; pricing-api switches it or asks Qovery. */
+  saveBillingInfo?(
+    organizationId: string,
+    info: SaveBillingInfoRequest & { currency?: string }
+  ): Promise<BillingInfoWithCurrency>
   awsMarketplace?(organizationId: string): Promise<AwsMarketplace>
   requestAwsOffer?(organizationId: string, req: RequestAwsOfferRequest): Promise<AwsMarketplace>
+  // Optional: paying by bank transfer instead of by card (billing roles). Qovery accepts or declines the request.
+  wireTransfer?(organizationId: string): Promise<WireTransfer>
+  /** One open request per organization: asking again returns it. */
+  requestWireTransfer?(organizationId: string, message?: string): Promise<WireTransfer>
   // Optional: discounts in exchange for counterparts (billing roles). A request is reviewed by
   // Qovery; nothing changes on the subscription until it is approved.
   discounts?(organizationId: string): Promise<Discounts>
@@ -314,24 +454,65 @@ async function validatedBillingData<T>(
   return data
 }
 
+/** The plan change body; currency and effective_at only when picked. */
+function planChangeBody(
+  plan: string,
+  period: Period | undefined,
+  dryRun: boolean,
+  options?: PlanChangeOptions
+): ChangePlanRequest {
+  return {
+    plan,
+    period,
+    dry_run: dryRun,
+    ...(options?.effectiveAt && { effective_at: options.effectiveAt }),
+    ...(options?.currency && { currency: options.currency }),
+  }
+}
+
 export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOptions): PricingClient {
   const basePath = pricingApiUrl.replace(/\/$/, '')
   const configuration = new Configuration({ basePath, accessToken: getToken ? async () => getToken() : undefined })
   const http = axios.create({ baseURL: basePath, validateStatus: () => true })
   const api = new BillingApi(configuration, basePath, http)
+  // Billing currency routes, called outside the SDK: the same instance, the same token.
+  const raw = async <T>(method: 'GET' | 'PUT' | 'DELETE', path: string, data?: unknown) => {
+    const token = getToken ? await getToken() : undefined
+    return billingData(
+      http.request<T>({ method, url: path, data, headers: token ? { Authorization: `Bearer ${token}` } : undefined })
+    )
+  }
+  const orgPath = (id: string) => `/organization/${encodeURIComponent(id)}`
+  // For the calls the published SDK does not have yet (proposalEvent, until qovery-pricing-typescript-axios 0.1.7).
+  const authHeaders = async (): Promise<Record<string, string>> => {
+    const token = getToken ? await getToken() : ''
+    return token ? { Authorization: `Bearer ${token}` } : {}
+  }
   return {
     mode: 'live',
     publicPlans: () => billingData(api.publicPlans()),
     billingUsage: (organizationId) =>
       validatedBillingData(api.billingUsage({ organizationId }), billingUsageSchema, 'billing usage'),
     spendLimits: (org) => billingData(api.spendLimits({ organizationId: org })),
-    planOptions: (org) => billingData(api.planOptions({ organizationId: org })),
-    quotePlanChange: (org, plan, period) =>
-      billingData(api.changePlan({ organizationId: org, changePlanRequest: { plan, period, dry_run: true } })),
-    changePlan: (org, plan, period, idempotencyKey) =>
+    planOptions: (id, currency) =>
+      billingData(api.planOptions({ organizationId: id }, currency ? { params: { currency } } : undefined)),
+    quotePlanChange: (id, plan, period, options) =>
       billingData(
-        api.changePlan({ organizationId: org, changePlanRequest: { plan, period, dry_run: false }, idempotencyKey })
+        api.changePlan({ organizationId: id, changePlanRequest: planChangeBody(plan, period, true, options) })
       ),
+    changePlan: (id, plan, period, idempotencyKey, options) =>
+      billingData(
+        api.changePlan({
+          organizationId: id,
+          changePlanRequest: planChangeBody(plan, period, false, options),
+          idempotencyKey,
+        })
+      ),
+    billingCurrency: (id) => raw<BillingCurrencyView>('GET', `${orgPath(id)}/billingCurrency`),
+    changeBillingCurrency: (id, currency) =>
+      raw<BillingCurrencyChange>('PUT', `${orgPath(id)}/billingCurrency`, { currency }),
+    withdrawBillingCurrencyRequest: (id) =>
+      raw<{ withdrawn: boolean }>('DELETE', `${orgPath(id)}/billingCurrency/request`),
     keepPlan: (org) => billingData(api.keepPlan({ organizationId: org })),
     keepSignupTrial: (org, keep, accept) =>
       billingData(
@@ -380,6 +561,14 @@ export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOp
       ),
     proposals: (org) => billingData(api.proposals({ organizationId: org })),
     viewProposal: (org, id) => billingData(api.viewProposal({ organizationId: org, proposalId: id })),
+    proposalEvent: async (org, id, event, source) =>
+      billingData(
+        http.post<void>(
+          `/organization/${encodeURIComponent(org)}/proposals/${id}/events`,
+          source ? { event, source } : { event },
+          { headers: { 'Content-Type': 'application/json', ...(await authHeaders()) } }
+        )
+      ),
     snoozeProposal: (org, id, days) =>
       billingData(api.snoozeProposal({ organizationId: org, proposalId: id, snoozeProposalRequest: { days } })),
     dismissProposal: (org, id, request) =>
@@ -422,6 +611,14 @@ export function createPricingClient({ pricingApiUrl, getToken }: PricingClientOp
     awsMarketplace: (org) => billingData(api.awsMarketplace({ organizationId: org })),
     requestAwsOffer: (org, request) =>
       billingData(api.requestAwsOffer({ organizationId: org, requestAwsOfferRequest: request })),
+    wireTransfer: (org) =>
+      validatedBillingData(api.wireTransfer({ organizationId: org }), wireTransferSchema, 'bank transfer'),
+    requestWireTransfer: (org, message) =>
+      validatedBillingData(
+        api.requestWireTransfer({ organizationId: org, requestWireTransferRequest: message ? { message } : {} }),
+        wireTransferSchema,
+        'bank transfer'
+      ),
     discounts: (org) => billingData(api.discounts({ organizationId: org })),
     quoteDiscounts: (org, ids) =>
       billingData(api.quoteDiscounts({ organizationId: org, quoteDiscountsRequest: { ids, dry_run: true } })),
@@ -494,12 +691,21 @@ export const billing = createQueryKeys('billing', {
       }
     },
   }),
-  proposalView: ({ client, organizationId, proposalId }: BillingRead & { proposalId?: number }) => ({
-    queryKey: [billingClientId(client), organizationId, proposalId],
+  proposalView: ({
+    client,
+    organizationId,
+    proposalId,
+    source = 'card',
+  }: BillingRead & { proposalId?: number; source?: ProposalSource }) => ({
+    queryKey: [billingClientId(client), organizationId, proposalId, source],
     async queryFn() {
-      if (proposalId !== undefined) await client.viewProposal?.(organizationId, proposalId)
+      if (proposalId !== undefined) await reportProposal(client, organizationId, proposalId, 'seen', source)
       return true
     },
+  }),
+  wireTransfer: ({ client, organizationId }: BillingRead) => ({
+    queryKey: [billingClientId(client), organizationId],
+    queryFn: async () => (await client.wireTransfer?.(organizationId)) ?? null,
   }),
   invoice: ({ client, organizationId, invoiceId }: BillingRead & { invoiceId: string }) => ({
     queryKey: [billingClientId(client), organizationId, invoiceId],
@@ -512,3 +718,28 @@ export const billing = createQueryKeys('billing', {
       Promise.reject(new Error('Invoices are unavailable')),
   }),
 })
+
+/** Reports what the person did with a proposal when the client can: proposalEvent, else (no client
+ * method, or a pricing-api without the events route) the first view through the older viewProposal
+ * (seen only). Never throws: it is for staff, not the customer. */
+export async function reportProposal(
+  client: Pick<PricingClient, 'proposalEvent' | 'viewProposal'>,
+  organizationId: string,
+  proposalId: number,
+  event: ProposalEvent,
+  source: ProposalSource
+): Promise<void> {
+  try {
+    if (client.proposalEvent) {
+      try {
+        await client.proposalEvent(organizationId, proposalId, event, source)
+        return
+      } catch (error) {
+        if (!(error instanceof BillingError) || error.status !== 404) return
+      }
+    }
+    if (event === 'seen') await client.viewProposal?.(organizationId, proposalId)
+  } catch {
+    // Analytics only: the banner and the review work without it.
+  }
+}

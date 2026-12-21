@@ -11,9 +11,18 @@ export interface CopyButtonProps {
   iconPosition?: 'left' | 'right'
   className?: string
   iconOnly?: boolean
+  /** The accessible name of an icon-only button, e.g. "Copy IBAN" (default "Copy"). */
+  label?: string
 }
 
-export function CopyButton({ content, size, iconPosition = 'right', className, iconOnly = false }: CopyButtonProps) {
+export function CopyButton({
+  content,
+  size,
+  iconPosition = 'right',
+  className,
+  iconOnly = false,
+  label = 'Copy',
+}: CopyButtonProps) {
   const [icon, setIcon] = useState<IconName>('copy')
   const [, copyToClipboard] = useCopyToClipboard()
 
@@ -32,7 +41,7 @@ export function CopyButton({ content, size, iconPosition = 'right', className, i
       variant="outline"
       size={size}
       iconOnly={iconOnly}
-      aria-label={iconOnly ? 'Copy' : undefined}
+      aria-label={iconOnly ? label : undefined}
       onClick={() => onClickCopyToClipboard(content)}
       className={twMerge('cursor-pointer font-sans font-medium', className)}
     >
