@@ -214,7 +214,14 @@ export function ClusterAdvancedSettings({
                                   name={field.name}
                                   onChange={field.onChange}
                                   value={field.value}
+                                  aria-invalid={Boolean(error?.message)}
+                                  aria-describedby={error?.message ? `${field.name}-error` : undefined}
                                 />
+                                {error?.message && (
+                                  <span id={`${field.name}-error`} className="sr-only">
+                                    {error.message}
+                                  </span>
+                                )}
                               </div>
                             )}
                           />

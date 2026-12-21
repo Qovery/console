@@ -426,6 +426,8 @@ describe('ClusterAdvancedSettings', () => {
 
       await waitFor(() => expect(textarea).toHaveValue(value))
       expect(screen.queryByTestId('warning-icon-left')).not.toBeInTheDocument()
+      expect(textarea).toHaveAttribute('aria-invalid', 'false')
+      expect(textarea).not.toHaveAccessibleDescription()
     })
 
     it('should refuse a list setting value that is not a JSON list', async () => {
@@ -438,6 +440,19 @@ describe('ClusterAdvancedSettings', () => {
       await userEvent.hover(warningIcon)
       expect(await screen.findAllByText('Enter a JSON list, for example ["10.0.0.0/8"].')).not.toHaveLength(0)
       expect(screen.getByTestId('submit-button')).toBeDisabled()
+    })
+
+    it('should tie the list format error to the list setting for assistive technologies', async () => {
+      const { userEvent, container } = renderListSettings()
+
+      const textarea = container.querySelector('textarea[name="list.setting"]') as HTMLTextAreaElement
+      await setValue(userEvent, textarea, '10.0.0.0/8')
+
+      const invalidTextbox = await screen.findByRole('textbox', {
+        description: 'Enter a JSON list, for example ["10.0.0.0/8"].',
+      })
+      expect(invalidTextbox).toBe(textarea)
+      expect(invalidTextbox).toHaveAttribute('aria-invalid', 'true')
     })
 
     it('should not apply the list check to a setting whose default is not a list', async () => {
