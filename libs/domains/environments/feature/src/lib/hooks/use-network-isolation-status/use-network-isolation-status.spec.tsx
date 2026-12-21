@@ -7,7 +7,7 @@ import {
   type StateEnum,
 } from 'qovery-typescript-axios'
 import { type PropsWithChildren } from 'react'
-import { renderHook, waitFor } from '@qovery/shared/util-tests'
+import { act, renderHook, waitFor } from '@qovery/shared/util-tests'
 import * as useDeploymentStatusImport from '../use-deployment-status/use-deployment-status'
 import { useNetworkIsolationStatus } from './use-network-isolation-status'
 
@@ -104,8 +104,10 @@ describe('useNetworkIsolationStatus', () => {
     rerender()
     await waitFor(() => expect(getStatus).toHaveBeenCalledTimes(3))
 
-    firstRead.resolve({ data: { isolated: true, state: 'APPLIED', reason: null } } as StatusResponse)
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await act(async () => {
+      firstRead.resolve({ data: { isolated: true, state: 'APPLIED', reason: null } } as StatusResponse)
+      await firstRead.promise
+    })
     expect(result.current.isRefreshingAfterDeployment).toBe(true)
 
     secondRead.resolve({

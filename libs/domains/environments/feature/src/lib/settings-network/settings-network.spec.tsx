@@ -5,9 +5,10 @@ import {
   type EnvironmentNetworkIsolationStatusResponse,
   type KubernetesEnum,
 } from 'qovery-typescript-axios'
+import { useState } from 'react'
 import * as clustersDomain from '@qovery/domains/clusters/feature'
 import { type AnyService } from '@qovery/domains/services/data-access'
-import { renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { act, renderWithProviders, screen } from '@qovery/shared/util-tests'
 import * as useDeployEnvironmentImport from '../hooks/use-deploy-environment/use-deploy-environment'
 import * as useEnvironmentServicesImport from '../hooks/use-environment-services/use-environment-services'
 import * as useEnvironmentImport from '../hooks/use-environment/use-environment'
@@ -49,6 +50,7 @@ function setup({
   status = { data: { isolated: true, state: 'APPLIED', reason: null } },
   services = [],
   servicesQuery = {},
+  useStatusMock,
 }: {
   env?: Environment
   environmentLoading?: boolean
@@ -58,6 +60,7 @@ function setup({
   status?: StatusQuery
   services?: AnyService[]
   servicesQuery?: ListQuery<AnyService>
+  useStatusMock?: typeof useNetworkIsolationStatusImport.useNetworkIsolationStatus
 } = {}) {
   jest.spyOn(useEnvironmentImport, 'useEnvironment').mockReturnValue({
     data: environmentLoading || environmentError ? undefined : env,
@@ -76,13 +79,17 @@ function setup({
     isError: false,
     ...servicesQuery,
   } as unknown as ReturnType<typeof useEnvironmentServicesImport.useEnvironmentServices>)
-  jest.spyOn(useNetworkIsolationStatusImport, 'useNetworkIsolationStatus').mockReturnValue({
-    isLoading: false,
-    isError: false,
-    isDeploymentRunning: false,
-    isRefreshingAfterDeployment: false,
-    ...status,
-  } as unknown as ReturnType<typeof useNetworkIsolationStatusImport.useNetworkIsolationStatus>)
+  jest.spyOn(useNetworkIsolationStatusImport, 'useNetworkIsolationStatus').mockImplementation(
+    useStatusMock ??
+      (() =>
+        ({
+          isLoading: false,
+          isError: false,
+          isDeploymentRunning: false,
+          isRefreshingAfterDeployment: false,
+          ...status,
+        }) as unknown as ReturnType<typeof useNetworkIsolationStatusImport.useNetworkIsolationStatus>)
+  )
   jest.spyOn(useDeployEnvironmentImport, 'useDeployEnvironment').mockReturnValue({
     mutate: deployEnvironment,
     isLoading: false,
@@ -128,20 +135,29 @@ describe('SettingsNetwork', () => {
     expect(screen.queryByText('Applied')).not.toBeInTheDocument()
   })
 
-  it('puts the skeleton in the status region, so the status that replaces it is announced', () => {
-    setup({
-      status: { data: { isolated: true, state: 'APPLIED', reason: null }, isRefreshingAfterDeployment: true },
-    })
+  it('keeps the same status region from the skeleton to the status, so the new status is announced', () => {
+    let showStatus: () => void = () => undefined
+    function useStatusRefreshedAfterDeployment() {
+      const [isRefreshingAfterDeployment, setIsRefreshingAfterDeployment] = useState(true)
+      showStatus = () => setIsRefreshingAfterDeployment(false)
+      return {
+        data: { isolated: true, state: 'APPLIED', reason: null },
+        isLoading: false,
+        isError: false,
+        isDeploymentRunning: false,
+        isRefreshingAfterDeployment,
+      } as unknown as ReturnType<typeof useNetworkIsolationStatusImport.useNetworkIsolationStatus>
+    }
+    setup({ useStatusMock: useStatusRefreshedAfterDeployment })
+    const region = screen.getByRole('status')
+    expect(region).toContainElement(screen.getByTestId('network-isolation-status-loading'))
+
+    act(() => showStatus())
 
     expect(screen.getAllByRole('status')).toHaveLength(1)
-    expect(screen.getByRole('status')).toContainElement(screen.getByTestId('network-isolation-status-loading'))
-  })
-
-  it('puts the status in the same single status region', () => {
-    setup()
-
-    expect(screen.getAllByRole('status')).toHaveLength(1)
-    expect(screen.getByRole('status')).toHaveTextContent('Applied')
+    expect(screen.getByRole('status')).toBe(region)
+    expect(region).toBeInTheDocument()
+    expect(region).toHaveTextContent('Applied')
   })
 
   it('shows "Status unavailable" and never "Applied" when the status read fails', () => {
