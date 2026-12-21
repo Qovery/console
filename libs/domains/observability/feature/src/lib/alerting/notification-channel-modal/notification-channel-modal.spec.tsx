@@ -109,13 +109,15 @@ describe('NotificationChannelModal', () => {
     const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
     const webhookReceiver = { ...defaultAlertReceiver, type: 'WEBHOOK' } as AlertReceiverResponse
 
-    await expect(
-      renderNotificationChannelModal(
-        <NotificationChannelModal onClose={mockOnClose} organizationId="org-123" alertReceiver={webhookReceiver} />
-      )
-    ).rejects.toThrow('Webhook channels cannot be edited here')
-
-    consoleErrorSpy.mockRestore()
+    try {
+      await expect(
+        renderNotificationChannelModal(
+          <NotificationChannelModal onClose={mockOnClose} organizationId="org-123" alertReceiver={webhookReceiver} />
+        )
+      ).rejects.toThrow('Webhook channels cannot be edited here')
+    } finally {
+      consoleErrorSpy.mockRestore()
+    }
   })
 
   it('should update display name default when switching from Slack to Email', async () => {
