@@ -433,7 +433,7 @@ export function NetworkIsolationForm({
                     onChange={field.onChange}
                     title="Isolate this environment"
                     description="Blocks new connections from other environments on this cluster. This environment's services, Qovery's components and the cluster's allowed namespaces and IP ranges can still connect, and public ports stay reachable. Outgoing connections aren't affected. Takes effect at the next deploy or restart."
-                    disabled={Boolean(turnOnBlockedReason) || isEditingLocked}
+                    disabled={(Boolean(turnOnBlockedReason) && !field.value) || isEditingLocked}
                     ariaDescribedBy={turnOnBlockedReason ? TURN_ON_BLOCKED_REASON_ID : undefined}
                     align="top"
                     small
@@ -473,7 +473,12 @@ export function NetworkIsolationForm({
           )}
         </fieldset>
         <div className={clsx('flex justify-end', STICKY_FORM_ACTIONS_CLASS_NAME)}>
-          <Button type="submit" size="lg" loading={isSaving} disabled={isEditingLocked}>
+          <Button
+            type="submit"
+            size="lg"
+            loading={isSaving}
+            disabled={isEditingLocked || (Boolean(turnOnBlockedReason) && isolated)}
+          >
             Save
           </Button>
         </div>

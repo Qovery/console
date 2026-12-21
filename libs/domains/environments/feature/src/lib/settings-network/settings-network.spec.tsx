@@ -3,6 +3,7 @@ import { type AxiosResponse } from 'axios'
 import {
   type CloudVendorEnum,
   type Cluster,
+  ClustersApi,
   type Environment,
   EnvironmentMainCallsApi,
   type EnvironmentNetworkIsolationStatusResponse,
@@ -62,6 +63,7 @@ function setup({
   freshEnvironment = env,
   realConfirmationModal = false,
   realServicesQuery = false,
+  realClustersQuery = false,
 }: {
   env?: Environment
   environmentLoading?: boolean
@@ -75,18 +77,21 @@ function setup({
   freshEnvironment?: Environment
   realConfirmationModal?: boolean
   realServicesQuery?: boolean
+  realClustersQuery?: boolean
 } = {}) {
   jest.spyOn(useEnvironmentImport, 'useEnvironment').mockReturnValue({
     data: environmentLoading || environmentError ? undefined : env,
     isLoading: environmentLoading,
     isError: environmentError,
   } as ReturnType<typeof useEnvironmentImport.useEnvironment>)
-  jest.spyOn(clustersDomain, 'useClusters').mockReturnValue({
-    data: clusters,
-    isLoading: false,
-    isError: false,
-    ...clustersQuery,
-  } as ReturnType<typeof clustersDomain.useClusters>)
+  if (!realClustersQuery) {
+    jest.spyOn(clustersDomain, 'useClusters').mockReturnValue({
+      data: clusters,
+      isLoading: false,
+      isError: false,
+      ...clustersQuery,
+    } as ReturnType<typeof clustersDomain.useClusters>)
+  }
   if (!realServicesQuery) {
     jest.spyOn(useEnvironmentServicesImport, 'useEnvironmentServices').mockReturnValue({
       data: services,
@@ -648,6 +653,34 @@ describe('SettingsNetwork form', () => {
     expect(toggle()).toBeChecked()
     expect(screen.getByRole('textbox', { name: 'Container port' })).toHaveValue('9000')
     expect(screen.getByRole('button', { name: 'Remove port 9000/UDP of webhook' })).toBeEnabled()
+  })
+
+  it('lets a draft turned on be turned off once turning on is blocked by a cluster refetch', async () => {
+    jest
+      .spyOn(ClustersApi.prototype, 'listOrganizationCluster')
+      .mockResolvedValueOnce({ data: { results: [cluster()] } } as AxiosResponse)
+      .mockResolvedValue({ data: { results: [] } } as AxiosResponse)
+    const { userEvent } = setup({
+      env: isolatedEnvironment({ isolated: false }),
+      services: [webhook],
+      realClustersQuery: true,
+    })
+
+    await userEvent.click(await screen.findByRole('switch', { name: 'Isolate this environment' }))
+    act(() => {
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+    })
+
+    expect(await screen.findByText(/Not available: this environment's cluster couldn't be read/)).toBeInTheDocument()
+    expect(toggle()).toBeChecked()
+    expect(toggle()).toBeEnabled()
+    expect(save()).toBeDisabled()
+    await userEvent.click(toggle())
+
+    expect(toggle()).not.toBeChecked()
+    expect(toggle()).toBeDisabled()
+    expect(save()).toBeEnabled()
   })
 
   it('stops a turned-off isolation from being turned on again on an unsupported cluster', async () => {
