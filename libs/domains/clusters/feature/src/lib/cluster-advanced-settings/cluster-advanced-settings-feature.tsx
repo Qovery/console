@@ -21,8 +21,7 @@ export function ClusterAdvancedSettingsFeature() {
   const { mutateAsync: editClusterAdvancedSettings } = useEditClusterAdvancedSettings()
   const { data: defaultAdvancedSettings } = useDefaultAdvancedSettings()
   const { data: cluster } = useCluster({ organizationId, clusterId })
-  // The API returns only the kill switch on catalog-managed clusters, and it applies there whatever the kind
-  const showNetworkIsolationSettings = Boolean(cluster?.is_catalog_managed) || supportsNetworkIsolation(cluster)
+  const showNetworkIsolationSettings = supportsNetworkIsolation(cluster)
 
   const methods = useForm<{ [key: string]: string }>({ mode: 'onChange' })
   const [formBaseline, setFormBaseline] = useState<ClusterAdvancedSettingsType>()

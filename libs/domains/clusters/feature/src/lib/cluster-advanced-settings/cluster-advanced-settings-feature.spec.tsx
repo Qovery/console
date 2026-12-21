@@ -186,7 +186,7 @@ describe('ClusterAdvancedSettingsFeature', () => {
       }
     })
 
-    it('should show what the API returns on a catalog-managed cluster', async () => {
+    it('should hide the kill switch on a catalog-managed cluster and keep its value when saving', async () => {
       mockUseClusterAdvancedSettings.mockReturnValue({
         data: { 'cluster.setting': 1, 'network.isolation.disable_all_policies': false },
         isLoading: false,
@@ -194,12 +194,28 @@ describe('ClusterAdvancedSettingsFeature', () => {
       mockUseCluster.mockReturnValue({
         data: { id: 'cluster-id', cloud_provider: 'AWS', kubernetes: 'SELF_MANAGED', is_catalog_managed: true },
       })
-      renderWithProviders(<ClusterAdvancedSettingsFeature />)
+      const { userEvent, container } = renderWithProviders(<ClusterAdvancedSettingsFeature />)
 
-      const killSwitch = await screen.findByRole('link', { name: 'network.isolation.disable_all_policies' })
-      expect(killSwitch.closest('tr')).not.toHaveClass('hidden')
-      expect(screen.queryByRole('link', { name: 'network.isolation.allowed_cidrs' })).not.toBeInTheDocument()
-      expect(screen.getAllByRole('textbox')).toHaveLength(2)
+      const textarea = container.querySelector('textarea[name="cluster.setting"]') as HTMLTextAreaElement
+      await waitFor(() => expect(textarea).toHaveValue('1'))
+      expect(screen.getByRole('link', { name: 'network.isolation.disable_all_policies' }).closest('tr')).toHaveClass(
+        'hidden'
+      )
+
+      await userEvent.clear(textarea)
+      await userEvent.type(textarea, '2')
+      await userEvent.click(await screen.findByTestId('submit-button'))
+
+      await waitFor(() =>
+        expect(mockEditClusterAdvancedSettings).toHaveBeenCalledWith(
+          {
+            organizationId: 'organization-id',
+            clusterId: 'cluster-id',
+            clusterAdvancedSettings: { 'cluster.setting': 2, 'network.isolation.disable_all_policies': false },
+          },
+          expect.anything()
+        )
+      )
     })
   })
 })
