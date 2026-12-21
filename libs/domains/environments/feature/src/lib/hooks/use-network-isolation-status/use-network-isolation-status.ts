@@ -22,21 +22,25 @@ export function useNetworkIsolationStatus({ environmentId }: UseNetworkIsolation
   })
 
   // The deployment status comes from the WebSocket: a deploy or restart that ends may have changed what is applied,
-  // so the cached status is held back from the render where the deployment ends until it is read again.
+  // so the cached status is held back from the render where a deployment ends until the read after the latest end
+  // settles. Counting the ends keeps a second end, while the first read is pending, from being lost.
   const [wasDeploymentRunning, setWasDeploymentRunning] = useState(isDeploymentRunning)
-  const [isRefreshingAfterDeployment, setIsRefreshingAfterDeployment] = useState(false)
+  const [deploymentEnds, setDeploymentEnds] = useState(0)
+  const [settledDeploymentEnds, setSettledDeploymentEnds] = useState(0)
   if (wasDeploymentRunning !== isDeploymentRunning) {
     setWasDeploymentRunning(isDeploymentRunning)
     if (wasDeploymentRunning) {
-      setIsRefreshingAfterDeployment(true)
+      setDeploymentEnds((ends) => ends + 1)
     }
   }
 
   useEffect(() => {
-    if (isRefreshingAfterDeployment) {
-      refetch().finally(() => setIsRefreshingAfterDeployment(false))
+    if (deploymentEnds > 0) {
+      refetch().finally(() => setSettledDeploymentEnds((settled) => Math.max(settled, deploymentEnds)))
     }
-  }, [isRefreshingAfterDeployment, refetch])
+  }, [deploymentEnds, refetch])
+
+  const isRefreshingAfterDeployment = settledDeploymentEnds < deploymentEnds
 
   return { data, isLoading, isError, refetch, isDeploymentRunning, isRefreshingAfterDeployment }
 }

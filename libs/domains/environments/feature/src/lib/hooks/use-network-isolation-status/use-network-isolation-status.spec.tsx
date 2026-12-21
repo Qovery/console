@@ -79,6 +79,42 @@ describe('useNetworkIsolationStatus', () => {
     expect(result.current.data).toEqual({ isolated: true, state: 'PENDING_REDEPLOY', reason: 'SETTINGS_CHANGED' })
   })
 
+  it('holds the cached status back until the read after the latest of two deployment ends settles', async () => {
+    type StatusResponse = AxiosResponse<EnvironmentNetworkIsolationStatusResponse>
+    const pending = () => {
+      let resolve: (response: StatusResponse) => void = () => undefined
+      const promise = new Promise<StatusResponse>((settle) => (resolve = settle))
+      return { promise, resolve }
+    }
+    mockDeploymentState('DEPLOYING')
+    const { result, rerender, getStatus } = renderStatusHook()
+    await waitFor(() => expect(result.current.data).toBeDefined())
+
+    const firstRead = pending()
+    getStatus.mockReturnValueOnce(firstRead.promise)
+    mockDeploymentState('DEPLOYED')
+    rerender()
+    await waitFor(() => expect(getStatus).toHaveBeenCalledTimes(2))
+
+    mockDeploymentState('DEPLOYING')
+    rerender()
+    const secondRead = pending()
+    getStatus.mockReturnValueOnce(secondRead.promise)
+    mockDeploymentState('DEPLOYED')
+    rerender()
+    await waitFor(() => expect(getStatus).toHaveBeenCalledTimes(3))
+
+    firstRead.resolve({ data: { isolated: true, state: 'APPLIED', reason: null } } as StatusResponse)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(result.current.isRefreshingAfterDeployment).toBe(true)
+
+    secondRead.resolve({
+      data: { isolated: true, state: 'PENDING_REDEPLOY', reason: 'SETTINGS_CHANGED' },
+    } as StatusResponse)
+    await waitFor(() => expect(result.current.isRefreshingAfterDeployment).toBe(false))
+    expect(result.current.data).toEqual({ isolated: true, state: 'PENDING_REDEPLOY', reason: 'SETTINGS_CHANGED' })
+  })
+
   it('does not hold the status back while nothing runs', async () => {
     mockDeploymentState('DEPLOYED')
     const { result, rerender } = renderStatusHook()
