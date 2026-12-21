@@ -5,6 +5,7 @@ const mockUseClusterAdvancedSettings = jest.fn()
 const mockUseDefaultAdvancedSettings = jest.fn()
 const mockUseEditClusterAdvancedSettings = jest.fn()
 const mockEditClusterAdvancedSettings = jest.fn()
+const mockUseCluster = jest.fn()
 
 jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
@@ -13,6 +14,10 @@ jest.mock('@tanstack/react-router', () => ({
 
 jest.mock('../hooks/use-cluster-advanced-settings/use-cluster-advanced-settings', () => ({
   useClusterAdvancedSettings: () => mockUseClusterAdvancedSettings(),
+}))
+
+jest.mock('../hooks/use-cluster/use-cluster', () => ({
+  useCluster: () => mockUseCluster(),
 }))
 
 jest.mock('../hooks/use-default-advanced-settings/use-default-advanced-settings', () => ({
@@ -34,6 +39,7 @@ describe('ClusterAdvancedSettingsFeature', () => {
       data: { 'cluster.setting': 1 },
     })
     mockUseEditClusterAdvancedSettings.mockReturnValue({ mutateAsync: mockEditClusterAdvancedSettings })
+    mockUseCluster.mockReturnValue({ data: undefined })
   })
 
   it('should keep the save banner hidden until the payload changes after the form reset', async () => {
@@ -84,5 +90,116 @@ describe('ClusterAdvancedSettingsFeature', () => {
     await userEvent.click(await screen.findByTestId('submit-button'))
 
     await waitForElementToBeRemoved(() => screen.queryByTestId('sticky-action-form-toaster'))
+  })
+
+  describe('network isolation settings', () => {
+    const isolationSettings = {
+      'network.isolation.allowed_cidrs': ['10.0.0.0/8'],
+      'network.isolation.allowed_namespaces': ['monitoring'],
+      'network.isolation.disable_all_policies': false,
+      'network.isolation.new_environments_isolated': true,
+    }
+    const isolationKeys = Object.keys(isolationSettings)
+
+    beforeEach(() => {
+      mockUseClusterAdvancedSettings.mockReturnValue({
+        data: { 'cluster.setting': 1, ...isolationSettings },
+        isLoading: false,
+      })
+      mockUseDefaultAdvancedSettings.mockReturnValue({
+        data: {
+          'cluster.setting': 1,
+          'network.isolation.allowed_cidrs': [],
+          'network.isolation.allowed_namespaces': [],
+          'network.isolation.disable_all_policies': false,
+          'network.isolation.new_environments_isolated': false,
+        },
+      })
+    })
+
+    const isolationRows = () => isolationKeys.map((key) => screen.getByRole('link', { name: key }).closest('tr'))
+
+    it('should keep the hidden isolation values in the body when saving another setting', async () => {
+      mockUseCluster.mockReturnValue({
+        data: { id: 'cluster-id', cloud_provider: 'AWS', kubernetes: 'SELF_MANAGED', is_catalog_managed: false },
+      })
+      const { userEvent, container } = renderWithProviders(<ClusterAdvancedSettingsFeature />)
+
+      const textarea = container.querySelector('textarea[name="cluster.setting"]') as HTMLTextAreaElement
+      await waitFor(() => expect(textarea).toHaveValue('1'))
+      for (const row of isolationRows()) {
+        expect(row).toHaveClass('hidden')
+      }
+
+      await userEvent.clear(textarea)
+      await userEvent.type(textarea, '2')
+      await userEvent.click(await screen.findByTestId('submit-button'))
+
+      await waitFor(() =>
+        expect(mockEditClusterAdvancedSettings).toHaveBeenCalledWith(
+          {
+            organizationId: 'organization-id',
+            clusterId: 'cluster-id',
+            clusterAdvancedSettings: { 'cluster.setting': 2, ...isolationSettings },
+          },
+          expect.anything()
+        )
+      )
+    })
+
+    it.each([
+      ['AWS', 'MANAGED'],
+      ['AZURE', 'MANAGED'],
+      ['GCP', 'MANAGED'],
+      ['SCW', 'MANAGED'],
+    ])('should show the isolation rows on a %s %s cluster', async (cloud_provider, kubernetes) => {
+      mockUseCluster.mockReturnValue({ data: { id: 'cluster-id', cloud_provider, kubernetes } })
+      renderWithProviders(<ClusterAdvancedSettingsFeature />)
+
+      await screen.findByRole('link', { name: 'cluster.setting' })
+      for (const row of isolationRows()) {
+        expect(row).not.toHaveClass('hidden')
+      }
+    })
+
+    it.each([
+      ['AWS', 'SELF_MANAGED'],
+      ['AWS', 'PARTIALLY_MANAGED'],
+      ['ON_PREMISE', 'MANAGED'],
+      ['AWS', undefined],
+    ])('should hide the isolation rows on a %s %s cluster', async (cloud_provider, kubernetes) => {
+      mockUseCluster.mockReturnValue({ data: { id: 'cluster-id', cloud_provider, kubernetes } })
+      renderWithProviders(<ClusterAdvancedSettingsFeature />)
+
+      await screen.findByRole('link', { name: 'cluster.setting' })
+      for (const row of isolationRows()) {
+        expect(row).toHaveClass('hidden')
+      }
+    })
+
+    it('should hide the isolation rows while the cluster is not loaded', async () => {
+      renderWithProviders(<ClusterAdvancedSettingsFeature />)
+
+      await screen.findByRole('link', { name: 'cluster.setting' })
+      for (const row of isolationRows()) {
+        expect(row).toHaveClass('hidden')
+      }
+    })
+
+    it('should show what the API returns on a catalog-managed cluster', async () => {
+      mockUseClusterAdvancedSettings.mockReturnValue({
+        data: { 'cluster.setting': 1, 'network.isolation.disable_all_policies': false },
+        isLoading: false,
+      })
+      mockUseCluster.mockReturnValue({
+        data: { id: 'cluster-id', cloud_provider: 'AWS', kubernetes: 'SELF_MANAGED', is_catalog_managed: true },
+      })
+      renderWithProviders(<ClusterAdvancedSettingsFeature />)
+
+      const killSwitch = await screen.findByRole('link', { name: 'network.isolation.disable_all_policies' })
+      expect(killSwitch.closest('tr')).not.toHaveClass('hidden')
+      expect(screen.queryByRole('link', { name: 'network.isolation.allowed_cidrs' })).not.toBeInTheDocument()
+      expect(screen.getAllByRole('textbox')).toHaveLength(2)
+    })
   })
 })
