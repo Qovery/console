@@ -33,6 +33,7 @@ type StatusQuery = Partial<{
   isLoading: boolean
   isError: boolean
   isDeploymentRunning: boolean
+  isRefreshingAfterDeployment: boolean
 }>
 
 type ListQuery<T> = Partial<{ data: T[]; isLoading: boolean; isError: boolean }>
@@ -76,6 +77,7 @@ function setup({
     isLoading: false,
     isError: false,
     isDeploymentRunning: false,
+    isRefreshingAfterDeployment: false,
     ...status,
   } as unknown as ReturnType<typeof useNetworkIsolationStatusImport.useNetworkIsolationStatus>)
   jest.spyOn(useDeployEnvironmentImport, 'useDeployEnvironment').mockReturnValue({
@@ -102,6 +104,15 @@ describe('SettingsNetwork', () => {
 
   it('shows a skeleton and never "Applied" while the status loads', () => {
     setup({ status: { isLoading: true } })
+
+    expect(screen.getByTestId('network-isolation-status-loading')).toBeInTheDocument()
+    expect(screen.queryByText('Applied')).not.toBeInTheDocument()
+  })
+
+  it('shows a skeleton and never the cached "Applied" while the status is read again after a deployment', () => {
+    setup({
+      status: { data: { isolated: true, state: 'APPLIED', reason: null }, isRefreshingAfterDeployment: true },
+    })
 
     expect(screen.getByTestId('network-isolation-status-loading')).toBeInTheDocument()
     expect(screen.queryByText('Applied')).not.toBeInTheDocument()

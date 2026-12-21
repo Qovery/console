@@ -13,7 +13,13 @@ import { type NetworkIsolationStatusAction, getNetworkIsolationStatusCopy } from
 
 function NetworkIsolationStatus({ environment }: { environment: Environment }) {
   const { organizationId = '', projectId = '', environmentId = '' } = useParams({ strict: false })
-  const { data: status, isLoading, isError, isDeploymentRunning } = useNetworkIsolationStatus({ environmentId })
+  const {
+    data: status,
+    isLoading,
+    isError,
+    isDeploymentRunning,
+    isRefreshingAfterDeployment,
+  } = useNetworkIsolationStatus({ environmentId })
   const { mutate: deployEnvironment, isLoading: isDeploying } = useDeployEnvironment({
     organizationId,
     projectId,
@@ -31,7 +37,7 @@ function NetworkIsolationStatus({ environment }: { environment: Environment }) {
     )
   }
 
-  if (isLoading || !status) {
+  if (isLoading || isRefreshingAfterDeployment || !status) {
     return (
       <div className="flex flex-col gap-2" data-testid="network-isolation-status-loading">
         <Skeleton width={96} height={24} />
