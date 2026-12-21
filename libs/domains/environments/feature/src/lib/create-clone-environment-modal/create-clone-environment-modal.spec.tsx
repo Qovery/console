@@ -1,4 +1,4 @@
-import { EnvironmentModeEnum } from 'qovery-typescript-axios'
+import { type Cluster, EnvironmentModeEnum, KubernetesEnum } from 'qovery-typescript-axios'
 import selectEvent from 'react-select-event'
 import * as clustersDomain from '@qovery/domains/clusters/feature'
 import * as projectsDomain from '@qovery/domains/projects/feature'
@@ -159,5 +159,102 @@ describe('CreateCloneEnvironmentModal', () => {
 
       expect(screen.queryByText('ArgoCD imported services will not be cloned.')).not.toBeInTheDocument()
     })
+  })
+
+  describe('network isolation hints', () => {
+    const CREATE_HINT =
+      "Network isolation starts with this cluster's default. You can change it later in the environment's Network settings."
+    const CLONE_HINT = 'The clone keeps network isolation on, copied from the source environment.'
+    const UNSUPPORTED_WARNING =
+      "Network isolation doesn't work on this cluster: the clone keeps the setting, but it won't be isolated."
+
+    const supportedCluster = {
+      ...mockClusters[0],
+      id: 'supported',
+      name: 'supported',
+      cloud_provider: 'AWS',
+      kubernetes: KubernetesEnum.MANAGED,
+    } as Cluster
+    const unsupportedCluster = {
+      ...mockClusters[1],
+      id: 'unsupported',
+      name: 'unsupported',
+      cloud_provider: 'AWS',
+      kubernetes: KubernetesEnum.SELF_MANAGED,
+    } as Cluster
+
+    beforeEach(() => {
+      useClustersMockSpy.mockReturnValue({ data: [supportedCluster, unsupportedCluster] })
+    })
+
+    const selectCluster = (label: string) =>
+      selectEvent.select(screen.getByLabelText('Cluster'), label, { container: document.body })
+
+    it('says where isolation comes from on a supported cluster, and sends no isolated', async () => {
+      const { userEvent } = renderWithProviders(<CreateCloneEnvironmentModal {...props} />)
+
+      await userEvent.type(screen.getByTestId('input-text'), 'test')
+      await selectCluster('supported - Managed (EKS)')
+      expect(screen.getByText(CREATE_HINT)).toBeInTheDocument()
+      await userEvent.click(screen.getByTestId('submit-button'))
+
+      expect(useCreateEnvironmentMockSpy().mutateAsync).toHaveBeenCalledWith({
+        projectId: '1',
+        payload: { cluster: 'supported', mode: EnvironmentModeEnum.DEVELOPMENT, name: 'test' },
+      })
+    })
+
+    it('gives no hint on an unsupported cluster', async () => {
+      renderWithProviders(<CreateCloneEnvironmentModal {...props} />)
+
+      await selectCluster('unsupported - Self-managed')
+
+      expect(screen.queryByText(CREATE_HINT)).not.toBeInTheDocument()
+    })
+
+    it('says the clone keeps isolation on a supported cluster, and sends no isolated', async () => {
+      const source = { ...environmentFactoryMock(1)[0], isolated: true }
+      const { userEvent } = renderWithProviders(<CreateCloneEnvironmentModal {...props} environmentToClone={source} />)
+
+      await selectCluster('supported - Managed (EKS)')
+      expect(screen.getByText(CLONE_HINT)).toBeInTheDocument()
+      expect(screen.queryByText(CREATE_HINT)).not.toBeInTheDocument()
+      expect(screen.queryByText(UNSUPPORTED_WARNING)).not.toBeInTheDocument()
+      await userEvent.click(screen.getByTestId('submit-button'))
+
+      expect(useCloneEnvironmentMockSpy().mutateAsync).toHaveBeenCalledWith({
+        environmentId: source.id,
+        payload: {
+          cluster_id: 'supported',
+          mode: EnvironmentModeEnum.DEVELOPMENT,
+          name: `${source.name}-clone`,
+          project_id: '1',
+        },
+      })
+    })
+
+    it('warns when an isolated source is cloned onto an unsupported cluster', async () => {
+      const source = { ...environmentFactoryMock(1)[0], isolated: true }
+      renderWithProviders(<CreateCloneEnvironmentModal {...props} environmentToClone={source} />)
+
+      await selectCluster('unsupported - Self-managed')
+
+      expect(screen.getByText(UNSUPPORTED_WARNING)).toBeInTheDocument()
+      expect(screen.queryByText(CLONE_HINT)).not.toBeInTheDocument()
+    })
+
+    it.each(['supported - Managed (EKS)', 'unsupported - Self-managed'])(
+      'gives no isolation hint when a source without isolation is cloned onto %s',
+      async (label) => {
+        const source = { ...environmentFactoryMock(1)[0], isolated: false }
+        renderWithProviders(<CreateCloneEnvironmentModal {...props} environmentToClone={source} />)
+
+        await selectCluster(label)
+
+        expect(screen.queryByText(CLONE_HINT)).not.toBeInTheDocument()
+        expect(screen.queryByText(CREATE_HINT)).not.toBeInTheDocument()
+        expect(screen.queryByText(UNSUPPORTED_WARNING)).not.toBeInTheDocument()
+      }
+    )
   })
 })

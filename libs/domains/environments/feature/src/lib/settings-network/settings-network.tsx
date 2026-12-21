@@ -21,6 +21,7 @@ import { useDeployEnvironment } from '../hooks/use-deploy-environment/use-deploy
 import { useEnvironmentServices } from '../hooks/use-environment-services/use-environment-services'
 import { useEnvironment } from '../hooks/use-environment/use-environment'
 import { useNetworkIsolationStatus } from '../hooks/use-network-isolation-status/use-network-isolation-status'
+import { NetworkIsolationForm } from './network-isolation-form'
 import { type NetworkIsolationStatusAction, getNetworkIsolationStatusCopy } from './network-isolation-status-copy'
 
 function UnavailableCallout({ children }: PropsWithChildren) {
@@ -142,18 +143,8 @@ function NetworkIsolationStatus({ environment }: { environment: Environment }) {
   )
 }
 
-function RequestedIsolation({ environment }: { environment: Environment }) {
-  const {
-    data: services,
-    isLoading: isServicesLoading,
-    isError: isServicesError,
-  } = useEnvironmentServices({ environmentId: environment.id })
+function RequestedIsolationSummary({ environment }: { environment: Environment }) {
   const openPorts = environment.isolation_open_ports ?? []
-
-  const serviceName = (serviceId: string) => {
-    if (isServicesError || !services) return undefined
-    return services.find(({ id }) => id === serviceId)?.name ?? 'Service not found'
-  }
 
   return (
     <div className="flex flex-col gap-3 text-sm">
@@ -161,23 +152,13 @@ function RequestedIsolation({ environment }: { environment: Environment }) {
       {openPorts.length > 0 && (
         <div className="flex flex-col gap-1">
           <Heading level={3}>Open ports</Heading>
-          {isServicesLoading ? (
-            <div data-testid="open-ports-loading">
-              <Skeleton width={200} height={20} />
-            </div>
-          ) : (
-            <ul className="flex flex-col gap-1 text-neutral-subtle" aria-label="Open ports">
-              {openPorts.map(({ service_id, port, protocol }) => {
-                const name = serviceName(service_id)
-                return (
-                  <li key={`${service_id}-${port}-${protocol}`}>
-                    {name ? `${name} · ` : ''}
-                    {port}/{protocol}
-                  </li>
-                )
-              })}
-            </ul>
-          )}
+          <ul className="flex flex-col gap-1 text-neutral-subtle" aria-label="Open ports">
+            {openPorts.map(({ service_id, port, protocol }) => (
+              <li key={`${service_id}-${port}-${protocol}`}>
+                {port}/{protocol}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>
@@ -219,11 +200,42 @@ function SettingsNetworkContent() {
           <NetworkIsolationStatus environment={environment} />
         </div>
       </BlockContent>
-      <BlockContent title="Isolation">
-        <RequestedIsolation environment={environment} />
-      </BlockContent>
+      <EditableIsolation environment={environment} />
     </>
   )
+}
+
+function EditableIsolation({ environment }: { environment: Environment }) {
+  const { data: services, isLoading, isError } = useEnvironmentServices({ environmentId: environment.id })
+
+  if (isError) {
+    return (
+      <BlockContent title="Isolation">
+        <div className="flex flex-col gap-4">
+          <Callout.Root color="red">
+            <Callout.Icon>
+              <Icon iconName="circle-exclamation" iconStyle="regular" />
+            </Callout.Icon>
+            <Callout.Text>
+              The environment's services couldn't be loaded, so these settings can't be edited. Reload the page to try
+              again.
+            </Callout.Text>
+          </Callout.Root>
+          <RequestedIsolationSummary environment={environment} />
+        </div>
+      </BlockContent>
+    )
+  }
+
+  if (isLoading || !services) {
+    return (
+      <div data-testid="network-isolation-form-loading">
+        <Skeleton width="100%" height={120} />
+      </div>
+    )
+  }
+
+  return <NetworkIsolationForm key={environment.id} environment={environment} services={services} />
 }
 
 export function SettingsNetwork() {
