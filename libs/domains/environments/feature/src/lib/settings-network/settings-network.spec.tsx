@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query'
 import { type AxiosResponse } from 'axios'
 import {
   type CloudVendorEnum,
@@ -12,6 +13,7 @@ import * as clustersDomain from '@qovery/domains/clusters/feature'
 import { type AnyService } from '@qovery/domains/services/data-access'
 import * as sharedUi from '@qovery/shared/ui'
 import { act, renderWithProviders, screen, within } from '@qovery/shared/util-tests'
+import { queries } from '@qovery/state/util-queries'
 import * as useDeployEnvironmentImport from '../hooks/use-deploy-environment/use-deploy-environment'
 import * as useEditEnvironmentImport from '../hooks/use-edit-environment/use-edit-environment'
 import * as useEnvironmentServicesImport from '../hooks/use-environment-services/use-environment-services'
@@ -395,6 +397,20 @@ describe('SettingsNetwork form', () => {
     })
   })
 
+  it('reads the environment again before the PUT, whatever the cache holds', async () => {
+    const fetchQuery = jest.spyOn(QueryClient.prototype, 'fetchQuery')
+    const { userEvent } = setup({ env: isolatedEnvironment(), services: [webhook] })
+
+    await userEvent.click(save())
+
+    expect(fetchQuery).toHaveBeenCalledWith(
+      expect.objectContaining({
+        queryKey: queries.environments.details({ environmentId: 'env-1' }).queryKey,
+        staleTime: 0,
+      })
+    )
+  })
+
   it('turns isolation on without sending the unchanged open ports', async () => {
     const env = isolatedEnvironment({ isolated: false })
     const { userEvent } = setup({ env, services: [webhook] })
@@ -403,7 +419,9 @@ describe('SettingsNetwork form', () => {
     expect(screen.queryByText('Open ports')).not.toBeInTheDocument()
     await userEvent.click(toggle())
     expect(screen.getByText('Open ports')).toBeInTheDocument()
-    expect(screen.getByText(/An open port accepts connections from every pod of the cluster/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/not the rest of the environment. It accepts connections from every pod of the cluster/)
+    ).toBeInTheDocument()
     await userEvent.click(save())
 
     expect(sentPayload()).toEqual({ name: 'staging', mode: 'STAGING', isolated: true })
@@ -430,7 +448,8 @@ describe('SettingsNetwork form', () => {
     const { userEvent } = setup({ env: isolatedEnvironment(), services: [webhook] })
 
     await userEvent.click(screen.getByRole('button', { name: 'Remove port 8443/TCP of webhook' }))
-    expect(screen.getByText('No open ports.')).toBeInTheDocument()
+    expect(screen.getByText('No open ports')).toBeInTheDocument()
+    expect(screen.getByText(/Add a port when a service must accept connections/)).toBeInTheDocument()
     await userEvent.click(save())
 
     expect(sentPayload()).toEqual({ name: 'staging', mode: 'STAGING', isolation_open_ports: [] })
@@ -443,7 +462,7 @@ describe('SettingsNetwork form', () => {
     const serviceSelects = screen.getAllByRole('combobox', { name: 'Service' })
     expect(within(serviceSelects[1]).queryByRole('option', { name: 'imported' })).not.toBeInTheDocument()
     await userEvent.selectOptions(serviceSelects[1], 'service-2')
-    await userEvent.type(screen.getAllByRole('textbox', { name: 'Port' })[1], '9000')
+    await userEvent.type(screen.getAllByRole('textbox', { name: 'Container port' })[1], '9000')
     await userEvent.selectOptions(screen.getAllByRole('combobox', { name: 'Protocol' })[1], 'UDP')
     await userEvent.click(save())
 
@@ -465,11 +484,11 @@ describe('SettingsNetwork form', () => {
     expect(await screen.findByText('Select a service.')).toBeInTheDocument()
 
     await userEvent.selectOptions(screen.getAllByRole('combobox', { name: 'Service' })[1], 'service-1')
-    await userEvent.type(screen.getAllByRole('textbox', { name: 'Port' })[1], '70000')
+    await userEvent.type(screen.getAllByRole('textbox', { name: 'Container port' })[1], '70000')
     expect(await screen.findByText('Enter a port between 1 and 65535.')).toBeInTheDocument()
 
-    await userEvent.clear(screen.getAllByRole('textbox', { name: 'Port' })[1])
-    await userEvent.type(screen.getAllByRole('textbox', { name: 'Port' })[1], '8443')
+    await userEvent.clear(screen.getAllByRole('textbox', { name: 'Container port' })[1])
+    await userEvent.type(screen.getAllByRole('textbox', { name: 'Container port' })[1], '8443')
     expect(await screen.findByText('This port is already open for this service.')).toBeInTheDocument()
     await userEvent.click(save())
     expect(editEnvironment).not.toHaveBeenCalled()
@@ -507,7 +526,7 @@ describe('SettingsNetwork form', () => {
     })
 
     expect(screen.getByText('Service not found')).toBeInTheDocument()
-    expect(screen.getByText('This service no longer exists. Remove this port.')).toBeInTheDocument()
+    expect(screen.getByText('This service no longer exists. You can remove this port.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Remove port 8443/TCP of webhook' }))
     expect(save()).toBeEnabled()
     await userEvent.click(save())
@@ -563,6 +582,27 @@ describe('SettingsNetwork form', () => {
 
     expect(editEnvironment).toHaveBeenCalledTimes(1)
     expect(toggle()).toBeChecked()
+  })
+
+  it('keeps the confirmation open and the draft when the API refuses turning isolation off', async () => {
+    const { userEvent } = setup({ env: isolatedEnvironment(), services: [webhook] })
+    editEnvironment.mockRejectedValue(new Error('refused'))
+
+    await userEvent.click(toggle())
+    await userEvent.click(save())
+    const confirmation = openModalConfirmation.mock.calls[0][0]
+
+    let refusal: unknown
+    await act(async () => {
+      await confirmation.action().catch((error: unknown) => {
+        refusal = error
+      })
+    })
+
+    expect(refusal).toEqual(new Error('refused'))
+    expect(editEnvironment).toHaveBeenCalledTimes(1)
+    expect(toggle()).not.toBeChecked()
+    expect(screen.getByText('1 open port(s) are kept and apply again when isolation is turned on.')).toBeInTheDocument()
   })
 
   it('sends nothing when the fresh read fails', async () => {

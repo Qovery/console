@@ -10,6 +10,7 @@ import {
   BlockContent,
   Button,
   Callout,
+  EmptyState,
   Icon,
   InputSelectSmall,
   InputTextSmall,
@@ -18,6 +19,7 @@ import {
   toastError,
   useModalConfirmation,
 } from '@qovery/shared/ui'
+import { twMerge } from '@qovery/shared/util-js'
 import { queries } from '@qovery/state/util-queries'
 import { useEditEnvironment } from '../hooks/use-edit-environment/use-edit-environment'
 import {
@@ -35,7 +37,8 @@ const PROTOCOL_ITEMS = [
   { label: 'UDP', value: 'UDP' },
 ]
 
-const OPEN_PORT_ROW_CLASS_NAME = 'grid grid-cols-[minmax(0,1fr)_7rem_6rem_2rem] items-center gap-x-2'
+const OPEN_PORT_ROW_CLASS_NAME =
+  'grid grid-cols-[minmax(0,1fr)_6rem_2rem] items-center gap-2 md:grid-cols-[minmax(0,1fr)_7rem_6rem_2rem] md:gap-y-0'
 
 const STAYS_REACHABLE = [
   "This environment's own services",
@@ -57,6 +60,19 @@ function OpenPortsEditor({ services }: { services: AnyService[] }) {
   ]
   const findService = (serviceId: string) => selectableServices.find(({ id }) => id === serviceId)
   const isAtLimit = fields.length >= MAX_OPEN_PORTS
+  const addButton = (
+    <Button
+      type="button"
+      variant="outline"
+      color="neutral"
+      size="md"
+      disabled={isAtLimit}
+      onClick={() => append({ service_id: '', port: '', protocol: 'TCP' })}
+    >
+      <Icon iconName="plus" iconStyle="regular" />
+      Add port
+    </Button>
+  )
 
   const revalidatePorts = () => {
     const names = getValues('openPorts').flatMap(({ port }, index) =>
@@ -78,9 +94,10 @@ function OpenPortsEditor({ services }: { services: AnyService[] }) {
         </Callout.Icon>
         <Callout.Text>
           <Callout.TextDescription>
-            An open port accepts connections from every pod of the cluster and from any address that can reach the
-            service's pods, not only from the caller you have in mind. Use TLS and check the caller on that port. For an
-            agent that runs on the cluster, such as monitoring, ask a cluster admin to allow its namespace instead.
+            An open port opens one container port of one service, not the rest of the environment. It accepts
+            connections from every pod of the cluster and from any address that can reach the service's pods, not only
+            from the caller you have in mind. Use TLS and check the caller on that port. For an agent that runs on the
+            cluster, such as monitoring, ask a cluster admin to allow its namespace instead.
           </Callout.TextDescription>
         </Callout.Text>
       </Callout.Root>
@@ -95,12 +112,20 @@ function OpenPortsEditor({ services }: { services: AnyService[] }) {
         </li>
       </ul>
       {fields.length === 0 ? (
-        <p className="text-neutral-subtle">No open ports.</p>
+        <EmptyState
+          size="sm"
+          icon="plug"
+          iconStyle="regular"
+          title="No open ports"
+          description="Add a port when a service must accept connections from outside the environment without being public."
+        >
+          {addButton}
+        </EmptyState>
       ) : (
         <div className="flex flex-col gap-2">
-          <div className={clsx(OPEN_PORT_ROW_CLASS_NAME, 'font-medium text-neutral-subtle')}>
+          <div className={twMerge(OPEN_PORT_ROW_CLASS_NAME, 'hidden font-medium text-neutral-subtle md:grid')}>
             <span>Service</span>
-            <span>Port</span>
+            <span>Container port</span>
             <span>Protocol</span>
           </div>
           <ul className="flex flex-col gap-3" aria-label="Open ports">
@@ -120,20 +145,24 @@ function OpenPortsEditor({ services }: { services: AnyService[] }) {
                       name={`openPorts.${index}.service_id`}
                       control={control}
                       rules={{ required: 'Select a service.' }}
-                      render={({ field: serviceField, fieldState: { error } }) =>
-                        isServiceMissing ? (
-                          <span className="flex h-9 items-center truncate text-neutral-subtle">Service not found</span>
-                        ) : (
-                          <div className="flex min-w-0 items-center gap-2">
-                            {service && (
-                              <ServiceAvatar
-                                service={service}
-                                size="custom"
-                                className="h-5 w-5 shrink-0"
-                                serviceAvatarRadius="sm"
-                                radius="none"
-                              />
-                            )}
+                      render={({ field: serviceField, fieldState: { error } }) => (
+                        <div className="col-span-3 flex min-w-0 items-center gap-2 md:col-span-1">
+                          {service ? (
+                            <ServiceAvatar
+                              service={service}
+                              size="custom"
+                              className="h-5 w-5 shrink-0"
+                              serviceAvatarRadius="sm"
+                              radius="none"
+                            />
+                          ) : (
+                            <span className="h-5 w-5 shrink-0" aria-hidden="true" />
+                          )}
+                          {isServiceMissing ? (
+                            <span className="flex h-9 min-w-0 items-center truncate text-neutral-subtle">
+                              Service not found
+                            </span>
+                          ) : (
                             <InputSelectSmall
                               className="min-w-0 flex-1"
                               name={serviceField.name}
@@ -146,9 +175,9 @@ function OpenPortsEditor({ services }: { services: AnyService[] }) {
                                 revalidatePorts()
                               }}
                             />
-                          </div>
-                        )
-                      }
+                          )}
+                        </div>
+                      )}
                     />
                     <Controller
                       name={`openPorts.${index}.port`}
@@ -165,7 +194,7 @@ function OpenPortsEditor({ services }: { services: AnyService[] }) {
                         <InputTextSmall
                           id={`open-port-${field.id}`}
                           name={portField.name}
-                          label="Port"
+                          label="Container port"
                           value={portField.value}
                           onChange={(event) => {
                             portField.onChange(event.currentTarget.value)
@@ -216,20 +245,12 @@ function OpenPortsEditor({ services }: { services: AnyService[] }) {
           </ul>
         </div>
       )}
-      <div className="flex items-center gap-3">
-        <Button
-          type="button"
-          variant="outline"
-          color="neutral"
-          size="md"
-          disabled={isAtLimit}
-          onClick={() => append({ service_id: '', port: '', protocol: 'TCP' })}
-        >
-          <Icon iconName="plus" iconStyle="regular" />
-          Add port
-        </Button>
-        {isAtLimit && <span className="text-neutral-subtle">At most 10 open ports per environment.</span>}
-      </div>
+      {fields.length > 0 && (
+        <div className="flex items-center gap-3">
+          {addButton}
+          {isAtLimit && <span className="text-neutral-subtle">At most 10 open ports per environment.</span>}
+        </div>
+      )}
     </div>
   )
 }
@@ -244,7 +265,7 @@ function OpenPortRowMessage({ index, isServiceMissing }: { index: number; isServ
     return <p className="text-xs font-medium text-negative">{error.message}</p>
   }
   if (isServiceMissing) {
-    return <p className="text-xs font-medium text-warning">This service no longer exists. Remove this port.</p>
+    return <p className="text-xs font-medium text-warning">This service no longer exists. You can remove this port.</p>
   }
   return null
 }
