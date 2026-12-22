@@ -17,6 +17,7 @@ import {
   buildClusterAdvancedSettingsPayload,
   normalizeClusterAdvancedSettings,
 } from './build-cluster-advanced-settings-payload'
+import { validateListSettingValue } from './validate-list-setting-value'
 
 export interface ClusterAdvancedSettingsProps {
   onSubmit: () => void
@@ -24,6 +25,11 @@ export interface ClusterAdvancedSettingsProps {
   clusterAdvancedSettings?: ClusterAdvancedSettingsType
   defaultAdvancedSettings?: ClusterAdvancedSettingsType
   formBaseline?: ClusterAdvancedSettingsType
+  showNetworkIsolationSettings?: boolean
+}
+
+function isNetworkIsolationSetting(key: string) {
+  return key.startsWith('network.isolation.')
 }
 
 function formatValue(value: unknown) {
@@ -79,6 +85,7 @@ export function ClusterAdvancedSettings({
   clusterAdvancedSettings,
   defaultAdvancedSettings,
   formBaseline,
+  showNetworkIsolationSettings = false,
 }: ClusterAdvancedSettingsProps) {
   const { control } = useFormContext<{ [key: string]: string }>()
   const [showOverriddenOnly, toggleShowOverriddenOnly] = useState(false)
@@ -97,16 +104,18 @@ export function ClusterAdvancedSettings({
       const displayDefaultValue = formatValue(defaultValue)
 
       const isHidden =
-        showOverriddenOnly && defaultAdvancedSettings && clusterAdvancedSettings && equal(defaultValue, currentValue)
+        (!showNetworkIsolationSettings && isNetworkIsolationSetting(key)) ||
+        (showOverriddenOnly && defaultAdvancedSettings && clusterAdvancedSettings && equal(defaultValue, currentValue))
 
       return {
         key,
         defaultValue,
         displayDefaultValue,
         isHidden,
+        isList: Array.isArray(defaultValue),
       }
     })
-  }, [keys, showOverriddenOnly, defaultAdvancedSettings, clusterAdvancedSettings])
+  }, [keys, showOverriddenOnly, showNetworkIsolationSettings, defaultAdvancedSettings, clusterAdvancedSettings])
 
   return (
     <>
@@ -179,6 +188,9 @@ export function ClusterAdvancedSettings({
                                     .length === 0)
                                   ? false
                                   : 'Please enter a value.',
+                              validate: row.isList
+                                ? (value: string) => validateListSettingValue(row.key, value)
+                                : undefined,
                             }}
                             defaultValue=""
                             render={({ field, fieldState: { error } }) => (
@@ -204,7 +216,14 @@ export function ClusterAdvancedSettings({
                                   name={field.name}
                                   onChange={field.onChange}
                                   value={field.value}
+                                  aria-invalid={Boolean(error?.message)}
+                                  aria-describedby={error?.message ? `${field.name}-error` : undefined}
                                 />
+                                {error?.message && (
+                                  <span id={`${field.name}-error`} className="sr-only">
+                                    {error.message}
+                                  </span>
+                                )}
                               </div>
                             )}
                           />
