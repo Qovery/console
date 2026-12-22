@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useFeatureFlagEnabled } from 'posthog-js/react'
-import { useEffect } from 'react'
-import { StaticFrontendCreationFlow } from '@qovery/domains/services/feature'
+import { useCallback, useEffect } from 'react'
+import { BlueprintPaywall, StaticFrontendCreationFlow } from '@qovery/domains/services/feature'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
 
 export const Route = createFileRoute(
@@ -17,6 +17,12 @@ function RouteComponent() {
   const isStaticFrontendEnabled = useFeatureFlagEnabled('static-frontend')
 
   useDocumentTitle('Deploy a frontend')
+  const onExit = useCallback(() => {
+    navigate({
+      to: '/organization/$organizationId/project/$projectId/environment/$environmentId/overview',
+      params: { organizationId, projectId, environmentId },
+    })
+  }, [environmentId, navigate, organizationId, projectId])
 
   useEffect(() => {
     if (isStaticFrontendEnabled === false) {
@@ -32,13 +38,8 @@ function RouteComponent() {
   if (!isStaticFrontendEnabled) return null
 
   return (
-    <StaticFrontendCreationFlow
-      onExit={() =>
-        navigate({
-          to: '/organization/$organizationId/project/$projectId/environment/$environmentId/overview',
-          params: { organizationId, projectId, environmentId },
-        })
-      }
-    />
+    <BlueprintPaywall onExit={onExit}>
+      <StaticFrontendCreationFlow onExit={onExit} />
+    </BlueprintPaywall>
   )
 }

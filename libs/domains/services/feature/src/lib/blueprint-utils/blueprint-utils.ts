@@ -18,6 +18,11 @@ const BLUEPRINT_NAME_PARTS: Record<string, string> = {
 
 const CLUSTER_AGNOSTIC_BLUEPRINT_PROVIDERS = new Set(['EXTERNAL', 'HELM'])
 
+// The static site needs a Git Build as a stage source, which the generic blueprint form cannot supply.
+export function isStaticFrontendBlueprint(provider: string, serviceFamily?: string): boolean {
+  return provider.toUpperCase() === 'AWS' && serviceFamily === 'static-frontend'
+}
+
 export const OTHER_BLUEPRINT_CATEGORY = 'Other'
 
 export type RdsBlueprintEngine = 'MYSQL' | 'POSTGRESQL'
