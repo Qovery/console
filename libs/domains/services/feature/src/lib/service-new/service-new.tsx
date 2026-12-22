@@ -31,6 +31,7 @@ export interface ServiceNewProps {
   environmentId: string
   /** From environment.cloud_provider.provider (may be string from API) */
   cloudProvider?: CloudProviderEnum | string
+  environmentMode?: string
   availableTemplates?: LifecycleTemplateListResponseResultsInner[]
 }
 
@@ -219,10 +220,14 @@ export function ServiceNew({
   projectId,
   environmentId,
   cloudProvider,
+  environmentMode,
   availableTemplates = [],
 }: ServiceNewProps) {
   const isServiceCatalogEnabled = Boolean(useFeatureFlagEnabled('service-catalog'))
-  const isStaticFrontendEnabled = Boolean(useFeatureFlagEnabled('static-frontend'))
+  const isStaticFrontendEnabled =
+    Boolean(useFeatureFlagEnabled('static-frontend')) &&
+    cloudProvider === 'AWS' &&
+    Boolean(environmentMode && environmentMode !== 'PRODUCTION')
   const { showChat } = useSupportChat()
   // Blueprints and Terraform can be outside the plan (pricing-api decides): the list stays browsable.
   const paywall = useBillingPaywall(

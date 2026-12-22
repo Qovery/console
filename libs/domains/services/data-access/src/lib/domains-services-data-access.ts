@@ -70,6 +70,7 @@ import {
   type DeployRequest as ServiceDeployRequest,
   type ServiceDeploymentRestrictionRequest,
   ServiceMainCallsApi,
+  type ServiceRequest,
   type Status,
   TerraformActionsApi,
   type TerraformAdvancedSettings,
@@ -1259,6 +1260,13 @@ export const mutations = {
       .exhaustive()
     const response = await mutation()
     return response.data
+  },
+  async createProjectBuild(projectId: string, payload: ServiceRequest) {
+    const response = await serviceMainCallsApi.createService(projectId, payload)
+    return response.data
+  },
+  async deleteProjectBuild(buildId: string) {
+    await serviceMainCallsApi.deleteService(buildId)
   },
   async createBlueprintDeployment({ environmentId, payload, deploy }: CreateBlueprintRequest) {
     const response = await blueprintApi.createBlueprintDeployment(environmentId, payload, deploy)

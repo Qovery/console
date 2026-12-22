@@ -151,7 +151,10 @@ export function VariableFormModal(props: VariableFormModalProps) {
   }
 
   // Compute available scopes
-  const availableScopes = computeAvailableScope(variable?.scope, false, scope, type === 'OVERRIDE') as Scope[]
+  const availableScopes: Scope[] =
+    scope === 'BUILD'
+      ? ['BUILD']
+      : (computeAvailableScope(variable?.scope, false, scope, type === 'OVERRIDE') as Scope[])
 
   const defaultScope =
     availableScopes.find((availableScope) => availableScope === initialScope) ??
@@ -281,7 +284,7 @@ export function VariableFormModal(props: VariableFormModalProps) {
         onSubmit={_onSubmit}
         loading={loading}
       >
-        {isCreateValue && (
+        {isCreateValue && scope !== 'BUILD' && (
           <SegmentedControl.Root
             aria-label="Variable format"
             className="mb-3 w-full text-sm"

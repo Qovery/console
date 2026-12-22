@@ -1,32 +1,20 @@
 import { type IconName } from '@fortawesome/fontawesome-common-types'
-import { useNavigate, useParams } from '@tanstack/react-router'
-import { type GitProviderEnum, type GitRepository } from 'qovery-typescript-axios'
+import { useParams } from '@tanstack/react-router'
+import { type BlueprintCreationResponse, type GitProviderEnum, type GitRepository } from 'qovery-typescript-axios'
 import { type ReactNode, useEffect, useState } from 'react'
 import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { GitRepositorySettings } from '@qovery/domains/organizations/feature'
 import { type VariableData } from '@qovery/shared/interfaces'
-import { Button, Callout, FunnelFlow, FunnelFlowBody, Icon } from '@qovery/shared/ui'
+import { Button, Callout, FunnelFlow, FunnelFlowBody, Icon, InputText } from '@qovery/shared/ui'
+import { useBlueprint } from '../../hooks/use-blueprint/use-blueprint'
 import { useDeployStaticFrontend } from '../../hooks/use-deploy-static-frontend/use-deploy-static-frontend'
-import { useDetectStaticFrontend } from '../../hooks/use-detect-static-frontend/use-detect-static-frontend'
+import { useEnvironment } from '../../hooks/use-environment/use-environment'
 import { BlueprintSection } from '../blueprint/blueprint-configuration-view/blueprint-creation-components/blueprint-section/blueprint-section'
-import {
-  StaticFrontendBuildFields,
-  type StaticFrontendCommandKey,
-  StaticFrontendDomainFields,
-  StaticFrontendProjectFields,
-  StaticFrontendVariablesFields,
-} from './static-frontend-sections/static-frontend-sections'
-import {
-  type StaticFrontendFrameworkId,
-  getMockStaticFrontendUrl,
-  getStaticFrontendFramework,
-  isValidCustomDomain,
-  toServiceSlug,
-} from './static-frontend-utils/static-frontend-utils'
+import { StaticFrontendVariablesFields } from './static-frontend-sections/static-frontend-sections'
+import { toServiceSlug, validBucketName, validBuildPath } from './static-frontend-utils/static-frontend-utils'
 
-type StaticFrontendSectionId = 'repository' | 'project' | 'build' | 'variables' | 'domain'
-
-const SECTION_ORDER: StaticFrontendSectionId[] = ['repository', 'project', 'build', 'variables', 'domain']
+const SECTION_ORDER = ['repository', 'project', 'build', 'variables'] as const
+type StaticFrontendSectionId = (typeof SECTION_ORDER)[number]
 
 // Field names expected by GitRepositorySettings, shared with the application and job creation flows.
 interface StaticFrontendGitFormValues {
@@ -40,7 +28,52 @@ interface StaticFrontendGitFormValues {
   root_path: string
 }
 
-const DETECTION_INPUT_FIELDS = ['provider', 'git_token_id', 'is_public_repository', 'repository', 'branch', 'root_path']
+function DeploymentProgress({ created, onExit }: { created: BlueprintCreationResponse; onExit: () => void }) {
+  const [polling, setPolling] = useState(true)
+  const { data, error } = useBlueprint({ blueprintId: created.id, refetchInterval: polling ? 5000 : false })
+  const latest = data?.latest_deployment
+  const deployment = latest?.id === created.deployment_id ? latest : undefined
+  const failed = deployment && ['FAILED', 'CANCELED', 'INTERNAL_ERROR'].includes(deployment.status)
+  const complete = deployment?.status === 'RUNNING'
+  const superseded = latest && !deployment
+  useEffect(() => {
+    if (complete || failed || superseded) setPolling(false)
+  }, [complete, failed, superseded])
+  return (
+    <FunnelFlow totalSteps={1} currentStep={1} currentTitle="Frontend deployment" onExit={onExit}>
+      <FunnelFlowBody customContentWidth="max-w-[684px]">
+        <div role="status" className="flex flex-col gap-3">
+          <h1 className="text-2xl font-medium text-neutral">
+            {failed
+              ? 'Deployment stopped'
+              : complete
+                ? 'Frontend deployed'
+                : superseded
+                  ? 'A newer deployment is available'
+                  : 'Deploying frontend'}
+          </h1>
+          <p className="text-sm text-neutral-subtle">
+            {failed
+              ? [deployment.failed_member, deployment.error_message || deployment.status].filter(Boolean).join(' · ')
+              : complete
+                ? 'The deployment completed successfully.'
+                : superseded
+                  ? 'Check your environment for the latest status.'
+                  : error
+                    ? 'Unable to read the deployment status. Retrying…'
+                    : deployment?.phase === 'DEPLOYING_STAGES'
+                      ? 'Deploying the S3 bucket, CloudFront distribution and site…'
+                      : 'Creating the stack members…'}
+          </p>
+          <p className="text-xs text-neutral-subtle">Deployment {created.deployment_id}</p>
+          <Button className="w-fit" type="button" onClick={onExit}>
+            Go to environment
+          </Button>
+        </div>
+      </FunnelFlowBody>
+    </FunnelFlow>
+  )
+}
 
 export interface StaticFrontendCreationFlowProps {
   onExit: () => void
@@ -48,121 +81,92 @@ export interface StaticFrontendCreationFlowProps {
 
 export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlowProps) {
   const { organizationId = '', projectId = '', environmentId = '' } = useParams({ strict: false })
-  const navigate = useNavigate()
+  const { data: environment } = useEnvironment({ environmentId, suspense: true })
   const [activeSection, setActiveSection] = useState<StaticFrontendSectionId | null>('repository')
   const methods = useForm<StaticFrontendGitFormValues>({
     mode: 'onChange',
     defaultValues: { repository: '', branch: '', root_path: '/', is_public_repository: false },
   })
-  const [repository = '', branch = '', rootPath = ''] = useWatch({
+  const [repository = '', branch = '', rootPath = '', provider, selected, isPublic] = useWatch({
     control: methods.control,
-    name: ['repository', 'branch', 'root_path'],
+    name: ['repository', 'branch', 'root_path', 'provider', 'git_repository', 'is_public_repository'],
   })
-  // `repository` holds the selected repository name, or the URL typed for a public repository.
-  const repositoryFullName = repository
-  const isGitFormValid = methods.formState.isValid
-  const [serviceNameOverride, setServiceNameOverride] = useState<string>()
-  const [frameworkOverride, setFrameworkOverride] = useState<StaticFrontendFrameworkId>()
-  const [commandOverrides, setCommandOverrides] = useState<Partial<Record<StaticFrontendCommandKey, string>>>({})
-  const [nodeVersionOverride, setNodeVersionOverride] = useState<string>()
+  const gitUrl = isPublic ? repository : selected?.url
+  const { isValid } = methods.formState
+  const isRepositoryReady = Boolean(provider && gitUrl && repository && branch && rootPath.trim() && isValid)
+  const [nameOverride, setNameOverride] = useState<string>()
+  const [dockerfile, setDockerfile] = useState('Dockerfile')
+  const [siteFolder, setSiteFolder] = useState('')
   const [variables, setVariables] = useState<VariableData[]>([])
-  const [customDomain, setCustomDomain] = useState('')
-
-  const { data: detection, isFetching: isDetecting } = useDetectStaticFrontend({
-    repositoryFullName,
-    branch,
-    rootPath,
-  })
-  const serviceName =
-    serviceNameOverride ??
+  // Never send secrets configured for one repository to another Dockerfile.
+  const source = JSON.stringify([provider, isPublic, repository, gitUrl])
+  const [configuredSource, setConfiguredSource] = useState(source)
+  if (configuredSource !== source) {
+    setConfiguredSource(source)
+    setNameOverride(undefined)
+    setDockerfile('Dockerfile')
+    setSiteFolder('')
+    setVariables([])
+  }
+  const name =
+    nameOverride ??
     toServiceSlug(
-      repositoryFullName
+      repository
         .replace(/\.git$/, '')
         .split('/')
         .pop() ?? ''
     )
-  const { mutateAsync: deployStaticFrontend, isLoading: isDeploying, error: deployError } = useDeployStaticFrontend()
-
-  const frameworkId = frameworkOverride ?? detection?.framework
-  const framework = getStaticFrontendFramework(frameworkId)
-  const installCommand = commandOverrides.installCommand ?? detection?.installCommand ?? ''
-  const buildCommand = commandOverrides.buildCommand ?? detection?.buildCommand ?? ''
-  const outputDirectory = commandOverrides.outputDirectory ?? detection?.outputDirectory ?? ''
-  const nodeVersion = nodeVersionOverride ?? detection?.nodeVersion ?? '20'
-  const defaultUrl = getMockStaticFrontendUrl({ serviceName: serviceName || 'frontend', environmentId })
-
-  const isRepositoryReady = Boolean(repositoryFullName && branch && rootPath.trim() && isGitFormValid)
-  const isConfigured = Boolean(isRepositoryReady && detection && !isDetecting)
+  const { mutateAsync: deploy, isLoading: isDeploying, error: deployError, data: created } = useDeployStaticFrontend()
+  const supported =
+    environment?.cloud_provider?.provider === 'AWS' &&
+    environment.mode &&
+    environment.mode !== 'PRODUCTION' &&
+    environment.cluster_id
   const isSectionValid: Record<StaticFrontendSectionId, boolean> = {
     repository: isRepositoryReady,
-    project: Boolean(isConfigured && frameworkId && serviceName.trim()),
-    build: Boolean(isConfigured && buildCommand.trim() && outputDirectory.trim()),
-    variables: isConfigured,
-    domain: isConfigured && (!customDomain || isValidCustomDomain(customDomain)),
+    project: validBucketName(name),
+    build: validBuildPath(dockerfile.trim(), false) && validBuildPath(siteFolder.trim(), true),
+    variables: true,
   }
-  const canDeploy = Object.values(isSectionValid).every(Boolean)
-
-  // A new repository, branch or root folder means a new detection: drop the values the user overrode.
-  useEffect(() => {
-    const subscription = methods.watch((_, { name }) => {
-      if (!name || !DETECTION_INPUT_FIELDS.includes(name)) return
-      setFrameworkOverride(undefined)
-      setCommandOverrides({})
-      setNodeVersionOverride(undefined)
-      if (name !== 'branch' && name !== 'root_path') setServiceNameOverride(undefined)
-    })
-    return () => subscription.unsubscribe()
-  }, [methods])
-
-  const goToNextSection = (section: StaticFrontendSectionId) => {
-    const nextSection = SECTION_ORDER[SECTION_ORDER.indexOf(section) + 1]
-    setActiveSection(nextSection ?? null)
-  }
-
-  // Submitting through the form runs the Git field rules (a public repository URL, for example) one last time.
+  const canDeploy = Boolean(supported && Object.values(isSectionValid).every(Boolean))
+  const goToNextSection = (id: StaticFrontendSectionId) =>
+    setActiveSection(SECTION_ORDER[SECTION_ORDER.indexOf(id) + 1] ?? null)
   const handleDeploy = methods.handleSubmit(
-    async ({ provider, git_token_id }) => {
-      if (!canDeploy || !detection || !framework) return
-
+    async (values) => {
+      if (!canDeploy || !environment?.cluster_id || !values.provider || !gitUrl || isDeploying || created) return
       try {
-        const { serviceId, executionId } = await deployStaticFrontend({
+        await deploy({
+          projectId,
           environmentId,
-          serviceName,
+          clusterId: environment.cluster_id,
+          name,
           git: {
-            provider: provider ?? '',
-            gitTokenId: git_token_id ?? undefined,
-            repository: repositoryFullName,
+            provider: values.provider,
+            url: gitUrl,
+            git_token_id: isPublic ? undefined : values.git_token_id ?? undefined,
             branch,
-            rootPath,
+            root_path: rootPath.trim(),
+            dockerfile_path: dockerfile.trim(),
           },
-          build: {
-            framework: framework.id,
-            packageManager: detection.packageManager,
-            installCommand,
-            buildCommand,
-            outputDirectory,
-            nodeVersion,
-          },
-          variables: variables.map(({ variable, value, isSecret, file }) => ({
-            key: variable ?? '',
-            value: value ?? '',
-            isSecret,
-            file: file && { mountPath: file.path, enableInterpolation: file.enable_interpolation ?? false },
-          })),
-          customDomain: customDomain || undefined,
-        })
-
-        navigate({
-          to: '/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId',
-          params: { organizationId, projectId, environmentId, serviceId, executionId },
+          siteFolder: siteFolder.trim(),
+          variables,
         })
       } catch {
-        // The "Not deployed" callout below shows the error.
+        // The mutation error is displayed inline so the form keeps its values.
       }
     },
     () => setActiveSection('repository')
   )
 
+  if (created) return <DeploymentProgress created={created} onExit={onExit} />
+  if (!supported)
+    return (
+      <FunnelFlow totalSteps={1} currentStep={1} currentTitle="Frontend configuration" onExit={onExit}>
+        <FunnelFlowBody>
+          <p>Static frontends require a non-production AWS environment.</p>
+        </FunnelFlowBody>
+      </FunnelFlow>
+    )
   const renderSection = ({
     id,
     title,
@@ -178,7 +182,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
   }) => {
     const isActive = activeSection === id && !isDeploying
     const isCompleted = isSectionValid[id]
-    const isDisabled = isDeploying || (id !== 'repository' && !isConfigured)
+    const isDisabled = isDeploying || (id !== 'repository' && !isRepositoryReady)
 
     return (
       <BlueprintSection
@@ -199,11 +203,11 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
               size="md"
               color="neutral"
               className="w-fit"
-              disabled={id === 'repository' && !isRepositoryReady}
+              disabled={!isSectionValid[id]}
               onClick={() => goToNextSection(id)}
             >
-              {id === 'domain' ? 'Done' : 'Continue'}
-              {id !== 'domain' && <Icon iconName="arrow-right" />}
+              {id === 'variables' ? 'Done' : 'Continue'}
+              {id !== 'variables' && <Icon iconName="arrow-right" />}
             </Button>
           </>
         )}
@@ -213,7 +217,12 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
 
   return (
     <FormProvider {...methods}>
-      <FunnelFlow totalSteps={1} currentStep={1} currentTitle="Frontend configuration" onExit={onExit}>
+      <FunnelFlow
+        totalSteps={1}
+        currentStep={1}
+        currentTitle="Frontend configuration"
+        onExit={isDeploying ? undefined : onExit}
+      >
         <FunnelFlowBody customContentWidth="max-w-[684px]">
           <header className="mb-5">
             <h1 className="text-2xl font-medium leading-8 text-neutral">Deploy a frontend</h1>
@@ -227,13 +236,13 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
               id: 'repository',
               title: 'Repository',
               iconName: 'code-branch',
-              description: isRepositoryReady ? `${repositoryFullName} · ${branch} · ${rootPath}` : undefined,
+              description: isRepositoryReady ? `${repository} · ${branch} · ${rootPath}` : undefined,
               children: (
                 <GitRepositorySettings
                   gitDisabled={false}
                   organizationId={organizationId}
                   rootPathLabel="Root directory"
-                  rootPathHint="Folder that contains the frontend's package.json. Use / for the repository root."
+                  rootPathHint="Build context in the repository. Use / for the repository root."
                 />
               ),
             })}
@@ -242,37 +251,55 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
               id: 'project',
               title: 'Project',
               iconName: 'folder-open',
-              description: framework
-                ? `${serviceName} · ${framework.name}`
-                : isRepositoryReady && isDetecting
-                  ? 'Detecting...'
-                  : undefined,
+              description: name,
               children: (
-                <StaticFrontendProjectFields
-                  serviceName={serviceName}
-                  rootPath={rootPath}
-                  frameworkId={frameworkId}
-                  detection={detection}
-                  isDetecting={isDetecting}
-                  onServiceNameChange={setServiceNameOverride}
-                  onFrameworkChange={setFrameworkOverride}
+                <InputText
+                  name="service-name"
+                  label="Frontend name"
+                  value={name}
+                  onChange={(event) => setNameOverride(event.currentTarget.value)}
+                  hint="Also used as the S3 bucket prefix. Qovery adds a unique suffix."
+                  error={
+                    validBucketName(name)
+                      ? undefined
+                      : 'Use 3–54 lowercase letters, digits or hyphens. Start and end with a letter or digit.'
+                  }
                 />
               ),
             })}
-
             {renderSection({
               id: 'build',
               title: 'Build',
               iconName: 'hammer',
-              description: detection ? `${buildCommand} → ${outputDirectory}` : undefined,
-              children: detection && (
-                <StaticFrontendBuildFields
-                  detection={detection}
-                  overrides={commandOverrides}
-                  nodeVersion={nodeVersion}
-                  onOverridesChange={setCommandOverrides}
-                  onNodeVersionChange={setNodeVersionOverride}
-                />
+              description: siteFolder ? dockerfile + ' → ' + siteFolder : 'Dockerfile required',
+              children: (
+                <>
+                  <InputText
+                    name="dockerfile"
+                    label="Dockerfile path"
+                    value={dockerfile}
+                    onChange={(event) => setDockerfile(event.currentTarget.value)}
+                    hint="Use the Dockerfile in your Git repository."
+                    error={
+                      validBuildPath(dockerfile.trim(), false)
+                        ? undefined
+                        : 'Enter a relative path without . or .. segments.'
+                    }
+                  />
+                  <InputText
+                    name="site-folder"
+                    label="Site folder in the image"
+                    value={siteFolder}
+                    onChange={(event) => setSiteFolder(event.currentTarget.value)}
+                    placeholder="/usr/share/nginx/html"
+                    hint="Only files in this directory will be published. Include index.html and 404.html. Keep secrets out of this folder."
+                    error={
+                      siteFolder && !validBuildPath(siteFolder.trim(), true)
+                        ? 'Enter an absolute directory such as /app/dist. The image root is not allowed.'
+                        : undefined
+                    }
+                  />
+                </>
               ),
             })}
 
@@ -280,35 +307,32 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
               id: 'variables',
               title: 'Variables',
               iconName: 'key',
-              description: [`${variables.length} variable${variables.length === 1 ? '' : 's'}`]
-                .filter(Boolean)
-                .join(' · '),
-              children: <StaticFrontendVariablesFields variables={variables} onVariablesChange={setVariables} />,
-            })}
-
-            {renderSection({
-              id: 'domain',
-              title: 'Domain',
-              iconName: 'globe',
-              description: customDomain || 'Qovery URL',
+              description: `${variables.length} variable${variables.length === 1 ? '' : 's'}`,
               children: (
-                <StaticFrontendDomainFields
-                  defaultUrl={defaultUrl}
-                  customDomain={customDomain}
-                  onCustomDomainChange={setCustomDomain}
-                />
+                <>
+                  <p className="text-sm text-neutral-subtle">
+                    These values are available during the Docker build only. Read secrets with a BuildKit secret mount
+                    to keep them out of the image history.
+                  </p>
+                  <StaticFrontendVariablesFields variables={variables} onVariablesChange={setVariables} />
+                </>
               ),
             })}
 
-            {deployError instanceof Error && (
+            {Boolean(deployError) && (
               <Callout.Root color="yellow">
                 <Callout.Icon>
                   <Icon iconName="triangle-exclamation" iconStyle="regular" />
                 </Callout.Icon>
                 <Callout.Text>
-                  <Callout.TextHeading>Not deployed</Callout.TextHeading>
+                  <Callout.TextHeading>Deployment issue</Callout.TextHeading>
                   <Callout.TextDescription>
-                    {deployError.message} Once it exists, Deploy opens this service's deployment logs.
+                    {deployError &&
+                    typeof deployError === 'object' &&
+                    'message' in deployError &&
+                    typeof deployError.message === 'string'
+                      ? deployError.message
+                      : 'Check your repository and stack access, then try again.'}
                   </Callout.TextDescription>
                 </Callout.Text>
               </Callout.Root>
@@ -320,7 +344,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
               type="button"
               size="lg"
               className="w-full justify-center"
-              disabled={!canDeploy}
+              disabled={!canDeploy || isDeploying}
               loading={isDeploying}
               onClick={() => handleDeploy()}
             >

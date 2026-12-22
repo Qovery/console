@@ -1,0 +1,78 @@
+import { mutations } from '@qovery/domains/services/data-access'
+import { mutations as variableMutations } from '@qovery/domains/variables/data-access'
+import { deployStaticFrontend } from './use-deploy-static-frontend'
+
+jest.mock('@qovery/domains/services/data-access', () => ({
+  mutations: { createProjectBuild: jest.fn(), deleteProjectBuild: jest.fn(), createBlueprintDeployment: jest.fn() },
+}))
+jest.mock('@qovery/domains/variables/data-access', () => ({ mutations: { createVariable: jest.fn() } }))
+jest.mock('@qovery/state/util-queries', () => ({ queries: {} }))
+const request = {
+  projectId: 'p',
+  clusterId: 'c',
+  environmentId: 'env',
+  name: 'portfolio',
+  git: {
+    url: 'https://github.com/acme/portfolio.git',
+    branch: 'main',
+    provider: 'GITHUB' as const,
+    dockerfile_path: 'Dockerfile',
+  },
+  variables: [{ variable: 'TOKEN', value: 'secret', isSecret: true }],
+  siteFolder: '/app/dist',
+}
+beforeEach(() => {
+  jest.resetAllMocks()
+  jest
+    .mocked(mutations.createProjectBuild)
+    .mockResolvedValue({ id: 'build' } as Awaited<ReturnType<typeof mutations.createProjectBuild>>)
+})
+it('writes build secrets only on the Build and binds it to the site stage', async () => {
+  await deployStaticFrontend(request)
+  expect(variableMutations.createVariable).toHaveBeenCalledWith({
+    variableRequest: {
+      variable_parent_id: 'build',
+      variable_scope: 'BUILD',
+      key: 'TOKEN',
+      value: 'secret',
+      is_secret: true,
+    },
+  })
+  expect(mutations.createBlueprintDeployment).toHaveBeenCalledWith({
+    environmentId: 'env',
+    deploy: true,
+    payload: {
+      kind: 'StackBlueprint',
+      tag: 'AWS/static-frontend/default/1.0.0',
+      name: 'portfolio',
+      icon: 'app://qovery-console/cloudfront',
+      variables: [
+        { name: 'bucket_name', value: 'portfolio' },
+        { name: 'site_folder', value: '/app/dist' },
+      ],
+      stage_sources: [{ stage: 'site', build: { build_id: 'build', tag: 'latest' } }],
+    },
+  })
+  expect(mutations.deleteProjectBuild).not.toHaveBeenCalled()
+})
+it('cleans up the new Build if adding a variable fails', async () => {
+  jest.mocked(variableMutations.createVariable).mockRejectedValue(new Error('failed'))
+  await expect(deployStaticFrontend(request)).rejects.toThrow('failed')
+  expect(mutations.createBlueprintDeployment).not.toHaveBeenCalled()
+  expect(mutations.deleteProjectBuild).toHaveBeenCalledWith('build')
+})
+it('cleans up a rejected stack but keeps the Build on an ambiguous response', async () => {
+  jest
+    .mocked(mutations.createBlueprintDeployment)
+    .mockRejectedValueOnce({ response: { status: 403 } })
+    .mockRejectedValueOnce(new Error('Timeout'))
+  await expect(deployStaticFrontend(request)).rejects.toMatchObject({ response: { status: 403 } })
+  await expect(deployStaticFrontend(request)).rejects.toThrow('Could not confirm')
+  expect(mutations.deleteProjectBuild).toHaveBeenCalledTimes(1)
+})
+it('rejects duplicate keys before creating anything', async () => {
+  await expect(
+    deployStaticFrontend({ ...request, variables: [...request.variables, ...request.variables] })
+  ).rejects.toThrow('unique')
+  expect(mutations.createProjectBuild).not.toHaveBeenCalled()
+})

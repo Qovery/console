@@ -1,14 +1,12 @@
 import clsx from 'clsx'
-import {
-  type StaticFrontendFrameworkId,
-  getStaticFrontendFramework,
-} from '../static-frontend-utils/static-frontend-utils'
+import NextJS from 'devicon/icons/nextjs/nextjs-original.svg'
+import ReactLogo from 'devicon/icons/react/react-original.svg'
+import Vue from 'devicon/icons/vuejs/vuejs-original.svg'
 
-// Leftmost logo sits on top.
-const STACKED_FRAMEWORKS: { id: StaticFrontendFrameworkId; zIndex: string }[] = [
-  { id: 'create-react-app', zIndex: 'z-30' },
-  { id: 'nextjs', zIndex: 'z-20' },
-  { id: 'vue', zIndex: 'z-10' },
+const STACKED_FRAMEWORKS = [
+  { icon: ReactLogo, zIndex: 'z-30' },
+  { icon: NextJS, zIndex: 'z-20' },
+  { icon: Vue, zIndex: 'z-10' },
 ]
 
 export interface FrontendFrameworksIconProps {
@@ -21,12 +19,10 @@ export function FrontendFrameworksIcon({ height = 32 }: FrontendFrameworksIconPr
 
   return (
     <span className="flex shrink-0 items-center" aria-hidden>
-      {STACKED_FRAMEWORKS.map(({ id, zIndex }, index) => {
-        const framework = getStaticFrontendFramework(id)
-
+      {STACKED_FRAMEWORKS.map(({ icon, zIndex }, index) => {
         return (
           <span
-            key={id}
+            key={icon}
             className={clsx(
               'relative flex items-center justify-center rounded-full border border-neutral bg-surface-neutral',
               zIndex,
@@ -34,7 +30,7 @@ export function FrontendFrameworksIcon({ height = 32 }: FrontendFrameworksIconPr
               index > 0 && (isCompact ? '-ml-2.5' : '-ml-4')
             )}
           >
-            <img src={framework?.icon} alt="" className={isCompact ? 'h-3 w-3' : 'h-[18px] w-[18px]'} />
+            <img src={icon} alt="" className={isCompact ? 'h-3 w-3' : 'h-[18px] w-[18px]'} />
           </span>
         )
       })}
