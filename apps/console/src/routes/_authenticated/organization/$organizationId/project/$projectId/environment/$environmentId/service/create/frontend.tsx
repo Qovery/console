@@ -17,29 +17,30 @@ function RouteComponent() {
   const isStaticFrontendEnabled = useFeatureFlagEnabled('static-frontend')
 
   useDocumentTitle('Deploy a frontend')
-  const onExit = useCallback(() => {
+  const goToEnvironment = useCallback(() => {
     navigate({
       to: '/organization/$organizationId/project/$projectId/environment/$environmentId/overview',
       params: { organizationId, projectId, environmentId },
     })
   }, [environmentId, navigate, organizationId, projectId])
 
+  const goToServiceSelection = useCallback(() => {
+    navigate({
+      to: '/organization/$organizationId/project/$projectId/environment/$environmentId/service/new',
+      params: { organizationId, projectId, environmentId },
+      replace: true,
+    })
+  }, [environmentId, navigate, organizationId, projectId])
+
   useEffect(() => {
-    if (isStaticFrontendEnabled === false) {
-      navigate({
-        to: '/organization/$organizationId/project/$projectId/environment/$environmentId/service/new',
-        params: { organizationId, projectId, environmentId },
-        // Replace the gated URL, or Back would land on it and redirect again.
-        replace: true,
-      })
-    }
-  }, [environmentId, isStaticFrontendEnabled, navigate, organizationId, projectId])
+    if (isStaticFrontendEnabled === false) goToServiceSelection()
+  }, [goToServiceSelection, isStaticFrontendEnabled])
 
   if (!isStaticFrontendEnabled) return null
 
   return (
-    <BlueprintPaywall onExit={onExit}>
-      <StaticFrontendCreationFlow onExit={onExit} />
+    <BlueprintPaywall onExit={goToServiceSelection}>
+      <StaticFrontendCreationFlow onExit={goToEnvironment} />
     </BlueprintPaywall>
   )
 }
