@@ -146,7 +146,7 @@ describe('AdvancedSettings', () => {
           'deployment.custom_domain_check_enabled': true,
           'job.delete_ttl_seconds_after_finished': 3,
           serviceType: 'APPLICATION',
-          test_empty: 79,
+          test_empty: '79',
         },
         serviceId: '0',
       },
@@ -154,6 +154,59 @@ describe('AdvancedSettings', () => {
         onSuccess: expect.any(Function),
       })
     )
+  })
+
+  describe('value types on submit', () => {
+    const typedSettings = {
+      'some.text': 'a',
+      'some.flag': false,
+      'some.other_flag': true,
+      'some.count': 30,
+      'network.ingress.add_headers': {},
+    }
+
+    async function typeAndSubmit(name: string, text: string) {
+      const { userEvent, container } = renderWithProviders(
+        <AdvancedSettings
+          service={mockApplication}
+          advancedSettings={typedSettings}
+          defaultAdvancedSettings={typedSettings}
+        />
+      )
+      const input = container.querySelector(`textarea[name="${name}"]`) as HTMLTextAreaElement
+      await userEvent.clear(input)
+      await userEvent.type(input, text)
+      await userEvent.click(screen.getByTestId('submit-button'))
+      return mockMutateEdit.mock.calls[0][0].payload
+    }
+
+    it.each(['true', 'false', '1.0', 'null'])('should send %s as a string for a string setting', async (text) => {
+      const payload = await typeAndSubmit('some.text', text)
+      expect(payload['some.text']).toBe(text)
+    })
+
+    it.each([
+      ['some.flag', 'true', true],
+      ['some.other_flag', 'false', false],
+    ])('should send %s typed %s as a boolean', async (name, text, expected) => {
+      const payload = await typeAndSubmit(name, text)
+      expect(payload[name]).toBe(expected)
+    })
+
+    it('should send a number for a number setting', async () => {
+      const payload = await typeAndSubmit('some.count', '45')
+      expect(payload['some.count']).toBe(45)
+    })
+
+    it('should send an object for a map setting typed as JSON text', async () => {
+      const payload = await typeAndSubmit('network.ingress.add_headers', '{{"X-Foo":"bar"}')
+      expect(payload['network.ingress.add_headers']).toEqual({ 'X-Foo': 'bar' })
+    })
+
+    it('should keep an untouched empty map setting as an object', async () => {
+      const payload = await typeAndSubmit('some.count', '31')
+      expect(payload['network.ingress.add_headers']).toEqual({})
+    })
   })
 
   it('should not display build.* keys in the table', async () => {
