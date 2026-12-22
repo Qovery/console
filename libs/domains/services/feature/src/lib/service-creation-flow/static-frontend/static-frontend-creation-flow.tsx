@@ -11,7 +11,12 @@ import { useDeployStaticFrontend } from '../../hooks/use-deploy-static-frontend/
 import { useEnvironment } from '../../hooks/use-environment/use-environment'
 import { BlueprintSection } from '../blueprint/blueprint-configuration-view/blueprint-creation-components/blueprint-section/blueprint-section'
 import { StaticFrontendVariablesFields } from './static-frontend-sections/static-frontend-sections'
-import { toServiceSlug, validBucketName, validBuildPath } from './static-frontend-utils/static-frontend-utils'
+import {
+  toServiceSlug,
+  validBucketName,
+  validDockerfilePath,
+  validSiteFolder,
+} from './static-frontend-utils/static-frontend-utils'
 
 const SECTION_ORDER = ['repository', 'project', 'build', 'variables'] as const
 type StaticFrontendSectionId = (typeof SECTION_ORDER)[number]
@@ -125,7 +130,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
   const isSectionValid: Record<StaticFrontendSectionId, boolean> = {
     repository: isRepositoryReady,
     project: validBucketName(name),
-    build: validBuildPath(dockerfile.trim(), false) && validBuildPath(siteFolder.trim(), true),
+    build: validDockerfilePath(dockerfile.trim()) && validSiteFolder(siteFolder.trim()),
     variables: true,
   }
   const canDeploy = Boolean(supported && Object.values(isSectionValid).every(Boolean))
@@ -262,7 +267,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
                   error={
                     validBucketName(name)
                       ? undefined
-                      : 'Use 3–54 lowercase letters, digits or hyphens. Start and end with a letter or digit.'
+                      : 'Use 3–54 lowercase letters, digits or hyphens. Start and end with a letter or digit. Avoid the prefix xn-- and suffix -s3alias.'
                   }
                 />
               ),
@@ -281,7 +286,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
                     onChange={(event) => setDockerfile(event.currentTarget.value)}
                     hint="Use the Dockerfile in your Git repository."
                     error={
-                      validBuildPath(dockerfile.trim(), false)
+                      validDockerfilePath(dockerfile.trim())
                         ? undefined
                         : 'Enter a relative path without . or .. segments.'
                     }
@@ -294,8 +299,8 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
                     placeholder="/usr/share/nginx/html"
                     hint="Only files in this directory will be published. Include index.html and 404.html. Keep secrets out of this folder."
                     error={
-                      siteFolder && !validBuildPath(siteFolder.trim(), true)
-                        ? 'Enter an absolute directory such as /app/dist. The image root is not allowed.'
+                      siteFolder && !validSiteFolder(siteFolder.trim())
+                        ? 'Use an absolute path like /app/dist, up to 255 characters. Use letters, digits, dots, hyphens and underscores in folder names.'
                         : undefined
                     }
                   />

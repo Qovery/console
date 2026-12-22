@@ -1,15 +1,20 @@
 import { type VariableData } from '@qovery/shared/interfaces'
 
-export const validBucketName = (name: string) => /^[a-z0-9][a-z0-9-]{1,52}[a-z0-9]$/.test(name)
+// Match the input constraints of AWS/static-frontend/default/1.0.0 before creating the Build.
+export const validBucketName = (name: string) =>
+  /^[a-z0-9][a-z0-9-]{1,52}[a-z0-9]$/.test(name) && !name.startsWith('xn--') && !name.endsWith('-s3alias')
 
-export function validBuildPath(path: string, absolute: boolean) {
-  if (
-    path.startsWith('/') !== absolute ||
-    path.includes('\\') ||
-    Array.from(path).some((char) => char.charCodeAt(0) < 32)
-  )
-    return false
-  return (absolute ? path.slice(1) : path).split('/').every((part) => part.trim() && part !== '.' && part !== '..')
+export const validSiteFolder = (path: string) =>
+  path.length <= 255 &&
+  path.startsWith('/') &&
+  path
+    .slice(1)
+    .split('/')
+    .every((part) => /^\.?[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(part))
+
+export function validDockerfilePath(path: string) {
+  if (path.includes('\\') || Array.from(path).some((char) => char.charCodeAt(0) < 32)) return false
+  return path.split('/').every((part) => part.trim() && part !== '.' && part !== '..')
 }
 
 export function parseDotEnv(content: string): VariableData[] {

@@ -1,4 +1,11 @@
-import { mergeVariables, parseDotEnv, toServiceSlug, validBucketName, validBuildPath } from './static-frontend-utils'
+import {
+  mergeVariables,
+  parseDotEnv,
+  toServiceSlug,
+  validBucketName,
+  validDockerfilePath,
+  validSiteFolder,
+} from './static-frontend-utils'
 
 describe('parseDotEnv', () => {
   it('parses keys, strips quotes and comments, and marks secrets', () => {
@@ -61,16 +68,33 @@ describe('toServiceSlug', () => {
   })
 })
 
-it.each(['/', 'dist', '/app/../dist', '/./out', '/app//out'])('rejects unsafe site folder %s', (path) =>
-  expect(validBuildPath(path, true)).toBe(false)
+it.each([
+  '/',
+  'dist',
+  '/app/../dist',
+  '/./out',
+  '/app//out',
+  '/app/my site',
+  '/app/dist/',
+  '/app/.',
+  '/app/..hidden',
+  '/app/out@1',
+  '/' + 'a'.repeat(255),
+])('rejects unsafe site folder %s', (path) => expect(validSiteFolder(path)).toBe(false))
+it.each(['/app/.output/public', '/build/v1.0/my_site-2', '/' + 'a'.repeat(254)])('accepts site folder %s', (path) =>
+  expect(validSiteFolder(path)).toBe(true)
+)
+it.each(['app', 'xn-demo', 'demo-s3alias-2', 'a'.repeat(54)])('accepts bucket base %s', (name) =>
+  expect(validBucketName(name)).toBe(true)
 )
 it('checks the Dockerfile and image paths separately', () => {
-  expect(validBuildPath('web/Dockerfile', false)).toBe(true)
-  expect(validBuildPath('../Dockerfile', false)).toBe(false)
-  expect(validBuildPath('/app/dist', true)).toBe(true)
+  expect(validDockerfilePath('web/Dockerfile')).toBe(true)
+  expect(validDockerfilePath('../Dockerfile')).toBe(false)
+  expect(validSiteFolder('/app/dist')).toBe(true)
 })
-it.each(['ab', '-site', 'site-', 'a'.repeat(55), 'foo.bar'])('rejects invalid bucket base %s', (name) =>
-  expect(validBucketName(name)).toBe(false)
+it.each(['ab', '-site', 'site-', 'a'.repeat(55), 'foo.bar', 'xn--demo', 'demo-s3alias'])(
+  'rejects invalid bucket base %s',
+  (name) => expect(validBucketName(name)).toBe(false)
 )
 
 it('keeps a manually protected variable secret when pasting a replacement', () => {
