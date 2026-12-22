@@ -23,6 +23,12 @@ function RouteComponent() {
     icon: 'browsers' as const,
   }
 
+  const networkLink = {
+    title: 'Network',
+    to: `${pathSettings}/network`,
+    icon: 'plug' as const,
+  }
+
   const previewEnvironmentsLink = {
     title: 'Preview environments',
     to: `${pathSettings}/preview-environments`,
@@ -35,7 +41,7 @@ function RouteComponent() {
     icon: 'skull' as const,
   }
 
-  const LINKS_SETTINGS = [generalLink, deploymentRulesLink, previewEnvironmentsLink, dangerZoneLink]
+  const LINKS_SETTINGS = [generalLink, deploymentRulesLink, networkLink, previewEnvironmentsLink, dangerZoneLink]
 
   return (
     <div className="flex min-h-0 flex-1 flex-col md:flex-row">

@@ -635,6 +635,9 @@ export function CreateUpdateVariableModal(props: CreateUpdateVariableModalProps)
             throw new Error('Scope mismatch')
           }
         )
+        .with({ scope: 'BUILD' }, () => {
+          throw new Error('Scope mismatch')
+        })
         .with({ scope: undefined }, () => {
           throw new Error('scope undefined')
         })

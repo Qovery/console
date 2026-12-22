@@ -30,6 +30,9 @@ function scopeHierarchy(targetScope: APIVariableScopeEnum) {
         hierarchy: 3,
       },
     ])
+    .with('BUILD', () => {
+      throw new Error('Unsupported variable scope: BUILD')
+    })
     .exhaustive()
 }
 
@@ -44,6 +47,9 @@ function targetToScope(target: keyof typeof APIVariableScopeEnum | keyof typeof 
     .with('PROJECT', () => APIVariableScopeEnum.PROJECT)
     .with('ENVIRONMENT', () => APIVariableScopeEnum.ENVIRONMENT)
     .with('TERRAFORM', () => APIVariableScopeEnum.TERRAFORM)
+    .with('BUILD', () => {
+      throw new Error('Unsupported variable scope: BUILD')
+    })
     .exhaustive()
 }
 

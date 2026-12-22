@@ -3,8 +3,10 @@ import { type ClusterAdvancedSettings as ClusterAdvancedSettingsType } from 'qov
 import { useEffect, useMemo, useState } from 'react'
 import { FormProvider, useForm } from 'react-hook-form'
 import { useClusterAdvancedSettings } from '../hooks/use-cluster-advanced-settings/use-cluster-advanced-settings'
+import { useCluster } from '../hooks/use-cluster/use-cluster'
 import { useDefaultAdvancedSettings } from '../hooks/use-default-advanced-settings/use-default-advanced-settings'
 import { useEditClusterAdvancedSettings } from '../hooks/use-edit-cluster-advanced-settings/use-edit-cluster-advanced-settings'
+import { supportsNetworkIsolation } from '../utils/supports-network-isolation'
 import { buildClusterAdvancedSettingsPayload } from './build-cluster-advanced-settings-payload'
 import { ClusterAdvancedSettings } from './cluster-advanced-settings'
 import { initFormValues } from './init-form-values'
@@ -18,6 +20,8 @@ export function ClusterAdvancedSettingsFeature() {
   })
   const { mutateAsync: editClusterAdvancedSettings } = useEditClusterAdvancedSettings()
   const { data: defaultAdvancedSettings } = useDefaultAdvancedSettings()
+  const { data: cluster } = useCluster({ organizationId, clusterId })
+  const showNetworkIsolationSettings = supportsNetworkIsolation(cluster)
 
   const methods = useForm<{ [key: string]: string }>({ mode: 'onChange' })
   const [formBaseline, setFormBaseline] = useState<ClusterAdvancedSettingsType>()
@@ -59,6 +63,7 @@ export function ClusterAdvancedSettingsFeature() {
         clusterAdvancedSettings={clusterAdvancedSettings}
         defaultAdvancedSettings={defaultAdvancedSettings}
         formBaseline={formBaseline}
+        showNetworkIsolationSettings={showNetworkIsolationSettings}
       />
     </FormProvider>
   )

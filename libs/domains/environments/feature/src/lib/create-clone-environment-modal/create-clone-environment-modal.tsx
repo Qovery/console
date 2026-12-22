@@ -8,7 +8,7 @@ import {
 import { type FormEvent } from 'react'
 import { Controller, FormProvider, useForm } from 'react-hook-form'
 import { P, match } from 'ts-pattern'
-import { useClusters } from '@qovery/domains/clusters/feature'
+import { supportsNetworkIsolation, useClusters } from '@qovery/domains/clusters/feature'
 import { useProjects } from '@qovery/domains/projects/feature'
 import { isArgoCd, isEditableService } from '@qovery/domains/services/data-access'
 import { useServices } from '@qovery/domains/services/feature'
@@ -65,6 +65,28 @@ export function CreateCloneEnvironmentModal({
   })
 
   methods.watch(() => enableAlertClickOutside(methods.formState.isDirty))
+
+  const selectedCluster = clusters.find(({ id }) => id === methods.watch('cluster'))
+  const isSourceIsolated = Boolean(environmentToClone?.isolated)
+  const clusterSupportsNetworkIsolation = supportsNetworkIsolation(selectedCluster)
+  const networkIsolationHint = match({
+    clusterSupportsNetworkIsolation,
+    isClone: Boolean(environmentToClone),
+    isSourceIsolated,
+  })
+    .with(
+      { clusterSupportsNetworkIsolation: true, isClone: false },
+      () =>
+        "Network isolation starts with this cluster's default. You can change it later in the environment's Network settings."
+    )
+    .with(
+      { clusterSupportsNetworkIsolation: true, isSourceIsolated: true },
+      () => 'The clone keeps network isolation on, copied from the source environment.'
+    )
+    .otherwise(() => undefined)
+  const shouldDisplayUnsupportedIsolationWarning =
+    isSourceIsolated && Boolean(selectedCluster) && !clusterSupportsNetworkIsolation
+
   const handleResult = (environmentId: string, project_id: string) => {
     if (onSuccess) {
       onSuccess(environmentId)
@@ -238,6 +260,7 @@ export function CreateCloneEnvironmentModal({
               value={field.value}
               label="Cluster"
               error={error?.message}
+              hint={networkIsolationHint}
               options={
                 clusters?.map((c) => {
                   const clusterType = match([c.cloud_provider, c.kubernetes])
@@ -297,6 +320,16 @@ export function CreateCloneEnvironmentModal({
               <Icon iconName="triangle-exclamation" iconStyle="regular" />
             </Callout.Icon>
             <Callout.Text>ArgoCD imported services will not be cloned.</Callout.Text>
+          </Callout.Root>
+        )}
+        {shouldDisplayUnsupportedIsolationWarning && (
+          <Callout.Root className="mb-3" color="yellow">
+            <Callout.Icon>
+              <Icon iconName="triangle-exclamation" iconStyle="regular" />
+            </Callout.Icon>
+            <Callout.Text>
+              Network isolation doesn't work on this cluster: the clone keeps the setting, but it won't be isolated.
+            </Callout.Text>
           </Callout.Root>
         )}
       </ModalCrud>

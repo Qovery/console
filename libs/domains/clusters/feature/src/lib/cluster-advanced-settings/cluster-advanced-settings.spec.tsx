@@ -317,4 +317,175 @@ describe('ClusterAdvancedSettings', () => {
 
     expect(mockedBuildClusterAdvancedSettingsPayload).toHaveBeenCalledTimes(callCount)
   })
+
+  describe('network isolation settings', () => {
+    const isolationSettings = {
+      'cluster.setting': 1,
+      'network.isolation.allowed_cidrs': ['10.0.0.0/8'],
+      'network.isolation.allowed_namespaces': ['monitoring'],
+      'network.isolation.disable_all_policies': false,
+      'network.isolation.new_environments_isolated': true,
+    } as ClusterAdvancedSettings
+    const isolationKeys = Object.keys(isolationSettings).filter((key) => key.startsWith('network.isolation.'))
+
+    const renderIsolationSettings = (showNetworkIsolationSettings?: boolean) =>
+      renderWithProviders(
+        wrapWithReactHookForm(
+          <ClusterAdvancedSettingsComponent
+            onSubmit={mockOnSubmit}
+            loading={false}
+            clusterAdvancedSettings={isolationSettings}
+            defaultAdvancedSettings={isolationSettings}
+            formBaseline={isolationSettings}
+            showNetworkIsolationSettings={showNetworkIsolationSettings}
+          />,
+          {
+            defaultValues: {
+              'cluster.setting': '1',
+              'network.isolation.allowed_cidrs': '["10.0.0.0/8"]',
+              'network.isolation.allowed_namespaces': '["monitoring"]',
+              'network.isolation.disable_all_policies': 'false',
+              'network.isolation.new_environments_isolated': 'true',
+            },
+          }
+        )
+      )
+
+    it('should hide the isolation rows when the cluster kind does not support them', async () => {
+      renderIsolationSettings(false)
+
+      const rows = await screen.findAllByRole('row')
+      for (const key of isolationKeys) {
+        expect(screen.getByRole('link', { name: key }).closest('tr')).toHaveClass('hidden')
+      }
+      expect(screen.getByRole('link', { name: 'cluster.setting' }).closest('tr')).not.toHaveClass('hidden')
+      expect(rows).toHaveLength(isolationKeys.length + 2)
+    })
+
+    it('should hide the isolation rows by default', async () => {
+      renderIsolationSettings()
+
+      await screen.findAllByRole('row')
+      for (const key of isolationKeys) {
+        expect(screen.getByRole('link', { name: key }).closest('tr')).toHaveClass('hidden')
+      }
+    })
+
+    it('should show the isolation rows when the cluster kind supports them', async () => {
+      renderIsolationSettings(true)
+
+      await screen.findAllByRole('row')
+      for (const key of isolationKeys) {
+        expect(screen.getByRole('link', { name: key }).closest('tr')).not.toHaveClass('hidden')
+      }
+    })
+  })
+
+  describe('list settings', () => {
+    const listSettings = {
+      'database.postgresql.allowed_cidrs': [],
+      'network.isolation.allowed_namespaces': [],
+      'text.setting': 'value',
+    } as unknown as ClusterAdvancedSettings
+
+    const renderListSettings = () =>
+      renderWithProviders(
+        wrapWithReactHookForm(
+          <ClusterAdvancedSettingsComponent
+            onSubmit={mockOnSubmit}
+            loading={false}
+            clusterAdvancedSettings={listSettings}
+            defaultAdvancedSettings={listSettings}
+            formBaseline={listSettings}
+            showNetworkIsolationSettings
+          />,
+          {
+            defaultValues: {
+              'database.postgresql.allowed_cidrs': '[]',
+              'network.isolation.allowed_namespaces': '[]',
+              'text.setting': 'value',
+            },
+          }
+        )
+      )
+
+    const setValue = async (
+      userEvent: ReturnType<typeof renderWithProviders>['userEvent'],
+      textarea: HTMLTextAreaElement,
+      value: string
+    ) => {
+      await userEvent.clear(textarea)
+      if (value) {
+        await userEvent.click(textarea)
+        await userEvent.paste(value)
+      }
+    }
+
+    it.each(['[]', '["a"]', ''])('should accept %p in a list setting', async (value) => {
+      const { userEvent, container } = renderListSettings()
+
+      const textarea = container.querySelector(
+        'textarea[name="database.postgresql.allowed_cidrs"]'
+      ) as HTMLTextAreaElement
+      await setValue(userEvent, textarea, value)
+
+      await waitFor(() => expect(textarea).toHaveValue(value))
+      expect(screen.queryByTestId('warning-icon-left')).not.toBeInTheDocument()
+      expect(textarea).toHaveAttribute('aria-invalid', 'false')
+      expect(textarea).not.toHaveAccessibleDescription()
+    })
+
+    it('should refuse a list setting value that is not a JSON list', async () => {
+      const { userEvent, container } = renderListSettings()
+
+      const textarea = container.querySelector(
+        'textarea[name="database.postgresql.allowed_cidrs"]'
+      ) as HTMLTextAreaElement
+      await setValue(userEvent, textarea, '10.0.0.0/8')
+
+      const warningIcon = await screen.findByTestId('warning-icon-left')
+      await userEvent.hover(warningIcon)
+      expect(await screen.findAllByText('Enter a JSON list, for example ["192.0.2.0/24"].')).not.toHaveLength(0)
+      expect(screen.getByTestId('submit-button')).toBeDisabled()
+    })
+
+    it.each([
+      ['database.postgresql.allowed_cidrs', '["192.0.2.0/24"]'],
+      ['network.isolation.allowed_namespaces', '["monitoring"]'],
+    ])('should give %s its own example', async (key, example) => {
+      const { userEvent, container } = renderListSettings()
+
+      const textarea = container.querySelector(`textarea[name="${key}"]`) as HTMLTextAreaElement
+      await setValue(userEvent, textarea, 'not-a-list')
+
+      expect(await screen.findByRole('textbox', { description: `Enter a JSON list, for example ${example}.` })).toBe(
+        textarea
+      )
+    })
+
+    it('should tie the list format error to the list setting for assistive technologies', async () => {
+      const { userEvent, container } = renderListSettings()
+
+      const textarea = container.querySelector(
+        'textarea[name="database.postgresql.allowed_cidrs"]'
+      ) as HTMLTextAreaElement
+      await setValue(userEvent, textarea, '10.0.0.0/8')
+
+      const invalidTextbox = await screen.findByRole('textbox', {
+        description: 'Enter a JSON list, for example ["192.0.2.0/24"].',
+      })
+      expect(invalidTextbox).toBe(textarea)
+      expect(invalidTextbox).toHaveAttribute('aria-invalid', 'true')
+    })
+
+    it('should not apply the list check to a setting whose default is not a list', async () => {
+      const { userEvent, container } = renderListSettings()
+
+      const textarea = container.querySelector('textarea[name="text.setting"]') as HTMLTextAreaElement
+      await setValue(userEvent, textarea, '10.0.0.0/8')
+
+      await waitFor(() => expect(screen.getByTestId('sticky-action-form-toaster')).toBeVisible())
+      expect(screen.queryByTestId('warning-icon-left')).not.toBeInTheDocument()
+    })
+  })
 })
