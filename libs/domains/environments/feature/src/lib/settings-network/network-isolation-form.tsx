@@ -44,14 +44,6 @@ const OPEN_PORT_ROW_CLASS_NAME =
 
 const TURN_ON_BLOCKED_REASON_ID = 'network-isolation-turn-on-blocked-reason'
 
-const STAYS_REACHABLE = [
-  "This environment's own services",
-  "Qovery's gateway and metrics",
-  "The cluster's allowed namespaces and IP ranges",
-  "The services' public ports: HTTP and gRPC through the gateway, public TCP and UDP ports directly",
-  'The open ports listed below',
-]
-
 function OpenPortsEditor({ services, isLocked }: { services: AnyService[]; isLocked: boolean }) {
   const { control, getValues, trigger, watch } = useFormContext<NetworkIsolationFormValues>()
   const { fields, append, remove } = useFieldArray({ control, name: 'openPorts' })
@@ -88,40 +80,25 @@ function OpenPortsEditor({ services, isLocked }: { services: AnyService[]; isLoc
   return (
     <div className="flex flex-col gap-4 text-sm">
       <p className="text-neutral-subtle">
-        Ports of this environment's services that accept connections from outside the environment while it is isolated
-        (at most 10). Public TCP and UDP ports are already open: list only ports that must accept connections without
-        being public, such as an admission webhook's container port.
+        Private container ports that stay reachable while the environment is isolated, such as an admission webhook
+        port. Public ports are already open.
       </p>
-      <Callout.Root color="neutral">
+      <Callout.Root color="sky">
         <Callout.Icon>
           <Icon iconName="circle-info" iconStyle="regular" />
         </Callout.Icon>
         <Callout.Text>
-          <Callout.TextDescription>
-            An open port lets in connections to one container port of one service, not to the rest of the environment.
-            It accepts connections from every pod of the cluster and from any address that can reach the service's pods,
-            not only from the caller you have in mind. Use TLS and check the caller on that port. For an agent that runs
-            on the cluster, such as monitoring, ask a cluster admin to allow its namespace instead.
-          </Callout.TextDescription>
+          <Callout.TextHeading>An open port accepts connections from every pod of the cluster</Callout.TextHeading>
+          <Callout.TextDescription>Protect it with TLS or authentication.</Callout.TextDescription>
         </Callout.Text>
       </Callout.Root>
-      <ul className="flex list-disc flex-col gap-1 pl-5 text-neutral-subtle">
-        <li>
-          A service whose public and open ports add up to more than 24 port and protocol pairs fails its isolated
-          deploy.
-        </li>
-        <li>
-          Preview environments and clones copy the setting and the open ports when they are created. A later change here
-          doesn't reach them.
-        </li>
-      </ul>
       {fields.length === 0 ? (
         <EmptyState
           size="sm"
           icon="plug"
           iconStyle="regular"
           title="No open ports"
-          description="Add a port when a service must accept connections from outside the environment without being public."
+          description="Add a port that other workloads must reach."
         >
           {addButton}
         </EmptyState>
@@ -432,7 +409,7 @@ export function NetworkIsolationForm({
                     value={field.value}
                     onChange={field.onChange}
                     title="Isolate this environment"
-                    description="Blocks new connections from other environments on this cluster. This environment's services, Qovery's components and the cluster's allowed namespaces and IP ranges can still connect, and public ports stay reachable. Outgoing connections aren't affected. Takes effect at the next deploy or restart."
+                    description="Blocks new connections from other environments on this cluster. Public ports, Qovery's components and the cluster's allowed namespaces and IP ranges stay reachable. Outgoing traffic isn't affected. Takes effect at the next deploy or restart."
                     disabled={(Boolean(turnOnBlockedReason) && !field.value) || isEditingLocked}
                     ariaDescribedBy={turnOnBlockedReason ? TURN_ON_BLOCKED_REASON_ID : undefined}
                     align="top"
@@ -451,14 +428,6 @@ export function NetworkIsolationForm({
                   <Callout.Text id={TURN_ON_BLOCKED_REASON_ID}>{turnOnBlockedReason.text}</Callout.Text>
                 </Callout.Root>
               )}
-              <div className="flex flex-col gap-1 text-neutral-subtle">
-                <p>While isolated, these can still open connections to this environment's services:</p>
-                <ul className="list-disc pl-5" aria-label="Still reachable while isolated">
-                  {STAYS_REACHABLE.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
-              </div>
               {!isolated && loaded.openPorts.length > 0 && (
                 <p className="text-neutral">
                   {loaded.openPorts.length} open port(s) are kept and apply again when isolation is turned on.

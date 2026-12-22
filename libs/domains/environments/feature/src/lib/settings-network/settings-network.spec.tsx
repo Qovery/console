@@ -445,9 +445,7 @@ describe('SettingsNetwork form', () => {
     expect(screen.queryByText('Open ports')).not.toBeInTheDocument()
     await userEvent.click(toggle())
     expect(screen.getByText('Open ports')).toBeInTheDocument()
-    expect(
-      screen.getByText(/not to the rest of the environment. It accepts connections from every pod of the cluster/)
-    ).toBeInTheDocument()
+    expect(screen.getByText('An open port accepts connections from every pod of the cluster')).toBeInTheDocument()
     await userEvent.click(save())
 
     expect(sentPayload()).toEqual({ name: 'staging', mode: 'STAGING', isolated: true })
@@ -487,7 +485,7 @@ describe('SettingsNetwork form', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Remove port 8443/TCP of webhook' }))
     expect(screen.getByText('No open ports')).toBeInTheDocument()
-    expect(screen.getByText(/Add a port when a service must accept connections/)).toBeInTheDocument()
+    expect(screen.getByText('Add a port that other workloads must reach.')).toBeInTheDocument()
     await userEvent.click(save())
 
     expect(sentPayload()).toEqual({ name: 'staging', mode: 'STAGING', isolation_open_ports: [] })
@@ -725,9 +723,10 @@ describe('SettingsNetwork form', () => {
   it('says what stays reachable while isolated', () => {
     setup({ env: isolatedEnvironment(), services: [webhook] })
 
-    const reachable = screen.getByRole('list', { name: 'Still reachable while isolated' })
-    expect(reachable).toHaveTextContent("Qovery's gateway and metrics")
-    expect(reachable).toHaveTextContent("The cluster's allowed namespaces and IP ranges")
+    expect(
+      screen.getByText(/Qovery's components and the cluster's allowed namespaces and IP ranges stay reachable/)
+    ).toBeInTheDocument()
+    expect(screen.getByText('An open port accepts connections from every pod of the cluster')).toBeInTheDocument()
   })
 
   it('keeps the draft when the API refuses the change', async () => {
