@@ -445,7 +445,9 @@ describe('SettingsNetwork form', () => {
     expect(screen.queryByText('Open ports')).not.toBeInTheDocument()
     await userEvent.click(toggle())
     expect(screen.getByText('Open ports')).toBeInTheDocument()
-    expect(screen.getByText('An open port accepts connections from every pod of the cluster')).toBeInTheDocument()
+    expect(
+      screen.getByText(/An open port accepts connections from any address that can reach the service's pods/)
+    ).toBeInTheDocument()
     await userEvent.click(save())
 
     expect(sentPayload()).toEqual({ name: 'staging', mode: 'STAGING', isolated: true })
@@ -726,7 +728,9 @@ describe('SettingsNetwork form', () => {
     expect(
       screen.getByText(/Qovery's components and the cluster's allowed namespaces and IP ranges stay reachable/)
     ).toBeInTheDocument()
-    expect(screen.getByText('An open port accepts connections from every pod of the cluster')).toBeInTheDocument()
+    expect(
+      screen.getByText(/An open port accepts connections from any address that can reach the service's pods/)
+    ).toBeInTheDocument()
   })
 
   it('keeps the draft when the API refuses the change', async () => {

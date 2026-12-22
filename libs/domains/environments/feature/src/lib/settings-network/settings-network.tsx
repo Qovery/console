@@ -115,7 +115,7 @@ function NetworkIsolationStatus({ environment }: { environment: Environment }) {
         <Badge color={copy.badgeColor} className="shrink-0 font-medium">
           {copy.badgeLabel}
         </Badge>
-        {copy.sentence && <p className="text-sm text-neutral">{copy.sentence}</p>}
+        {copy.sentence && <p className="min-w-0 break-words text-sm text-neutral">{copy.sentence}</p>}
       </div>
       {isDeploymentRunning ? (
         <Callout.Root color="neutral" className="w-full">

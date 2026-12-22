@@ -88,8 +88,12 @@ function OpenPortsEditor({ services, isLocked }: { services: AnyService[]; isLoc
           <Icon iconName="circle-info" iconStyle="regular" />
         </Callout.Icon>
         <Callout.Text>
-          <Callout.TextHeading>An open port accepts connections from every pod of the cluster</Callout.TextHeading>
-          <Callout.TextDescription>Protect it with TLS or authentication.</Callout.TextDescription>
+          <Callout.TextHeading>
+            An open port accepts connections from any address that can reach the service's pods
+          </Callout.TextHeading>
+          <Callout.TextDescription>
+            That includes every pod of the cluster. Protect it with TLS and authentication.
+          </Callout.TextDescription>
         </Callout.Text>
       </Callout.Root>
       {fields.length === 0 ? (
