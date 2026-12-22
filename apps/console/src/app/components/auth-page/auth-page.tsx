@@ -30,7 +30,7 @@ const PAGE_COPY = {
   },
   signup: {
     title: 'Create your account',
-    subtitle: 'Try Qovery free for 14 days, no credit card required.',
+    subtitle: 'Start free with Qovery. No time limit, no credit card required.',
     google: 'Sign up with Google',
     github: 'Sign up with GitHub',
     bitbucket: 'Sign up with Bitbucket',
