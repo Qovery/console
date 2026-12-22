@@ -111,8 +111,8 @@ function NetworkIsolationStatus({ environment }: { environment: Environment }) {
 
   return (
     <div className="flex flex-col items-start gap-3">
-      <div className="flex flex-col items-start gap-2">
-        <Badge color={copy.badgeColor} className="font-medium">
+      <div className="flex items-center gap-2">
+        <Badge color={copy.badgeColor} className="shrink-0 font-medium">
           {copy.badgeLabel}
         </Badge>
         {copy.sentence && <p className="text-sm text-neutral">{copy.sentence}</p>}
