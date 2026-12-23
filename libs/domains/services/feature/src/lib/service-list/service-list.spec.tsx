@@ -868,7 +868,9 @@ describe('ServiceList', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'See why' }))
 
-      expect(screen.getByText('AccessDenied: s3:PutObject on the site bucket')).toBeInTheDocument()
+      const reason = screen.getByText('AccessDenied: s3:PutObject on the site bucket')
+      expect(reason).toHaveFocus()
+      expect(reason.closest('[aria-live="polite"]')).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'See why' })).not.toBeInTheDocument()
     })
 
@@ -881,9 +883,10 @@ describe('ServiceList', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Expand Qovery Website' }))
       await userEvent.click(screen.getByRole('button', { name: 'See why' }))
 
-      expect(screen.getByText("The reason couldn't be loaded.")).toBeInTheDocument()
+      expect(screen.getByText("The reason couldn't be loaded.")).toHaveFocus()
       await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
       expect(mockBlueprintRefetch).toHaveBeenCalledTimes(1)
+      expect(screen.getByText("The reason couldn't be loaded.")).toHaveFocus()
     })
 
     it('shows a failed part with its own error and no publication failure', async () => {
@@ -922,6 +925,67 @@ describe('ServiceList', () => {
       expect(mockNavigate).toHaveBeenCalledWith(
         expect.objectContaining({ params: expect.objectContaining({ serviceId: invoicesQueue.id }) })
       )
+    })
+
+    it('marks a part that failed before its service existed', async () => {
+      const failed = websiteStack({
+        latest_deployment: stackDeployment({ status: 'FAILED', phase: 'CREATING_MEMBERS', failed_member: 'storage' }),
+      })
+      failed.members[0] = { ...failed.members[0], service_id: null, status: null }
+      mockStacksData = [
+        failed,
+        { ...invoicesStack, latest_deployment: stackDeployment({ status: 'FAILED', failed_member: 'worker' }) },
+      ]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      await userEvent.click(screen.getByRole('button', { name: 'Expand Qovery Website' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Expand invoices' }))
+
+      const runsOnStorage = screen
+        .getAllByText('storage')
+        .find((element) => element.closest('li'))
+        ?.closest('li')
+      expect(runsOnStorage).toHaveTextContent('Not created yet')
+      expect(runsOnStorage?.querySelector('svg.text-negative')).toBeInTheDocument()
+
+      const workerRow = screen.getAllByRole('row').find((row) => within(row).queryByText('worker'))
+      expect(workerRow).toHaveTextContent('Not created yet')
+      expect(workerRow?.querySelector('svg.text-negative')).toBeInTheDocument()
+
+      const dbRow = screen.getAllByRole('row').find((row) => within(row).queryByText('db'))
+      expect(dbRow?.querySelectorAll('td')[2]).toBeEmptyDOMElement()
+    })
+
+    it('keeps a selected service selected when stacks change the rows around it', async () => {
+      mockStacksData = []
+      function RefetchedList() {
+        const [, setReads] = useState(0)
+        const readAgain = () => {
+          mockStacksData = [websiteStack()]
+          setReads((reads) => reads + 1)
+        }
+        return (
+          <>
+            <button type="button" onClick={readAgain}>
+              Read again
+            </button>
+            <ServiceList {...serviceListProps} />
+          </>
+        )
+      }
+      const { userEvent } = renderWithProviders(<RefetchedList />)
+      const queueRow = () => screen.getAllByRole('row').find((row) => within(row).queryByText('invoices-queue'))
+      const queueRowBefore = queueRow()
+      if (!queueRowBefore) throw new Error('Expected the invoices-queue row')
+      await userEvent.click(within(queueRowBefore).getByRole('checkbox'))
+
+      await userEvent.click(screen.getByRole('button', { name: 'Read again' }))
+
+      const queueRowAfter = queueRow()
+      if (!queueRowAfter) throw new Error('Expected the invoices-queue row')
+      expect(within(queueRowAfter).getByRole('checkbox')).toBeChecked()
+      expect(
+        screen.getAllByRole('checkbox').filter((checkbox) => checkbox.getAttribute('aria-checked') === 'true')
+      ).toHaveLength(1)
     })
 
     it('gives the empty state only with no service and no stack', () => {
