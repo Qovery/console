@@ -84,7 +84,7 @@ function ServiceLastDeploymentContent({ serviceId, serviceType, service }: Servi
     environmentId,
     serviceId,
   })
-  const { stack } = useServiceStack({ environmentId, service })
+  const { stack, mayBeStackPart } = useServiceStack({ environmentId, service })
   const { setDevopsCopilotOpen, sendMessageRef } = useContext(DevopsCopilotContext)
   const { data: deploymentHistory = [] } = useDeploymentHistory({
     serviceId,
@@ -143,7 +143,7 @@ function ServiceLastDeploymentContent({ serviceId, serviceType, service }: Servi
               : `Deploy the ${service?.service_type?.toLowerCase() ?? 'service'} first`
         }
       >
-        {!stack && (
+        {!mayBeStackPart && (
           <Button
             color="neutral"
             variant="outline"

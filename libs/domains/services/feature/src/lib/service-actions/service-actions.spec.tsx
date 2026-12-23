@@ -31,9 +31,7 @@ let mockRunningState = {
   state: 'RUNNING',
 }
 
-let mockServiceStack: { stack?: { id: string; name: string }; isLoading: boolean; isError?: boolean } = {
-  isLoading: false,
-}
+let mockServiceStack = { mayBeStackPart: false, isLoading: false }
 
 jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
@@ -118,7 +116,7 @@ describe('ServiceActions', () => {
     mockRunningState = {
       state: 'RUNNING',
     }
-    mockServiceStack = { isLoading: false }
+    mockServiceStack = { mayBeStackPart: false, isLoading: false }
   })
 
   afterEach(() => {
@@ -486,7 +484,7 @@ describe('ServiceActions', () => {
 
   describe('on a part of a stack', () => {
     beforeEach(() => {
-      mockServiceStack = { stack: { id: 'website-id', name: 'Qovery Website' }, isLoading: false }
+      mockServiceStack = { mayBeStackPart: true, isLoading: false }
     })
 
     it('keeps only its logs, IDs and settings', async () => {
@@ -518,27 +516,8 @@ describe('ServiceActions', () => {
     })
   })
 
-  it("keeps a blueprint service's deploy and delete hidden while the stacks can't be read", async () => {
-    mockServiceStack = { isLoading: false, isError: true }
-    mockService = { ...helmFactoryMock(1)[0], blueprint_id: 'blueprint-id' }
-    const { userEvent } = renderWithProviders(
-      <ServiceActions serviceId={mockService.id} environment={mockEnvironment} variant="header" />
-    )
-
-    expect(screen.queryByLabelText(/manage deployment/i)).not.toBeInTheDocument()
-    await userEvent.click(screen.getByLabelText(/other actions/i))
-    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Service metadata', 'Settings'])
-  })
-
-  it("keeps every action of a service no blueprint created while the stacks can't be read", () => {
-    mockServiceStack = { isLoading: false, isError: true }
-    renderWithProviders(<ServiceActions serviceId={mockService.id} environment={mockEnvironment} variant="header" />)
-
-    expect(screen.getByLabelText(/manage deployment/i)).toBeInTheDocument()
-  })
-
   it('waits for the stacks before showing the actions of a service that may be a part', () => {
-    mockServiceStack = { isLoading: true }
+    mockServiceStack = { mayBeStackPart: false, isLoading: true }
     renderWithProviders(<ServiceActions serviceId={mockService.id} environment={mockEnvironment} />)
 
     expect(screen.queryByLabelText(/manage deployment/i)).not.toBeInTheDocument()
