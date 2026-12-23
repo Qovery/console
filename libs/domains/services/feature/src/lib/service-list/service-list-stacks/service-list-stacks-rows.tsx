@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { type Environment } from 'qovery-typescript-axios'
-import { type KeyboardEvent, type MouseEvent, useState } from 'react'
+import { type KeyboardEvent, type MouseEvent, useCallback, useRef, useState } from 'react'
 import { type AnyService } from '@qovery/domains/services/data-access'
 import {
   Avatar,
@@ -19,7 +19,7 @@ import { useBlueprint } from '../../hooks/use-blueprint/use-blueprint'
 import { ServiceAvatar } from '../../service-avatar/service-avatar'
 import { ServiceLastDeploymentCell } from '../service-list-cells'
 import { CatalogVersion, CommitChip, getHost } from './service-list-stacks-cells'
-import { type StackGroup, type StackMemberEntry, getStackMemberStatus } from './service-list-stacks-utils'
+import { type StackGroup, type StackMemberEntry } from './service-list-stacks-utils'
 
 const { Table } = TablePrimitives
 
@@ -124,9 +124,7 @@ function StackMemberRow({ id, entry, isLast, environment, className, onNavigateT
           )}
         </div>
       </Table.Cell>
-      <Table.Cell className={cellClassName}>
-        {service && <StatusChip status={getStackMemberStatus(entry.member)} />}
-      </Table.Cell>
+      <Table.Cell className={cellClassName}>{entry.status && <StatusChip status={entry.status} />}</Table.Cell>
       <Table.Cell className={cellClassName}>
         {service ? (
           <ServiceLastDeploymentCell service={service} environment={environment} />
@@ -184,16 +182,26 @@ function PublicationFailure({ blueprintId }: { blueprintId: string }) {
   const [isReasonShown, setIsReasonShown] = useState(false)
   // The list holds no error text: the reason is read only when asked for
   const { data: blueprint, isFetching, isError, refetch } = useBlueprint({ blueprintId, enabled: isReasonShown })
+  const reasonRef = useRef<HTMLSpanElement | null>(null)
+  // The button that had focus goes away once the reason shows: focus moves to the reason
+  const focusReason = useCallback((node: HTMLSpanElement | null) => {
+    reasonRef.current = node
+    node?.focus()
+  }, [])
 
   return (
     <Callout.Root color="red">
       <Callout.Icon>
         <Icon iconName="circle-exclamation" iconStyle="regular" />
       </Callout.Icon>
-      <Callout.Text>
+      <Callout.Text aria-live="polite">
         <Callout.TextHeading>Site publication failed</Callout.TextHeading>
         {isReasonShown && (
-          <Callout.TextDescription className="whitespace-pre-wrap break-words">
+          <Callout.TextDescription
+            ref={focusReason}
+            tabIndex={-1}
+            className="whitespace-pre-wrap break-words focus:outline-none"
+          >
             {isFetching ? (
               <LoaderSpinner className="w-4" />
             ) : isError ? (
@@ -211,7 +219,14 @@ function PublicationFailure({ blueprintId }: { blueprintId: string }) {
           color="neutral"
           size="sm"
           className="shrink-0"
-          onClick={() => (isReasonShown ? refetch() : setIsReasonShown(true))}
+          onClick={() => {
+            if (isReasonShown) {
+              reasonRef.current?.focus()
+              void refetch()
+            } else {
+              setIsReasonShown(true)
+            }
+          }}
         >
           {isReasonShown ? 'Try again' : 'See why'}
         </Button>
@@ -314,13 +329,14 @@ export function StackSitePanel({ group, environment, rowClassName }: StackSitePa
                             >
                               {entry.service.name}
                             </Link>
-                            <StatusChip status={getStackMemberStatus(entry.member)} />
+                            <StatusChip status={entry.status} />
                           </>
                         ) : (
                           <>
                             <PlaceholderIcon />
                             <span className="text-neutral">{entry.member.stage}</span>
                             <span className="text-neutral-subtle">{placeholderLabel(entry)}</span>
+                            {entry.status && <StatusChip status={entry.status} />}
                           </>
                         )}
                       </li>
@@ -332,7 +348,7 @@ export function StackSitePanel({ group, environment, rowClassName }: StackSitePa
             {isPublicationFailed && <PublicationFailure blueprintId={stack.id} />}
           </div>
           {url && (
-            <ExternalLink as="button" href={url} variant="outline" color="neutral" size="md" className="shrink-0">
+            <ExternalLink as="button" href={url} variant="outline" color="neutral" size="sm" className="shrink-0">
               Visit
               <Icon iconName="arrow-up-right" iconStyle="regular" />
             </ExternalLink>

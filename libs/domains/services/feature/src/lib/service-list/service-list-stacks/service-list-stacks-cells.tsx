@@ -130,14 +130,16 @@ export function StackLastOperationCell({ group }: { group: StackGroup<unknown> }
 
 export function CommitChip({ commitId }: { commitId: string }) {
   return (
-    <span onClick={stopRowClick}>
-      <CopyToClipboard text={commitId}>
-        <Button type="button" variant="outline" color="neutral" size="xs" className="pl-1">
-          <Icon iconName="code-commit" className="w-4" />
-          {commitId.substring(0, 7)}
-        </Button>
-      </CopyToClipboard>
-    </span>
+    <Tooltip content="Copy commit ID">
+      <span onClick={stopRowClick}>
+        <CopyToClipboard text={commitId}>
+          <Button type="button" variant="outline" color="neutral" size="xs" className="pl-1">
+            <Icon iconName="code-commit" className="w-4" />
+            {commitId.substring(0, 7)}
+          </Button>
+        </CopyToClipboard>
+      </span>
+    </Tooltip>
   )
 }
 

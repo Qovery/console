@@ -367,6 +367,7 @@ export function ServiceList({ className, containerClassName, environment, ...pro
       sorting,
       rowSelection,
     },
+    getRowId: (row) => row.id,
     enableRowSelection: (row) => {
       return row.original.kind === 'service' && !row.original.isSkipped
     },

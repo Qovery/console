@@ -11,9 +11,11 @@ import { getBlueprintUpdateVersion, isBlueprintTag } from '../../service-bluepri
 export type StackListStatus = 'DEPLOYING' | 'DELETING' | 'RUNNING' | 'ERROR' | 'UNKNOWN'
 export type StackOperationStatus = 'DEPLOYING' | 'DELETING' | 'DEPLOYED' | 'DEPLOYMENT_ERROR' | 'DELETE_ERROR'
 
+export type StackMemberStatus = StateEnum | 'ERROR'
+
 export type StackMemberEntry<TService> =
-  | { kind: 'service'; member: BlueprintStackListMember; service: TService }
-  | { kind: 'not-created' | 'not-listed'; member: BlueprintStackListMember }
+  | { kind: 'service'; member: BlueprintStackListMember; status: StackMemberStatus; service: TService }
+  | { kind: 'not-created' | 'not-listed'; member: BlueprintStackListMember; status?: StackMemberStatus }
 
 export interface StackGroup<TService> {
   stack: BlueprintStackListItem
@@ -47,9 +49,13 @@ export function getStackStatus(deployment?: BlueprintStackListDeployment | null)
     .exhaustive()
 }
 
-// A member with no status has no service yet or was never deployed
-export function getStackMemberStatus(member: BlueprintStackListMember): StateEnum {
-  return member.status ?? 'READY'
+// The stack's failed_member wins: that member may have no service yet, or a stale status
+export function getStackMemberStatus(
+  member: BlueprintStackListMember,
+  deployment?: BlueprintStackListDeployment | null
+): StackMemberStatus | undefined {
+  if (deployment?.status === 'FAILED' && deployment.failed_member === member.stage) return 'ERROR'
+  return member.status ?? undefined
 }
 
 export function getStackMemberLabel(member: BlueprintStackListMember, service?: { name: string }) {
@@ -88,8 +94,10 @@ export function groupServicesByStack<TService extends { id: string; name: string
           .filter(({ service_type }) => service_type !== 'PUBLISHER')
           .map((member): StackMemberEntry<TService> => {
             const service = serviceOf(member)
-            if (service) return { kind: 'service', member, service }
-            return { kind: member.service_id ? 'not-listed' : 'not-created', member }
+            const status = getStackMemberStatus(member, deployment)
+            // A listed service with no status was never deployed
+            if (service) return { kind: 'service', member, status: status ?? 'READY', service }
+            return { kind: member.service_id ? 'not-listed' : 'not-created', member, status }
           }),
         failedMemberLabel: failedMember
           ? getStackMemberLabel(failedMember, serviceOf(failedMember))
