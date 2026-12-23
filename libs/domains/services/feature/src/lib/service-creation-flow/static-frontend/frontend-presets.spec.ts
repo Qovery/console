@@ -49,3 +49,15 @@ it('reads the last path in a JSON COPY instruction as the destination', () => {
   expect(detectNginxOutput('FROM nginx\nCOPY ["/usr/share/nginx/html"]')).toBeUndefined()
   expect(detectNginxOutput('FROM nginx\nCOPY [bad, "/usr/share/nginx/html"]')).toBeUndefined()
 })
+
+it.each(['\n', '\r\n'])('joins continued COPY instructions with %j line endings', (eol) => {
+  const file = [
+    'FROM nginx',
+    'COPY --from=builder \\',
+    '  /app/dist \\',
+    '  # static assets',
+    '  /usr/share/nginx/html/',
+  ].join(eol)
+  expect(detectNginxOutput(file)).toBe('/usr/share/nginx/html')
+  expect(detectNginxOutput(file.replace('/usr/share/nginx/html/', '/var/www'))).toBeUndefined()
+})

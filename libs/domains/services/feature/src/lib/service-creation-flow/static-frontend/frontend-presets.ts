@@ -115,7 +115,9 @@ export function publicManifestUrl(repository: string, branch: string, root: stri
 
 // Only infer a path for an explicit copy into the document root of the final Nginx stage.
 export function detectNginxOutput(dockerfile: string) {
-  const stages = dockerfile.split(/^\s*FROM\s+/im)
+  // Docker removes full-line comments before joining continued instructions.
+  const instructions = dockerfile.replace(/^[ \t]*#.*\r?\n/gm, '').replace(/\\[ \t]*\r?\n/g, '')
+  const stages = instructions.split(/^\s*FROM\s+/im)
   const finalStage = stages.at(-1)
   if (stages.length < 2 || !finalStage || !/^(?:--platform=\S+[ \t]+)?nginx(?:[:@]\S+)?(?:\s|$)/i.test(finalStage))
     return
