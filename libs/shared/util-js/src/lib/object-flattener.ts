@@ -1,21 +1,16 @@
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function objectFlattener(ob: any): { [key: string]: string } {
-  const toReturn: { [key: string]: string } = {}
+export function objectFlattener(ob: any): { [key: string]: unknown } {
+  const toReturn: { [key: string]: unknown } = {}
 
   for (const i in ob) {
     if (!Object.prototype.hasOwnProperty.call(ob, i)) continue
 
-    if (typeof ob[i] == 'object' && ob[i] !== null) {
+    if (typeof ob[i] == 'object' && ob[i] !== null && Object.keys(ob[i]).length > 0) {
       const flatObject = objectFlattener(ob[i])
       for (const x in flatObject) {
         if (!Object.prototype.hasOwnProperty.call(flatObject, x)) continue
 
-        // converting string to boolean or number if it's boolean or number
-        try {
-          toReturn[i + '.' + x] = JSON.parse(flatObject[x])
-        } catch (e) {
-          toReturn[i + '.' + x] = flatObject[x]
-        }
+        toReturn[i + '.' + x] = flatObject[x]
       }
     } else {
       toReturn[i] = ob[i]
