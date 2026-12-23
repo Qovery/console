@@ -72,7 +72,7 @@ describe('AuthPage', () => {
 
       expect(screen.getByRole('link', { name: /Back to website/ })).toHaveAttribute('href', 'https://www.qovery.com')
       expect(screen.getByAltText('Qovery logo black')).toBeInTheDocument()
-      expect(screen.getByText('Try Qovery free for 14 days, no credit card required.')).toBeInTheDocument()
+      expect(screen.getByText('Start free with Qovery. No time limit, no credit card required.')).toBeInTheDocument()
       expect(screen.queryByText(/Trusted by/)).not.toBeInTheDocument()
       for (const certification of ['SOC 2', 'HIPAA', 'AWS Partner', 'DORA', 'GDPR']) {
         expect(screen.getByAltText(`${certification} logo`)).toBeInTheDocument()

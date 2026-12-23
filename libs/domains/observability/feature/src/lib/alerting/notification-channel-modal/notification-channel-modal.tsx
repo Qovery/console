@@ -2,7 +2,6 @@ import {
   type AlertReceiverCreationRequest,
   type AlertReceiverEditRequest,
   type AlertReceiverResponse,
-  type AlertReceiverType,
   type EmailAlertReceiverCreationRequest,
   type EmailAlertReceiverEditRequest,
   type EmailAlertReceiverResponse,
@@ -20,7 +19,7 @@ interface NotificationChannelModalProps {
   onClose: () => void
   organizationId: string
   alertReceiver?: AlertReceiverResponse
-  type?: AlertReceiverType
+  type?: ChannelType
 }
 
 const CHANNEL_TYPE_OPTIONS = [
@@ -54,9 +53,10 @@ type EmailFormData = {
 }
 
 type AlertReceiverFormData = SlackFormData | EmailFormData
+type ChannelType = AlertReceiverFormData['type']
 
 const buildCreationPayload = (
-  type: AlertReceiverType,
+  type: ChannelType,
   formData: AlertReceiverFormData,
   organizationId: string
 ): AlertReceiverCreationRequest => {
@@ -94,7 +94,7 @@ const buildCreationPayload = (
 }
 
 const buildEditPayload = (
-  type: AlertReceiverType,
+  type: ChannelType,
   formData: AlertReceiverFormData,
   existingDescription: string,
   secretValue?: string
@@ -145,7 +145,12 @@ export function NotificationChannelModal({
   })
   const { mutate: validateAlertReceiver, isLoading: isLoadingValidateAlertReceiver } = useValidateAlertReceiver()
 
-  const receiverType = alertReceiver?.type ?? type ?? 'SLACK'
+  const receiverType = match(alertReceiver?.type ?? type ?? 'SLACK')
+    .with('SLACK', 'EMAIL', (channelType) => channelType)
+    .with('WEBHOOK', () => {
+      throw new Error('Webhook channels cannot be edited here')
+    })
+    .exhaustive()
 
   const defaultValues = match(receiverType)
     .with('SLACK', () => ({
@@ -290,8 +295,8 @@ export function NotificationChannelModal({
                       return
                     }
 
-                    const previousType = field.value as AlertReceiverType
-                    const nextType = nextValue as AlertReceiverType
+                    const previousType = field.value as ChannelType
+                    const nextType = nextValue as ChannelType
                     const currentName = methods.getValues('name')
                     const previousDefaultName = DEFAULT_CHANNEL_NAME_BY_TYPE[previousType]
 

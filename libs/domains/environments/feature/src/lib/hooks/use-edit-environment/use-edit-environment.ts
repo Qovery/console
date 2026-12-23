@@ -13,6 +13,9 @@ export function useEditEnvironment() {
       queryClient.invalidateQueries({
         queryKey: queries.environments.details({ environmentId }).queryKey,
       })
+      queryClient.invalidateQueries({
+        queryKey: queries.environments.networkIsolationStatus({ environmentId }).queryKey,
+      })
     },
     meta: {
       notifyOnSuccess: {
