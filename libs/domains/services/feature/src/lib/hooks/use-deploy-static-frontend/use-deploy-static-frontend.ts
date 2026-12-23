@@ -4,12 +4,14 @@ import { mutations } from '@qovery/domains/services/data-access'
 import { mutations as variableMutations } from '@qovery/domains/variables/data-access'
 import { type VariableData } from '@qovery/shared/interfaces'
 import { queries } from '@qovery/state/util-queries'
+import { frontendDeploymentKey } from './use-frontend-deployment'
 
 interface StaticFrontendDeployRequest {
   projectId: string
   environmentId: string
   clusterId: string
   name: string
+  bucketName?: string
   git: ContainerGitRepositorySourceRequest
   siteFolder: string
   variables: VariableData[]
@@ -20,6 +22,7 @@ export async function deployStaticFrontend({
   environmentId,
   clusterId,
   name,
+  bucketName = name,
   git,
   siteFolder,
   variables,
@@ -60,7 +63,7 @@ export async function deployStaticFrontend({
         tag: 'AWS/static-frontend/default/1.0.0',
         icon: 'app://qovery-console/cloudfront',
         variables: [
-          { name: 'bucket_name', value: name },
+          { name: 'bucket_name', value: bucketName },
           { name: 'site_folder', value: siteFolder },
         ],
         stage_sources: [{ stage: 'site', build: { build_id: build.id, tag: 'latest' } }],
@@ -90,8 +93,10 @@ export function useDeployStaticFrontend() {
   const client = useQueryClient()
   return useMutation(deployStaticFrontend, {
     retry: false,
-    onSuccess: (_, { environmentId }) =>
-      client.invalidateQueries({ queryKey: queries.services.list(environmentId).queryKey }),
+    onSuccess: (created, { environmentId }) => {
+      client.setQueryData(frontendDeploymentKey(environmentId), created)
+      void client.invalidateQueries({ queryKey: queries.services.list(environmentId).queryKey })
+    },
   })
 }
 

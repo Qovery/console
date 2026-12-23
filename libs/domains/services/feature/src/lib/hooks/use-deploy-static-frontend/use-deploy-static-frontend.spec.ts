@@ -76,3 +76,15 @@ it('rejects duplicate keys before creating anything', async () => {
   ).rejects.toThrow('unique')
   expect(mutations.createProjectBuild).not.toHaveBeenCalled()
 })
+
+it('keeps the stack name independent of the AWS bucket prefix', async () => {
+  await deployStaticFrontend({ ...request, bucketName: 'qovery-portfolio' })
+  expect(mutations.createBlueprintDeployment).toHaveBeenCalledWith(
+    expect.objectContaining({
+      payload: expect.objectContaining({
+        name: 'portfolio',
+        variables: expect.arrayContaining([{ name: 'bucket_name', value: 'qovery-portfolio' }]),
+      }),
+    })
+  )
+})

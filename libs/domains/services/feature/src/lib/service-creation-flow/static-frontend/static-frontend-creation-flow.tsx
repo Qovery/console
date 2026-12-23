@@ -1,15 +1,16 @@
 import { type IconName } from '@fortawesome/fontawesome-common-types'
+import { useQuery } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
-import { type BlueprintCreationResponse, type GitProviderEnum, type GitRepository } from 'qovery-typescript-axios'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type GitProviderEnum, type GitRepository } from 'qovery-typescript-axios'
+import { type ReactNode, useState } from 'react'
 import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { GitRepositorySettings } from '@qovery/domains/organizations/feature'
 import { type VariableData } from '@qovery/shared/interfaces'
-import { Button, Callout, FunnelFlow, FunnelFlowBody, Icon, InputText } from '@qovery/shared/ui'
-import { useBlueprint } from '../../hooks/use-blueprint/use-blueprint'
+import { Button, Callout, FunnelFlow, FunnelFlowBody, Icon, InputSelect, InputText, toast } from '@qovery/shared/ui'
 import { useDeployStaticFrontend } from '../../hooks/use-deploy-static-frontend/use-deploy-static-frontend'
 import { useEnvironment } from '../../hooks/use-environment/use-environment'
 import { BlueprintSection } from '../blueprint/blueprint-configuration-view/blueprint-creation-components/blueprint-section/blueprint-section'
+import { STATIC_FRONTEND_FRAMEWORKS, detectFramework, publicManifestUrl } from './frontend-presets'
 import { StaticFrontendVariablesFields } from './static-frontend-sections/static-frontend-sections'
 import {
   toServiceSlug,
@@ -33,53 +34,6 @@ interface StaticFrontendGitFormValues {
   root_path: string
 }
 
-function DeploymentProgress({ created, onExit }: { created: BlueprintCreationResponse; onExit: () => void }) {
-  const [polling, setPolling] = useState(true)
-  const { data, error } = useBlueprint({ blueprintId: created.id, refetchInterval: polling ? 5000 : false })
-  const latest = data?.latest_deployment
-  const deployment = latest?.id === created.deployment_id ? latest : undefined
-  const failed = deployment && ['FAILED', 'CANCELED', 'INTERNAL_ERROR'].includes(deployment.status)
-  const complete = deployment?.status === 'RUNNING'
-  const superseded = latest && !deployment
-  useEffect(() => {
-    if (complete || failed || superseded) setPolling(false)
-  }, [complete, failed, superseded])
-  return (
-    <FunnelFlow totalSteps={1} currentStep={1} currentTitle="Frontend deployment" onExit={onExit}>
-      <FunnelFlowBody customContentWidth="max-w-[684px]">
-        <div role="status" className="flex flex-col gap-3">
-          <h1 className="text-2xl font-medium text-neutral">
-            {failed
-              ? 'Deployment stopped'
-              : complete
-                ? 'Frontend deployed'
-                : superseded
-                  ? 'A newer deployment is available'
-                  : 'Deploying frontend'}
-          </h1>
-          <p className="text-sm text-neutral-subtle">
-            {failed
-              ? [deployment.failed_member, deployment.error_message || deployment.status].filter(Boolean).join(' · ')
-              : complete
-                ? 'The deployment completed successfully.'
-                : superseded
-                  ? 'Check your environment for the latest status.'
-                  : error
-                    ? 'Unable to read the deployment status. Retrying…'
-                    : deployment?.phase === 'DEPLOYING_STAGES'
-                      ? 'Deploying the S3 bucket, CloudFront distribution and site…'
-                      : 'Creating the stack members…'}
-          </p>
-          <p className="text-xs text-neutral-subtle">Deployment {created.deployment_id}</p>
-          <Button className="w-fit" type="button" onClick={onExit}>
-            Go to environment
-          </Button>
-        </div>
-      </FunnelFlowBody>
-    </FunnelFlow>
-  )
-}
-
 export interface StaticFrontendCreationFlowProps {
   onExit: () => void
 }
@@ -100,15 +54,44 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
   const { isValid } = methods.formState
   const isRepositoryReady = Boolean(provider && gitUrl && repository && branch && rootPath.trim() && isValid)
   const [nameOverride, setNameOverride] = useState<string>()
+  const [bucketOverride, setBucketOverride] = useState<string>()
   const [dockerfile, setDockerfile] = useState('Dockerfile')
+  const [preset, setPreset] = useState<string>()
+  const manifest =
+    isPublic && isRepositoryReady && activeSection !== 'repository'
+      ? publicManifestUrl(repository, branch, rootPath.trim())
+      : undefined
+  const { data: detected, isFetching } = useQuery({
+    queryKey: ['public-frontend-framework', manifest],
+    enabled: Boolean(manifest),
+    staleTime: 60000,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      if (!manifest) return null
+      try {
+        const response = await fetch(manifest, {
+          signal,
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+          redirect: 'error',
+        })
+        return response.ok ? detectFramework(await response.json()) : null
+      } catch {
+        return null
+      }
+    },
+  })
+  const framework = STATIC_FRONTEND_FRAMEWORKS.find((item) => item.id === (preset ?? detected))
   const [siteFolder, setSiteFolder] = useState('')
   const [variables, setVariables] = useState<VariableData[]>([])
   // Never send secrets configured for one repository to another Dockerfile.
-  const source = JSON.stringify([provider, isPublic, repository, gitUrl])
+  const source = JSON.stringify([provider, isPublic, repository, gitUrl, branch, rootPath])
   const [configuredSource, setConfiguredSource] = useState(source)
   if (configuredSource !== source) {
     setConfiguredSource(source)
     setNameOverride(undefined)
+    setPreset(undefined)
+    setBucketOverride(undefined)
     setDockerfile('Dockerfile')
     setSiteFolder('')
     setVariables([])
@@ -121,7 +104,14 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
         .split('/')
         .pop() ?? ''
     )
-  const { mutateAsync: deploy, isLoading: isDeploying, error: deployError, data: created } = useDeployStaticFrontend()
+  const bucketName = bucketOverride ?? name
+  const reservedName = /^qovery(?:-|$)/i.test(name)
+  const {
+    mutateAsync: deploy,
+    isLoading: isDeploying,
+    error: deployError,
+    isSuccess: accepted,
+  } = useDeployStaticFrontend()
   const supported =
     environment?.cloud_provider?.provider === 'AWS' &&
     environment.mode &&
@@ -129,7 +119,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
     environment.cluster_id
   const isSectionValid: Record<StaticFrontendSectionId, boolean> = {
     repository: isRepositoryReady,
-    project: validBucketName(name),
+    project: validBucketName(name) && !reservedName && validBucketName(bucketName),
     build: validDockerfilePath(dockerfile.trim()) && validSiteFolder(siteFolder.trim()),
     variables: true,
   }
@@ -138,12 +128,13 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
     setActiveSection(SECTION_ORDER[SECTION_ORDER.indexOf(id) + 1] ?? null)
   const handleDeploy = methods.handleSubmit(
     async (values) => {
-      if (!canDeploy || !environment?.cluster_id || !values.provider || !gitUrl || isDeploying || created) return
+      if (!canDeploy || !environment?.cluster_id || !values.provider || !gitUrl || isDeploying || accepted) return
       try {
         await deploy({
           projectId,
           environmentId,
           clusterId: environment.cluster_id,
+          bucketName,
           name,
           git: {
             provider: values.provider,
@@ -157,13 +148,15 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
           variables,
         })
       } catch {
-        // The mutation error is displayed inline so the form keeps its values.
+        // Keep the form and its values on a rejected request.
+        return
       }
+      toast('success', 'Frontend deployment started', name)
+      onExit()
     },
     () => setActiveSection('repository')
   )
 
-  if (created) return <DeploymentProgress created={created} onExit={onExit} />
   if (!supported)
     return (
       <FunnelFlow totalSteps={1} currentStep={1} currentTitle="Frontend configuration" onExit={onExit}>
@@ -256,20 +249,57 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
               id: 'project',
               title: 'Project',
               iconName: 'folder-open',
-              description: name,
+              description: framework ? name + ' · ' + framework.name : name,
               children: (
-                <InputText
-                  name="service-name"
-                  label="Frontend name"
-                  value={name}
-                  onChange={(event) => setNameOverride(event.currentTarget.value)}
-                  hint="Also used as the S3 bucket prefix. Qovery adds a unique suffix."
-                  error={
-                    validBucketName(name)
-                      ? undefined
-                      : 'Use 3–54 lowercase letters, digits or hyphens. Start and end with a letter or digit. Avoid the prefix xn-- and suffix -s3alias.'
-                  }
-                />
+                <>
+                  <InputText
+                    name="service-name"
+                    label="Frontend name"
+                    value={name}
+                    onChange={(event) => setNameOverride(event.currentTarget.value)}
+                    error={
+                      reservedName
+                        ? 'Choose a name other than qovery or one starting with qovery-.'
+                        : validBucketName(name)
+                          ? undefined
+                          : 'Use 3–54 lowercase letters, digits or hyphens. Start and end with a letter or digit. Avoid the prefix xn-- and suffix -s3alias.'
+                    }
+                  />
+                  <InputSelect
+                    label="Framework"
+                    value={framework?.id}
+                    placeholder="Choose a framework (optional)"
+                    options={STATIC_FRONTEND_FRAMEWORKS.map(({ id, name, icon }) => ({
+                      value: id,
+                      label: name,
+                      icon: icon ? <img src={icon} alt="" className="h-4 w-4" /> : undefined,
+                    }))}
+                    onChange={(value) => setPreset(Array.isArray(value) ? value[0] : value)}
+                    isLoading={isFetching}
+                    hint={
+                      detected && !preset
+                        ? 'Detected from package.json.'
+                        : 'Suggests an output directory. Your Dockerfile controls the build.'
+                    }
+                  />
+                  <details open={!validBucketName(bucketName) || undefined}>
+                    <summary className="cursor-pointer text-sm text-neutral-subtle">Storage settings</summary>
+                    <div className="mt-3">
+                      <InputText
+                        name="bucket-name"
+                        label="S3 bucket prefix"
+                        value={bucketName}
+                        onChange={(event) => setBucketOverride(event.currentTarget.value)}
+                        hint="Use a prefix allowed by your AWS policy. Qovery adds a unique suffix."
+                        error={
+                          validBucketName(bucketName)
+                            ? undefined
+                            : 'Use 3–54 lowercase letters, digits or hyphens. Start and end with a letter or digit. Avoid the prefix xn-- and suffix -s3alias.'
+                        }
+                      />
+                    </div>
+                  </details>
+                </>
               ),
             })}
             {renderSection({
@@ -280,30 +310,53 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
               children: (
                 <>
                   <InputText
-                    name="dockerfile"
-                    label="Dockerfile path"
-                    value={dockerfile}
-                    onChange={(event) => setDockerfile(event.currentTarget.value)}
-                    hint="Use the Dockerfile in your Git repository."
-                    error={
-                      validDockerfilePath(dockerfile.trim())
-                        ? undefined
-                        : 'Enter a relative path without . or .. segments.'
-                    }
-                  />
-                  <InputText
                     name="site-folder"
-                    label="Site folder in the image"
+                    label="Output directory"
                     value={siteFolder}
                     onChange={(event) => setSiteFolder(event.currentTarget.value)}
-                    placeholder="/usr/share/nginx/html"
-                    hint="Only files in this directory will be published. Include index.html and 404.html. Keep secrets out of this folder."
+                    placeholder={
+                      framework && framework.id !== 'other'
+                        ? '/app/' + framework.outputDirectory
+                        : '/usr/share/nginx/html'
+                    }
+                    hint="Absolute path in the final Docker image. Include index.html and 404.html. Keep secrets out of this folder."
                     error={
                       siteFolder && !validSiteFolder(siteFolder.trim())
                         ? 'Use an absolute path like /app/dist, up to 255 characters. Use letters, digits, dots, hyphens and underscores in folder names.'
                         : undefined
                     }
                   />
+
+                  {framework && framework.id !== 'other' && !siteFolder && (
+                    <Button
+                      type="button"
+                      className="w-fit"
+                      size="sm"
+                      color="neutral"
+                      onClick={() => setSiteFolder('/app/' + framework.outputDirectory)}
+                    >
+                      Use /app/{framework.outputDirectory}
+                    </Button>
+                  )}
+                  <details open={!validDockerfilePath(dockerfile.trim()) || undefined}>
+                    <summary className="cursor-pointer text-sm text-neutral-subtle">
+                      Dockerfile path · {dockerfile}
+                    </summary>
+                    <div className="mt-3">
+                      <InputText
+                        name="dockerfile"
+                        label="Dockerfile path"
+                        value={dockerfile}
+                        onChange={(event) => setDockerfile(event.currentTarget.value)}
+                        hint="Use the Dockerfile in your Git repository."
+                        error={
+                          validDockerfilePath(dockerfile.trim())
+                            ? undefined
+                            : 'Enter a relative path without . or .. segments.'
+                        }
+                      />
+                    </div>
+                  </details>
                 </>
               ),
             })}
@@ -349,7 +402,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
               type="button"
               size="lg"
               className="w-full justify-center"
-              disabled={!canDeploy || isDeploying}
+              disabled={!canDeploy || isDeploying || accepted}
               loading={isDeploying}
               onClick={() => handleDeploy()}
             >

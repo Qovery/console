@@ -30,6 +30,7 @@ import {
   Tooltip,
 } from '@qovery/shared/ui'
 import { pluralize, twMerge } from '@qovery/shared/util-js'
+import { useFrontendDeployment } from '../hooks/use-deploy-static-frontend/use-frontend-deployment'
 import { useListDeploymentStages } from '../hooks/use-list-deployment-stages/use-list-deployment-stages'
 import { getServiceListStatus } from '../hooks/use-service-deployment-and-running-statuses/service-status-utils'
 import { useServices } from '../hooks/use-services/use-services'
@@ -103,6 +104,7 @@ export function ServiceList({ className, containerClassName, environment, ...pro
   const organizationId = environment.organization.id || ''
   const projectId = environment.project.id || ''
 
+  useFrontendDeployment(environmentId)
   const { data: services } = useServices({ environmentId, suspense: true })
   const { data: deploymentStages } = useListDeploymentStages({ environmentId, suspense: true })
 
