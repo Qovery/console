@@ -1,13 +1,24 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { type BlueprintCreationResponse, type ContainerGitRepositorySourceRequest } from 'qovery-typescript-axios'
+import {
+  type BlueprintCreationResponse,
+  type ContainerGitRepositorySourceRequest,
+  type VariableResponse,
+} from 'qovery-typescript-axios'
 import { mutations } from '@qovery/domains/services/data-access'
 import { mutations as variableMutations } from '@qovery/domains/variables/data-access'
 import { type VariableData } from '@qovery/shared/interfaces'
 import { queries } from '@qovery/state/util-queries'
 import { frontendDeploymentKey } from './use-frontend-deployment'
 
+// Only retain metadata. Secret values can be redacted in list responses.
+function versionOf({ id, key, updated_at, is_secret }: VariableResponse) {
+  return { id, key, updated_at, is_secret }
+}
+
+type Versions = ReturnType<typeof versionOf>[]
+
 export interface FrontendRetry {
-  variableKeys: string[]
+  versions: Versions
   created: BlueprintCreationResponse
   buildId: string
   name: string
@@ -17,6 +28,7 @@ export interface FrontendRetry {
 
 interface StaticFrontendDeployRequest {
   retry?: FrontendRetry
+  onVersionsChange?: (versions: Versions) => void
   projectId: string
   environmentId: string
   clusterId: string
@@ -28,7 +40,7 @@ interface StaticFrontendDeployRequest {
 }
 
 async function addBuildVariable(buildId: string, variable: VariableData) {
-  await variableMutations.createVariable({
+  return variableMutations.createVariable({
     variableRequest: {
       variable_parent_id: buildId,
       variable_scope: 'BUILD',
@@ -43,7 +55,8 @@ async function addBuildVariable(buildId: string, variable: VariableData) {
 async function retryFrontend(
   target: FrontendRetry,
   git: ContainerGitRepositorySourceRequest,
-  variables: VariableData[]
+  variables: VariableData[],
+  onVersionsChange: StaticFrontendDeployRequest['onVersionsChange']
 ) {
   const { buildId, created, name } = target
   const blueprint = queries.services.blueprint({ blueprintId: created.id })
@@ -62,33 +75,62 @@ async function retryFrontend(
   const current = await list.queryFn({ meta: undefined, queryKey: list.queryKey })
   if (!current) throw new Error('Could not load build variables.')
   const owned = current.filter((v) => v.scope === 'BUILD' && !v.is_created_by_qovery)
-  if (owned.some((v) => (v.service_id && v.service_id !== buildId) || !target.variableKeys.includes(v.key))) {
+  const versions = new Map(target.versions.map((v) => [v.key, v]))
+  const changed = owned.some((v) => {
+    const saved = versions.get(v.key)
+    return (
+      (v.service_id && v.service_id !== buildId) ||
+      !saved ||
+      saved.id !== v.id ||
+      saved.is_secret !== v.is_secret ||
+      !saved.updated_at ||
+      saved.updated_at !== v.updated_at
+    )
+  })
+  if (changed || owned.length !== versions.size) {
     throw new Error('Build variables changed outside this form. Check the Build before retrying.')
   }
-  for (const saved of owned) {
-    const next = variables.find((v) => v.variable === saved.key)
-    if (!next || Boolean(next.isSecret) !== saved.is_secret) {
-      await variableMutations.deleteVariable({ variableId: saved.id })
+  const edited = new Set<string>()
+  try {
+    for (const saved of owned) {
+      const next = variables.find((v) => v.variable === saved.key)
+      if (!next || Boolean(next.isSecret) !== saved.is_secret) {
+        await variableMutations.deleteVariable({ variableId: saved.id })
+        versions.delete(saved.key)
+      }
     }
-  }
-  await mutations.editProjectBuild(buildId, { kind: 'BUILD', name, git_repository: git })
-  for (const variable of variables) {
-    const saved = owned.find((v) => v.key === variable.variable && v.is_secret === Boolean(variable.isSecret))
-    if (saved) {
-      await variableMutations.editVariable({
-        variableId: saved.id,
-        variableEditRequest: { key: saved.key, value: variable.value ?? '', description: variable.description },
-      })
-    } else {
-      await addBuildVariable(buildId, variable)
+    await mutations.editProjectBuild(buildId, { kind: 'BUILD', name, git_repository: git })
+    for (const variable of variables) {
+      const saved = versions.get(variable.variable ?? '')
+      if (saved) {
+        await variableMutations.editVariable({
+          variableId: saved.id,
+          variableEditRequest: { key: saved.key, value: variable.value ?? '', description: variable.description },
+        })
+        edited.add(saved.id)
+      } else {
+        const added = await addBuildVariable(buildId, variable)
+        versions.set(added.key, versionOf(added))
+      }
     }
+  } finally {
+    // q-core timestamps edits and database writes separately. Refresh only confirmed
+    // edits, even if a later write failed, without adopting unrelated changes.
+    if (edited.size) {
+      const refreshed = await list.queryFn({ meta: undefined, queryKey: list.queryKey })
+      for (const v of refreshed ?? []) {
+        if (edited.has(v.id) && versions.get(v.key)?.id === v.id) versions.set(v.key, versionOf(v))
+      }
+    }
+    onVersionsChange?.([...versions.values()])
   }
   const deployment = await mutations.deployBlueprint({ blueprintId: created.id })
-  return { ...created, ...deployment, buildId }
+  return { ...created, ...deployment, buildId, versions: [...versions.values()] }
 }
 
 export async function deployStaticFrontend({
   retry,
+  onVersionsChange,
   projectId,
   environmentId,
   clusterId,
@@ -113,7 +155,7 @@ export async function deployStaticFrontend({
     ) {
       throw new Error('Hosting settings cannot change on retry.')
     }
-    return retryFrontend(retry, git, variables)
+    return retryFrontend(retry, git, variables, onVersionsChange)
   }
   const build = await mutations.createProjectBuild(projectId, {
     kind: 'BUILD',
@@ -121,10 +163,11 @@ export async function deployStaticFrontend({
     cluster_id: clusterId,
     git_repository: git,
   })
+  const versions: Versions = []
   let submittingStack = false
   try {
     for (const variable of variables) {
-      await addBuildVariable(build.id, variable)
+      versions.push(versionOf(await addBuildVariable(build.id, variable)))
     }
     submittingStack = true
     const created = await mutations.createBlueprintDeployment({
@@ -142,7 +185,7 @@ export async function deployStaticFrontend({
         stage_sources: [{ stage: 'site', build: { build_id: build.id, tag: 'latest' } }],
       },
     })
-    return { ...created, buildId: build.id }
+    return { ...created, buildId: build.id, versions }
   } catch (error) {
     // A lost response can mean the stack already owns this Build.
     const status = (error as { response?: { status?: number } } | null)?.response?.status
@@ -168,6 +211,9 @@ export function useDeployStaticFrontend() {
   return useMutation(deployStaticFrontend, {
     retry: false,
     meta: { notifyOnError: { title: 'Deployment issue' } },
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: queries.variables.list._def })
+    },
     onSuccess: (created, { environmentId }) => {
       client.removeQueries({ queryKey: queries.services.blueprint({ blueprintId: created.id }).queryKey, exact: true })
       client.setQueryData(frontendDeploymentKey(environmentId), created)

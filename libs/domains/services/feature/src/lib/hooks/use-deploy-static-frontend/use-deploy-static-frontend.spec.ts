@@ -34,6 +34,12 @@ const request = {
 }
 beforeEach(() => {
   jest.resetAllMocks()
+  jest.mocked(variableMutations.createVariable).mockResolvedValue({
+    id: 'token',
+    key: 'TOKEN',
+    is_secret: true,
+    updated_at: 'first',
+  } as Awaited<ReturnType<typeof variableMutations.createVariable>>)
   jest
     .mocked(mutations.createProjectBuild)
     .mockResolvedValue({ id: 'build' } as Awaited<ReturnType<typeof mutations.createProjectBuild>>)
@@ -114,7 +120,10 @@ describe('failed frontend retries', () => {
     bucketName: 'portfolio',
     siteFolder: '/app/dist',
     buildId: 'build',
-    variableKeys: ['TOKEN', 'OLD'],
+    versions: [
+      { key: 'TOKEN', id: 'token', is_secret: true, updated_at: 'first' },
+      { key: 'OLD', id: 'old', is_secret: false, updated_at: 'first' },
+    ],
   }
   beforeEach(() => {
     jest.mocked(queries.services.blueprint).mockReturnValue({
@@ -123,8 +132,7 @@ describe('failed frontend retries', () => {
     jest.mocked(queries.variables.list).mockReturnValue({
       queryFn: async () => [
         { scope: 'PROJECT', key: 'KEEP', id: 'env-var' },
-        { scope: 'BUILD', key: 'TOKEN', id: 'token', is_secret: true },
-        { scope: 'BUILD', key: 'OLD', id: 'old', is_secret: false },
+        ...retry.versions.map((v) => ({ ...v, scope: 'BUILD' })),
       ],
     } as unknown as ReturnType<typeof queries.variables.list>)
   })
@@ -145,11 +153,41 @@ describe('failed frontend retries', () => {
     })
     expect(mutations.createProjectBuild).not.toHaveBeenCalled()
   })
+  it('refreshes persisted timestamps in one read after editing multiple variables', async () => {
+    const current = retry.versions.map((v) => ({ ...v, scope: 'BUILD' }))
+    const updated = retry.versions.map((v) => ({ ...v, updated_at: 'second' }))
+    const queryFn = jest.fn().mockResolvedValueOnce(current).mockResolvedValueOnce(updated)
+    jest
+      .mocked(queries.variables.list)
+      .mockReturnValue({ queryFn } as unknown as ReturnType<typeof queries.variables.list>)
+    const next = await deployStaticFrontend({
+      ...request,
+      retry,
+      variables: [...request.variables, { variable: 'OLD', value: 'new', isSecret: false }],
+    })
+    expect(queryFn).toHaveBeenCalledTimes(2)
+    expect(next.versions).toEqual(updated)
+  })
+  it.each(['TOKEN', 'OLD'])('blocks a stale retry when %s changed outside the form', async (key) => {
+    const versions = retry.versions.map((v) => (v.key === key ? { ...v, updated_at: 'previous' } : v))
+    await expect(deployStaticFrontend({ ...request, retry: { ...retry, versions } })).rejects.toThrow(
+      'outside this form'
+    )
+    expect(variableMutations.deleteVariable).not.toHaveBeenCalled()
+    expect(variableMutations.editVariable).not.toHaveBeenCalled()
+    expect(mutations.editProjectBuild).not.toHaveBeenCalled()
+  })
+  it('tracks a successful deletion even if the next write fails', async () => {
+    const onVersionsChange = jest.fn()
+    jest.mocked(mutations.editProjectBuild).mockRejectedValue(new Error('failed'))
+    await expect(deployStaticFrontend({ ...request, retry, onVersionsChange })).rejects.toThrow('failed')
+    expect(onVersionsChange).toHaveBeenLastCalledWith([retry.versions[0]])
+  })
   it('does not edit a replaced deployment or unexpected variables', async () => {
     await expect(
       deployStaticFrontend({ ...request, retry: { ...retry, created: { ...retry.created, deployment_id: 'older' } } })
     ).rejects.toThrow('deployment has changed')
-    await expect(deployStaticFrontend({ ...request, retry: { ...retry, variableKeys: [] } })).rejects.toThrow(
+    await expect(deployStaticFrontend({ ...request, retry: { ...retry, versions: [] } })).rejects.toThrow(
       'outside this form'
     )
     expect(variableMutations.deleteVariable).not.toHaveBeenCalled()

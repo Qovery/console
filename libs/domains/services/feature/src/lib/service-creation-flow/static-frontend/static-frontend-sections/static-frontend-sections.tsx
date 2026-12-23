@@ -179,7 +179,10 @@ export function StaticFrontendVariablesAccordion({
         ) : (
           <StaticFrontendVariablesFields
             variables={variables}
-            onVariablesChange={onVariablesChange}
+            onVariablesChange={(next) => {
+              setError('')
+              onVariablesChange(next)
+            }}
             chooseFile={open}
           />
         )}

@@ -109,6 +109,13 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
   if (configuredSource !== source) {
     setConfiguredSource(source)
     if (variables.length) setVariables([])
+    setPreset(undefined)
+    setDockerfile('Dockerfile')
+    if (!retry) {
+      setNameOverride(undefined)
+      setBucketOverride(undefined)
+      setFolderOverride(undefined)
+    }
   }
   const name =
     retry?.name ??
@@ -148,16 +155,10 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
     !isFetching
   const handleDeploy = methods.handleSubmit(async (values) => {
     if (!canDeploy || !environment?.cluster_id || !values.provider || !gitUrl || isDeploying || accepted) return
-    if (retry) {
-      // Keep track of keys from partially saved attempts too.
-      setRetry({
-        ...retry,
-        variableKeys: [...new Set([...retry.variableKeys, ...variables.map((v) => v.variable ?? '')])],
-      })
-    }
     try {
       await deploy({
         retry,
+        onVersionsChange: (versions) => setRetry((current) => current && { ...current, versions }),
         projectId,
         environmentId,
         clusterId: environment.cluster_id,
@@ -189,7 +190,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
         created={accepted}
         onEdit={() => {
           setRetry({
-            variableKeys: submitted.variables.map((v) => v.variable ?? ''),
+            versions: accepted.versions,
             created: accepted,
             buildId: accepted.buildId,
             name: submitted.name,

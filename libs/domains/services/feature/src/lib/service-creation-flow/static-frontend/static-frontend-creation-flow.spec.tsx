@@ -28,21 +28,26 @@ jest.mock('@tanstack/react-router', () => ({
 // Stands in for the shared Git fields: one click fills them the way picking an account, a repository and a branch does.
 function MockGitRepositorySettings() {
   const { register, setValue } = useFormContext()
-  const fillGitSettings = () =>
+  const fillGitSettings = (repo: string) =>
     Object.entries({
       provider: 'GITHUB',
       git_token_id: 'token-1',
-      repository: 'acme/portfolio',
-      git_repository: { url: 'https://github.com/acme/portfolio.git', is_private: mockVisibility() },
+      repository: repo,
+      git_repository: { url: `https://github.com/${repo}.git`, is_private: mockVisibility() },
       branch: 'main',
     }).forEach(([name, value]) => {
       register(name)
       setValue(name, value, { shouldValidate: true })
     })
   return (
-    <button type="button" onClick={fillGitSettings}>
-      Pick acme/portfolio
-    </button>
+    <>
+      <button type="button" onClick={() => fillGitSettings('acme/portfolio')}>
+        Pick acme/portfolio
+      </button>
+      <button type="button" onClick={() => fillGitSettings('acme/store')}>
+        Pick acme/store
+      </button>
+    </>
   )
 }
 
@@ -206,6 +211,34 @@ describe('StaticFrontendCreationFlow', () => {
     expect(createVariable).toHaveBeenCalledWith({
       variableRequest: expect.objectContaining({ key: 'PUBLIC_KEY', is_secret: false }),
     })
+  })
+
+  it('clears a failed file import after adding a variable manually', async () => {
+    const { user } = await setup()
+    await user.click(screen.getByRole('button', { name: 'Environment variables' }))
+    await user.upload(screen.getByLabelText('Choose .env file'), new File(['X=1'], 'other.txt'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Choose one .env file')
+    await user.click(screen.getByRole('button', { name: 'Add variable' }))
+    await user.type(await screen.findByLabelText('Variable'), 'MY_VAR')
+    await user.type(screen.getByLabelText('Value'), 'test')
+    await user.click(screen.getByRole('button', { name: /confirm/i }))
+    expect(await screen.findByText('MY_VAR')).toBeVisible()
+    expect(screen.queryByText(/Choose one .env file/)).not.toBeInTheDocument()
+  })
+
+  it('resets build and hosting overrides when selecting another repository', async () => {
+    const { user, folder } = await setup()
+    await user.type(folder, '/dist')
+    await user.type(screen.getByLabelText('Dockerfile path'), '.custom')
+    await user.type(screen.getByLabelText('Name'), '-site')
+    await user.click(screen.getByRole('button', { name: /Hosting/ }))
+    await user.type(screen.getByLabelText('S3 bucket prefix'), '-bucket')
+    await user.click(screen.getByRole('button', { name: 'Pick acme/store' }))
+    expect(screen.getByLabelText('Name')).toHaveValue('store')
+    expect(screen.getByLabelText('S3 bucket prefix')).toHaveValue('store')
+    expect(screen.getByLabelText('Dockerfile path')).toHaveValue('Dockerfile')
+    expect(screen.getByLabelText('Output directory')).toHaveValue('')
+    expect(screen.getByText('Choose a framework')).toBeVisible()
   })
 
   it('rejects invalid files and allows canceling an import', async () => {
