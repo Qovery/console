@@ -237,7 +237,7 @@ describe('ServiceOverview', () => {
     renderWithProviders(<ServiceOverview environment={environment} />)
 
     expect(screen.getByText(/deploy and delete it from its stack/)).toHaveTextContent(
-      'Part of Qovery Website: deploy and delete it from its stack'
+      'Part of Qovery Website: deploy and delete it from its stack.'
     )
     expect(screen.queryByText('need-redeploy-flag')).not.toBeInTheDocument()
   })

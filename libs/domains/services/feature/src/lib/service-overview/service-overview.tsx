@@ -89,7 +89,7 @@ function StackPartCallout({ environment, stack }: { environment: Environment; st
         >
           {stack.name}
         </Link>
-        : deploy and delete it from its stack
+        : deploy and delete it from its stack.
       </Callout.Text>
     </Callout.Root>
   )

@@ -11,7 +11,11 @@ export interface UseServiceStackProps {
 export function useServiceStack({ environmentId, service, suspense = false }: UseServiceStackProps) {
   const isStackListEnabled = Boolean(useFeatureFlagEnabled('static-frontend'))
   const canBeStackPart = service?.serviceType === 'TERRAFORM' || service?.serviceType === 'HELM'
-  const { data: stacks, isLoading } = useStacks({
+  const {
+    data: stacks,
+    isLoading,
+    isError,
+  } = useStacks({
     environmentId,
     enabled: isStackListEnabled && canBeStackPart,
     suspense,
@@ -21,7 +25,7 @@ export function useServiceStack({ environmentId, service, suspense = false }: Us
     ? stacks.find(({ members }) => members.some(({ service_id }) => service_id === service.id))
     : undefined
 
-  return { stack, isLoading }
+  return { stack, isLoading, isError }
 }
 
 export default useServiceStack

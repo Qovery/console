@@ -12,7 +12,7 @@ export function useDeployStack({ environmentId }: { environmentId: string }) {
     },
     meta: {
       notifyOnSuccess: {
-        title: 'Your service is queuing',
+        title: 'Your services are queuing',
       },
       notifyOnError: true,
     },

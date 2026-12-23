@@ -91,6 +91,15 @@ describe('useServiceStack', () => {
     expect(result.current.stack).toBeUndefined()
   })
 
+  it('reports stacks it could not read', () => {
+    mockUseStacks.mockReturnValue({ data: [], isLoading: false, isError: true })
+    const { result } = renderHook(() =>
+      useServiceStack({ environmentId: 'env', service: service('bucket-id', 'TERRAFORM') })
+    )
+
+    expect(result.current).toEqual({ stack: undefined, isLoading: false, isError: true })
+  })
+
   it('is loading while the stacks of a possible part are read', () => {
     mockUseStacks.mockReturnValue({ data: [], isLoading: true })
     const { result } = renderHook(() =>

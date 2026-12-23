@@ -31,7 +31,9 @@ let mockRunningState = {
   state: 'RUNNING',
 }
 
-let mockServiceStack: { stack?: { id: string; name: string }; isLoading: boolean } = { isLoading: false }
+let mockServiceStack: { stack?: { id: string; name: string }; isLoading: boolean; isError?: boolean } = {
+  isLoading: false,
+}
 
 jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
@@ -514,6 +516,25 @@ describe('ServiceActions', () => {
 
       expect(container).toBeEmptyDOMElement()
     })
+  })
+
+  it("keeps a blueprint service's deploy and delete hidden while the stacks can't be read", async () => {
+    mockServiceStack = { isLoading: false, isError: true }
+    mockService = { ...helmFactoryMock(1)[0], blueprint_id: 'blueprint-id' }
+    const { userEvent } = renderWithProviders(
+      <ServiceActions serviceId={mockService.id} environment={mockEnvironment} variant="header" />
+    )
+
+    expect(screen.queryByLabelText(/manage deployment/i)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByLabelText(/other actions/i))
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Service metadata', 'Settings'])
+  })
+
+  it("keeps every action of a service no blueprint created while the stacks can't be read", () => {
+    mockServiceStack = { isLoading: false, isError: true }
+    renderWithProviders(<ServiceActions serviceId={mockService.id} environment={mockEnvironment} variant="header" />)
+
+    expect(screen.getByLabelText(/manage deployment/i)).toBeInTheDocument()
   })
 
   it('waits for the stacks before showing the actions of a service that may be a part', () => {

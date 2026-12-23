@@ -12,7 +12,7 @@ export function useDeleteStack({ environmentId }: { environmentId: string }) {
     },
     meta: {
       notifyOnSuccess: {
-        title: 'Your service is being deleted',
+        title: 'Your services are being deleted',
       },
       notifyOnError: true,
     },
