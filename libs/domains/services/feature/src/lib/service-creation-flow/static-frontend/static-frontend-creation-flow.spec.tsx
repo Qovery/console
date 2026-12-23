@@ -164,34 +164,38 @@ describe('StaticFrontendCreationFlow', () => {
     const { user } = await setup()
     const trigger = screen.getByRole('button', { name: 'Environment variables' })
     const file = new File(['PUBLIC_URL=https://example.com\nAPI_TOKEN=fake-secret'], '.env', { type: 'text/plain' })
-    await user.click(trigger)
-    const empty = screen.getByText('No environment variables added yet')
+    const readFile = jest.spyOn(FileReader.prototype, 'readAsText')
     // userEvent.upload targets file inputs and cannot simulate native drag and drop.
-    const drop = Object.assign(new Event('drop', { bubbles: true, cancelable: true }), {
-      dataTransfer: { types: ['Files'], files: [file] },
-    })
-    const enter = () =>
-      Object.assign(new Event('dragenter', { bubbles: true, cancelable: true }), {
-        dataTransfer: drop.dataTransfer,
+    const drag = (target: HTMLElement, type: 'dragenter' | 'drop') =>
+      act(async () => {
+        target.dispatchEvent(
+          Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+            dataTransfer: { types: ['Files'], files: [file] },
+          })
+        )
       })
-    await act(async () => {
-      trigger.dispatchEvent(enter())
-    })
-    expect(screen.queryByText('Drop your .env file here')).not.toBeInTheDocument()
-    await act(async () => {
-      empty.dispatchEvent(enter())
-    })
+
+    const expectHeaderDropIgnored = async () => {
+      await drag(trigger, 'dragenter')
+      expect(screen.queryByText('Drop your .env file here')).not.toBeInTheDocument()
+      await drag(trigger, 'drop')
+      expect(readFile).not.toHaveBeenCalled()
+      expect(screen.queryByRole('button', { name: 'Import variables' })).not.toBeInTheDocument()
+    }
+    await expectHeaderDropIgnored()
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await user.click(trigger)
+    await expectHeaderDropIgnored()
+    const empty = screen.getByText('No environment variables added yet')
+    await drag(empty, 'dragenter')
     expect(await screen.findByText('Drop your .env file here')).toBeVisible()
     expect(trigger).toBeVisible()
-    await act(async () => {
-      empty.dispatchEvent(drop)
-    })
+    await drag(empty, 'drop')
+    expect(readFile).toHaveBeenCalledTimes(1)
     await user.click(await screen.findByRole('button', { name: 'Import variables' }))
     expect(trigger).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText('API_TOKEN')).toBeVisible()
-    await act(async () => {
-      screen.getByText('API_TOKEN').dispatchEvent(enter())
-    })
+    await drag(screen.getByText('API_TOKEN'), 'dragenter')
     expect(screen.queryByText('Drop your .env file here')).not.toBeInTheDocument()
     expect(screen.getByText('https://example.com')).toBeVisible()
     expect(screen.queryByText('fake-secret')).not.toBeInTheDocument()
