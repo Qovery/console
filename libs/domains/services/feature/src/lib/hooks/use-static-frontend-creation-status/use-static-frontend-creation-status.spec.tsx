@@ -12,6 +12,7 @@ jest.mock('@qovery/state/util-queries', () => ({
         queryFn: mockStack,
       }),
       list: (id: string) => ({ queryKey: ['services', id] }),
+      stacks: (id: string) => ({ queryKey: ['stacks', id] }),
     },
     variables: { list: () => ({ queryKey: ['outputs'], queryFn: mockOutputs }) },
   },
@@ -20,6 +21,7 @@ jest.mock('@qovery/state/util-queries', () => ({
 function setup(status: string, id = 'dispatch') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(['services', 'env'], [])
+  client.setQueryData(['stacks', 'env'], [])
   mockStack.mockResolvedValue({
     name: 'demo',
     latest_deployment: { id, status, failed_member: 'cdn', error_message: 'Access denied' },
@@ -35,13 +37,14 @@ beforeEach(() => {
   jest.clearAllMocks()
 })
 
-it('refreshes services when publication finishes and returns the CDN URL', async () => {
+it('refreshes services and their stacks when publication finishes and returns the CDN URL', async () => {
   mockOutputs.mockResolvedValue([
     { key: 'QOVERY_OUTPUT_TERRAFORM_ZABC12345_URL', value: 'https://demo.cloudfront.net' },
   ])
   const { client, result } = setup('RUNNING')
   await waitFor(() => expect(result.current.output.data).toBe('https://demo.cloudfront.net'))
   expect(client.getQueryState(['services', 'env'])?.isInvalidated).toBe(true)
+  expect(client.getQueryState(['stacks', 'env'])?.isInvalidated).toBe(true)
 })
 
 it.each([

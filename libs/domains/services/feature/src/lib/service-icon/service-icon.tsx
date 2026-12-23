@@ -52,6 +52,7 @@ const Kubecost = '/assets/devicon/kubecost.svg'
 const Windmill = '/assets/devicon/windmill.svg'
 const Temporal = '/assets/devicon/temporal.svg'
 const CloudFormation = '/assets/devicon/cloudformation.svg'
+const CloudFront = '/assets/devicon/cloudfront.svg'
 const Scaleway = '/assets/devicon/scaleway.svg'
 const Clickhouse = '/assets/devicon/clickhouse.svg'
 const Airbyte = '/assets/devicon/airbyte.svg'
@@ -138,6 +139,7 @@ const serviceIcons = {
   'app://qovery-console/bigquery': { icon: BigQuery, title: 'BigQuery' },
   'app://qovery-console/clickhouse': { icon: Clickhouse, title: 'Clickhouse' },
   'app://qovery-console/cloudformation': { icon: CloudFormation, title: 'CloudFormation' },
+  'app://qovery-console/cloudfront': { icon: CloudFront, title: 'CloudFront' },
   'app://qovery-console/confluent': { icon: Confluent, title: 'Confluent' },
   'app://qovery-console/crossplane': { icon: Crossplane, title: 'Crossplane' },
   'app://qovery-console/datadog': { icon: Datadog, title: 'Datadog' },

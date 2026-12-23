@@ -69,6 +69,7 @@ const expectedServiceIcons = [
   ['app://qovery-console/bigquery', 'BigQuery'],
   ['app://qovery-console/clickhouse', 'Clickhouse'],
   ['app://qovery-console/cloudformation', 'CloudFormation'],
+  ['app://qovery-console/cloudfront', 'CloudFront'],
   ['app://qovery-console/confluent', 'Confluent'],
   ['app://qovery-console/crossplane', 'Crossplane'],
   ['app://qovery-console/datadog', 'Datadog'],
