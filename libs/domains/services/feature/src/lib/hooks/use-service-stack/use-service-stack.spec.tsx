@@ -42,7 +42,8 @@ const website: BlueprintStackListItem = {
   site: null,
 }
 
-const service = (id: string, serviceType: AnyService['serviceType']) => ({ id, serviceType }) as AnyService
+const service = (id: string, serviceType: AnyService['serviceType'], blueprintId?: string) =>
+  ({ id, serviceType, blueprint_id: blueprintId }) as AnyService
 
 describe('useServiceStack', () => {
   beforeEach(() => {
@@ -61,15 +62,15 @@ describe('useServiceStack', () => {
       useServiceStack({ environmentId: 'env', service: service(serviceId, serviceType) })
     )
 
-    expect(result.current.stack).toBe(website)
+    expect(result.current).toEqual({ stack: website, mayBeStackPart: true, isLoading: false })
   })
 
   it('gives no stack to a Terraform service no stack claims', () => {
     const { result } = renderHook(() =>
-      useServiceStack({ environmentId: 'env', service: service('standalone-id', 'TERRAFORM') })
+      useServiceStack({ environmentId: 'env', service: service('standalone-id', 'TERRAFORM', 'standalone-blueprint') })
     )
 
-    expect(result.current.stack).toBeUndefined()
+    expect(result.current).toEqual({ stack: undefined, mayBeStackPart: false, isLoading: false })
   })
 
   it('reads no stack for a service that cannot be a part', () => {
@@ -91,13 +92,16 @@ describe('useServiceStack', () => {
     expect(result.current.stack).toBeUndefined()
   })
 
-  it('reports stacks it could not read', () => {
+  it.each([
+    ['a blueprint service may be', 'bucket-blueprint', true],
+    ['a service no blueprint created is not', undefined, false],
+  ])("while the stacks can't be read, %s a part", (_, blueprintId, mayBeStackPart) => {
     mockUseStacks.mockReturnValue({ data: [], isLoading: false, isError: true })
     const { result } = renderHook(() =>
-      useServiceStack({ environmentId: 'env', service: service('bucket-id', 'TERRAFORM') })
+      useServiceStack({ environmentId: 'env', service: service('bucket-id', 'TERRAFORM', blueprintId) })
     )
 
-    expect(result.current).toEqual({ stack: undefined, isLoading: false, isError: true })
+    expect(result.current).toEqual({ stack: undefined, mayBeStackPart, isLoading: false })
   })
 
   it('is loading while the stacks of a possible part are read', () => {
@@ -106,6 +110,6 @@ describe('useServiceStack', () => {
       useServiceStack({ environmentId: 'env', service: service('bucket-id', 'TERRAFORM') })
     )
 
-    expect(result.current).toEqual({ stack: undefined, isLoading: true })
+    expect(result.current).toEqual({ stack: undefined, mayBeStackPart: false, isLoading: true })
   })
 })

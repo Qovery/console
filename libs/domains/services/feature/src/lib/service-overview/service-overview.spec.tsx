@@ -5,7 +5,7 @@ import { ServiceOverview } from './service-overview'
 
 const mockUseService = jest.fn()
 const mockUseRunningStatus = jest.fn()
-let mockServiceStack: { stack?: { id: string; name: string } } = {}
+let mockServiceStack: { stack?: { id: string; name: string }; mayBeStackPart: boolean } = { mayBeStackPart: false }
 
 jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
@@ -90,7 +90,7 @@ describe('ServiceOverview', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     mockUseRunningStatus.mockReturnValue({ data: null })
-    mockServiceStack = {}
+    mockServiceStack = { mayBeStackPart: false }
   })
 
   it('renders nothing when service is missing', () => {
@@ -229,7 +229,7 @@ describe('ServiceOverview', () => {
   })
 
   it('tells a part of a stack where it is deployed and deleted, and offers no deploy of its own', () => {
-    mockServiceStack = { stack: { id: 'website-id', name: 'Qovery Website' } }
+    mockServiceStack = { stack: { id: 'website-id', name: 'Qovery Website' }, mayBeStackPart: true }
     mockUseService.mockReturnValue({
       data: { id: 'bucket-id', serviceType: 'TERRAFORM', autoscaling: { mode: 'FIXED' } },
     })
@@ -240,6 +240,18 @@ describe('ServiceOverview', () => {
       'Part of Qovery Website: deploy and delete it from its stack.'
     )
     expect(screen.queryByText('need-redeploy-flag')).not.toBeInTheDocument()
+  })
+
+  it("offers no deploy of its own to a blueprint service while the stacks can't be read", () => {
+    mockServiceStack = { mayBeStackPart: true }
+    mockUseService.mockReturnValue({
+      data: { id: 'bucket-id', serviceType: 'TERRAFORM', autoscaling: { mode: 'FIXED' }, blueprint_id: 'blueprint' },
+    })
+
+    renderWithProviders(<ServiceOverview environment={environment} />)
+
+    expect(screen.queryByText('need-redeploy-flag')).not.toBeInTheDocument()
+    expect(screen.queryByText(/deploy and delete it from its stack/)).not.toBeInTheDocument()
   })
 
   it('shows no stack notice on a Terraform service no stack claims', () => {

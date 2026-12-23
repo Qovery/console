@@ -233,7 +233,7 @@ function ServiceOverviewContent({ environment, terraformResourcesSection, jobSta
   const { environmentId = '', serviceId = '' } = useParams({ strict: false })
   const { data: service } = useService({ environmentId, serviceId, suspense: true })
   const { data: runningStatus } = useRunningStatus({ environmentId, serviceId })
-  const { stack } = useServiceStack({ environmentId, service, suspense: true })
+  const { stack, mayBeStackPart } = useServiceStack({ environmentId, service, suspense: true })
 
   const isTerraformService = useMemo(() => service?.serviceType === 'TERRAFORM', [service])
   const isKedaAutoscaling = useMemo(
@@ -266,7 +266,7 @@ function ServiceOverviewContent({ environment, terraformResourcesSection, jobSta
 
   return (
     <>
-      {isEditableService(service) && !stack && <NeedRedeployFlag />}
+      {isEditableService(service) && !mayBeStackPart && <NeedRedeployFlag />}
       <div className="flex min-h-0 flex-1 grow flex-col gap-6 pb-24">
         <div className="flex shrink-0 flex-col gap-5 pb-8 pt-6 text-sm">
           <Section className="gap-8">

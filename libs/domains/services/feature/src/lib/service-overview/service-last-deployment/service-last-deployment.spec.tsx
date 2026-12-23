@@ -8,7 +8,7 @@ const mockUseDeploymentHistory = jest.fn()
 const mockLastCommit = jest.fn()
 const mockDeployAgenticWorkflow = jest.fn()
 const mockDeployService = jest.fn()
-let mockServiceStack: { stack?: { id: string; name: string } } = {}
+let mockServiceStack: { stack?: { id: string; name: string }; mayBeStackPart: boolean } = { mayBeStackPart: false }
 
 jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
@@ -98,7 +98,7 @@ const serviceWithGitRepository = {
 describe('ServiceLastDeployment', () => {
   beforeEach(() => {
     jest.clearAllMocks()
-    mockServiceStack = {}
+    mockServiceStack = { mayBeStackPart: false }
   })
 
   it('renders an empty state and deploys the service when no deployment exists', async () => {
@@ -410,7 +410,7 @@ describe('ServiceLastDeployment', () => {
   })
 
   it('sends a part of a stack that never ran to its stack, with no deploy of its own', () => {
-    mockServiceStack = { stack: { id: 'website-id', name: 'Qovery Website' } }
+    mockServiceStack = { stack: { id: 'website-id', name: 'Qovery Website' }, mayBeStackPart: true }
     mockUseDeploymentHistory.mockReturnValue({ data: [], isFetched: true })
 
     renderWithProviders(
@@ -423,6 +423,22 @@ describe('ServiceLastDeployment', () => {
 
     expect(screen.getByText('Terraform has never been deployed')).toBeInTheDocument()
     expect(screen.getByText('Deploy Qovery Website first')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /deploy now/i })).not.toBeInTheDocument()
+  })
+
+  it("offers no deploy of its own to a blueprint service while the stacks can't be read", () => {
+    mockServiceStack = { mayBeStackPart: true }
+    mockUseDeploymentHistory.mockReturnValue({ data: [], isFetched: true })
+
+    renderWithProviders(
+      <ServiceLastDeployment
+        serviceId="bucket-id"
+        serviceType="TERRAFORM"
+        service={{ id: 'bucket-id', name: 'qovery-website-bucket', service_type: 'TERRAFORM' } as never}
+      />
+    )
+
+    expect(screen.getByText('Deploy the terraform first')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /deploy now/i })).not.toBeInTheDocument()
   })
 })

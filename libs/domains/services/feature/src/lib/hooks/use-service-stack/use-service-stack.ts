@@ -1,5 +1,5 @@
 import { useFeatureFlagEnabled } from 'posthog-js/react'
-import { type AnyService } from '@qovery/domains/services/data-access'
+import { type AnyService, isBlueprintService } from '@qovery/domains/services/data-access'
 import { useStacks } from '../use-stacks/use-stacks'
 
 export interface UseServiceStackProps {
@@ -25,7 +25,10 @@ export function useServiceStack({ environmentId, service, suspense = false }: Us
     ? stacks.find(({ members }) => members.some(({ service_id }) => service_id === service.id))
     : undefined
 
-  return { stack, isLoading, isError }
+  // While the stacks can't be read, any blueprint service may be one of their parts
+  const mayBeStackPart = Boolean(stack) || Boolean(isError && service && isBlueprintService(service))
+
+  return { stack, mayBeStackPart, isLoading }
 }
 
 export default useServiceStack

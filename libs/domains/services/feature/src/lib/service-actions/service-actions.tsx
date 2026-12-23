@@ -18,7 +18,6 @@ import {
   type Helm,
   type Job,
   type Terraform,
-  isBlueprintService,
   isEditableService,
   isManagedDatabase,
 } from '@qovery/domains/services/data-access'
@@ -936,11 +935,7 @@ export function ServiceActions({
 }) {
   const { data: service } = useService({ environmentId: environment.id, serviceId })
   const { data: deploymentStatus } = useDeploymentStatus({ environmentId: environment.id, serviceId })
-  const {
-    stack,
-    isLoading: isStackLoading,
-    isError: isStackListFailed,
-  } = useServiceStack({ environmentId: environment.id, service })
+  const { mayBeStackPart, isLoading: isStackLoading } = useServiceStack({ environmentId: environment.id, service })
   const isHeaderVariant = ['header', 'deploy-dropdown-only'].includes(variant)
 
   if (!service || !deploymentStatus || isStackLoading)
@@ -948,9 +943,8 @@ export function ServiceActions({
       <Skeleton height={variant === 'default' ? 26 : 28} width={variant === 'default' || isHeaderVariant ? 96 : 67} />
     )
 
-  // A stack deploys and deletes its parts: they keep only their logs, IDs and settings,
-  // and so does any blueprint service while the stacks can't be read
-  if (stack || (isStackListFailed && isBlueprintService(service))) {
+  // A stack deploys and deletes its parts: they keep only their logs, IDs and settings
+  if (mayBeStackPart) {
     return variant === 'deploy-dropdown-only' ? null : (
       <StackPartActions environment={environment} serviceId={service.id} variant={variant} />
     )
