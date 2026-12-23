@@ -52,8 +52,9 @@ export function StackActions({ group, environment }: StackActionsProps) {
   const openDeleteConfirmation = () =>
     openModalConfirmation({
       title: `Delete ${stack.name}`,
-      description: `${getStackDeleteWarning(group)} To confirm, type the name:`,
+      description: `${getStackDeleteWarning(group)} To confirm, type "delete":`,
       name: stack.name,
+      confirmationMethod: 'action',
       action: () => deleteStack({ blueprintId: stack.id }),
     })
 

@@ -177,7 +177,7 @@ describe('StackActions', () => {
     expect(mockCopyToClipboard).toHaveBeenCalledWith('website-id')
   })
 
-  it('deletes a stack only once its name is typed', async () => {
+  it('deletes a stack only once "delete" is typed', async () => {
     const { userEvent } = renderStackActions(website())
 
     await userEvent.click(screen.getByRole('button', { name: 'Other actions' }))
@@ -186,18 +186,21 @@ describe('StackActions', () => {
     expect(screen.getByText('Delete Qovery Website')).toBeInTheDocument()
     expect(
       screen.getByText(
-        "This deletes qovery-website-bucket, cdn and their data. The site goes offline. This can't be undone. To confirm, type the name:"
+        'This deletes qovery-website-bucket, cdn and their data. The site goes offline. This can\'t be undone. To confirm, type "delete":'
       )
     ).toBeInTheDocument()
+    const confirm = screen.getByRole('button', { name: 'Confirm' })
+    expect(confirm).toHaveClass('bg-surface-negative-solid')
 
-    const nameInput = screen.getByPlaceholderText('Enter the current name')
-    await userEvent.type(nameInput, 'Qovery')
-    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
-    expect(await screen.findByText('Please enter the right name.')).toBeInTheDocument()
+    const input = screen.getByPlaceholderText('Enter "delete"')
+    await userEvent.type(input, 'Qovery Website')
+    await userEvent.click(confirm)
+    expect(await screen.findByText('Please confirm by entering "delete".')).toBeInTheDocument()
     expect(mockDeleteStack).not.toHaveBeenCalled()
 
-    await userEvent.type(nameInput, ' Website')
-    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    await userEvent.clear(input)
+    await userEvent.type(input, 'delete')
+    await userEvent.click(confirm)
     expect(mockDeleteStack).toHaveBeenCalledWith({ blueprintId: 'website-id' })
   })
 })
