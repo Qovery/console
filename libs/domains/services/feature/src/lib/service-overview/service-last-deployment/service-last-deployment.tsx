@@ -29,6 +29,7 @@ import { upperCaseFirstLetter } from '@qovery/shared/util-js'
 import { useDeployAgenticWorkflow } from '../../hooks/use-deploy-agentic-workflow/use-deploy-agentic-workflow'
 import { useDeployService } from '../../hooks/use-deploy-service/use-deploy-service'
 import { useDeploymentHistory } from '../../hooks/use-deployment-history/use-deployment-history'
+import { useServiceStack } from '../../hooks/use-service-stack/use-service-stack'
 import { LastCommitAuthor, type LastCommitAuthorProps } from '../../last-commit-author/last-commit-author'
 import { LastCommit, type LastCommitProps } from '../../last-commit/last-commit'
 import { isDeploymentHistory } from '../../service-deployment-list/service-deployment-list'
@@ -83,6 +84,7 @@ function ServiceLastDeploymentContent({ serviceId, serviceType, service }: Servi
     environmentId,
     serviceId,
   })
+  const { stack } = useServiceStack({ environmentId, service })
   const { setDevopsCopilotOpen, sendMessageRef } = useContext(DevopsCopilotContext)
   const { data: deploymentHistory = [] } = useDeploymentHistory({
     serviceId,
@@ -136,20 +138,24 @@ function ServiceLastDeploymentContent({ serviceId, serviceType, service }: Servi
         description={
           isAgentTask
             ? 'Run the agent task first'
-            : `Deploy the ${service?.service_type?.toLowerCase() ?? 'service'} first`
+            : stack
+              ? `Deploy ${stack.name} first`
+              : `Deploy the ${service?.service_type?.toLowerCase() ?? 'service'} first`
         }
       >
-        <Button
-          color="neutral"
-          variant="outline"
-          size="md"
-          loading={isAgentTask ? isTriggeringAgentTask : undefined}
-          disabled={isAgentTask ? isTriggeringAgentTask : undefined}
-          onClick={isAgentTask ? handleRunAgentTask : handleDeployService}
-        >
-          <Icon iconName={isAgentTask ? 'play' : 'rocket'} />
-          {isAgentTask ? 'Run now' : 'Deploy now'}
-        </Button>
+        {!stack && (
+          <Button
+            color="neutral"
+            variant="outline"
+            size="md"
+            loading={isAgentTask ? isTriggeringAgentTask : undefined}
+            disabled={isAgentTask ? isTriggeringAgentTask : undefined}
+            onClick={isAgentTask ? handleRunAgentTask : handleDeployService}
+          >
+            <Icon iconName={isAgentTask ? 'play' : 'rocket'} />
+            {isAgentTask ? 'Run now' : 'Deploy now'}
+          </Button>
+        )}
       </EmptyState>
     )
   }

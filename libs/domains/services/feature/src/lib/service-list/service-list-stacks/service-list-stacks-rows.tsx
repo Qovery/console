@@ -16,6 +16,7 @@ import {
 } from '@qovery/shared/ui'
 import { twMerge } from '@qovery/shared/util-js'
 import { useBlueprint } from '../../hooks/use-blueprint/use-blueprint'
+import { StackPartActions } from '../../service-actions/stack-part-actions'
 import { ServiceAvatar } from '../../service-avatar/service-avatar'
 import { ServiceLastDeploymentCell } from '../service-list-cells'
 import { CatalogVersion, CommitChip, getHost } from './service-list-stacks-cells'
@@ -135,7 +136,13 @@ function StackMemberRow({ id, entry, isLast, environment, className, onNavigateT
       <Table.Cell className={cellClassName}>
         <CatalogVersion tag={entry.member.tag} />
       </Table.Cell>
-      <Table.Cell className={cellClassName} />
+      <Table.Cell className={cellClassName}>
+        {service && (
+          <div className="flex h-full items-center" onClick={stopRowClick}>
+            <StackPartActions environment={environment} serviceId={service.id} />
+          </div>
+        )}
+      </Table.Cell>
     </Table.Row>
   )
 }

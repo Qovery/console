@@ -47,8 +47,15 @@ describe('useStacks', () => {
   it('makes no call while the flag is off', () => {
     const { result } = renderUseStacks({ environmentId: 'env', enabled: false })
 
-    expect(result.current.data).toEqual([])
+    expect(result.current).toEqual({ data: [], isLoading: false, isError: false })
     expect(mockListStacks).not.toHaveBeenCalled()
+  })
+
+  it('is loading until the first stacks arrive', () => {
+    mockListStacks.mockReturnValue(new Promise(() => undefined))
+    const { result } = renderUseStacks({ environmentId: 'env' })
+
+    expect(result.current.isLoading).toBe(true)
   })
 
   it('gives the stacks of the environment', async () => {
@@ -63,6 +70,25 @@ describe('useStacks', () => {
     const { result } = renderUseStacks({ environmentId: 'env' })
 
     await waitFor(() => expect(mockListStacks).toHaveBeenCalledTimes(1))
+    expect(result.current.data).toEqual([])
+  })
+
+  it.each([{ code: '404', message: 'Not Found' }, { response: { status: 404 } }])(
+    'gives no stack and no failure when the API has no such route (%j)',
+    async (missingRoute) => {
+      mockListStacks.mockRejectedValue(missingRoute)
+      const { result } = renderUseStacks({ environmentId: 'env' })
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false))
+      expect(result.current).toEqual({ data: [], isLoading: false, isError: false })
+    }
+  )
+
+  it('reports a failure that leaves the stacks unknown', async () => {
+    mockListStacks.mockRejectedValue({ code: '500', message: 'Internal Server Error' })
+    const { result } = renderUseStacks({ environmentId: 'env' })
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
     expect(result.current.data).toEqual([])
   })
 
@@ -81,6 +107,19 @@ describe('useStacks', () => {
 
     expect(await screen.findByText('0 stacks')).toBeInTheDocument()
     expect(screen.queryByText('Error boundary')).not.toBeInTheDocument()
+  })
+
+  it('keeps the stacks it read when a later read fails', async () => {
+    jest.useFakeTimers()
+    mockListStacks.mockResolvedValue([stack('DEPLOYING')])
+    const { result } = renderUseStacks({ environmentId: 'env' })
+    await waitFor(() => expect(result.current.data).toEqual([stack('DEPLOYING')]))
+
+    mockListStacks.mockRejectedValue({ code: '500', message: 'Internal Server Error' })
+    await act(() => jest.advanceTimersByTimeAsync(5_000))
+
+    expect(mockListStacks).toHaveBeenCalledTimes(2)
+    expect(result.current).toEqual({ data: [stack('DEPLOYING')], isLoading: false, isError: false })
   })
 
   it('reads the stacks again every 5 seconds only while one deploys', async () => {

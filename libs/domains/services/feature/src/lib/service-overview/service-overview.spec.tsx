@@ -5,6 +5,7 @@ import { ServiceOverview } from './service-overview'
 
 const mockUseService = jest.fn()
 const mockUseRunningStatus = jest.fn()
+let mockServiceStack: { stack?: { id: string; name: string } } = {}
 
 jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
@@ -37,6 +38,10 @@ jest.mock('@qovery/shared/ui', () => ({
 
 jest.mock('../hooks/use-service/use-service', () => ({
   useService: () => mockUseService(),
+}))
+
+jest.mock('../hooks/use-service-stack/use-service-stack', () => ({
+  useServiceStack: () => mockServiceStack,
 }))
 
 jest.mock('../hooks/use-running-status/use-running-status', () => ({
@@ -85,6 +90,7 @@ describe('ServiceOverview', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     mockUseRunningStatus.mockReturnValue({ data: null })
+    mockServiceStack = {}
   })
 
   it('renders nothing when service is missing', () => {
@@ -220,5 +226,30 @@ describe('ServiceOverview', () => {
     expect(screen.getByText('need-redeploy-flag')).toBeInTheDocument()
     expect(screen.getByText('service-last-deployment')).toBeInTheDocument()
     expect(screen.getByText('service-instance')).toBeInTheDocument()
+  })
+
+  it('tells a part of a stack where it is deployed and deleted, and offers no deploy of its own', () => {
+    mockServiceStack = { stack: { id: 'website-id', name: 'Qovery Website' } }
+    mockUseService.mockReturnValue({
+      data: { id: 'bucket-id', serviceType: 'TERRAFORM', autoscaling: { mode: 'FIXED' } },
+    })
+
+    renderWithProviders(<ServiceOverview environment={environment} />)
+
+    expect(screen.getByText(/deploy and delete it from its stack/)).toHaveTextContent(
+      'Part of Qovery Website: deploy and delete it from its stack'
+    )
+    expect(screen.queryByText('need-redeploy-flag')).not.toBeInTheDocument()
+  })
+
+  it('shows no stack notice on a Terraform service no stack claims', () => {
+    mockUseService.mockReturnValue({
+      data: { id: 'standalone-id', serviceType: 'TERRAFORM', autoscaling: { mode: 'FIXED' } },
+    })
+
+    renderWithProviders(<ServiceOverview environment={environment} />)
+
+    expect(screen.queryByText(/deploy and delete it from its stack/)).not.toBeInTheDocument()
+    expect(screen.getByText('need-redeploy-flag')).toBeInTheDocument()
   })
 })

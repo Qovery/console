@@ -8,6 +8,7 @@ const mockUseDeploymentHistory = jest.fn()
 const mockLastCommit = jest.fn()
 const mockDeployAgenticWorkflow = jest.fn()
 const mockDeployService = jest.fn()
+let mockServiceStack: { stack?: { id: string; name: string } } = {}
 
 jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
@@ -20,6 +21,10 @@ jest.mock('../../hooks/use-deployment-history/use-deployment-history', () => ({
 
 jest.mock('../../hooks/use-deploy-agentic-workflow/use-deploy-agentic-workflow', () => ({
   useDeployAgenticWorkflow: () => ({ mutate: mockDeployAgenticWorkflow, isLoading: false }),
+}))
+
+jest.mock('../../hooks/use-service-stack/use-service-stack', () => ({
+  useServiceStack: () => mockServiceStack,
 }))
 
 jest.mock('../../hooks/use-deploy-service/use-deploy-service', () => ({
@@ -93,6 +98,7 @@ const serviceWithGitRepository = {
 describe('ServiceLastDeployment', () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    mockServiceStack = {}
   })
 
   it('renders an empty state and deploys the service when no deployment exists', async () => {
@@ -401,5 +407,22 @@ describe('ServiceLastDeployment', () => {
     renderWithProviders(<ServiceLastDeployment serviceId="service-123" serviceType="APPLICATION" />)
 
     expect(screen.getByText('Deploy')).toBeInTheDocument()
+  })
+
+  it('sends a part of a stack that never ran to its stack, with no deploy of its own', () => {
+    mockServiceStack = { stack: { id: 'website-id', name: 'Qovery Website' } }
+    mockUseDeploymentHistory.mockReturnValue({ data: [], isFetched: true })
+
+    renderWithProviders(
+      <ServiceLastDeployment
+        serviceId="bucket-id"
+        serviceType="TERRAFORM"
+        service={{ id: 'bucket-id', name: 'qovery-website-bucket', service_type: 'TERRAFORM' } as never}
+      />
+    )
+
+    expect(screen.getByText('Terraform has never been deployed')).toBeInTheDocument()
+    expect(screen.getByText('Deploy Qovery Website first')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /deploy now/i })).not.toBeInTheDocument()
   })
 })

@@ -9,7 +9,6 @@ import {
   type Status,
   TerraformDeployRequestActionEnum,
 } from 'qovery-typescript-axios'
-import { useState } from 'react'
 import { P, match } from 'ts-pattern'
 import {
   type AnyService,
@@ -32,7 +31,6 @@ import {
   isJobGitSource,
 } from '@qovery/shared/enums'
 import { Button, DropdownMenu, Icon, Link, Skeleton, Tooltip, useModal, useModalConfirmation } from '@qovery/shared/ui'
-import { useCopyToClipboard } from '@qovery/shared/util-hooks'
 import {
   isCancelBuildAvailable,
   isDeleteAvailable,
@@ -51,6 +49,7 @@ import { useDeployService } from '../hooks/use-deploy-service/use-deploy-service
 import { useDeploymentStatus } from '../hooks/use-deployment-status/use-deployment-status'
 import { useRestartService } from '../hooks/use-restart-service/use-restart-service'
 import { useRunningStatus } from '../hooks/use-running-status/use-running-status'
+import { useServiceStack } from '../hooks/use-service-stack/use-service-stack'
 import { useService } from '../hooks/use-service/use-service'
 import { useStopService } from '../hooks/use-stop-service/use-stop-service'
 import { useUninstallService } from '../hooks/use-uninstall-service/use-uninstall-service'
@@ -60,6 +59,8 @@ import { ServiceAccessModal } from '../service-access-modal/service-access-modal
 import { ServiceAvatar } from '../service-avatar/service-avatar'
 import { ServiceCloneModal } from '../service-clone-modal/service-clone-modal'
 import useServiceRemoveModal from '../service-remove-modal/use-service-remove-modal/use-service-remove-modal'
+import { MetadataSubMenu, getEnvironmentMetadata } from './metadata-sub-menu'
+import { StackPartActions } from './stack-part-actions'
 
 type ActionToolbarVariant = 'default' | 'header' | 'deploy-dropdown-only'
 
@@ -709,15 +710,7 @@ function MenuOtherActions({
     environmentId: environment.id,
   })
 
-  const [copiedMetadataLabel, setCopiedMetadataLabel] = useState<string>()
-  const [, copyToClipboard] = useCopyToClipboard()
-  const metadata = [
-    { label: 'Cluster ID', value: environment.cluster_id },
-    { label: 'Organization ID', value: organizationId },
-    { label: 'Project ID', value: projectId },
-    { label: 'Environment ID', value: environmentId },
-    { label: 'Service ID', value: service.id },
-  ]
+  const metadata = [...getEnvironmentMetadata(environment), { label: 'Service ID', value: service.id }]
   const serviceForAccessModal = match(service)
     .returnType<Application | Container | Database | null>()
     .with(
@@ -882,14 +875,6 @@ function MenuOtherActions({
     })
   }
 
-  const copyMetadata = ({ label, value }: { label: string; value: string }) => {
-    copyToClipboard(value)
-    setCopiedMetadataLabel(label)
-    setTimeout(() => {
-      setCopiedMetadataLabel(undefined)
-    }, 1000)
-  }
-
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
@@ -922,32 +907,7 @@ function MenuOtherActions({
             Audit logs
           </Link>
         </DropdownMenu.Item>
-        <DropdownMenu.Sub>
-          <DropdownMenu.SubTrigger icon={<Icon iconName="circle-info" />}>Service metadata</DropdownMenu.SubTrigger>
-          <DropdownMenu.SubContent className="w-[290px]">
-            <div className="flex flex-col gap-1 px-1 py-1">
-              {metadata.map(({ label, value }) => (
-                <DropdownMenu.Item
-                  key={label}
-                  className="grid h-auto grid-cols-[110px_minmax(0,1fr)_auto] items-center gap-2 px-2 py-1.5"
-                  onSelect={(event) => {
-                    event.preventDefault()
-                    copyMetadata({ label, value })
-                  }}
-                >
-                  <span className="text-ssm text-neutral-subtle">{label}</span>
-                  <span className="truncate font-mono text-ssm text-neutral" title={value}>
-                    {value}
-                  </span>
-                  <Icon
-                    iconName={copiedMetadataLabel === label ? 'check' : 'copy'}
-                    className="justify-self-end text-ssm text-neutral-subtle"
-                  />
-                </DropdownMenu.Item>
-              ))}
-            </div>
-          </DropdownMenu.SubContent>
-        </DropdownMenu.Sub>
+        <MetadataSubMenu title="Service metadata" metadata={metadata} />
         <DropdownMenu.Item icon={<Icon iconName="copy" />} onSelect={() => openServiceCloneModal()}>
           Clone
         </DropdownMenu.Item>
@@ -975,12 +935,20 @@ export function ServiceActions({
 }) {
   const { data: service } = useService({ environmentId: environment.id, serviceId })
   const { data: deploymentStatus } = useDeploymentStatus({ environmentId: environment.id, serviceId })
+  const { stack, isLoading: isStackLoading } = useServiceStack({ environmentId: environment.id, service })
   const isHeaderVariant = ['header', 'deploy-dropdown-only'].includes(variant)
 
-  if (!service || !deploymentStatus)
+  if (!service || !deploymentStatus || isStackLoading)
     return (
       <Skeleton height={variant === 'default' ? 26 : 28} width={variant === 'default' || isHeaderVariant ? 96 : 67} />
     )
+
+  // A stack deploys and deletes its parts: they keep only their logs, IDs and settings
+  if (stack) {
+    return variant === 'deploy-dropdown-only' ? null : (
+      <StackPartActions environment={environment} serviceId={service.id} variant={variant} />
+    )
+  }
 
   return (
     <div className={twMerge('flex items-center gap-1.5', isHeaderVariant && 'flex-row-reverse gap-2')}>

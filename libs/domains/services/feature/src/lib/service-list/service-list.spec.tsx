@@ -8,6 +8,9 @@ let mockDeploymentStagesData: unknown = undefined
 let mockServicesData: unknown = undefined
 let mockStaticFrontendFlag: boolean | undefined = undefined
 let mockStacksData: BlueprintStackListItem[] = []
+let mockStacksFailed = false
+const mockDeployStack = jest.fn()
+const mockDeleteStack = jest.fn()
 const mockBlueprintReads: boolean[] = []
 let mockBlueprintReadFails = false
 const mockBlueprintRefetch = jest.fn()
@@ -18,7 +21,18 @@ jest.mock('posthog-js/react', () => ({
 }))
 
 jest.mock('../hooks/use-stacks/use-stacks', () => ({
-  useStacks: ({ enabled }: { enabled: boolean }) => ({ data: enabled ? mockStacksData : [] }),
+  useStacks: ({ enabled }: { enabled: boolean }) => ({
+    data: enabled ? mockStacksData : [],
+    isError: enabled && mockStacksFailed,
+  }),
+}))
+
+jest.mock('../hooks/use-deploy-stack/use-deploy-stack', () => ({
+  useDeployStack: () => ({ mutate: mockDeployStack }),
+}))
+
+jest.mock('../hooks/use-delete-stack/use-delete-stack', () => ({
+  useDeleteStack: () => ({ mutateAsync: mockDeleteStack }),
 }))
 
 jest.mock('../hooks/use-blueprint/use-blueprint', () => ({
@@ -565,6 +579,9 @@ describe('ServiceList', () => {
     mockServicesData = undefined
     mockStaticFrontendFlag = undefined
     mockStacksData = []
+    mockStacksFailed = false
+    mockDeployStack.mockClear()
+    mockDeleteStack.mockClear()
     mockBlueprintReads.length = 0
     mockBlueprintReadFails = false
   })
@@ -1003,6 +1020,80 @@ describe('ServiceList', () => {
 
       // The header's select-all, then api and invoices-queue
       expect(screen.getAllByRole('checkbox')).toHaveLength(3)
+    })
+
+    it('selects every service but never a stack or its parts', async () => {
+      mockStacksData = [websiteStack()]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+
+      await userEvent.click(screen.getAllByRole('checkbox')[0])
+
+      // api and invoices-queue: the stack and its bucket and CDN never reach the bulk actions
+      expect(screen.getByText('2 selected services')).toBeInTheDocument()
+    })
+
+    it("gives a stack row the stack's own actions and keeps them from toggling the row", async () => {
+      mockStacksData = [websiteStack()]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      const stackRow = screen.getAllByRole('row').find((row) => within(row).queryByText('Qovery Website'))
+      if (!stackRow) throw new Error('Expected the stack row')
+
+      expect(within(stackRow).getByLabelText('Logs')).toBeInTheDocument()
+      expect(within(stackRow).queryByText(/^Actions for/)).not.toBeInTheDocument()
+      await userEvent.click(within(stackRow).getByRole('button', { name: 'Manage deployment' }))
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Redeploy' }))
+
+      expect(mockDeployStack).toHaveBeenCalledWith({ blueprintId: 'website-id' })
+      expect(screen.getByRole('button', { name: 'Expand Qovery Website' })).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.getByText(`Actions for ${api.id}`)).toBeInTheDocument()
+    })
+
+    it('gives the parts of a stack only their logs, IDs and settings', async () => {
+      mockStacksData = [invoicesStack]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      await userEvent.click(screen.getByRole('button', { name: 'Expand invoices' }))
+      const rows = screen.getAllByRole('row')
+      const queueRow = rows.find((row) => within(row).queryByText('invoices-queue'))
+      const workerRow = rows.find((row) => within(row).queryByText('worker'))
+      if (!queueRow || !workerRow) throw new Error('Expected the part rows')
+
+      expect(within(queueRow).getByLabelText('Logs')).toHaveAttribute(
+        'to',
+        '/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/service-logs'
+      )
+      expect(within(queueRow).queryByRole('button', { name: /manage deployment/i })).not.toBeInTheDocument()
+      expect(within(queueRow).queryByText(/^Actions for/)).not.toBeInTheDocument()
+      await userEvent.click(within(queueRow).getByRole('button', { name: 'Other actions' }))
+      expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Service metadata', 'Settings'])
+      expect(mockNavigate).not.toHaveBeenCalled()
+
+      expect(within(workerRow).queryByRole('button')).not.toBeInTheDocument()
+    })
+
+    it('takes deploy and delete away from blueprint services while the stacks are unknown', () => {
+      mockStacksFailed = true
+      mockServicesData = [api, { ...bucket, blueprint_id: 'bucket-blueprint' }, invoicesQueue]
+      renderWithProviders(<ServiceList {...serviceListProps} />)
+      const bucketRow = screen.getAllByRole('row').find((row) => within(row).queryByText('qovery-website-bucket'))
+      if (!bucketRow) throw new Error('Expected the bucket row')
+
+      expect(screen.getByText(/Deploy and delete are off for some services/)).toBeInTheDocument()
+      expect(within(bucketRow).getByLabelText('Logs')).toBeInTheDocument()
+      expect(within(bucketRow).queryByText(/^Actions for/)).not.toBeInTheDocument()
+      expect(within(bucketRow).getByRole('checkbox')).toBeDisabled()
+      expect(screen.getByText(`Actions for ${invoicesQueue.id}`)).toBeInTheDocument()
+      expect(screen.getByText(`Actions for ${api.id}`)).toBeInTheDocument()
+    })
+
+    it('keeps every action of blueprint services once the stacks are known', () => {
+      mockServicesData = [api, { ...bucket, blueprint_id: 'bucket-blueprint' }, invoicesQueue]
+      renderWithProviders(<ServiceList {...serviceListProps} />)
+      const bucketRow = screen.getAllByRole('row').find((row) => within(row).queryByText('qovery-website-bucket'))
+      if (!bucketRow) throw new Error('Expected the bucket row')
+
+      expect(screen.queryByText(/Deploy and delete are off for some services/)).not.toBeInTheDocument()
+      expect(within(bucketRow).getByText('Actions for bucket-id')).toBeInTheDocument()
+      expect(within(bucketRow).getByRole('checkbox')).toBeEnabled()
     })
 
     it('shows the list as today while the flag is off', () => {
