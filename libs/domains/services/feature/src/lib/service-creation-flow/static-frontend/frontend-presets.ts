@@ -128,7 +128,7 @@ export function detectNginxOutput(dockerfile: string) {
       const entries: unknown = paths.startsWith('[') ? JSON.parse(paths) : paths.split(/\s+/)
       if (!Array.isArray(entries) || entries.length < 2 || !entries.every((entry) => typeof entry === 'string'))
         continue
-      if (/^\/usr\/share\/nginx\/html\/?$/.test(entries.at(-1))) return '/usr/share/nginx/html'
+      if (/^\/usr\/share\/nginx\/html\/?$/.test(entries.at(-1) ?? '')) return '/usr/share/nginx/html'
     } catch {
       // Ignore malformed JSON and check the next COPY instruction.
       continue
