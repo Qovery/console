@@ -112,3 +112,12 @@ export function publicManifestUrl(repository: string, branch: string, root: stri
   if (parts.some((part) => !part || part === '.' || part === '..')) return
   return 'https://raw.githubusercontent.com/' + parts.map(encodeURIComponent).join('/') + '/package.json'
 }
+
+// Only infer a path for an explicit copy into the document root of the final Nginx stage.
+export function detectNginxOutput(dockerfile: string) {
+  const stages = dockerfile.split(/^\s*FROM\s+/im)
+  const finalStage = stages.at(-1)
+  if (stages.length < 2 || !finalStage || !/^nginx(?:[:@]\S+)?(?:\s|$)/i.test(finalStage)) return
+  if (/^\s*COPY\s+(?:--\S+\s+)*\S+\s+\/usr\/share\/nginx\/html\/?\s*$/im.test(finalStage))
+    return '/usr/share/nginx/html'
+}

@@ -1,9 +1,18 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { type BlueprintCreationResponse } from 'qovery-typescript-axios'
+import { type BlueprintCreationResponse, type BlueprintDetailsResponse } from 'qovery-typescript-axios'
 import { toast } from '@qovery/shared/ui'
 import { queries } from '@qovery/state/util-queries'
 
 export const frontendDeploymentKey = (environmentId: string) => ['frontend-deployment', environmentId] as const
+
+export function frontendUrlKey(stack?: BlueprintDetailsResponse) {
+  const cdn = stack?.members?.find((member) => member.stage === 'cdn')?.service_id
+  return cdn && 'QOVERY_OUTPUT_TERRAFORM_Z' + cdn.slice(0, 8).toUpperCase() + '_URL'
+}
+
+export function cloudFrontUrl(value?: string | null) {
+  return value && /^https:\/\/[a-z0-9-]+\.cloudfront\.net\/?$/i.test(value) ? value : undefined
+}
 
 // The create request returns before the Terraform services exist. Follow the
 // accepted deployment only while its environment's service list is mounted.
@@ -34,10 +43,10 @@ export function useFrontendDeployment(environmentId: string) {
       if (missing) void client.invalidateQueries({ queryKey: list.queryKey })
       if (deployment.status === 'RUNNING') {
         client.setQueryData(key, null)
-        const cdn = stack.members?.find((member) => member.stage === 'cdn')?.service_id
-        const urlKey = cdn && 'QOVERY_OUTPUT_TERRAFORM_Z' + cdn.slice(0, 8).toUpperCase() + '_URL'
-        const notify = (url?: string | null) => {
-          if (url && /^https:\/\/[a-z0-9-]+\.cloudfront\.net\/?$/i.test(url)) {
+        const urlKey = frontendUrlKey(stack)
+        const notify = (value?: string | null) => {
+          const url = cloudFrontUrl(value)
+          if (url) {
             toast(
               'success',
               'Frontend deployed',

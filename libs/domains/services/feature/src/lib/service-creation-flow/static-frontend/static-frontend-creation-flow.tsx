@@ -1,16 +1,16 @@
-import { type IconName } from '@fortawesome/fontawesome-common-types'
 import { useQuery } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
 import { type GitProviderEnum, type GitRepository } from 'qovery-typescript-axios'
-import { type ReactNode, useState } from 'react'
+import { useState } from 'react'
 import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { GitRepositorySettings } from '@qovery/domains/organizations/feature'
 import { type VariableData } from '@qovery/shared/interfaces'
-import { Button, Callout, FunnelFlow, FunnelFlowBody, Icon, InputSelect, InputText, toast } from '@qovery/shared/ui'
+import { Button, Callout, FunnelFlow, FunnelFlowBody, Icon, InputSelect, InputText } from '@qovery/shared/ui'
 import { useDeployStaticFrontend } from '../../hooks/use-deploy-static-frontend/use-deploy-static-frontend'
 import { useEnvironment } from '../../hooks/use-environment/use-environment'
 import { BlueprintSection } from '../blueprint/blueprint-configuration-view/blueprint-creation-components/blueprint-section/blueprint-section'
-import { STATIC_FRONTEND_FRAMEWORKS, detectFramework, publicManifestUrl } from './frontend-presets'
+import { STATIC_FRONTEND_FRAMEWORKS, detectFramework, detectNginxOutput, publicManifestUrl } from './frontend-presets'
+import { FrontendProgress } from './frontend-progress'
 import { StaticFrontendVariablesFields } from './static-frontend-sections/static-frontend-sections'
 import {
   toServiceSlug,
@@ -18,9 +18,6 @@ import {
   validDockerfilePath,
   validSiteFolder,
 } from './static-frontend-utils/static-frontend-utils'
-
-const SECTION_ORDER = ['repository', 'project', 'build', 'variables'] as const
-type StaticFrontendSectionId = (typeof SECTION_ORDER)[number]
 
 // Field names expected by GitRepositorySettings, shared with the application and job creation flows.
 interface StaticFrontendGitFormValues {
@@ -41,7 +38,7 @@ export interface StaticFrontendCreationFlowProps {
 export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlowProps) {
   const { organizationId = '', projectId = '', environmentId = '' } = useParams({ strict: false })
   const { data: environment } = useEnvironment({ environmentId, suspense: true })
-  const [activeSection, setActiveSection] = useState<StaticFrontendSectionId | null>('repository')
+  const [editingRepository, setEditingRepository] = useState(true)
   const methods = useForm<StaticFrontendGitFormValues>({
     mode: 'onChange',
     defaultValues: { repository: '', branch: '', root_path: '/', is_public_repository: false },
@@ -58,31 +55,44 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
   const [dockerfile, setDockerfile] = useState('Dockerfile')
   const [preset, setPreset] = useState<string>()
   const manifest =
-    isPublic && isRepositoryReady && activeSection !== 'repository'
-      ? publicManifestUrl(repository, branch, rootPath.trim())
+    (isPublic || selected?.is_private === false) && gitUrl && isRepositoryReady && !editingRepository
+      ? publicManifestUrl(gitUrl, branch, rootPath.trim())
       : undefined
   const { data: detected, isFetching } = useQuery({
-    queryKey: ['public-frontend-framework', manifest],
+    queryKey: ['public-frontend-settings', manifest],
     enabled: Boolean(manifest),
     staleTime: 60000,
     retry: false,
     queryFn: async ({ signal }) => {
       if (!manifest) return null
+      const read = async (url: string) => {
+        try {
+          const response = await fetch(url, {
+            signal,
+            credentials: 'omit',
+            referrerPolicy: 'no-referrer',
+            redirect: 'error',
+          })
+          return response.ok ? await response.text() : null
+        } catch {
+          return null
+        }
+      }
+      const [pkg, file] = await Promise.all([read(manifest), read(manifest.replace(/package\.json$/, 'Dockerfile'))])
+      const output = file ? detectNginxOutput(file) : undefined
       try {
-        const response = await fetch(manifest, {
-          signal,
-          credentials: 'omit',
-          referrerPolicy: 'no-referrer',
-          redirect: 'error',
-        })
-        return response.ok ? detectFramework(await response.json()) : null
+        return { framework: pkg ? detectFramework(JSON.parse(pkg)) : null, output }
       } catch {
-        return null
+        return { framework: null, output }
       }
     },
   })
-  const framework = STATIC_FRONTEND_FRAMEWORKS.find((item) => item.id === (preset ?? detected))
-  const [siteFolder, setSiteFolder] = useState('')
+  const framework = STATIC_FRONTEND_FRAMEWORKS.find((item) => item.id === (preset ?? detected?.framework))
+  const [folderOverride, setFolderOverride] = useState<string>()
+  const imageFolder = dockerfile.trim() === 'Dockerfile' ? detected?.output : undefined
+  const suggestedFolder =
+    imageFolder ?? (framework && framework.id !== 'other' ? '/app/' + framework.outputDirectory : '')
+  const siteFolder = folderOverride ?? suggestedFolder
   const [variables, setVariables] = useState<VariableData[]>([])
   // Never send secrets configured for one repository to another Dockerfile.
   const source = JSON.stringify([provider, isPublic, repository, gitUrl, branch, rootPath])
@@ -93,7 +103,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
     setPreset(undefined)
     setBucketOverride(undefined)
     setDockerfile('Dockerfile')
-    setSiteFolder('')
+    setFolderOverride(undefined)
     setVariables([])
   }
   const name =
@@ -110,22 +120,25 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
     mutateAsync: deploy,
     isLoading: isDeploying,
     error: deployError,
-    isSuccess: accepted,
+    data: accepted,
+    variables: submitted,
   } = useDeployStaticFrontend()
   const supported =
     environment?.cloud_provider?.provider === 'AWS' &&
     environment.mode &&
     environment.mode !== 'PRODUCTION' &&
     environment.cluster_id
-  const isSectionValid: Record<StaticFrontendSectionId, boolean> = {
-    repository: isRepositoryReady,
-    project: validBucketName(name) && !reservedName && validBucketName(bucketName),
-    build: validDockerfilePath(dockerfile.trim()) && validSiteFolder(siteFolder.trim()),
-    variables: true,
-  }
-  const canDeploy = Boolean(supported && Object.values(isSectionValid).every(Boolean))
-  const goToNextSection = (id: StaticFrontendSectionId) =>
-    setActiveSection(SECTION_ORDER[SECTION_ORDER.indexOf(id) + 1] ?? null)
+  const advancedInvalid =
+    !validDockerfilePath(dockerfile.trim()) || (bucketOverride !== undefined && !validBucketName(bucketName))
+  const canDeploy =
+    supported &&
+    isRepositoryReady &&
+    !reservedName &&
+    validBucketName(name) &&
+    validBucketName(bucketName) &&
+    !advancedInvalid &&
+    validSiteFolder(siteFolder.trim()) &&
+    !isFetching
   const handleDeploy = methods.handleSubmit(
     async (values) => {
       if (!canDeploy || !environment?.cluster_id || !values.provider || !gitUrl || isDeploying || accepted) return
@@ -151,11 +164,23 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
         // Keep the form and its values on a rejected request.
         return
       }
-      toast('success', 'Frontend deployment started', name)
-      onExit()
     },
-    () => setActiveSection('repository')
+    () => setEditingRepository(true)
   )
+
+  if (accepted && submitted) {
+    return (
+      <FrontendProgress
+        created={accepted}
+        clusterId={submitted.clusterId}
+        name={submitted.name}
+        repository={repository}
+        branch={branch}
+        framework={framework?.name}
+        onExit={onExit}
+      />
+    )
+  }
 
   if (!supported)
     return (
@@ -165,54 +190,6 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
         </FunnelFlowBody>
       </FunnelFlow>
     )
-  const renderSection = ({
-    id,
-    title,
-    iconName,
-    description,
-    children,
-  }: {
-    id: StaticFrontendSectionId
-    title: string
-    iconName: IconName
-    description?: string
-    children: ReactNode
-  }) => {
-    const isActive = activeSection === id && !isDeploying
-    const isCompleted = isSectionValid[id]
-    const isDisabled = isDeploying || (id !== 'repository' && !isRepositoryReady)
-
-    return (
-      <BlueprintSection
-        key={id}
-        active={isActive}
-        completed={isCompleted && !isActive}
-        disabled={isDisabled}
-        iconName={iconName}
-        title={title}
-        description={isActive ? undefined : description}
-        onClick={() => setActiveSection(id)}
-      >
-        {isActive && (
-          <>
-            {children}
-            <Button
-              type="button"
-              size="md"
-              color="neutral"
-              className="w-fit"
-              disabled={!isSectionValid[id]}
-              onClick={() => goToNextSection(id)}
-            >
-              {id === 'variables' ? 'Done' : 'Continue'}
-              {id !== 'variables' && <Icon iconName="arrow-right" />}
-            </Button>
-          </>
-        )}
-      </BlueprintSection>
-    )
-  }
-
   return (
     <FormProvider {...methods}>
       <FunnelFlow
@@ -225,66 +202,107 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
           <header className="mb-5">
             <h1 className="text-2xl font-medium leading-8 text-neutral">Deploy a frontend</h1>
             <p className="mt-2 text-sm leading-5 text-neutral-subtle">
-              Static site built from Git and served from S3 and CloudFront in your AWS account.
+              Choose a Git repository to publish your static site.
             </p>
           </header>
 
           <div className="flex flex-col gap-3 pb-24">
-            {renderSection({
-              id: 'repository',
-              title: 'Repository',
-              iconName: 'code-branch',
-              description: isRepositoryReady ? `${repository} · ${branch} · ${rootPath}` : undefined,
-              children: (
+            <BlueprintSection
+              title="Repository"
+              iconName="code-branch"
+              active={editingRepository}
+              completed={!editingRepository}
+              disabled={isDeploying}
+              description={
+                editingRepository
+                  ? undefined
+                  : [repository, branch, rootPath !== '/' ? rootPath : null].filter(Boolean).join(' · ')
+              }
+              onClick={() => setEditingRepository(true)}
+            >
+              {editingRepository && (
                 <GitRepositorySettings
                   gitDisabled={false}
                   organizationId={organizationId}
                   rootPathLabel="Root directory"
-                  rootPathHint="Build context in the repository. Use / for the repository root."
+                  rootPathHint="Build context in the repository."
                 />
-              ),
-            })}
-
-            {renderSection({
-              id: 'project',
-              title: 'Project',
-              iconName: 'folder-open',
-              description: framework ? name + ' · ' + framework.name : name,
-              children: (
-                <>
+              )}
+            </BlueprintSection>
+            {!editingRepository && (
+              <>
+                <BlueprintSection title="Build settings" iconName="hammer" active>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <InputText
+                      name="service-name"
+                      label="Frontend name"
+                      value={name}
+                      onChange={(event) => setNameOverride(event.currentTarget.value)}
+                      error={
+                        reservedName
+                          ? 'Choose a name other than qovery or one starting with qovery-.'
+                          : validBucketName(name)
+                            ? undefined
+                            : 'Use 3–54 lowercase letters, digits or hyphens. Start and end with a letter or digit. Avoid the prefix xn-- and suffix -s3alias.'
+                      }
+                    />
+                    <InputSelect
+                      label="Framework"
+                      value={framework?.id}
+                      placeholder="Choose a framework (optional)"
+                      options={STATIC_FRONTEND_FRAMEWORKS.map(({ id, name, icon }) => ({
+                        value: id,
+                        label: name,
+                        icon: icon ? <img src={icon} alt="" className="h-4 w-4" /> : undefined,
+                      }))}
+                      onChange={(value) => setPreset(Array.isArray(value) ? value[0] : value)}
+                      isLoading={isFetching}
+                      hint={detected?.framework && !preset ? 'Detected from package.json' : undefined}
+                    />
+                  </div>
                   <InputText
-                    name="service-name"
-                    label="Frontend name"
-                    value={name}
-                    onChange={(event) => setNameOverride(event.currentTarget.value)}
-                    error={
-                      reservedName
-                        ? 'Choose a name other than qovery or one starting with qovery-.'
-                        : validBucketName(name)
-                          ? undefined
-                          : 'Use 3–54 lowercase letters, digits or hyphens. Start and end with a letter or digit. Avoid the prefix xn-- and suffix -s3alias.'
-                    }
-                  />
-                  <InputSelect
-                    label="Framework"
-                    value={framework?.id}
-                    placeholder="Choose a framework (optional)"
-                    options={STATIC_FRONTEND_FRAMEWORKS.map(({ id, name, icon }) => ({
-                      value: id,
-                      label: name,
-                      icon: icon ? <img src={icon} alt="" className="h-4 w-4" /> : undefined,
-                    }))}
-                    onChange={(value) => setPreset(Array.isArray(value) ? value[0] : value)}
-                    isLoading={isFetching}
+                    name="site-folder"
+                    label="Output directory"
+                    value={siteFolder}
+                    onChange={(event) => setFolderOverride(event.currentTarget.value)}
+                    placeholder="/usr/share/nginx/html"
                     hint={
-                      detected && !preset
-                        ? 'Detected from package.json.'
-                        : 'Suggests an output directory. Your Dockerfile controls the build.'
+                      imageFolder && folderOverride === undefined
+                        ? 'Detected from your Dockerfile.'
+                        : 'Absolute path in the final Docker image containing index.html and 404.html. Exclude secrets.'
+                    }
+                    error={
+                      siteFolder && !validSiteFolder(siteFolder.trim())
+                        ? 'Use an absolute directory such as /app/dist, without . or .. segments.'
+                        : undefined
                     }
                   />
-                  <details open={!validBucketName(bucketName) || undefined}>
-                    <summary className="cursor-pointer text-sm text-neutral-subtle">Storage settings</summary>
-                    <div className="mt-3">
+                  {folderOverride !== undefined && suggestedFolder && siteFolder !== suggestedFolder && (
+                    <Button
+                      type="button"
+                      className="w-fit"
+                      variant="plain"
+                      size="sm"
+                      onClick={() => setFolderOverride(undefined)}
+                    >
+                      Use {suggestedFolder}
+                    </Button>
+                  )}
+                  <details open={advancedInvalid || undefined} className="border-t border-neutral pt-3">
+                    <summary className="cursor-pointer text-sm font-medium text-neutral">Advanced settings</summary>
+                    <div className="mt-3 flex flex-col gap-3">
+                      <InputText
+                        name="dockerfile"
+                        label="Dockerfile path"
+                        value={dockerfile}
+                        onChange={(event) => setDockerfile(event.currentTarget.value)}
+                        hint="Use the Dockerfile in your Git repository."
+                        error={
+                          validDockerfilePath(dockerfile.trim())
+                            ? undefined
+                            : 'Enter a relative path without . or .. segments.'
+                        }
+                      />
                       <InputText
                         name="bucket-name"
                         label="S3 bucket prefix"
@@ -299,84 +317,16 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
                       />
                     </div>
                   </details>
-                </>
-              ),
-            })}
-            {renderSection({
-              id: 'build',
-              title: 'Build',
-              iconName: 'hammer',
-              description: siteFolder ? dockerfile + ' → ' + siteFolder : 'Dockerfile required',
-              children: (
-                <>
-                  <InputText
-                    name="site-folder"
-                    label="Output directory"
-                    value={siteFolder}
-                    onChange={(event) => setSiteFolder(event.currentTarget.value)}
-                    placeholder={
-                      framework && framework.id !== 'other'
-                        ? '/app/' + framework.outputDirectory
-                        : '/usr/share/nginx/html'
-                    }
-                    hint="Absolute path in the final Docker image. Include index.html and 404.html. Keep secrets out of this folder."
-                    error={
-                      siteFolder && !validSiteFolder(siteFolder.trim())
-                        ? 'Use an absolute path like /app/dist, up to 255 characters. Use letters, digits, dots, hyphens and underscores in folder names.'
-                        : undefined
-                    }
-                  />
-
-                  {framework && framework.id !== 'other' && !siteFolder && (
-                    <Button
-                      type="button"
-                      className="w-fit"
-                      size="sm"
-                      color="neutral"
-                      onClick={() => setSiteFolder('/app/' + framework.outputDirectory)}
-                    >
-                      Use /app/{framework.outputDirectory}
-                    </Button>
-                  )}
-                  <details open={!validDockerfilePath(dockerfile.trim()) || undefined}>
-                    <summary className="cursor-pointer text-sm text-neutral-subtle">
-                      Dockerfile path · {dockerfile}
-                    </summary>
-                    <div className="mt-3">
-                      <InputText
-                        name="dockerfile"
-                        label="Dockerfile path"
-                        value={dockerfile}
-                        onChange={(event) => setDockerfile(event.currentTarget.value)}
-                        hint="Use the Dockerfile in your Git repository."
-                        error={
-                          validDockerfilePath(dockerfile.trim())
-                            ? undefined
-                            : 'Enter a relative path without . or .. segments.'
-                        }
-                      />
-                    </div>
-                  </details>
-                </>
-              ),
-            })}
-
-            {renderSection({
-              id: 'variables',
-              title: 'Variables',
-              iconName: 'key',
-              description: `${variables.length} variable${variables.length === 1 ? '' : 's'}`,
-              children: (
-                <>
-                  <p className="text-sm text-neutral-subtle">
-                    These values are available during the Docker build only. Read secrets with a BuildKit secret mount
-                    to keep them out of the image history.
-                  </p>
+                </BlueprintSection>
+                <details className="rounded-xl border border-neutral bg-surface-neutral p-4">
+                  <summary className="cursor-pointer text-sm font-medium text-neutral">
+                    Build variables {variables.length ? '(' + variables.length + ')' : '(optional)'}
+                  </summary>
+                  <p className="my-3 text-sm text-neutral-subtle">Available during the build only.</p>
                   <StaticFrontendVariablesFields variables={variables} onVariablesChange={setVariables} />
-                </>
-              ),
-            })}
-
+                </details>
+              </>
+            )}
             {Boolean(deployError) && (
               <Callout.Root color="yellow">
                 <Callout.Icon>
@@ -402,11 +352,11 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
               type="button"
               size="lg"
               className="w-full justify-center"
-              disabled={!canDeploy || isDeploying || accepted}
+              disabled={(editingRepository ? !isRepositoryReady : !canDeploy) || isDeploying}
               loading={isDeploying}
-              onClick={() => handleDeploy()}
+              onClick={() => (editingRepository ? setEditingRepository(false) : handleDeploy())}
             >
-              Deploy
+              {editingRepository ? 'Continue' : 'Deploy'}
             </Button>
           </footer>
         </FunnelFlowBody>

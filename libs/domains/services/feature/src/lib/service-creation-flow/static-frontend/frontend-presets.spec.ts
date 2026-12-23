@@ -1,4 +1,4 @@
-import { detectFramework, publicManifestUrl } from './frontend-presets'
+import { detectFramework, detectNginxOutput, publicManifestUrl } from './frontend-presets'
 
 it('prefers framework-specific static output over the bundler', () => {
   expect(detectFramework({ dependencies: { astro: '5' }, devDependencies: { vite: '6' } })).toBe('astro')
@@ -18,4 +18,12 @@ it.each([
   'https://github.com/acme/demo?token=test',
 ])('ignores unsupported sources %s', (url) => {
   expect(publicManifestUrl(url, 'main', '/')).toBeUndefined()
+})
+
+it('uses the final Nginx document root, not a build directory from an earlier stage', () => {
+  const file =
+    'FROM node AS builder\nFROM nginx:1.25-alpine\nCOPY --from=builder /app/dist/apps/console /usr/share/nginx/html'
+  expect(detectNginxOutput(file)).toBe('/usr/share/nginx/html')
+  expect(detectNginxOutput(file + '\nFROM node')).toBeUndefined()
+  expect(detectNginxOutput('FROM nginx\nCOPY app /var/www')).toBeUndefined()
 })
