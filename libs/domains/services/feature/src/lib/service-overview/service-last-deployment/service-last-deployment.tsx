@@ -135,13 +135,11 @@ function ServiceLastDeploymentContent({ serviceId, serviceType, service }: Servi
             ? 'This agent task has never been executed'
             : `${upperCaseFirstLetter(service?.service_type ?? 'Service')} has never been deployed`
         }
-        description={
-          isAgentTask
-            ? 'Run the agent task first'
-            : stack
-              ? `Deploy ${stack.name} first`
-              : `Deploy the ${service?.service_type?.toLowerCase() ?? 'service'} first`
-        }
+        description={match({ isAgentTask, stack, mayBeStackPart })
+          .with({ isAgentTask: true }, () => 'Run the agent task first')
+          .with({ stack: P.not(P.nullish) }, ({ stack }) => `Deploy ${stack.name} first`)
+          .with({ mayBeStackPart: true }, () => 'Reload the page to deploy')
+          .otherwise(() => `Deploy the ${service?.service_type?.toLowerCase() ?? 'service'} first`)}
       >
         {!mayBeStackPart && (
           <Button

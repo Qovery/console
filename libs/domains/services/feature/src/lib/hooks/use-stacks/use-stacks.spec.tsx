@@ -2,7 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { type BlueprintStackListItem } from 'qovery-typescript-axios'
 import { type PropsWithChildren } from 'react'
-import { getStacksRefetchInterval, useStacks } from './use-stacks'
+import { type AnyService } from '@qovery/domains/services/data-access'
+import { getStacksRefetchInterval, mayBeInUnreadStack, useStacks } from './use-stacks'
 
 const mockListStacks = jest.fn()
 jest.mock('@qovery/state/util-queries', () => ({
@@ -112,5 +113,19 @@ describe('getStacksRefetchInterval', () => {
     [undefined, false],
   ])('for %j is %s', (stacks, interval) => {
     expect(getStacksRefetchInterval(stacks)).toBe(interval)
+  })
+})
+
+describe('mayBeInUnreadStack', () => {
+  const blueprintService = { id: 'bucket-id', serviceType: 'TERRAFORM', blueprint_id: 'bucket-blueprint' } as AnyService
+  const plainService = { id: 'module-id', serviceType: 'TERRAFORM' } as AnyService
+
+  it.each([
+    [blueprintService, true, true],
+    [blueprintService, false, false],
+    [plainService, true, false],
+    [plainService, false, false],
+  ])('for %j with a failed stack list %s is %s', (service, isStackListFailed, expected) => {
+    expect(mayBeInUnreadStack(service, isStackListFailed)).toBe(expected)
   })
 })

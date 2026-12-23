@@ -17,7 +17,7 @@ import { useFeatureFlagEnabled } from 'posthog-js/react'
 import { type Environment } from 'qovery-typescript-axios'
 import { type ComponentProps, Fragment, useCallback, useMemo, useState } from 'react'
 import { match } from 'ts-pattern'
-import { type AnyService, isBlueprintService, isEditableService } from '@qovery/domains/services/data-access'
+import { type AnyService, isEditableService } from '@qovery/domains/services/data-access'
 import {
   Badge,
   Callout,
@@ -37,7 +37,7 @@ import { useFrontendDeployment } from '../hooks/use-deploy-static-frontend/use-f
 import { useListDeploymentStages } from '../hooks/use-list-deployment-stages/use-list-deployment-stages'
 import { getServiceListStatus } from '../hooks/use-service-deployment-and-running-statuses/service-status-utils'
 import { useServices } from '../hooks/use-services/use-services'
-import { useStacks } from '../hooks/use-stacks/use-stacks'
+import { mayBeInUnreadStack, useStacks } from '../hooks/use-stacks/use-stacks'
 import { ServiceActions } from '../service-actions/service-actions'
 import { StackPartActions } from '../service-actions/stack-part-actions'
 import { ServiceListActionBar } from './service-list-action-bar'
@@ -166,7 +166,7 @@ export function ServiceList({ className, containerClassName, environment, ...pro
         kind: 'service' as const,
         isSkipped,
         // Shown alone, a stack's part would offer its own deploy and delete
-        mayBeStackPart: isStackListFailed && isBlueprintService(service),
+        mayBeStackPart: mayBeInUnreadStack(service, isStackListFailed),
         status: getServiceListStatus(service),
       }
     })

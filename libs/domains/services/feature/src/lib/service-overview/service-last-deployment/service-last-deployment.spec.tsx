@@ -438,7 +438,7 @@ describe('ServiceLastDeployment', () => {
       />
     )
 
-    expect(screen.getByText('Deploy the terraform first')).toBeInTheDocument()
+    expect(screen.getByText('Reload the page to deploy')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /deploy now/i })).not.toBeInTheDocument()
   })
 })

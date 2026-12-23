@@ -95,6 +95,19 @@ function StackPartCallout({ environment, stack }: { environment: Environment; st
   )
 }
 
+function UnreadStacksCallout() {
+  return (
+    <Callout.Root color="yellow">
+      <Callout.Icon>
+        <Icon iconName="triangle-exclamation" iconStyle="regular" />
+      </Callout.Icon>
+      <Callout.Text>
+        Deploy and delete are off for this service: the list of stacks couldn't load. Reload the page to try again.
+      </Callout.Text>
+    </Callout.Root>
+  )
+}
+
 function ServiceInstancesSection({
   jobStatusesCallout,
   service,
@@ -271,7 +284,11 @@ function ServiceOverviewContent({ environment, terraformResourcesSection, jobSta
         <div className="flex shrink-0 flex-col gap-5 pb-8 pt-6 text-sm">
           <Section className="gap-8">
             <ServiceHeader environment={environment} service={service} />
-            {stack && <StackPartCallout environment={environment} stack={stack} />}
+            {stack ? (
+              <StackPartCallout environment={environment} stack={stack} />
+            ) : (
+              mayBeStackPart && <UnreadStacksCallout />
+            )}
             {isAgenticWorkflow(service) &&
               (service.schedule ? (
                 <AgenticWorkflowScheduleSection schedule={service.schedule} />
