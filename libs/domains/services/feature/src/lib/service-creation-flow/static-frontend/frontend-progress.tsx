@@ -149,7 +149,7 @@ export function FrontendProgress({
         <header className="mb-5">
           <h1 className="text-2xl font-medium leading-8 text-neutral">Deploy a frontend</h1>
         </header>
-        <div className="flex flex-col gap-3 text-sm [overflow-wrap:anywhere]">
+        <div className="flex flex-col gap-3 pb-24 text-sm [overflow-wrap:anywhere]">
           <BlueprintSection
             completed
             iconName="code-branch"
@@ -298,12 +298,12 @@ export function FrontendProgress({
               </div>
             )}
           </Section>
-          <div className="mt-3 flex justify-end border-t border-neutral pt-4">
-            <Button color="neutral" variant="outline" onClick={onExit}>
-              Go to environment <Icon iconName="arrow-right" />
-            </Button>
-          </div>
         </div>
+        <footer className="fixed bottom-0 left-1/2 z-10 w-full max-w-[620px] -translate-x-1/2 border-t border-neutral bg-background py-4">
+          <Button type="button" size="lg" className="w-full justify-center" onClick={onExit}>
+            Go to environment <Icon iconName="arrow-right" />
+          </Button>
+        </footer>
       </FunnelFlowBody>
     </FunnelFlow>
   )
