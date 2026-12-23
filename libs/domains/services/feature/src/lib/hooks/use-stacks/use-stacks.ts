@@ -18,10 +18,20 @@ export function getStacksRefetchInterval(stacks?: BlueprintStackListItem[]) {
     : false
 }
 
+function isStackListMissing(error: unknown) {
+  const { code, response } = (error ?? {}) as { code?: string; response?: { status?: number } }
+  return code === '404' || response?.status === 404
+}
+
 export function useStacks({ environmentId, enabled = true, suspense = false }: UseStacksProps) {
   const isEnabled = enabled && Boolean(environmentId)
   // An API older than stacks answers 404: any error leaves the service list ungrouped, without a toast
-  const { data = NO_STACKS } = useQuery({
+  const {
+    data = NO_STACKS,
+    error,
+    isInitialLoading,
+    isLoadingError,
+  } = useQuery({
     ...queries.services.stacks(environmentId),
     enabled: isEnabled,
     suspense,
@@ -31,7 +41,12 @@ export function useStacks({ environmentId, enabled = true, suspense = false }: U
     refetchInterval: getStacksRefetchInterval,
   })
 
-  return { data: isEnabled ? data : NO_STACKS }
+  return {
+    data: isEnabled ? data : NO_STACKS,
+    isLoading: isEnabled && isInitialLoading,
+    // Unlike a 404, a failure before the first stacks leaves unknown which services belong to one
+    isError: isEnabled && isLoadingError && !isStackListMissing(error),
+  }
 }
 
 export default useStacks
