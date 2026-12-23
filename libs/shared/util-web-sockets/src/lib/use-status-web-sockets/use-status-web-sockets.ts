@@ -55,6 +55,11 @@ export function useDeploymentStatusWebSocket({
           () => message.environment
         )
         queryClient.setQueryData(queries.environments.deploymentStages(environmentId).queryKey, () => message.stages)
+        // A stack's status isn't in the message: read it again, without restarting a read in flight
+        queryClient.invalidateQueries(
+          { queryKey: queries.services.stacks(environmentId).queryKey },
+          { cancelRefetch: false }
+        )
         for (const stage of message.stages ?? []) {
           const services = [
             ...(stage.applications ?? []),

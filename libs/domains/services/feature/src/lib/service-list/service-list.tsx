@@ -1,5 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
 import {
+  type Row,
   type RowSelectionState,
   type SortingState,
   createColumnHelper,
@@ -12,10 +13,11 @@ import {
   useReactTable,
 } from '@tanstack/react-table'
 import clsx from 'clsx'
+import { useFeatureFlagEnabled } from 'posthog-js/react'
 import { type Environment } from 'qovery-typescript-axios'
 import { type ComponentProps, Fragment, useCallback, useMemo, useState } from 'react'
 import { match } from 'ts-pattern'
-import { isEditableService } from '@qovery/domains/services/data-access'
+import { type AnyService, isEditableService } from '@qovery/domains/services/data-access'
 import {
   Badge,
   Checkbox,
@@ -34,9 +36,18 @@ import { useFrontendDeployment } from '../hooks/use-deploy-static-frontend/use-f
 import { useListDeploymentStages } from '../hooks/use-list-deployment-stages/use-list-deployment-stages'
 import { getServiceListStatus } from '../hooks/use-service-deployment-and-running-statuses/service-status-utils'
 import { useServices } from '../hooks/use-services/use-services'
+import { useStacks } from '../hooks/use-stacks/use-stacks'
 import { ServiceActions } from '../service-actions/service-actions'
 import { ServiceListActionBar } from './service-list-action-bar'
 import { ServiceLastDeploymentCell, ServiceNameCell, ServiceVersionCell } from './service-list-cells'
+import {
+  StackExpandButton,
+  StackLastOperationCell,
+  StackNameCell,
+  StackVersionCell,
+} from './service-list-stacks/service-list-stacks-cells'
+import { StackMemberRows, StackSitePanel, getStackExpandedRowIds } from './service-list-stacks/service-list-stacks-rows'
+import { type StackGroup, groupServicesByStack } from './service-list-stacks/service-list-stacks-utils'
 
 const { Table } = TablePrimitives
 
@@ -105,12 +116,23 @@ export function ServiceList({ className, containerClassName, environment, ...pro
   const projectId = environment.project.id || ''
 
   useFrontendDeployment(environmentId)
+  const isStackListEnabled = Boolean(useFeatureFlagEnabled('static-frontend'))
   const { data: services } = useServices({ environmentId, suspense: true })
+  const { data: stacks } = useStacks({ environmentId, enabled: isStackListEnabled, suspense: true })
   const { data: deploymentStages } = useListDeploymentStages({ environmentId, suspense: true })
 
   const [sorting, setSorting] = useState<SortingState>([])
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
+  const [expandedStackIds, setExpandedStackIds] = useState<ReadonlySet<string>>(new Set())
   const navigate = useNavigate()
+
+  const toggleStack = useCallback((stackId: string) => {
+    setExpandedStackIds((ids) => {
+      const next = new Set(ids)
+      if (!next.delete(stackId)) next.add(stackId)
+      return next
+    })
+  }, [])
 
   // Build map of service_id -> is_skipped for quick lookup
   const skippedServicesMap = useMemo(() => {
@@ -126,18 +148,31 @@ export function ServiceList({ className, containerClassName, environment, ...pro
   }, [deploymentStages])
 
   const serviceList = useMemo(() => services.filter(isEditableService), [services])
+  const grouped = useMemo(() => groupServicesByStack(serviceList, stacks), [serviceList, stacks])
 
   const actualServices = useMemo(() => {
-    return serviceList.map((service) => {
+    const serviceRows = grouped.services.map((service) => {
       const isSkipped = skippedServicesMap.get(service.id) || false
 
       return {
         ...service,
+        kind: 'service' as const,
         isSkipped,
         status: getServiceListStatus(service),
       }
     })
-  }, [serviceList, skippedServicesMap])
+    const stackRows = grouped.stacks.map((group) => ({
+      kind: 'stack' as const,
+      id: group.stack.id,
+      name: group.stack.name,
+      status: group.status,
+      group,
+    }))
+
+    if (stackRows.length === 0) return serviceRows
+    // Services come sorted by name: stacks take their place among them
+    return [...serviceRows, ...stackRows].sort((a, b) => a.name.localeCompare(b.name))
+  }, [grouped, skippedServicesMap])
 
   const sortedServices = useMemo(() => {
     return [...actualServices].sort((a, b) => {
@@ -190,6 +225,20 @@ export function ServiceList({ className, containerClassName, environment, ...pro
           )
         },
         cell: ({ row }) => {
+          if (row.original.kind === 'stack') {
+            const { group } = row.original
+            return (
+              <span className="absolute inset-0 flex items-center pl-3">
+                <StackExpandButton
+                  name={group.stack.name}
+                  isExpanded={expandedStackIds.has(group.stack.id)}
+                  controls={getStackExpandedRowIds(group).join(' ')}
+                  onToggle={() => toggleStack(group.stack.id)}
+                />
+              </span>
+            )
+          }
+
           const isDisabled = !row.getCanSelect()
           const checkbox = (
             <div className="h-4">
@@ -225,26 +274,46 @@ export function ServiceList({ className, containerClassName, environment, ...pro
           )
         },
       }),
-      columnHelper.accessor('name', {
+      columnHelper.accessor((row) => row.name, {
+        id: 'name',
         header: 'Service',
         enableColumnFilter: false,
         enableSorting: true,
         size: 57,
         cell: (info) => {
-          return <ServiceNameCell service={info.row.original} environment={environment} />
+          const row = info.row.original
+          return row.kind === 'stack' ? (
+            <StackNameCell group={row.group} />
+          ) : (
+            <ServiceNameCell service={row} environment={environment} />
+          )
         },
       }),
-      columnHelper.accessor('status', {
+      columnHelper.accessor((row) => row.status, {
+        id: 'status',
         header: () => null,
         enableColumnFilter: false,
         enableSorting: false,
         cell: (info) => {
-          return <StatusChip status={info.row.original.status} />
+          const row = info.row.original
+          return row.kind === 'stack' ? (
+            <StatusChip
+              status={row.status}
+              appendTooltipMessage={row.group.failedMemberLabel ? `${row.group.failedMemberLabel} failed` : undefined}
+            />
+          ) : (
+            <StatusChip status={row.status} />
+          )
         },
       }),
       columnHelper.accessor(
-        (service) => {
-          const lastDeploymentDate = service.isSkipped ? undefined : service.deploymentStatus?.last_deployment_date
+        (row) => {
+          const lastDeploymentDate =
+            row.kind === 'stack'
+              ? row.group.lastOperationAt
+              : row.isSkipped
+                ? undefined
+                : row.deploymentStatus?.last_deployment_date
           return lastDeploymentDate ? new Date(lastDeploymentDate).getTime() : 0
         },
         {
@@ -254,21 +323,24 @@ export function ServiceList({ className, containerClassName, environment, ...pro
           enableSorting: true,
           sortingFn: 'basic',
           sortDescFirst: false,
-          cell: (info) => (
-            <ServiceLastDeploymentCell
-              service={info.row.original}
-              environment={environment}
-              isSkipped={info.row.original.isSkipped}
-            />
-          ),
+          cell: (info) => {
+            const row = info.row.original
+            return row.kind === 'stack' ? (
+              <StackLastOperationCell group={row.group} />
+            ) : (
+              <ServiceLastDeploymentCell service={row} environment={environment} isSkipped={row.isSkipped} />
+            )
+          },
         }
       ),
-      columnHelper.accessor('version', {
+      columnHelper.display({
+        id: 'version',
         header: 'Target version',
         enableColumnFilter: false,
         enableSorting: false,
         cell: (info) => {
-          return <ServiceVersionCell service={info.row.original} />
+          const row = info.row.original
+          return row.kind === 'stack' ? <StackVersionCell group={row.group} /> : <ServiceVersionCell service={row} />
         },
       }),
       columnHelper.display({
@@ -277,6 +349,7 @@ export function ServiceList({ className, containerClassName, environment, ...pro
         enableColumnFilter: false,
         enableSorting: false,
         cell: (info) => {
+          if (info.row.original.kind === 'stack') return null
           return (
             <div className="flex h-full items-center" onClick={(e) => e.stopPropagation()}>
               <ServiceActions serviceId={info.row.original.id} environment={environment} />
@@ -285,7 +358,7 @@ export function ServiceList({ className, containerClassName, environment, ...pro
         },
       }),
     ]
-  }, [environment, organizationId, projectId])
+  }, [environment, expandedStackIds, toggleStack])
 
   const table = useReactTable({
     data: sortedServices,
@@ -295,7 +368,7 @@ export function ServiceList({ className, containerClassName, environment, ...pro
       rowSelection,
     },
     enableRowSelection: (row) => {
-      return !row.original.isSkipped
+      return row.original.kind === 'service' && !row.original.isSkipped
     },
     onSortingChange: setSorting,
     onRowSelectionChange: setRowSelection,
@@ -312,7 +385,9 @@ export function ServiceList({ className, containerClassName, environment, ...pro
     },
   })
 
-  const selectedRows = table.getSelectedRowModel().rows.map(({ original }) => original)
+  const selectedRows = table
+    .getSelectedRowModel()
+    .rows.flatMap(({ original }) => (original.kind === 'service' ? [original] : []))
 
   const statusFacetedUniqueValues = Array.from(table.getColumn('status')?.getFacetedUniqueValues().entries() ?? [])
 
@@ -351,7 +426,7 @@ export function ServiceList({ className, containerClassName, environment, ...pro
     )
   }, [statusFacetedUniqueValues])
 
-  if (serviceList.length === 0) {
+  if (serviceList.length === 0 && stacks.length === 0) {
     return (
       <EmptyState
         title="No service found"
@@ -378,6 +453,47 @@ export function ServiceList({ className, containerClassName, environment, ...pro
       to: '/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/overview',
       params: { organizationId, projectId, environmentId, serviceId },
     })
+  }
+
+  const renderCells = (row: Row<(typeof actualServices)[number]>) =>
+    row.getVisibleCells().map((cell, i) => (
+      <Table.Cell
+        key={cell.id}
+        className={clsx('relative flex h-full items-center border-r border-neutral last:border-r-0', {
+          'border-none p-0': i === 1 || i === 0,
+        })}
+      >
+        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+      </Table.Cell>
+    ))
+
+  const renderStackRows = (row: Row<(typeof actualServices)[number]>, group: StackGroup<AnyService>) => {
+    const isExpanded = expandedStackIds.has(group.stack.id)
+    return (
+      <Fragment key={row.id}>
+        <Table.Row
+          className={`h-[60px] w-full cursor-pointer hover:bg-surface-neutral-subtle ${tableGridLayoutClassName}`}
+          tabIndex={0}
+          onClick={() => toggleStack(group.stack.id)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && e.target === e.currentTarget) toggleStack(group.stack.id)
+          }}
+        >
+          {renderCells(row)}
+        </Table.Row>
+        {isExpanded &&
+          (group.stack.site ? (
+            <StackSitePanel group={group} environment={environment} rowClassName={tableGridLayoutClassName} />
+          ) : (
+            <StackMemberRows
+              group={group}
+              environment={environment}
+              rowClassName={tableGridLayoutClassName}
+              onNavigateToService={handleNavigateToService}
+            />
+          ))}
+      </Fragment>
+    )
   }
 
   return (
@@ -441,29 +557,24 @@ export function ServiceList({ className, containerClassName, environment, ...pro
             ))}
           </Table.Header>
           <Table.Body>
-            {table.getRowModel().rows.map((row) => (
-              <Fragment key={row.id}>
-                <Table.Row
-                  className={`h-[60px] w-full cursor-pointer hover:bg-surface-neutral-subtle ${tableGridLayoutClassName}`}
-                  tabIndex={0}
-                  onClick={() => handleNavigateToService(row.original.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleNavigateToService(row.original.id)
-                  }}
-                >
-                  {row.getVisibleCells().map((cell, i) => (
-                    <Table.Cell
-                      key={cell.id}
-                      className={clsx('relative flex h-full items-center border-r border-neutral last:border-r-0', {
-                        'border-none p-0': i === 1 || i === 0,
-                      })}
-                    >
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </Table.Cell>
-                  ))}
-                </Table.Row>
-              </Fragment>
-            ))}
+            {table.getRowModel().rows.map((row) =>
+              row.original.kind === 'stack' ? (
+                renderStackRows(row, row.original.group)
+              ) : (
+                <Fragment key={row.id}>
+                  <Table.Row
+                    className={`h-[60px] w-full cursor-pointer hover:bg-surface-neutral-subtle ${tableGridLayoutClassName}`}
+                    tabIndex={0}
+                    onClick={() => handleNavigateToService(row.original.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleNavigateToService(row.original.id)
+                    }}
+                  >
+                    {renderCells(row)}
+                  </Table.Row>
+                </Fragment>
+              )
+            )}
           </Table.Body>
         </Table.Root>
         <ServiceListActionBar
