@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { type BlueprintStackListItem } from 'qovery-typescript-axios'
+import { type AnyService, isBlueprintService } from '@qovery/domains/services/data-access'
 import { queries } from '@qovery/state/util-queries'
 
 export interface UseStacksProps {
@@ -16,6 +17,11 @@ export function getStacksRefetchInterval(stacks?: BlueprintStackListItem[]) {
   return stacks?.some(({ latest_deployment }) => latest_deployment?.status === 'DEPLOYING')
     ? DEPLOYING_STACKS_REFETCH_INTERVAL
     : false
+}
+
+// While the stacks can't be read, any blueprint service may be one of their parts
+export function mayBeInUnreadStack(service: AnyService, isStackListFailed: boolean) {
+  return isStackListFailed && isBlueprintService(service)
 }
 
 function isStackListMissing(error: unknown) {

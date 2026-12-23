@@ -12,6 +12,7 @@ jest.mock('posthog-js/react', () => ({
 }))
 
 jest.mock('../use-stacks/use-stacks', () => ({
+  ...jest.requireActual('../use-stacks/use-stacks'),
   useStacks: (props: { enabled: boolean }) => mockUseStacks(props),
 }))
 
