@@ -86,9 +86,8 @@ interface VariableFieldsProps {
 export function StaticFrontendVariablesAccordion({
   variables,
   onVariablesChange,
-  onExpand,
   disabled,
-}: VariableFieldsProps & { onExpand: () => void; disabled: boolean }) {
+}: VariableFieldsProps & { disabled: boolean }) {
   const [pending, setPending] = useState<VariableData[] | null>(null)
   const [error, setError] = useState('')
   const reader = useRef<FileReader | null>(null)
@@ -101,7 +100,6 @@ export function StaticFrontendVariablesAccordion({
       reader.current?.abort()
       setPending(null)
       setError('')
-      onExpand()
       const file = files[0]
       if (rejected.length || files.length !== 1 || !/^\.env(?:\.[\w.-]+)?$/i.test(file.name)) {
         setError('Choose one .env file, such as .env or .env.local.')
@@ -123,27 +121,23 @@ export function StaticFrontendVariablesAccordion({
   })
   return (
     <Accordion.Item
-      {...getRootProps()}
       value="variables"
-      className="relative mt-0 border-t border-neutral last:rounded-b-xl data-[state=open]:bg-surface-neutral-subtle"
+      className="mt-0 border-t border-neutral last:rounded-b-xl data-[state=open]:bg-surface-neutral-subtle"
     >
       <input {...getInputProps({ 'aria-label': 'Choose .env file' })} />
-      {isDragActive && (
-        <div
-          role="status"
-          className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border border-dashed border-brand bg-surface-neutral text-sm font-medium text-neutral"
-        >
-          Drop your .env file here
-        </div>
-      )}
       <h3>
         <Accordion.Trigger
           aria-label="Environment variables"
           className="w-full cursor-pointer gap-2 bg-transparent px-4 font-medium text-neutral focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-brand-strong"
           iconClassName="text-xs"
         >
-          Environment variables
-          {variables.length > 0 && (
+          <span className="shrink-0">Environment variables</span>
+          {error && (
+            <span role="alert" className="ml-auto text-right text-xs font-normal text-negative">
+              {error}
+            </span>
+          )}
+          {!error && variables.length > 0 && (
             <span className="ml-auto truncate text-xs font-normal text-neutral-subtle">
               {variables.length} {variables.length === 1 ? 'variable' : 'variables'}
             </span>
@@ -151,11 +145,6 @@ export function StaticFrontendVariablesAccordion({
         </Accordion.Trigger>
       </h3>
       <Accordion.Content className="-mx-px rounded-t-lg border-x border-t border-neutral bg-surface-neutral">
-        {error && (
-          <p role="alert" className="px-4 py-3 text-sm text-negative">
-            {error}
-          </p>
-        )}
         {pending ? (
           <div className="flex flex-wrap items-center gap-2 p-4 text-sm text-neutral">
             <p className="mr-auto">
@@ -177,14 +166,24 @@ export function StaticFrontendVariablesAccordion({
             </Button>
           </div>
         ) : (
-          <StaticFrontendVariablesFields
-            variables={variables}
-            onVariablesChange={(next) => {
-              setError('')
-              onVariablesChange(next)
-            }}
-            chooseFile={open}
-          />
+          <div {...(variables.length === 0 ? getRootProps() : {})} className="relative">
+            {!variables.length && isDragActive && (
+              <div
+                role="status"
+                className="pointer-events-none absolute inset-1 z-10 flex items-center justify-center rounded-b-lg rounded-t border border-dashed border-brand bg-surface-neutral text-sm font-medium text-neutral"
+              >
+                Drop your .env file here
+              </div>
+            )}
+            <StaticFrontendVariablesFields
+              variables={variables}
+              onVariablesChange={(next) => {
+                setError('')
+                onVariablesChange(next)
+              }}
+              chooseFile={open}
+            />
+          </div>
         )}
       </Accordion.Content>
     </Accordion.Item>

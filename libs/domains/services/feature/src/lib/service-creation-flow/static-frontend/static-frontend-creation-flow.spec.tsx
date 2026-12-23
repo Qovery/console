@@ -160,20 +160,39 @@ describe('StaticFrontendCreationFlow', () => {
     expect(screen.getByRole('button', { name: 'Deploy' })).toBeDisabled()
   })
 
-  it('opens the collapsed section on .env drop and masks imported secrets', async () => {
+  it('limits .env drops to the empty state and masks imported secrets', async () => {
     const { user } = await setup()
     const trigger = screen.getByRole('button', { name: 'Environment variables' })
     const file = new File(['PUBLIC_URL=https://example.com\nAPI_TOKEN=fake-secret'], '.env', { type: 'text/plain' })
-    // userEvent.upload targets file inputs and cannot simulate a native file drop on the accordion.
+    await user.click(trigger)
+    const empty = screen.getByText('No environment variables added yet')
+    // userEvent.upload targets file inputs and cannot simulate native drag and drop.
     const drop = Object.assign(new Event('drop', { bubbles: true, cancelable: true }), {
       dataTransfer: { types: ['Files'], files: [file] },
     })
+    const enter = () =>
+      Object.assign(new Event('dragenter', { bubbles: true, cancelable: true }), {
+        dataTransfer: drop.dataTransfer,
+      })
     await act(async () => {
-      trigger.dispatchEvent(drop)
+      trigger.dispatchEvent(enter())
+    })
+    expect(screen.queryByText('Drop your .env file here')).not.toBeInTheDocument()
+    await act(async () => {
+      empty.dispatchEvent(enter())
+    })
+    expect(await screen.findByText('Drop your .env file here')).toBeVisible()
+    expect(trigger).toBeVisible()
+    await act(async () => {
+      empty.dispatchEvent(drop)
     })
     await user.click(await screen.findByRole('button', { name: 'Import variables' }))
     expect(trigger).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText('API_TOKEN')).toBeVisible()
+    await act(async () => {
+      screen.getByText('API_TOKEN').dispatchEvent(enter())
+    })
+    expect(screen.queryByText('Drop your .env file here')).not.toBeInTheDocument()
     expect(screen.getByText('https://example.com')).toBeVisible()
     expect(screen.queryByText('fake-secret')).not.toBeInTheDocument()
     expect(mutations.createProjectBuild).not.toHaveBeenCalled()
@@ -247,6 +266,7 @@ describe('StaticFrontendCreationFlow', () => {
     const input = screen.getByLabelText('Choose .env file')
     await user.upload(input, new File(['X=1'], 'other.txt'))
     expect(await screen.findByRole('alert')).toHaveTextContent('Choose one .env file')
+    expect(screen.getByRole('button', { name: 'Environment variables' })).toContainElement(screen.getByRole('alert'))
     await user.upload(input, new File(['X=1'], '.env.local'))
     await user.click(await screen.findByRole('button', { name: 'Cancel' }))
     expect(screen.getByText('No environment variables added yet')).toBeVisible()

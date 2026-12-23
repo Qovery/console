@@ -374,11 +374,6 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
                       variables={variables}
                       onVariablesChange={setVariables}
                       disabled={isDeploying}
-                      onExpand={() =>
-                        setOpenSections((current) =>
-                          current.includes('variables') ? current : [...current, 'variables']
-                        )
-                      }
                     />
                   </Accordion.Root>
                 </>
