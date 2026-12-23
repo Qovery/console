@@ -27,3 +27,25 @@ it('uses the final Nginx document root, not a build directory from an earlier st
   expect(detectNginxOutput(file + '\nFROM node')).toBeUndefined()
   expect(detectNginxOutput('FROM nginx\nCOPY app /var/www')).toBeUndefined()
 })
+
+it('recognizes a platform-qualified Nginx stage', () => {
+  const file = 'FROM --platform=$TARGETPLATFORM nginx:alpine AS runtime\nCOPY dist /usr/share/nginx/html'
+  expect(detectNginxOutput(file)).toBe('/usr/share/nginx/html')
+  expect(detectNginxOutput(file.replace('nginx:alpine', 'node:alpine'))).toBeUndefined()
+})
+
+it('checks the destination of a multi-source COPY within a single instruction', () => {
+  const file = 'FROM nginx\nCOPY --from=builder /app/dist /app/public /usr/share/nginx/html/'
+  expect(detectNginxOutput(file)).toBe('/usr/share/nginx/html')
+  expect(detectNginxOutput(file + ' /var/www/')).toBeUndefined()
+  expect(detectNginxOutput('FROM nginx\nCOPY dist /var/www\nWORKDIR /usr/share/nginx/html')).toBeUndefined()
+})
+
+it('reads the last path in a JSON COPY instruction as the destination', () => {
+  const file = 'FROM nginx\nCOPY --from=builder ["/app/site files", "/app/public", "/usr/share/nginx/html/"]'
+  expect(detectNginxOutput(file)).toBe('/usr/share/nginx/html')
+  expect(detectNginxOutput('FROM nginx\nCOPY ["dist","/usr/share/nginx/html"]')).toBe('/usr/share/nginx/html')
+  expect(detectNginxOutput('FROM nginx\nCOPY ["/usr/share/nginx/html", "/var/www"]')).toBeUndefined()
+  expect(detectNginxOutput('FROM nginx\nCOPY ["/usr/share/nginx/html"]')).toBeUndefined()
+  expect(detectNginxOutput('FROM nginx\nCOPY [bad, "/usr/share/nginx/html"]')).toBeUndefined()
+})

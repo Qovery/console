@@ -1,6 +1,7 @@
 import { useParams } from '@tanstack/react-router'
 import { type EnvironmentLogs } from 'qovery-typescript-axios'
 import { useState } from 'react'
+import { LogsType } from '@qovery/shared/enums'
 import { QOVERY_WS } from '@qovery/shared/util-node-env'
 import { useReactQueryWsSubscription } from '@qovery/state/util-queries'
 
@@ -13,6 +14,7 @@ interface FrontendLogsOptions {
 }
 
 export interface FrontendLine {
+  id: string
   timestamp: string
   text: string
   error: boolean
@@ -21,9 +23,9 @@ export interface FrontendLine {
 const limit = 500
 function append(previous: FrontendLine[], lines: FrontendLine[]) {
   if (!lines.length) return previous
-  const byTime = new Map(previous.map((line) => [line.timestamp, line]))
-  for (const line of lines.slice(-limit)) byTime.set(line.timestamp, line)
-  return Array.from(byTime.values())
+  const byId = new Map(previous.map((line) => [line.id, line]))
+  for (const line of lines.slice(-limit)) byId.set(line.id, line)
+  return Array.from(byId.values())
     .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
     .slice(-limit)
 }
@@ -71,7 +73,10 @@ export function useFrontendLogs({ clusterId, environmentId, executionId, publish
         // eslint-disable-next-line no-control-regex
         const text = message.replace(/\u001b\[[\d;]*m/g, '').trimEnd()
         const target = publishing ? publish : build
-        target.push({ text, timestamp: log.timestamp, error: log.type === 'ERROR' || Boolean(log.error) })
+        const error = log.type === LogsType.ERROR || Boolean(log.error)
+        // The stream replays lines on reconnect and several messages can share a timestamp.
+        const id = JSON.stringify([run, log.timestamp, stage?.step, log.details.step_name, log.type, error, text])
+        target.push({ id, text, timestamp: log.timestamp, error })
       }
       if (built || build.length || publish.length)
         setLines((previous) => ({

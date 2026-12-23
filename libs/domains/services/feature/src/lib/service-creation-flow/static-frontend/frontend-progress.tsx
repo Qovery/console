@@ -332,7 +332,7 @@ function LogOutput({ label, lines, empty }: { label: string; lines: FrontendLine
         <span className="text-neutral-subtle">{empty}</span>
       ) : (
         lines.map((line) => (
-          <div key={line.timestamp} className="flex items-start gap-3">
+          <div key={line.id} className="flex items-start gap-3">
             <time dateTime={line.timestamp} className="shrink-0 text-neutral-subtle">
               {line.timestamp.slice(11, 19)}
             </time>

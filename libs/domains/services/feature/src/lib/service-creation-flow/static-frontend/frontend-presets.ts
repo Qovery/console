@@ -117,7 +117,19 @@ export function publicManifestUrl(repository: string, branch: string, root: stri
 export function detectNginxOutput(dockerfile: string) {
   const stages = dockerfile.split(/^\s*FROM\s+/im)
   const finalStage = stages.at(-1)
-  if (stages.length < 2 || !finalStage || !/^nginx(?:[:@]\S+)?(?:\s|$)/i.test(finalStage)) return
-  if (/^\s*COPY\s+(?:--\S+\s+)*\S+\s+\/usr\/share\/nginx\/html\/?\s*$/im.test(finalStage))
-    return '/usr/share/nginx/html'
+  if (stages.length < 2 || !finalStage || !/^(?:--platform=\S+[ \t]+)?nginx(?:[:@]\S+)?(?:\s|$)/i.test(finalStage))
+    return
+
+  for (const [, args] of finalStage.matchAll(/^[ \t]*COPY[ \t]+(?:--\S+[ \t]+)*(.+)$/gim)) {
+    const paths = args.trim()
+    try {
+      const entries: unknown = paths.startsWith('[') ? JSON.parse(paths) : paths.split(/\s+/)
+      if (!Array.isArray(entries) || entries.length < 2 || !entries.every((entry) => typeof entry === 'string'))
+        continue
+      if (/^\/usr\/share\/nginx\/html\/?$/.test(entries.at(-1))) return '/usr/share/nginx/html'
+    } catch {
+      // Ignore malformed JSON and check the next COPY instruction.
+      continue
+    }
+  }
 }

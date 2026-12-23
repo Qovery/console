@@ -25,6 +25,12 @@ export function useFrontendDeployment(environmentId: string) {
     enabled: Boolean(pending),
     refetchInterval: 5000,
     staleTime: 0,
+    onError() {
+      const current = client.getQueryData<BlueprintCreationResponse | null>(key)
+      if (!pending || current?.id !== pending.id || current.deployment_id !== pending.deployment_id) return
+      client.setQueryData(key, null)
+      toast('warning', 'Frontend deployment status unavailable', 'The deployment may still be running.')
+    },
     onSuccess(stack) {
       const deployment = stack.latest_deployment
       if (!pending || !deployment) return

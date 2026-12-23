@@ -105,7 +105,7 @@ describe('StaticFrontendCreationFlow', () => {
     jest.restoreAllMocks()
   })
 
-  async function setup() {
+  async function setup(selectOther = true) {
     const onExit = jest.fn()
     const { userEvent: user } = renderWithProviders(<StaticFrontendCreationFlow onExit={onExit} />)
     await user.click(screen.getByRole('button', { name: 'Pick acme/portfolio' }))
@@ -114,6 +114,10 @@ describe('StaticFrontendCreationFlow', () => {
     await user.click(next)
     const deploy = screen.getByRole('button', { name: 'Deploy' })
     const folder = screen.getByLabelText('Output directory')
+    if (selectOther) {
+      await user.click(screen.getByText('Choose a framework'))
+      await user.click(await screen.findByText('Other'))
+    }
     return { user, folder, deploy, onExit }
   }
 
@@ -123,7 +127,7 @@ describe('StaticFrontendCreationFlow', () => {
       .fn()
       .mockResolvedValueOnce({ ok: true, text: async () => JSON.stringify({ devDependencies: { vite: '6' } }) })
       .mockResolvedValueOnce({ ok: true, text: async () => 'FROM nginx:alpine\nCOPY dist /usr/share/nginx/html' })
-    const { user, folder, deploy } = await setup()
+    const { user, folder, deploy } = await setup(false)
     expect(await screen.findByText('Vite')).toBeInTheDocument()
     expect(folder).toHaveValue('/usr/share/nginx/html')
     expect(deploy).toBeEnabled()
@@ -144,9 +148,14 @@ describe('StaticFrontendCreationFlow', () => {
   it.each([true, undefined])('does not request public files when is_private is %s', async (visibility) => {
     mockVisibility.mockReturnValue(visibility)
     globalThis.fetch = jest.fn()
-    const { folder } = await setup()
+    const { folder, user, deploy } = await setup(false)
     expect(folder).toHaveValue('')
     expect(globalThis.fetch).not.toHaveBeenCalled()
+    await user.type(folder, '/dist')
+    expect(deploy).toBeDisabled()
+    await user.click(screen.getByText('Choose a framework'))
+    await user.click(await screen.findByText('Other'))
+    expect(deploy).toBeEnabled()
   })
 
   it('keeps the form open after acceptance until the user leaves', async () => {
@@ -191,7 +200,7 @@ describe('StaticFrontendCreationFlow', () => {
     await user.click(deploy)
     await screen.findByRole('region', { name: 'Build logs' })
     const line = (step: string, safe_message: string, id = 'publisher', execution_id = 'env-1-45-1798039305') => ({
-      type: 'INFO',
+      type: 'info',
       timestamp: '2026-12-23T12:05:07Z',
       details: { transmitter: { type: 'Publisher', id }, execution_id, stage: { step } },
       message: { safe_message, full_details: 'private details' },
@@ -202,10 +211,13 @@ describe('StaticFrontendCreationFlow', () => {
       })
     send(
       line('Build', 'vite build'),
+      { ...line('Build', 'Missing module'), type: 'error' },
+      line('Build', 'vite build'),
       line('Build', 'wrong service', 'other'),
       line('Build', 'wrong run', 'publisher', 'env-1-456')
     )
     expect(screen.getByText('vite build')).toBeInTheDocument()
+    expect(screen.getByText('Missing module')).toHaveClass('text-negative')
     expect(screen.queryByText(/wrong|private details/)).not.toBeInTheDocument()
     send(line('Deploy', 'Uploading assets'))
     expect(screen.getByText('Uploading assets')).toBeInTheDocument()

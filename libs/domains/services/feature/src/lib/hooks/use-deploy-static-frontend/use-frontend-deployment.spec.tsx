@@ -62,3 +62,24 @@ it('ignores a newer deployment', async () => {
   await waitFor(() => expect(client.getQueryData(frontendDeploymentKey('env'))).toBeNull())
   expect(toast).not.toHaveBeenCalled()
 })
+
+it('stops tracking and warns when deployment status cannot be read', async () => {
+  mockStack.mockRejectedValueOnce(new Error('Unavailable'))
+  const client = setup('DEPLOYING')
+  await waitFor(() => expect(client.getQueryData(frontendDeploymentKey('env'))).toBeNull())
+  expect(toast).toHaveBeenCalledWith(
+    'warning',
+    'Frontend deployment status unavailable',
+    'The deployment may still be running.'
+  )
+})
+
+it('preserves a newer deployment when the previous status request fails', async () => {
+  mockStack.mockRejectedValueOnce(new Error('Unavailable'))
+  const client = setup('DEPLOYING')
+  const newer = { id: 'stack', deployment_id: 'next' }
+  client.setQueryData(frontendDeploymentKey('env'), newer)
+  await waitFor(() => expect(client.getQueryState(['blueprint', 'stack'])?.status).toBe('error'))
+  expect(client.getQueryData(frontendDeploymentKey('env'))).toEqual(newer)
+  expect(toast).not.toHaveBeenCalled()
+})

@@ -133,6 +133,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
   const canDeploy =
     supported &&
     isRepositoryReady &&
+    Boolean(framework) &&
     !reservedName &&
     validBucketName(name) &&
     validBucketName(bucketName) &&
@@ -249,7 +250,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
                     <InputSelect
                       label="Framework"
                       value={framework?.id}
-                      placeholder="Choose a framework (optional)"
+                      placeholder="Choose a framework"
                       options={STATIC_FRONTEND_FRAMEWORKS.map(({ id, name, icon }) => ({
                         value: id,
                         label: name,
@@ -325,6 +326,11 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
                   <p className="my-3 text-sm text-neutral-subtle">Available during the build only.</p>
                   <StaticFrontendVariablesFields variables={variables} onVariablesChange={setVariables} />
                 </details>
+                {variables.some((variable) => variable.isSecret) && (
+                  <p role="note" className="text-sm text-neutral-subtle">
+                    Keep secrets out of build logs, image layers and published files.
+                  </p>
+                )}
               </>
             )}
             {Boolean(deployError) && (
