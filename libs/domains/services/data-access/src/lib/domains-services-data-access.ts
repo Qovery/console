@@ -21,6 +21,7 @@ import {
   type BlueprintCreateRequest,
   BlueprintMainCallsApi,
   type BlueprintUpdateRequest,
+  type BuildEditRequest,
   type CleanFailedJobsRequest,
   ContainerActionsApi,
   type ContainerAdvancedSettings,
@@ -1264,6 +1265,9 @@ export const mutations = {
   async createProjectBuild(projectId: string, payload: ServiceRequest) {
     const response = await serviceMainCallsApi.createService(projectId, payload)
     return response.data
+  },
+  async editProjectBuild(buildId: string, payload: BuildEditRequest) {
+    await serviceMainCallsApi.editService(buildId, payload)
   },
   async deleteProjectBuild(buildId: string) {
     await serviceMainCallsApi.deleteService(buildId)

@@ -2,8 +2,14 @@ import { act } from '@testing-library/react'
 import { BlueprintMainCallsApi, EnvironmentDeploymentHistoryApi, VariableMainCallsApi } from 'qovery-typescript-axios'
 import { useFormContext } from 'react-hook-form'
 import { mutations } from '@qovery/domains/services/data-access'
+import { mutations as variableMutations } from '@qovery/domains/variables/data-access'
 import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { StaticFrontendCreationFlow } from './static-frontend-creation-flow'
+
+jest.mock('@qovery/shared/util-hooks', () => ({
+  ...jest.requireActual('@qovery/shared/util-hooks'),
+  useDebounce: (value: string | undefined) => value,
+}))
 
 const mockSocket = jest.fn()
 jest.mock('@qovery/state/util-queries', () => ({
@@ -109,17 +115,109 @@ describe('StaticFrontendCreationFlow', () => {
     const onExit = jest.fn()
     const { userEvent: user } = renderWithProviders(<StaticFrontendCreationFlow onExit={onExit} />)
     await user.click(screen.getByRole('button', { name: 'Pick acme/portfolio' }))
-    const next = screen.getByRole('button', { name: /Continue/ })
-    await waitFor(() => expect(next).toBeEnabled())
-    await user.click(next)
     const deploy = screen.getByRole('button', { name: 'Deploy' })
-    const folder = screen.getByLabelText('Output directory')
+    const folder = await screen.findByLabelText('Output directory')
     if (selectOther) {
       await user.click(screen.getByText('Choose a framework'))
       await user.click(await screen.findByText('Other'))
     }
     return { user, folder, deploy, onExit }
   }
+
+  it('opens build settings only once the repository is ready and keeps optional panels collapsed', async () => {
+    const { userEvent: user } = renderWithProviders(<StaticFrontendCreationFlow onExit={jest.fn()} />)
+    expect(screen.getByRole('heading', { name: 'Repository' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Build settings' })).toBeVisible()
+    expect(screen.queryByLabelText('Output directory')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Hosting' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Environment variables' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Pick acme/portfolio' }))
+    await screen.findByLabelText('Output directory')
+    for (const name of ['Build & Output settings', 'Hosting S3 · portfolio', 'Environment variables']) {
+      expect(screen.getByRole('heading', { name, level: 3 })).toBeVisible()
+    }
+    expect(screen.getByLabelText('Dockerfile path')).toBeVisible()
+    const hosting = screen.getByRole('button', { name: 'Hosting' })
+    const variables = screen.getByRole('button', { name: 'Environment variables' })
+    expect(hosting).toHaveAttribute('aria-expanded', 'false')
+    expect(variables).toHaveAttribute('aria-expanded', 'false')
+    await user.click(hosting)
+    await user.clear(screen.getByLabelText('S3 bucket prefix'))
+    await user.type(screen.getByLabelText('S3 bucket prefix'), 'qovery-site')
+    await user.click(variables)
+    expect(screen.getByLabelText('S3 bucket prefix')).toBeVisible()
+    await user.click(hosting)
+    expect(hosting).toHaveTextContent('qovery-site')
+    await user.click(hosting)
+    expect(screen.getByLabelText('S3 bucket prefix')).toHaveValue('qovery-site')
+    expect(screen.getByRole('button', { name: 'Add variable' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Deploy' })).toBeDisabled()
+  })
+
+  it('opens the collapsed section on .env drop and masks imported secrets', async () => {
+    const { user } = await setup()
+    const trigger = screen.getByRole('button', { name: 'Environment variables' })
+    const file = new File(['PUBLIC_URL=https://example.com\nAPI_TOKEN=fake-secret'], '.env', { type: 'text/plain' })
+    // userEvent.upload targets file inputs and cannot simulate a native file drop on the accordion.
+    const drop = Object.assign(new Event('drop', { bubbles: true, cancelable: true }), {
+      dataTransfer: { types: ['Files'], files: [file] },
+    })
+    await act(async () => {
+      trigger.dispatchEvent(drop)
+    })
+    await user.click(await screen.findByRole('button', { name: 'Import variables' }))
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('API_TOKEN')).toBeVisible()
+    expect(screen.getByText('https://example.com')).toBeVisible()
+    expect(screen.queryByText('fake-secret')).not.toBeInTheDocument()
+    expect(mutations.createProjectBuild).not.toHaveBeenCalled()
+  })
+
+  it('lets users override secret detection independently for each imported variable', async () => {
+    const createVariable = jest
+      .spyOn(variableMutations, 'createVariable')
+      .mockResolvedValue({ id: 'var' } as Awaited<ReturnType<typeof variableMutations.createVariable>>)
+    const { user, folder, deploy } = await setup()
+    await user.click(screen.getByRole('button', { name: 'Environment variables' }))
+    const file = new File(['PUBLIC_KEY=public-value\nCONFIG=private-value'], '.env', { type: 'text/plain' })
+    await user.upload(screen.getByLabelText('Choose .env file'), file)
+    await user.click(await screen.findByRole('button', { name: 'Import variables' }))
+    const key = screen.getByRole('switch', { name: 'Secret for PUBLIC_KEY' })
+    const config = screen.getByRole('switch', { name: 'Secret for CONFIG' })
+    expect(key).toBeChecked()
+    expect(config).not.toBeChecked()
+    await user.hover(config)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Is secret')
+    await user.click(config)
+    expect(config).toBeChecked()
+    expect(screen.queryByText('private-value')).not.toBeInTheDocument()
+    await user.click(key)
+    expect(key).not.toBeChecked()
+    expect(screen.getByText('public-value')).toBeVisible()
+    expect(config).toBeChecked()
+    expect(mutations.createProjectBuild).not.toHaveBeenCalled()
+    await user.type(folder, '/dist')
+    await user.click(deploy)
+    await waitFor(() => expect(createVariable).toHaveBeenCalledTimes(2))
+    expect(createVariable).toHaveBeenCalledWith({
+      variableRequest: expect.objectContaining({ key: 'CONFIG', is_secret: true }),
+    })
+    expect(createVariable).toHaveBeenCalledWith({
+      variableRequest: expect.objectContaining({ key: 'PUBLIC_KEY', is_secret: false }),
+    })
+  })
+
+  it('rejects invalid files and allows canceling an import', async () => {
+    const { user } = await setup()
+    await user.click(screen.getByRole('button', { name: 'Environment variables' }))
+    const input = screen.getByLabelText('Choose .env file')
+    await user.upload(input, new File(['X=1'], 'other.txt'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Choose one .env file')
+    await user.upload(input, new File(['X=1'], '.env.local'))
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }))
+    expect(screen.getByText('No environment variables added yet')).toBeVisible()
+  })
 
   it('detects a public repository selected through a Git account and keeps a custom output', async () => {
     mockVisibility.mockReturnValue(false)
@@ -165,9 +263,8 @@ describe('StaticFrontendCreationFlow', () => {
     expect(deploy).toBeDisabled()
     await user.clear(folder)
     await user.type(folder, '/app/dist')
-    await user.click(screen.getByText(/Build variables/, { selector: 'summary' }))
-    expect(screen.getByText('Available during the build only.')).toBeInTheDocument()
-    await user.click(screen.getByText('Advanced settings'))
+    await user.click(screen.getByRole('button', { name: 'Environment variables' }))
+    expect(screen.getByRole('button', { name: 'Paste .env' })).toBeVisible()
     const path = screen.getByLabelText('Dockerfile path')
     await user.clear(path)
     expect(deploy).toBeDisabled()
@@ -239,6 +336,54 @@ describe('StaticFrontendCreationFlow', () => {
     expect(await screen.findByText(message)).toBeInTheDocument()
     await waitFor(() => expect(Boolean(screen.queryByRole('button', { name: /Open site/ }))).toBe(link))
   })
+  it('edits the failed Build and retries the same stack with a missing variable', async () => {
+    mockDeployment('FAILED')
+    jest.spyOn(mutations, 'editProjectBuild').mockResolvedValue(undefined)
+    jest
+      .spyOn(variableMutations, 'createVariable')
+      .mockResolvedValue({ id: 'var' } as Awaited<ReturnType<typeof variableMutations.createVariable>>)
+    jest.spyOn(mutations, 'deployBlueprint').mockResolvedValue({ deployment_id: 'retry', execution_id: 'run2' })
+    const { user, folder, deploy } = await setup()
+    await user.type(folder, '/dist')
+    await user.click(deploy)
+    await screen.findByText('Deployment failed')
+    expect(screen.getByText('Set up hosting').closest('button')).toBeNull()
+    expect(screen.queryByText(/Hosting is ready|View setup logs/)).not.toBeInTheDocument()
+    expect(screen.getByText('Skipped')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Build settings/ }))
+    expect(screen.getByLabelText('Output directory')).toHaveValue('/dist')
+    expect(screen.getByLabelText('Name')).toBeDisabled()
+    expect(screen.getByText('No environment variables added yet')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Paste .env' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Add secret' }))
+    await user.type(await screen.findByLabelText('Variable'), 'BUILD_TOKEN')
+    await user.type(screen.getByLabelText('Value'), 'test-value')
+    await user.click(screen.getByRole('button', { name: /confirm/i }))
+    await screen.findByText('BUILD_TOKEN')
+    expect(screen.queryByText('No environment variables added yet')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Redeploy' }))
+    await waitFor(() => expect(mutations.deployBlueprint).toHaveBeenCalledWith({ blueprintId: 'stack' }))
+    expect(variableMutations.createVariable).toHaveBeenCalledWith({
+      variableRequest: expect.objectContaining({
+        key: 'BUILD_TOKEN',
+        value: 'test-value',
+        is_secret: true,
+        variable_scope: 'BUILD',
+        variable_parent_id: 'build',
+      }),
+    })
+    expect(mutations.createProjectBuild).toHaveBeenCalledTimes(1)
+    expect(mutations.createBlueprintDeployment).toHaveBeenCalledTimes(1)
+  })
+  it('lets the user reopen the repository after a failure', async () => {
+    mockDeployment('FAILED')
+    const { user, folder, deploy } = await setup()
+    await user.type(folder, '/dist')
+    await user.click(deploy)
+    await user.click(await screen.findByRole('button', { name: /Repository/ }))
+    expect(screen.getByRole('button', { name: 'Pick acme/portfolio' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Output directory')).toHaveValue('/dist')
+  })
   it('keeps the form open if the stack request is rejected', async () => {
     jest
       .mocked(mutations.createBlueprintDeployment)
@@ -247,7 +392,9 @@ describe('StaticFrontendCreationFlow', () => {
     const { user, folder, deploy, onExit } = await setup()
     await user.type(folder, '/dist')
     await user.click(deploy)
-    expect(await screen.findByText('Invalid stack')).toBeInTheDocument()
+    await waitFor(() => expect(mutations.deleteProjectBuild).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(deploy).toBeEnabled())
+    expect(screen.queryByText('Invalid stack')).not.toBeInTheDocument()
     expect(onExit).not.toHaveBeenCalled()
     expect(folder).toHaveValue('/dist')
   })
@@ -256,7 +403,10 @@ describe('StaticFrontendCreationFlow', () => {
     const { user, folder, deploy, onExit } = await setup()
     await user.type(folder, '/dist')
     await user.click(deploy)
-    expect(await screen.findByText('Missing Dockerfile')).toBeInTheDocument()
+    await waitFor(() => expect(mutations.createProjectBuild).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(deploy).toBeEnabled())
+    expect(screen.queryByText('Deployment issue')).not.toBeInTheDocument()
+    expect(screen.queryByText('Missing Dockerfile')).not.toBeInTheDocument()
     expect(onExit).not.toHaveBeenCalled()
     expect(folder).toHaveValue('/dist')
   })

@@ -1,12 +1,23 @@
 import { mutations } from '@qovery/domains/services/data-access'
 import { mutations as variableMutations } from '@qovery/domains/variables/data-access'
+import { queries } from '@qovery/state/util-queries'
 import { deployStaticFrontend } from './use-deploy-static-frontend'
 
 jest.mock('@qovery/domains/services/data-access', () => ({
-  mutations: { createProjectBuild: jest.fn(), deleteProjectBuild: jest.fn(), createBlueprintDeployment: jest.fn() },
+  mutations: {
+    editProjectBuild: jest.fn(),
+    deployBlueprint: jest.fn(),
+    createProjectBuild: jest.fn(),
+    deleteProjectBuild: jest.fn(),
+    createBlueprintDeployment: jest.fn(),
+  },
 }))
-jest.mock('@qovery/domains/variables/data-access', () => ({ mutations: { createVariable: jest.fn() } }))
-jest.mock('@qovery/state/util-queries', () => ({ queries: {} }))
+jest.mock('@qovery/domains/variables/data-access', () => ({
+  mutations: { editVariable: jest.fn(), deleteVariable: jest.fn(), createVariable: jest.fn() },
+}))
+jest.mock('@qovery/state/util-queries', () => ({
+  queries: { services: { blueprint: jest.fn() }, variables: { list: jest.fn() } },
+}))
 const request = {
   projectId: 'p',
   clusterId: 'c',
@@ -87,4 +98,62 @@ it('keeps the stack name independent of the AWS bucket prefix', async () => {
       }),
     })
   )
+})
+
+describe('failed frontend retries', () => {
+  const retry = {
+    created: {
+      id: 'stack',
+      environment_id: 'env',
+      deployment_id: 'first',
+      execution_id: 'run',
+      tag: 'tag',
+      catalog_url: 'url',
+    },
+    name: 'portfolio',
+    bucketName: 'portfolio',
+    siteFolder: '/app/dist',
+    buildId: 'build',
+    variableKeys: ['TOKEN', 'OLD'],
+  }
+  beforeEach(() => {
+    jest.mocked(queries.services.blueprint).mockReturnValue({
+      queryFn: async () => ({ latest_deployment: { id: 'first', status: 'FAILED' } }),
+    } as unknown as ReturnType<typeof queries.services.blueprint>)
+    jest.mocked(queries.variables.list).mockReturnValue({
+      queryFn: async () => [
+        { scope: 'PROJECT', key: 'KEEP', id: 'env-var' },
+        { scope: 'BUILD', key: 'TOKEN', id: 'token', is_secret: true },
+        { scope: 'BUILD', key: 'OLD', id: 'old', is_secret: false },
+      ],
+    } as unknown as ReturnType<typeof queries.variables.list>)
+  })
+  it('updates existing secrets, removes omitted Build variables and leaves inherited values alone', async () => {
+    jest.mocked(mutations.deployBlueprint).mockResolvedValue({ deployment_id: 'second', execution_id: 'run2' })
+    const next = await deployStaticFrontend({ ...request, retry })
+    expect(next).toMatchObject({ id: 'stack', deployment_id: 'second', buildId: 'build' })
+    expect(variableMutations.editVariable).toHaveBeenCalledWith({
+      variableId: 'token',
+      variableEditRequest: { key: 'TOKEN', value: 'secret' },
+    })
+    expect(variableMutations.deleteVariable).toHaveBeenCalledTimes(1)
+    expect(variableMutations.deleteVariable).toHaveBeenCalledWith({ variableId: 'old' })
+    expect(mutations.editProjectBuild).toHaveBeenCalledWith('build', {
+      kind: 'BUILD',
+      name: 'portfolio',
+      git_repository: request.git,
+    })
+    expect(mutations.createProjectBuild).not.toHaveBeenCalled()
+  })
+  it('does not edit a replaced deployment or unexpected variables', async () => {
+    await expect(
+      deployStaticFrontend({ ...request, retry: { ...retry, created: { ...retry.created, deployment_id: 'older' } } })
+    ).rejects.toThrow('deployment has changed')
+    await expect(deployStaticFrontend({ ...request, retry: { ...retry, variableKeys: [] } })).rejects.toThrow(
+      'outside this form'
+    )
+    expect(variableMutations.deleteVariable).not.toHaveBeenCalled()
+    expect(mutations.editProjectBuild).not.toHaveBeenCalled()
+    expect(mutations.deployBlueprint).not.toHaveBeenCalled()
+  })
 })

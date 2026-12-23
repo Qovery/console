@@ -1,5 +1,4 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useParams } from '@tanstack/react-router'
 import { type BlueprintCreationResponse, type BlueprintDetailsResponse } from 'qovery-typescript-axios'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { match } from 'ts-pattern'
@@ -22,6 +21,7 @@ interface FrontendProgressProps {
   repository: string
   branch: string
   framework?: string
+  onEdit: () => void
   onExit: () => void
 }
 
@@ -78,15 +78,7 @@ function useProgress(created: BlueprintCreationResponse) {
         (service) => service.identifier.service_id === member.service_id && service.status === 'DEPLOYED'
       )
     )
-  const logMember =
-    members.find((member) => member.stage === deployment?.failed_member) ??
-    members.find((member) =>
-      history.data?.some(
-        (service) => service.identifier.service_id === member.service_id && service.status !== 'DEPLOYED'
-      )
-    ) ??
-    members[0]
-  return { state, deployment, infrastructureReady, logServiceId: logMember?.service_id, stack, output }
+  return { state, deployment, infrastructureReady, stack, output }
 }
 
 export function FrontendProgress({
@@ -96,10 +88,10 @@ export function FrontendProgress({
   repository,
   branch,
   framework,
+  onEdit,
   onExit,
 }: FrontendProgressProps) {
-  const { organizationId, projectId } = useParams({ strict: false })
-  const { state, deployment, infrastructureReady, logServiceId, stack, output } = useProgress(created)
+  const { state, deployment, infrastructureReady, stack, output } = useProgress(created)
   const published = state === 'published'
   const stopped = state === 'stopped'
   const publisher = stack.data?.members?.find((member) => member.service_type === 'PUBLISHER')
@@ -118,10 +110,6 @@ export function FrontendProgress({
     .with('stopped', () => (deployment?.status === 'CANCELED' ? 'Deployment canceled' : 'Deployment failed'))
     .with('replaced', () => 'Deployment no longer current')
     .otherwise(() => (stack.isError ? 'Status unavailable' : 'Deploying ' + name))
-  const logs =
-    logServiceId && deployment?.phase === 'DEPLOYING_STAGES' && deployment.execution_id
-      ? `/organization/${organizationId}/project/${projectId}/environment/${created.environment_id}/service/${logServiceId}/deployments/logs/${encodeURIComponent(deployment.execution_id)}`
-      : undefined
   const steps = [
     {
       label: 'Set up hosting',
@@ -154,12 +142,14 @@ export function FrontendProgress({
             completed
             iconName="code-branch"
             title="Repository"
+            onClick={stopped ? onEdit : undefined}
             description={[repository, branch].join(' · ')}
           />
           <BlueprintSection
             completed
             iconName="hammer"
             title="Build settings"
+            onClick={stopped ? onEdit : undefined}
             description={framework ?? 'Dockerfile'}
           />
           <Section className="divide-y divide-neutral rounded-xl border border-neutral bg-surface-neutral shadow-sm">
@@ -199,20 +189,24 @@ export function FrontendProgress({
                 return (
                   <div key={label}>
                     <div className="relative flex items-center px-4">
-                      <button
-                        type="button"
-                        className="flex min-w-0 items-center gap-2 py-4 text-left font-medium after:absolute after:inset-0 focus-visible:outline-brand-strong"
-                        aria-labelledby={'frontend-label-' + i + ' frontend-status-' + i}
-                        aria-expanded={open}
-                        aria-controls={'frontend-step-' + i}
-                        onClick={() => setExpanded((prev) => ({ ...prev, [label]: !open }))}
-                      >
-                        <Icon
-                          iconName={open ? 'chevron-down' : 'chevron-right'}
-                          className="w-3 text-xs text-neutral-subtle"
-                        />
-                        <span id={'frontend-label-' + i}>{label}</span>
-                      </button>
+                      {lines ? (
+                        <button
+                          type="button"
+                          className="flex min-w-0 items-center gap-2 py-4 text-left font-medium after:absolute after:inset-0 focus-visible:outline-brand-strong"
+                          aria-labelledby={'frontend-label-' + i + ' frontend-status-' + i}
+                          aria-expanded={open}
+                          aria-controls={'frontend-step-' + i}
+                          onClick={() => setExpanded((prev) => ({ ...prev, [label]: !open }))}
+                        >
+                          <Icon
+                            iconName={open ? 'chevron-down' : 'chevron-right'}
+                            className="w-3 text-xs text-neutral-subtle"
+                          />
+                          <span id={'frontend-label-' + i}>{label}</span>
+                        </button>
+                      ) : (
+                        <span className="py-4 pl-5 font-medium">{label}</span>
+                      )}
                       <Tooltip content={info} classNameContent="max-w-64">
                         <button
                           type="button"
@@ -230,9 +224,9 @@ export function FrontendProgress({
                         {caption}
                       </span>
                     </div>
-                    <div hidden={!open} id={'frontend-step-' + i}>
-                      {open &&
-                        (lines ? (
+                    {lines && (
+                      <div hidden={!open} id={'frontend-step-' + i}>
+                        {open && (
                           <LogOutput
                             label={label}
                             lines={lines}
@@ -244,21 +238,9 @@ export function FrontendProgress({
                                   : 'No logs available.'
                             }
                           />
-                        ) : (
-                          <div className="flex flex-wrap items-center justify-between gap-2 px-4 pb-4 text-neutral-subtle">
-                            <span>{ready ? 'Hosting is ready.' : 'Preparing a place to host your site.'}</span>
-                            {logs && (
-                              <Button
-                                color="neutral"
-                                variant="outline"
-                                onClick={() => window.open(logs, '_blank', 'noopener,noreferrer')}
-                              >
-                                View setup logs
-                              </Button>
-                            )}
-                          </div>
-                        ))}
-                    </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )
               })

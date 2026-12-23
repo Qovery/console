@@ -5,13 +5,17 @@ import { useState } from 'react'
 import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { GitRepositorySettings } from '@qovery/domains/organizations/feature'
 import { type VariableData } from '@qovery/shared/interfaces'
-import { Button, Callout, FunnelFlow, FunnelFlowBody, Icon, InputSelect, InputText } from '@qovery/shared/ui'
-import { useDeployStaticFrontend } from '../../hooks/use-deploy-static-frontend/use-deploy-static-frontend'
+import { Accordion, Button, FunnelFlow, FunnelFlowBody, InputSelect, InputText } from '@qovery/shared/ui'
+import { useDebounce } from '@qovery/shared/util-hooks'
+import {
+  type FrontendRetry,
+  useDeployStaticFrontend,
+} from '../../hooks/use-deploy-static-frontend/use-deploy-static-frontend'
 import { useEnvironment } from '../../hooks/use-environment/use-environment'
 import { BlueprintSection } from '../blueprint/blueprint-configuration-view/blueprint-creation-components/blueprint-section/blueprint-section'
 import { STATIC_FRONTEND_FRAMEWORKS, detectFramework, detectNginxOutput, publicManifestUrl } from './frontend-presets'
 import { FrontendProgress } from './frontend-progress'
-import { StaticFrontendVariablesFields } from './static-frontend-sections/static-frontend-sections'
+import { StaticFrontendVariablesAccordion } from './static-frontend-sections/static-frontend-sections'
 import {
   toServiceSlug,
   validBucketName,
@@ -38,7 +42,8 @@ export interface StaticFrontendCreationFlowProps {
 export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlowProps) {
   const { organizationId = '', projectId = '', environmentId = '' } = useParams({ strict: false })
   const { data: environment } = useEnvironment({ environmentId, suspense: true })
-  const [editingRepository, setEditingRepository] = useState(true)
+  const [openSections, setOpenSections] = useState<string[]>([])
+  const [retry, setRetry] = useState<FrontendRetry>()
   const methods = useForm<StaticFrontendGitFormValues>({
     mode: 'onChange',
     defaultValues: { repository: '', branch: '', root_path: '/', is_public_repository: false },
@@ -49,15 +54,19 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
   })
   const gitUrl = isPublic ? repository : selected?.url
   const { isValid } = methods.formState
-  const isRepositoryReady = Boolean(provider && gitUrl && repository && branch && rootPath.trim() && isValid)
+  const isRepositoryReady = Boolean(
+    provider && gitUrl && repository.trim() && branch.trim() && rootPath.trim() && isValid
+  )
   const [nameOverride, setNameOverride] = useState<string>()
   const [bucketOverride, setBucketOverride] = useState<string>()
   const [dockerfile, setDockerfile] = useState('Dockerfile')
   const [preset, setPreset] = useState<string>()
-  const manifest =
-    (isPublic || selected?.is_private === false) && gitUrl && isRepositoryReady && !editingRepository
+  const manifestUrl =
+    (isPublic || selected?.is_private === false) && gitUrl && isRepositoryReady
       ? publicManifestUrl(gitUrl, branch, rootPath.trim())
       : undefined
+  const debouncedUrl = useDebounce(manifestUrl, 300)
+  const manifest = debouncedUrl === manifestUrl ? manifestUrl : undefined
   const { data: detected, isFetching } = useQuery({
     queryKey: ['public-frontend-settings', manifest],
     enabled: Boolean(manifest),
@@ -92,21 +101,17 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
   const imageFolder = dockerfile.trim() === 'Dockerfile' ? detected?.output : undefined
   const suggestedFolder =
     imageFolder ?? (framework && framework.id !== 'other' ? '/app/' + framework.outputDirectory : '')
-  const siteFolder = folderOverride ?? suggestedFolder
+  const siteFolder = retry?.siteFolder ?? folderOverride ?? suggestedFolder
   const [variables, setVariables] = useState<VariableData[]>([])
   // Never send secrets configured for one repository to another Dockerfile.
   const source = JSON.stringify([provider, isPublic, repository, gitUrl, branch, rootPath])
   const [configuredSource, setConfiguredSource] = useState(source)
   if (configuredSource !== source) {
     setConfiguredSource(source)
-    setNameOverride(undefined)
-    setPreset(undefined)
-    setBucketOverride(undefined)
-    setDockerfile('Dockerfile')
-    setFolderOverride(undefined)
-    setVariables([])
+    if (variables.length) setVariables([])
   }
   const name =
+    retry?.name ??
     nameOverride ??
     toServiceSlug(
       repository
@@ -114,12 +119,12 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
         .split('/')
         .pop() ?? ''
     )
-  const bucketName = bucketOverride ?? name
+  const bucketName = retry?.bucketName ?? bucketOverride ?? name
   const reservedName = /^qovery(?:-|$)/i.test(name)
   const {
     mutateAsync: deploy,
     isLoading: isDeploying,
-    error: deployError,
+    reset,
     data: accepted,
     variables: submitted,
   } = useDeployStaticFrontend()
@@ -139,40 +144,61 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
     validBucketName(bucketName) &&
     !advancedInvalid &&
     validSiteFolder(siteFolder.trim()) &&
+    manifestUrl === manifest &&
     !isFetching
-  const handleDeploy = methods.handleSubmit(
-    async (values) => {
-      if (!canDeploy || !environment?.cluster_id || !values.provider || !gitUrl || isDeploying || accepted) return
-      try {
-        await deploy({
-          projectId,
-          environmentId,
-          clusterId: environment.cluster_id,
-          bucketName,
-          name,
-          git: {
-            provider: values.provider,
-            url: gitUrl,
-            git_token_id: isPublic ? undefined : values.git_token_id ?? undefined,
-            branch,
-            root_path: rootPath.trim(),
-            dockerfile_path: dockerfile.trim(),
-          },
-          siteFolder: siteFolder.trim(),
-          variables,
-        })
-      } catch {
-        // Keep the form and its values on a rejected request.
-        return
-      }
-    },
-    () => setEditingRepository(true)
-  )
+  const handleDeploy = methods.handleSubmit(async (values) => {
+    if (!canDeploy || !environment?.cluster_id || !values.provider || !gitUrl || isDeploying || accepted) return
+    if (retry) {
+      // Keep track of keys from partially saved attempts too.
+      setRetry({
+        ...retry,
+        variableKeys: [...new Set([...retry.variableKeys, ...variables.map((v) => v.variable ?? '')])],
+      })
+    }
+    try {
+      await deploy({
+        retry,
+        projectId,
+        environmentId,
+        clusterId: environment.cluster_id,
+        bucketName,
+        name,
+        git: {
+          provider: values.provider,
+          url: gitUrl,
+          git_token_id: isPublic ? undefined : values.git_token_id ?? undefined,
+          branch,
+          root_path: rootPath.trim(),
+          dockerfile_path: dockerfile.trim(),
+        },
+        siteFolder: siteFolder.trim(),
+        variables,
+      })
+      setRetry(undefined)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : ''
+      if (/bucket|hosting/i.test(message)) setOpenSections(['hosting'])
+      else if (/variable|secret/i.test(message)) setOpenSections(['variables'])
+      return
+    }
+  })
 
   if (accepted && submitted) {
     return (
       <FrontendProgress
         created={accepted}
+        onEdit={() => {
+          setRetry({
+            variableKeys: submitted.variables.map((v) => v.variable ?? ''),
+            created: accepted,
+            buildId: accepted.buildId,
+            name: submitted.name,
+            bucketName: submitted.bucketName ?? submitted.name,
+            siteFolder: submitted.siteFolder,
+          })
+          setOpenSections(['variables'])
+          reset()
+        }}
         clusterId={submitted.clusterId}
         name={submitted.name}
         repository={repository}
@@ -203,40 +229,31 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
           <header className="mb-5">
             <h1 className="text-2xl font-medium leading-8 text-neutral">Deploy a frontend</h1>
             <p className="mt-2 text-sm leading-5 text-neutral-subtle">
-              Choose a Git repository to publish your static site.
+              {retry
+                ? 'Update your build and redeploy to the same site.'
+                : 'Choose a Git repository to publish your static site.'}
             </p>
           </header>
-
-          <div className="flex flex-col gap-3 pb-24">
-            <BlueprintSection
-              title="Repository"
-              iconName="code-branch"
-              active={editingRepository}
-              completed={!editingRepository}
-              disabled={isDeploying}
-              description={
-                editingRepository
-                  ? undefined
-                  : [repository, branch, rootPath !== '/' ? rootPath : null].filter(Boolean).join(' · ')
-              }
-              onClick={() => setEditingRepository(true)}
-            >
-              {editingRepository && (
-                <GitRepositorySettings
-                  gitDisabled={false}
-                  organizationId={organizationId}
-                  rootPathLabel="Root directory"
-                  rootPathHint="Build context in the repository."
-                />
+          <fieldset disabled={isDeploying} className="flex min-w-0 flex-col gap-3 pb-24">
+            <BlueprintSection title="Repository" iconName="code-branch" active>
+              <GitRepositorySettings
+                gitDisabled={isDeploying}
+                organizationId={organizationId}
+                rootPathLabel="Root directory"
+                rootPathHint="Build context in the repository."
+              />
+              {variables.length > 0 && (
+                <p className="text-sm text-neutral-subtle">Changing the source clears environment variables.</p>
               )}
             </BlueprintSection>
-            {!editingRepository && (
-              <>
-                <BlueprintSection title="Build settings" iconName="hammer" active>
+            <BlueprintSection title="Build settings" iconName="hammer" active={isRepositoryReady}>
+              {isRepositoryReady && (
+                <>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <InputText
                       name="service-name"
-                      label="Frontend name"
+                      disabled={Boolean(retry)}
+                      label="Name"
                       value={name}
                       onChange={(event) => setNameOverride(event.currentTarget.value)}
                       error={
@@ -248,7 +265,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
                       }
                     />
                     <InputSelect
-                      label="Framework"
+                      label="Application Preset"
                       value={framework?.id}
                       placeholder="Choose a framework"
                       options={STATIC_FRONTEND_FRAMEWORKS.map(({ id, name, icon }) => ({
@@ -258,111 +275,126 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
                       }))}
                       onChange={(value) => setPreset(Array.isArray(value) ? value[0] : value)}
                       isLoading={isFetching}
-                      hint={detected?.framework && !preset ? 'Detected from package.json' : undefined}
                     />
                   </div>
-                  <InputText
-                    name="site-folder"
-                    label="Output directory"
-                    value={siteFolder}
-                    onChange={(event) => setFolderOverride(event.currentTarget.value)}
-                    placeholder="/usr/share/nginx/html"
-                    hint={
-                      imageFolder && folderOverride === undefined
-                        ? 'Detected from your Dockerfile.'
-                        : 'Absolute path in the final Docker image containing index.html and 404.html. Exclude secrets.'
-                    }
-                    error={
-                      siteFolder && !validSiteFolder(siteFolder.trim())
-                        ? 'Use an absolute directory such as /app/dist, without . or .. segments.'
-                        : undefined
-                    }
-                  />
-                  {folderOverride !== undefined && suggestedFolder && siteFolder !== suggestedFolder && (
-                    <Button
-                      type="button"
-                      className="w-fit"
-                      variant="plain"
-                      size="sm"
-                      onClick={() => setFolderOverride(undefined)}
+                  <section className="-mx-4 flex flex-col gap-3 border-t border-neutral px-4 pt-4">
+                    <h3 className="text-sm font-medium text-neutral">Build & Output settings</h3>
+                    <InputText
+                      name="dockerfile"
+                      label="Dockerfile path"
+                      value={dockerfile}
+                      onChange={(event) => {
+                        setDockerfile(event.currentTarget.value)
+                        if (retry) setVariables((current) => current.filter((v) => !v.isSecret))
+                      }}
+                      hint={retry ? 'Changing this path clears build secrets.' : 'Relative to the root directory.'}
+                      error={
+                        validDockerfilePath(dockerfile.trim())
+                          ? undefined
+                          : 'Enter a relative path without . or .. segments.'
+                      }
+                    />
+                    <InputText
+                      name="site-folder"
+                      disabled={Boolean(retry)}
+                      label="Output directory"
+                      value={siteFolder}
+                      onChange={(event) => setFolderOverride(event.currentTarget.value)}
+                      placeholder="/usr/share/nginx/html"
+                      hint={
+                        retry
+                          ? 'Your Dockerfile must output the site to this directory.'
+                          : imageFolder && folderOverride === undefined
+                            ? undefined
+                            : 'Folder in the final image containing index.html and 404.html. Exclude secrets.'
+                      }
+                      error={
+                        siteFolder && !validSiteFolder(siteFolder.trim())
+                          ? 'Use an absolute directory such as /app/dist, without . or .. segments.'
+                          : undefined
+                      }
+                    />
+                    {!retry && folderOverride !== undefined && suggestedFolder && siteFolder !== suggestedFolder && (
+                      <Button
+                        type="button"
+                        className="w-fit"
+                        variant="plain"
+                        size="sm"
+                        onClick={() => setFolderOverride(undefined)}
+                      >
+                        Use {suggestedFolder}
+                      </Button>
+                    )}
+                  </section>
+                  <Accordion.Root
+                    type="multiple"
+                    className="-mx-4 -mb-4"
+                    value={openSections}
+                    onValueChange={(next) => {
+                      if (bucketOverride !== undefined && !validBucketName(bucketName) && !next.includes('hosting'))
+                        return
+                      setOpenSections(next)
+                    }}
+                  >
+                    <Accordion.Item
+                      value="hosting"
+                      className="mt-0 border-t border-neutral first:rounded-t-none data-[state=open]:bg-surface-neutral-subtle"
                     >
-                      Use {suggestedFolder}
-                    </Button>
-                  )}
-                  <details open={advancedInvalid || undefined} className="border-t border-neutral pt-3">
-                    <summary className="cursor-pointer text-sm font-medium text-neutral">Advanced settings</summary>
-                    <div className="mt-3 flex flex-col gap-3">
-                      <InputText
-                        name="dockerfile"
-                        label="Dockerfile path"
-                        value={dockerfile}
-                        onChange={(event) => setDockerfile(event.currentTarget.value)}
-                        hint="Use the Dockerfile in your Git repository."
-                        error={
-                          validDockerfilePath(dockerfile.trim())
-                            ? undefined
-                            : 'Enter a relative path without . or .. segments.'
-                        }
-                      />
-                      <InputText
-                        name="bucket-name"
-                        label="S3 bucket prefix"
-                        value={bucketName}
-                        onChange={(event) => setBucketOverride(event.currentTarget.value)}
-                        hint="Use a prefix allowed by your AWS policy. Qovery adds a unique suffix."
-                        error={
-                          validBucketName(bucketName)
-                            ? undefined
-                            : 'Use 3–54 lowercase letters, digits or hyphens. Start and end with a letter or digit. Avoid the prefix xn-- and suffix -s3alias.'
-                        }
-                      />
-                    </div>
-                  </details>
-                </BlueprintSection>
-                <details className="rounded-xl border border-neutral bg-surface-neutral p-4">
-                  <summary className="cursor-pointer text-sm font-medium text-neutral">
-                    Build variables {variables.length ? '(' + variables.length + ')' : '(optional)'}
-                  </summary>
-                  <p className="my-3 text-sm text-neutral-subtle">Available during the build only.</p>
-                  <StaticFrontendVariablesFields variables={variables} onVariablesChange={setVariables} />
-                </details>
-                {variables.some((variable) => variable.isSecret) && (
-                  <p role="note" className="text-sm text-neutral-subtle">
-                    Keep secrets out of build logs, image layers and published files.
-                  </p>
-                )}
-              </>
-            )}
-            {Boolean(deployError) && (
-              <Callout.Root color="yellow">
-                <Callout.Icon>
-                  <Icon iconName="triangle-exclamation" iconStyle="regular" />
-                </Callout.Icon>
-                <Callout.Text>
-                  <Callout.TextHeading>Deployment issue</Callout.TextHeading>
-                  <Callout.TextDescription>
-                    {deployError &&
-                    typeof deployError === 'object' &&
-                    'message' in deployError &&
-                    typeof deployError.message === 'string'
-                      ? deployError.message
-                      : 'Check your repository and stack access, then try again.'}
-                  </Callout.TextDescription>
-                </Callout.Text>
-              </Callout.Root>
-            )}
-          </div>
+                      <h3>
+                        <Accordion.Trigger
+                          aria-label="Hosting"
+                          className="w-full cursor-pointer gap-2 bg-transparent px-4 font-medium text-neutral focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-brand-strong"
+                          iconClassName="text-xs"
+                        >
+                          Hosting
+                          <span className="ml-auto truncate text-xs font-normal text-neutral-subtle">
+                            {bucketName ? 'S3 · ' + bucketName : 'S3 + CloudFront'}
+                          </span>
+                        </Accordion.Trigger>
+                      </h3>
+                      <Accordion.Content className="-mx-px rounded-t-lg border-x border-t border-neutral bg-surface-neutral p-4">
+                        <InputText
+                          name="bucket-name"
+                          disabled={Boolean(retry)}
+                          label="S3 bucket prefix"
+                          value={bucketName}
+                          onChange={(event) => setBucketOverride(event.currentTarget.value)}
+                          hint="Use a prefix allowed by your AWS policy. Qovery adds a unique suffix."
+                          error={
+                            validBucketName(bucketName)
+                              ? undefined
+                              : 'Use 3–54 lowercase letters, digits or hyphens. Start and end with a letter or digit. Avoid the prefix xn-- and suffix -s3alias.'
+                          }
+                        />
+                      </Accordion.Content>
+                    </Accordion.Item>
+                    <StaticFrontendVariablesAccordion
+                      key={source}
+                      variables={variables}
+                      onVariablesChange={setVariables}
+                      disabled={isDeploying}
+                      onExpand={() =>
+                        setOpenSections((current) =>
+                          current.includes('variables') ? current : [...current, 'variables']
+                        )
+                      }
+                    />
+                  </Accordion.Root>
+                </>
+              )}
+            </BlueprintSection>
+          </fieldset>
 
           <footer className="fixed bottom-0 left-1/2 z-10 w-full max-w-[620px] -translate-x-1/2 border-t border-neutral bg-background py-4">
             <Button
               type="button"
               size="lg"
               className="w-full justify-center"
-              disabled={(editingRepository ? !isRepositoryReady : !canDeploy) || isDeploying}
+              disabled={!canDeploy || isDeploying}
               loading={isDeploying}
-              onClick={() => (editingRepository ? setEditingRepository(false) : handleDeploy())}
+              onClick={handleDeploy}
             >
-              {editingRepository ? 'Continue' : 'Deploy'}
+              {retry ? 'Redeploy' : 'Deploy'}
             </Button>
           </footer>
         </FunnelFlowBody>
