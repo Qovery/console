@@ -1,10 +1,40 @@
-import type { ReactNode } from 'react'
-import { gitContainerFactoryMock } from '@qovery/shared/factories'
-import { renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { type BlueprintStackListDeployment, type BlueprintStackListItem } from 'qovery-typescript-axios'
+import { type ReactNode, useState } from 'react'
+import { gitContainerFactoryMock, terraformFactoryMock } from '@qovery/shared/factories'
+import { renderWithProviders, screen, within } from '@qovery/shared/util-tests'
 import { ServiceList, type ServiceListProps } from './service-list'
 
 let mockDeploymentStagesData: unknown = undefined
 let mockServicesData: unknown = undefined
+let mockStaticFrontendFlag: boolean | undefined = undefined
+let mockStacksData: BlueprintStackListItem[] = []
+const mockBlueprintReads: boolean[] = []
+let mockBlueprintReadFails = false
+const mockBlueprintRefetch = jest.fn()
+
+jest.mock('posthog-js/react', () => ({
+  ...jest.requireActual('posthog-js/react'),
+  useFeatureFlagEnabled: (flag: string) => (flag === 'static-frontend' ? mockStaticFrontendFlag : undefined),
+}))
+
+jest.mock('../hooks/use-stacks/use-stacks', () => ({
+  useStacks: ({ enabled }: { enabled: boolean }) => ({ data: enabled ? mockStacksData : [] }),
+}))
+
+jest.mock('../hooks/use-blueprint/use-blueprint', () => ({
+  useBlueprint: ({ enabled }: { enabled: boolean }) => {
+    mockBlueprintReads.push(enabled)
+    return {
+      data:
+        enabled && !mockBlueprintReadFails
+          ? { latest_deployment: { error_message: 'AccessDenied: s3:PutObject on the site bucket' } }
+          : undefined,
+      isFetching: false,
+      isError: enabled && mockBlueprintReadFails,
+      refetch: mockBlueprintRefetch,
+    }
+  },
+}))
 jest.mock('../hooks/use-list-deployment-stages/use-list-deployment-stages', () => ({
   useListDeploymentStages: () => ({ data: mockDeploymentStagesData }),
 }))
@@ -425,11 +455,118 @@ const serviceListProps: ServiceListProps = {
   },
 }
 
+const stackDeployment = (overrides: Partial<BlueprintStackListDeployment> = {}): BlueprintStackListDeployment => ({
+  id: 'stack-deployment',
+  execution_id: 'stack-execution',
+  status: 'RUNNING',
+  phase: 'DEPLOYING_STAGES',
+  failed_member: null,
+  started_at: '2023-11-13T11:20:00Z',
+  terminated_at: '2023-11-13T11:22:00Z',
+  ...overrides,
+})
+
+const [bucket, cdn, invoicesQueue] = terraformFactoryMock(3).map((service, index) => ({
+  ...service,
+  id: ['bucket-id', 'cdn-id', 'queue-id'][index],
+  name: ['qovery-website-bucket', 'qovery-website-cdn', 'invoices-queue'][index],
+  runningStatus: { state: 'ERROR' },
+}))
+const api = { ...gitContainerFactoryMock(1)[0], name: 'api', runningStatus: { state: 'RUNNING' } }
+
+const websiteStack = (overrides: Partial<BlueprintStackListItem> = {}): BlueprintStackListItem => ({
+  id: 'website-id',
+  name: 'Qovery Website',
+  icon_uri: 'app://qovery-console/cloudfront',
+  tag: 'AWS/static-frontend/default/1.0.0',
+  members: [
+    {
+      stage: 'storage',
+      service_type: 'TERRAFORM',
+      service_id: bucket.id,
+      blueprint_id: 'bucket-blueprint',
+      tag: 'AWS/s3/default/1.5.0',
+      status: 'DEPLOYED',
+    },
+    {
+      stage: 'cdn',
+      service_type: 'TERRAFORM',
+      service_id: cdn.id,
+      blueprint_id: 'cdn-blueprint',
+      tag: 'AWS/cloudfront/default/1.0.0',
+      status: 'DEPLOYED',
+    },
+    {
+      stage: 'site',
+      service_type: 'PUBLISHER',
+      service_id: 'publisher-id',
+      blueprint_id: null,
+      tag: null,
+      status: null,
+    },
+  ],
+  latest_deployment: stackDeployment(),
+  site: {
+    url: 'https://d111111abcdef8.cloudfront.net',
+    source: {
+      provider: 'GITHUB',
+      name: 'qovery/website',
+      url: 'https://github.com/qovery/website',
+      branch: 'main',
+      commit_id: 'a41f9c2d0e8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f',
+      commit_message: 'Update the home page headline\n\nLonger body',
+      commit_author_name: 'Maya Chen',
+      commit_author_avatar_url: null,
+      commit_page_url: 'https://github.com/qovery/website/commit/a41f9c2',
+    },
+  },
+  ...overrides,
+})
+
+const invoicesStack: BlueprintStackListItem = {
+  id: 'invoices-id',
+  name: 'invoices',
+  icon_uri: 'app://qovery-console/unknown',
+  tag: 'AWS/invoices/default/1.6.0',
+  members: [
+    {
+      stage: 'queue',
+      service_type: 'TERRAFORM',
+      service_id: invoicesQueue.id,
+      blueprint_id: 'queue-blueprint',
+      tag: 'AWS/sqs/default/2.1.0',
+      status: 'DEPLOYED',
+    },
+    {
+      stage: 'worker',
+      service_type: 'HELM',
+      service_id: null,
+      blueprint_id: 'worker-blueprint',
+      tag: null,
+      status: null,
+    },
+    {
+      stage: 'db',
+      service_type: 'TERRAFORM',
+      service_id: 'unlisted-id',
+      blueprint_id: 'db-blueprint',
+      tag: null,
+      status: null,
+    },
+  ],
+  latest_deployment: stackDeployment(),
+  site: null,
+}
+
 describe('ServiceList', () => {
   beforeEach(() => {
     mockNavigate.mockClear()
     mockDeploymentStagesData = undefined
     mockServicesData = undefined
+    mockStaticFrontendFlag = undefined
+    mockStacksData = []
+    mockBlueprintReads.length = 0
+    mockBlueprintReadFails = false
   })
 
   it('should render successfully', () => {
@@ -607,5 +744,275 @@ describe('ServiceList', () => {
     expect(skippedCheckbox).toBeDisabled()
 
     mockDeploymentStagesData = undefined
+  })
+
+  describe('with stacks', () => {
+    beforeEach(() => {
+      mockStaticFrontendFlag = true
+      mockServicesData = [api, bucket, cdn, invoicesQueue]
+    })
+
+    it('shows a frontend once, with its address, and counts it once', () => {
+      mockStacksData = [websiteStack()]
+      renderWithProviders(<ServiceList {...serviceListProps} />)
+
+      expect(screen.getByText('Qovery Website')).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /d111111abcdef8\.cloudfront\.net/ })).toHaveAttribute(
+        'href',
+        'https://d111111abcdef8.cloudfront.net'
+      )
+      expect(screen.queryByText('qovery-website-bucket')).not.toBeInTheDocument()
+      expect(screen.queryByText('qovery-website-cdn')).not.toBeInTheDocument()
+      expect(screen.getByText('invoices-queue')).toBeInTheDocument()
+      // api and the stack run; the members' own errors are not counted
+      expect(screen.getByText('2 running')).toBeInTheDocument()
+      expect(screen.getByText('1 in error')).toBeInTheDocument()
+    })
+
+    it('shows the site source and commit as its target version', () => {
+      mockStacksData = [websiteStack()]
+      renderWithProviders(<ServiceList {...serviceListProps} />)
+
+      const stackRow = screen.getAllByRole('row').find((row) => within(row).queryByText('Qovery Website'))
+      if (!stackRow) throw new Error('Expected the stack row')
+      expect(within(stackRow).getByRole('link', { name: 'qovery/website' })).toHaveAttribute(
+        'href',
+        'https://github.com/qovery/website'
+      )
+      expect(within(stackRow).getByRole('link', { name: 'main' })).toHaveAttribute(
+        'href',
+        'https://github.com/qovery/website/tree/main/'
+      )
+      expect(within(stackRow).getByRole('button', { name: 'a41f9c2' })).toBeInTheDocument()
+    })
+
+    it('expands a running frontend to its last commit, domain and parts', async () => {
+      mockStacksData = [websiteStack()]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+
+      const expandButton = screen.getByRole('button', { name: 'Expand Qovery Website' })
+      expect(expandButton).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryByText('Runs on')).not.toBeInTheDocument()
+
+      await userEvent.click(expandButton)
+
+      expect(screen.getByRole('button', { name: 'Collapse Qovery Website' })).toHaveAttribute('aria-expanded', 'true')
+      expect(screen.getByText('Last commit')).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Update the home page headline' })).toHaveAttribute(
+        'href',
+        'https://github.com/qovery/website/commit/a41f9c2'
+      )
+      expect(screen.getByText('Maya Chen')).toBeInTheDocument()
+      expect(screen.getByText('Domains')).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /^Visit/ })).toHaveAttribute(
+        'href',
+        'https://d111111abcdef8.cloudfront.net'
+      )
+      expect(screen.getByText('qovery-website-bucket')).toBeInTheDocument()
+      expect(screen.getByText('qovery-website-cdn')).toBeInTheDocument()
+      expect(screen.queryByText(/publication/)).not.toBeInTheDocument()
+      expect(mockNavigate).not.toHaveBeenCalled()
+    })
+
+    it('keeps a frontend expanded when its stacks are read again', async () => {
+      mockStacksData = [websiteStack()]
+      function RefetchedList() {
+        const [, setReads] = useState(0)
+        const readAgain = () => {
+          mockStacksData = [
+            websiteStack({ latest_deployment: stackDeployment({ status: 'DEPLOYING', terminated_at: null }) }),
+          ]
+          setReads((reads) => reads + 1)
+        }
+        return (
+          <>
+            <button type="button" onClick={readAgain}>
+              Read again
+            </button>
+            <ServiceList {...serviceListProps} />
+          </>
+        )
+      }
+      const { userEvent } = renderWithProviders(<RefetchedList />)
+      await userEvent.click(screen.getByRole('button', { name: 'Expand Qovery Website' }))
+
+      await userEvent.click(screen.getByRole('button', { name: 'Read again' }))
+
+      expect(screen.getByText('1 deploying')).toBeInTheDocument()
+      expect(screen.getByText('Runs on')).toBeInTheDocument()
+    })
+
+    it('hides the address and the visit button before the first deploy of the site', async () => {
+      mockStacksData = [websiteStack({ site: { url: null, source: null } })]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      await userEvent.click(screen.getByRole('button', { name: 'Expand Qovery Website' }))
+
+      expect(screen.queryByText('Domains')).not.toBeInTheDocument()
+      expect(screen.queryByText('Last commit')).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: /^Visit/ })).not.toBeInTheDocument()
+      expect(screen.getByText('Runs on')).toBeInTheDocument()
+    })
+
+    it('names a failed publication and reads why only when asked', async () => {
+      mockStacksData = [
+        websiteStack({ latest_deployment: stackDeployment({ status: 'FAILED', failed_member: 'site' }) }),
+      ]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+
+      expect(screen.getByText('Site publication failed')).toBeInTheDocument()
+      expect(screen.getByText('2 in error')).toBeInTheDocument()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Expand Qovery Website' }))
+      expect(screen.getAllByText('Site publication failed')).toHaveLength(2)
+      expect(mockBlueprintReads).not.toContain(true)
+
+      await userEvent.click(screen.getByRole('button', { name: 'See why' }))
+
+      const reason = screen.getByText('AccessDenied: s3:PutObject on the site bucket')
+      expect(reason).toHaveFocus()
+      expect(reason.closest('[aria-live="polite"]')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'See why' })).not.toBeInTheDocument()
+    })
+
+    it('offers to read the reason again when it cannot be loaded', async () => {
+      mockBlueprintReadFails = true
+      mockStacksData = [
+        websiteStack({ latest_deployment: stackDeployment({ status: 'FAILED', failed_member: 'site' }) }),
+      ]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      await userEvent.click(screen.getByRole('button', { name: 'Expand Qovery Website' }))
+      await userEvent.click(screen.getByRole('button', { name: 'See why' }))
+
+      expect(screen.getByText("The reason couldn't be loaded.")).toHaveFocus()
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      expect(mockBlueprintRefetch).toHaveBeenCalledTimes(1)
+      expect(screen.getByText("The reason couldn't be loaded.")).toHaveFocus()
+    })
+
+    it('shows a failed part with its own error and no publication failure', async () => {
+      const failed = websiteStack({ latest_deployment: stackDeployment({ status: 'FAILED', failed_member: 'cdn' }) })
+      failed.members[1] = { ...failed.members[1], status: 'DEPLOYMENT_ERROR' }
+      mockStacksData = [failed]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+
+      expect(screen.getByText('qovery-website-cdn failed')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Expand Qovery Website' }))
+
+      expect(screen.queryByText('Site publication failed')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'See why' })).not.toBeInTheDocument()
+    })
+
+    it('expands another stack to one row per part, in manifest order', async () => {
+      mockStacksData = [invoicesStack]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      const rowsBefore = screen.getAllByRole('row').length
+
+      expect(screen.queryByText('invoices-queue')).not.toBeInTheDocument()
+      expect(screen.getByText('1.6.0')).toBeInTheDocument()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Expand invoices' }))
+
+      const rows = screen.getAllByRole('row')
+      expect(rows).toHaveLength(rowsBefore + 3)
+      const invoicesRow = rows.findIndex((row) => within(row).queryByText('invoices'))
+      const [queueRow, workerRow, dbRow] = rows.slice(invoicesRow + 1, invoicesRow + 4)
+      expect(within(queueRow).getByText('invoices-queue')).toBeInTheDocument()
+      expect(within(queueRow).getByText('2.1.0')).toBeInTheDocument()
+      expect(within(workerRow).getByText('Not created yet')).toBeInTheDocument()
+      expect(within(dbRow).getByText('Not available')).toBeInTheDocument()
+
+      await userEvent.click(queueRow)
+      expect(mockNavigate).toHaveBeenCalledWith(
+        expect.objectContaining({ params: expect.objectContaining({ serviceId: invoicesQueue.id }) })
+      )
+    })
+
+    it('marks a part that failed before its service existed', async () => {
+      const failed = websiteStack({
+        latest_deployment: stackDeployment({ status: 'FAILED', phase: 'CREATING_MEMBERS', failed_member: 'storage' }),
+      })
+      failed.members[0] = { ...failed.members[0], service_id: null, status: null }
+      mockStacksData = [
+        failed,
+        { ...invoicesStack, latest_deployment: stackDeployment({ status: 'FAILED', failed_member: 'worker' }) },
+      ]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      await userEvent.click(screen.getByRole('button', { name: 'Expand Qovery Website' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Expand invoices' }))
+
+      const runsOnStorage = screen
+        .getAllByText('storage')
+        .find((element) => element.closest('li'))
+        ?.closest('li')
+      expect(runsOnStorage).toHaveTextContent('Not created yet')
+      expect(runsOnStorage?.querySelector('svg.text-negative')).toBeInTheDocument()
+
+      const workerRow = screen.getAllByRole('row').find((row) => within(row).queryByText('worker'))
+      expect(workerRow).toHaveTextContent('Not created yet')
+      expect(workerRow?.querySelector('svg.text-negative')).toBeInTheDocument()
+
+      const dbRow = screen.getAllByRole('row').find((row) => within(row).queryByText('db'))
+      expect(dbRow?.querySelectorAll('td')[2]).toBeEmptyDOMElement()
+    })
+
+    it('keeps a selected service selected when stacks change the rows around it', async () => {
+      mockStacksData = []
+      function RefetchedList() {
+        const [, setReads] = useState(0)
+        const readAgain = () => {
+          mockStacksData = [websiteStack()]
+          setReads((reads) => reads + 1)
+        }
+        return (
+          <>
+            <button type="button" onClick={readAgain}>
+              Read again
+            </button>
+            <ServiceList {...serviceListProps} />
+          </>
+        )
+      }
+      const { userEvent } = renderWithProviders(<RefetchedList />)
+      const queueRow = () => screen.getAllByRole('row').find((row) => within(row).queryByText('invoices-queue'))
+      const queueRowBefore = queueRow()
+      if (!queueRowBefore) throw new Error('Expected the invoices-queue row')
+      await userEvent.click(within(queueRowBefore).getByRole('checkbox'))
+
+      await userEvent.click(screen.getByRole('button', { name: 'Read again' }))
+
+      const queueRowAfter = queueRow()
+      if (!queueRowAfter) throw new Error('Expected the invoices-queue row')
+      expect(within(queueRowAfter).getByRole('checkbox')).toBeChecked()
+      expect(
+        screen.getAllByRole('checkbox').filter((checkbox) => checkbox.getAttribute('aria-checked') === 'true')
+      ).toHaveLength(1)
+    })
+
+    it('gives the empty state only with no service and no stack', () => {
+      mockServicesData = []
+      mockStacksData = [invoicesStack]
+      renderWithProviders(<ServiceList {...serviceListProps} />)
+
+      expect(screen.queryByText('No service found')).not.toBeInTheDocument()
+      expect(screen.getByText('invoices')).toBeInTheDocument()
+    })
+
+    it('keeps the stack rows out of the bulk selection', () => {
+      mockStacksData = [websiteStack()]
+      renderWithProviders(<ServiceList {...serviceListProps} />)
+
+      // The header's select-all, then api and invoices-queue
+      expect(screen.getAllByRole('checkbox')).toHaveLength(3)
+    })
+
+    it('shows the list as today while the flag is off', () => {
+      mockStaticFrontendFlag = false
+      mockStacksData = [websiteStack()]
+      renderWithProviders(<ServiceList {...serviceListProps} />)
+
+      expect(screen.queryByText('Qovery Website')).not.toBeInTheDocument()
+      expect(screen.getByText('qovery-website-bucket')).toBeInTheDocument()
+      expect(screen.getByText('qovery-website-cdn')).toBeInTheDocument()
+    })
   })
 })

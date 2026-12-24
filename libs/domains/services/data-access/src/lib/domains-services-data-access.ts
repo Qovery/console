@@ -487,6 +487,13 @@ export const services = createQueryKeys('services', {
       )
     },
   }),
+  stacks: (environmentId: string) => ({
+    queryKey: [environmentId],
+    async queryFn() {
+      const response = await blueprintApi.listBlueprintStacks(environmentId)
+      return response.data.results
+    },
+  }),
   status: ({ id: serviceId, serviceType }: { id: string; serviceType: EditableServiceType }) => ({
     queryKey: [serviceId, serviceType],
     async queryFn() {

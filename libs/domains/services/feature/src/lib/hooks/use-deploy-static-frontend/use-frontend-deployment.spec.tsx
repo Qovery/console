@@ -14,6 +14,7 @@ jest.mock('@qovery/state/util-queries', () => ({
         queryFn: mockStack,
       }),
       list: (id: string) => ({ queryKey: ['services', id] }),
+      stacks: (id: string) => ({ queryKey: ['stacks', id] }),
     },
     variables: { list: () => ({ queryKey: ['outputs'], queryFn: mockOutputs }) },
   },
@@ -23,6 +24,7 @@ function setup(status: string, id = 'dispatch') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(frontendDeploymentKey('env'), { id: 'stack', deployment_id: 'dispatch' })
   client.setQueryData(['services', 'env'], [])
+  client.setQueryData(['stacks', 'env'], [])
   mockStack.mockResolvedValue({
     name: 'demo',
     latest_deployment: { id, status, failed_member: 'cdn', error_message: 'Access denied' },
@@ -35,9 +37,10 @@ function setup(status: string, id = 'dispatch') {
 }
 beforeEach(() => jest.clearAllMocks())
 
-it('refreshes the list when a Terraform member appears before publication', async () => {
+it('refreshes the list and its stacks when a Terraform member appears before publication', async () => {
   const client = setup('DEPLOYING')
   await waitFor(() => expect(client.getQueryState(['services', 'env'])?.isInvalidated).toBe(true))
+  expect(client.getQueryState(['stacks', 'env'])?.isInvalidated).toBe(true)
   expect(toast).not.toHaveBeenCalled()
 })
 

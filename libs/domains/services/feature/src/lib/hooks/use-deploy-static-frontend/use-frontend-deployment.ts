@@ -46,7 +46,10 @@ export function useFrontendDeployment(environmentId: string) {
           member.service_id &&
           !services?.some((service) => service.id === member.service_id)
       )
-      if (missing) void client.invalidateQueries({ queryKey: list.queryKey })
+      if (missing) {
+        void client.invalidateQueries({ queryKey: list.queryKey })
+        void client.invalidateQueries({ queryKey: queries.services.stacks(environmentId).queryKey })
+      }
       if (deployment.status === 'RUNNING') {
         client.setQueryData(key, null)
         const urlKey = frontendUrlKey(stack)

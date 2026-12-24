@@ -218,6 +218,7 @@ export function useDeployStaticFrontend() {
       client.removeQueries({ queryKey: queries.services.blueprint({ blueprintId: created.id }).queryKey, exact: true })
       client.setQueryData(frontendDeploymentKey(environmentId), created)
       void client.invalidateQueries({ queryKey: queries.services.list(environmentId).queryKey })
+      void client.invalidateQueries({ queryKey: queries.services.stacks(environmentId).queryKey })
     },
   })
 }

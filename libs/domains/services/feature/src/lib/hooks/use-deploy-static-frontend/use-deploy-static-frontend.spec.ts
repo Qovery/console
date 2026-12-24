@@ -1,7 +1,10 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { renderHook } from '@testing-library/react'
+import { createElement } from 'react'
 import { mutations } from '@qovery/domains/services/data-access'
 import { mutations as variableMutations } from '@qovery/domains/variables/data-access'
 import { queries } from '@qovery/state/util-queries'
-import { deployStaticFrontend } from './use-deploy-static-frontend'
+import { deployStaticFrontend, useDeployStaticFrontend } from './use-deploy-static-frontend'
 
 jest.mock('@qovery/domains/services/data-access', () => ({
   mutations: {
@@ -16,7 +19,10 @@ jest.mock('@qovery/domains/variables/data-access', () => ({
   mutations: { editVariable: jest.fn(), deleteVariable: jest.fn(), createVariable: jest.fn() },
 }))
 jest.mock('@qovery/state/util-queries', () => ({
-  queries: { services: { blueprint: jest.fn() }, variables: { list: jest.fn() } },
+  queries: {
+    services: { blueprint: jest.fn(), list: jest.fn(), stacks: jest.fn() },
+    variables: { list: jest.fn() },
+  },
 }))
 const request = {
   projectId: 'p',
@@ -194,4 +200,30 @@ describe('failed frontend retries', () => {
     expect(mutations.editProjectBuild).not.toHaveBeenCalled()
     expect(mutations.deployBlueprint).not.toHaveBeenCalled()
   })
+})
+
+it('marks the services and their stacks for a reload once the stack is accepted', async () => {
+  const queryKey = (key: string[]) => ({ queryKey: key }) as never
+  jest.mocked(queries.services.blueprint).mockReturnValue(queryKey(['blueprint', 'stack']))
+  jest.mocked(queries.services.list).mockReturnValue(queryKey(['services', 'env']))
+  jest.mocked(queries.services.stacks).mockReturnValue(queryKey(['stacks', 'env']))
+  Object.assign(queries.variables.list, { _def: ['variables'] })
+  jest
+    .mocked(mutations.createBlueprintDeployment)
+    .mockResolvedValue({ id: 'stack', deployment_id: 'dispatch' } as Awaited<
+      ReturnType<typeof mutations.createBlueprintDeployment>
+    >)
+  const client = new QueryClient()
+  client.setQueryData(['services', 'env'], [])
+  client.setQueryData(['stacks', 'env'], [])
+  client.setQueryData(['unrelated'], [])
+  const { result } = renderHook(() => useDeployStaticFrontend(), {
+    wrapper: ({ children }) => createElement(QueryClientProvider, { client }, children),
+  })
+
+  await result.current.mutateAsync(request)
+
+  expect(client.getQueryState(['services', 'env'])?.isInvalidated).toBe(true)
+  expect(client.getQueryState(['stacks', 'env'])?.isInvalidated).toBe(true)
+  expect(client.getQueryState(['unrelated'])?.isInvalidated).toBe(false)
 })
