@@ -8,7 +8,6 @@ import { mutations } from '@qovery/domains/services/data-access'
 import { mutations as variableMutations } from '@qovery/domains/variables/data-access'
 import { type VariableData } from '@qovery/shared/interfaces'
 import { queries } from '@qovery/state/util-queries'
-import { frontendDeploymentKey } from './use-frontend-deployment'
 
 // Only retain metadata. Secret values can be redacted in list responses.
 function versionOf({ id, key, updated_at, is_secret }: VariableResponse) {
@@ -30,6 +29,7 @@ export interface FrontendRetry {
 
 interface StaticFrontendDeployRequest {
   retry?: FrontendRetry
+  onCleanup?: (executionId?: string) => void
   onHostingRemoved?: () => void
   onVersionsChange?: (versions: Versions) => void
   projectId: string
@@ -74,7 +74,12 @@ function createHosting(environmentId: string, name: string, bucketName: string, 
 }
 
 // The stack owns bucket_name. A member update cannot change this input.
-async function removeFailedHosting(created: BlueprintCreationResponse) {
+export class HostingCleanupError extends Error {}
+
+async function removeFailedHosting(
+  created: BlueprintCreationResponse,
+  onCleanup: StaticFrontendDeployRequest['onCleanup']
+) {
   const query = queries.services.blueprint({ blueprintId: created.id })
   const read = () => query.queryFn({ meta: undefined, queryKey: query.queryKey })
   const current = (await read()).latest_deployment
@@ -87,12 +92,18 @@ async function removeFailedHosting(created: BlueprintCreationResponse) {
     throw new Error('Hosting changed. Check the environment before retrying.')
   }
   await mutations.deleteFailedFrontend(created.id)
+  onCleanup?.()
   // Deletion is asynchronous. Never submit the replacement while the old stack exists.
   for (let attempt = 0; attempt < 120; attempt++) {
     try {
       const latest = (await read()).latest_deployment
-      if (latest?.phase === 'DELETING' && ['FAILED', 'CANCELED', 'INTERNAL_ERROR'].includes(latest.status)) {
-        throw new Error('Hosting cleanup failed. Check the deletion logs in your environment before retrying.')
+      if (latest?.phase === 'DELETING') {
+        onCleanup?.(latest.execution_id ?? undefined)
+        if (['FAILED', 'CANCELED', 'INTERNAL_ERROR'].includes(latest.status)) {
+          const resource =
+            latest.failed_member === 'cdn' ? 'the CDN' : latest.failed_member === 'storage' ? 'storage' : 'hosting'
+          throw new HostingCleanupError('Couldn’t remove ' + resource + '. No replacement was created.')
+        }
       }
     } catch (error) {
       if ((error as { response?: { status?: number } })?.response?.status !== 404) throw error
@@ -100,13 +111,13 @@ async function removeFailedHosting(created: BlueprintCreationResponse) {
     }
     await new Promise((resolve) => setTimeout(resolve, 5000))
   }
-  throw new Error('Hosting cleanup is taking longer than expected. Check your environment before retrying.')
+  throw new HostingCleanupError('Hosting cleanup timed out. Check the deployment before retrying.')
 }
 
 async function retryFrontend(
   target: FrontendRetry,
   bucketName: string,
-  { git, variables, onVersionsChange, onHostingRemoved }: StaticFrontendDeployRequest
+  { git, variables, onVersionsChange, onHostingRemoved, onCleanup }: StaticFrontendDeployRequest
 ) {
   const { buildId, created, name } = target
   const replacing = bucketName !== target.bucketName
@@ -190,7 +201,7 @@ async function retryFrontend(
   }
   if (replacing || target.hostingRemoved) {
     if (!target.hostingRemoved) {
-      await removeFailedHosting(created)
+      await removeFailedHosting(created, onCleanup)
       onHostingRemoved?.()
     }
     const replacement = await createHosting(created.environment_id, name, bucketName, target.siteFolder, buildId)
@@ -258,8 +269,7 @@ export function useDeployStaticFrontend() {
       void client.invalidateQueries({ queryKey: queries.variables.list._def })
     },
     onSuccess: (created, { environmentId }) => {
-      client.removeQueries({ queryKey: queries.services.blueprint({ blueprintId: created.id }).queryKey, exact: true })
-      client.setQueryData(frontendDeploymentKey(environmentId), created)
+      void client.invalidateQueries({ queryKey: queries.services.blueprint({ blueprintId: created.id }).queryKey })
       void client.invalidateQueries({ queryKey: queries.services.list(environmentId).queryKey })
     },
   })

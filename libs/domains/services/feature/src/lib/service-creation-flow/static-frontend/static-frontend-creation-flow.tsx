@@ -5,13 +5,15 @@ import { useState } from 'react'
 import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { GitRepositorySettings } from '@qovery/domains/organizations/feature'
 import { type VariableData } from '@qovery/shared/interfaces'
-import { Accordion, Button, FunnelFlow, FunnelFlowBody, InputSelect, InputText } from '@qovery/shared/ui'
+import { Accordion, Button, FunnelFlow, FunnelFlowBody, InputSelect, InputText, StatusChip } from '@qovery/shared/ui'
 import { useDebounce } from '@qovery/shared/util-hooks'
 import {
   type FrontendRetry,
+  HostingCleanupError,
   useDeployStaticFrontend,
 } from '../../hooks/use-deploy-static-frontend/use-deploy-static-frontend'
 import { useEnvironment } from '../../hooks/use-environment/use-environment'
+import { pendingFrontends } from '../../utils/frontend-deployment/frontend-deployment'
 import { BlueprintSection } from '../blueprint/blueprint-configuration-view/blueprint-creation-components/blueprint-section/blueprint-section'
 import { STATIC_FRONTEND_FRAMEWORKS, detectFramework, detectNginxOutput, publicManifestUrl } from './frontend-presets'
 import { FrontendProgress } from './frontend-progress'
@@ -43,6 +45,8 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
   const { organizationId = '', projectId = '', environmentId = '' } = useParams({ strict: false })
   const { data: environment } = useEnvironment({ environmentId, suspense: true })
   const [openSections, setOpenSections] = useState<string[]>([])
+  const [confirming, setConfirming] = useState(false)
+  const [cleanup, setCleanup] = useState<{ executionId?: string }>()
   const [retry, setRetry] = useState<FrontendRetry>()
   const methods = useForm<StaticFrontendGitFormValues>({
     mode: 'onChange',
@@ -135,6 +139,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
   const {
     mutateAsync: deploy,
     isLoading: isDeploying,
+    error: deployError,
     reset,
     data: accepted,
     variables: submitted,
@@ -158,23 +163,16 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
     !isFetching
   const handleDeploy = methods.handleSubmit(async (values) => {
     if (!canDeploy || !environment?.cluster_id || !values.provider || !gitUrl || isDeploying || accepted) return
-    if (
-      retry?.hostingRemoved &&
-      !window.confirm(
-        'Check your environment first. If the replacement already exists, cancel to avoid creating it twice. Retry with the existing Build?'
-      )
-    )
+    if ((replacing || retry?.hostingRemoved) && !confirming) {
+      setConfirming(true)
       return
-    if (
-      replacing &&
-      !window.confirm(
-        `Replace the failed hosting for ${name}? This deletes the failed stack and creates a new one with the S3 prefix "${bucketName}". The Build is reused.`
-      )
-    )
-      return
+    }
+    setConfirming(false)
+    setCleanup(undefined)
     try {
-      await deploy({
+      const { id, deployment_id } = await deploy({
         retry,
+        onCleanup: (executionId) => setCleanup({ executionId }),
         onHostingRemoved: () => setRetry((current) => current && { ...current, hostingRemoved: true }),
         onVersionsChange: (versions) => setRetry((current) => current && { ...current, versions }),
         projectId,
@@ -193,6 +191,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
         siteFolder: siteFolder.trim(),
         variables,
       })
+      pendingFrontends.set(environmentId, { id, deployment_id })
       setRetry(undefined)
     } catch (error) {
       const message = error instanceof Error ? error.message : ''
@@ -202,6 +201,17 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
     }
   })
 
+  const cleanupFailed = deployError instanceof HostingCleanupError
+  const working = isDeploying && (replacing || retry?.hostingRemoved)
+  const logsUrl =
+    '/organization/' +
+    organizationId +
+    '/project/' +
+    projectId +
+    '/environment/' +
+    environmentId +
+    '/deployment/' +
+    cleanup?.executionId
   if (accepted && submitted) {
     return (
       <FrontendProgress
@@ -257,7 +267,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
                 : 'Choose a Git repository to publish your static site.'}
             </p>
           </header>
-          <fieldset disabled={isDeploying} className="flex min-w-0 flex-col gap-3 pb-24">
+          <fieldset disabled={isDeploying || confirming || cleanupFailed} className="flex min-w-0 flex-col gap-3 pb-40">
             <BlueprintSection title="Repository" iconName="code-branch" active>
               <GitRepositorySettings
                 gitDisabled={isDeploying}
@@ -393,24 +403,83 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
           </fieldset>
 
           <footer className="fixed bottom-0 left-1/2 z-10 w-full max-w-[620px] -translate-x-1/2 border-t border-neutral bg-background py-4">
-            <Button
-              type="button"
-              size="lg"
-              className="w-full justify-center"
-              disabled={!canDeploy || isDeploying}
-              loading={isDeploying}
-              onClick={handleDeploy}
-            >
-              {retry?.hostingRemoved
-                ? 'Retry hosting creation'
-                : replacing
-                  ? isDeploying
-                    ? 'Replacing hosting… Keep this window open'
-                    : 'Replace hosting & redeploy'
-                  : retry
-                    ? 'Redeploy'
-                    : 'Deploy'}
-            </Button>
+            {working || cleanupFailed ? (
+              <div className="flex items-center justify-between gap-3 text-sm">
+                <div role={cleanupFailed ? 'alert' : 'status'} className="flex items-center gap-2">
+                  <StatusChip disabledTooltip status={cleanupFailed ? 'DEPLOYMENT_ERROR' : 'DEPLOYING'} />
+                  {cleanupFailed ? (
+                    deployError.message
+                  ) : (
+                    <div>
+                      <p>
+                        {retry?.hostingRemoved
+                          ? 'Creating hosting…'
+                          : cleanup
+                            ? 'Removing previous hosting…'
+                            : 'Updating build settings…'}
+                      </p>
+                      <p className="text-xs text-neutral-subtle">Keep this window open until the deployment starts.</p>
+                    </div>
+                  )}
+                </div>
+                {cleanup?.executionId && (
+                  <a className="shrink-0 underline" href={logsUrl} target="_blank" rel="noopener noreferrer">
+                    View logs
+                  </a>
+                )}
+              </div>
+            ) : confirming ? (
+              <div className="space-y-3">
+                <p id="hosting-confirmation" className="text-sm text-neutral">
+                  {retry?.hostingRemoved ? (
+                    'Check that the replacement doesn’t already exist before retrying.'
+                  ) : (
+                    <>
+                      This deletes the failed hosting and recreates it with the S3 prefix{' '}
+                      <strong className="break-all">{bucketName}</strong>. Your Build is kept.
+                    </>
+                  )}
+                </p>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    size="lg"
+                    color="neutral"
+                    variant="outline"
+                    onClick={() => setConfirming(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    size="lg"
+                    className="flex-1 justify-center"
+                    aria-describedby="hosting-confirmation"
+                    disabled={!canDeploy}
+                    onClick={handleDeploy}
+                  >
+                    {retry?.hostingRemoved ? 'Confirm retry' : 'Confirm replacement'}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Button
+                type="button"
+                size="lg"
+                className="w-full justify-center"
+                disabled={!canDeploy || isDeploying}
+                loading={isDeploying}
+                onClick={handleDeploy}
+              >
+                {retry?.hostingRemoved
+                  ? 'Retry hosting creation'
+                  : replacing
+                    ? 'Replace hosting & redeploy'
+                    : retry
+                      ? 'Redeploy'
+                      : 'Deploy'}
+              </Button>
+            )}
           </footer>
         </FunnelFlowBody>
       </FunnelFlow>

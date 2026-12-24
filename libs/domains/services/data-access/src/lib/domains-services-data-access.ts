@@ -404,8 +404,9 @@ export const services = createQueryKeys('services', {
       })
     },
   }),
-  blueprint: ({ blueprintId }: { blueprintId: string }) => ({
-    queryKey: [blueprintId],
+  blueprint: ({ blueprintId, deploymentId }: { blueprintId: string; deploymentId?: string }) => ({
+    // Each retry has its own status, but invalidating the blueprint covers every run.
+    queryKey: deploymentId ? [blueprintId, deploymentId] : [blueprintId],
     async queryFn() {
       const response = await blueprintApi.getBlueprint(blueprintId)
       return response.data

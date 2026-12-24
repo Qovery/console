@@ -30,7 +30,7 @@ import {
   Tooltip,
 } from '@qovery/shared/ui'
 import { pluralize, twMerge } from '@qovery/shared/util-js'
-import { useFrontendDeployment } from '../hooks/use-deploy-static-frontend/use-frontend-deployment'
+import { useFrontendDeployment } from '../hooks/use-frontend-deployment/use-frontend-deployment'
 import { useListDeploymentStages } from '../hooks/use-list-deployment-stages/use-list-deployment-stages'
 import { getServiceListStatus } from '../hooks/use-service-deployment-and-running-statuses/service-status-utils'
 import { useServices } from '../hooks/use-services/use-services'

@@ -486,7 +486,6 @@ describe('StaticFrontendCreationFlow', () => {
         { details: { transmitter: { id: 'storage' } }, message: { safe_message: 'AccessDenied: s3:CreateBucket' } },
       ],
     } as Awaited<ReturnType<EnvironmentLogsApi['listEnvironmentLogs']>>)
-    jest.spyOn(window, 'confirm').mockReturnValue(true)
     jest.spyOn(mutations, 'editProjectBuild').mockResolvedValue(undefined)
     const get = jest.mocked(BlueprintMainCallsApi.prototype.getBlueprint)
     const remove = jest.spyOn(mutations, 'deleteFailedFrontend').mockImplementation(async () => {
@@ -503,6 +502,7 @@ describe('StaticFrontendCreationFlow', () => {
     const create = jest.mocked(mutations.createBlueprintDeployment)
     create.mockRejectedValueOnce(new Error('Creation failed'))
     await user.click(screen.getByRole('button', { name: 'Replace hosting & redeploy' }))
+    await user.click(await screen.findByRole('button', { name: 'Confirm replacement' }))
     const retry = await screen.findByRole('button', { name: 'Retry hosting creation' })
     await waitFor(() => expect(retry).toBeEnabled())
     get.mockClear()
@@ -510,6 +510,7 @@ describe('StaticFrontendCreationFlow', () => {
       ReturnType<typeof mutations.createBlueprintDeployment>
     >)
     await user.click(retry)
+    await user.click(await screen.findByRole('button', { name: 'Confirm retry' }))
     await waitFor(() => expect(get).toHaveBeenCalledWith('new-stack'))
     expect(get).not.toHaveBeenCalledWith('stack')
     expect(remove).toHaveBeenCalledTimes(1)
@@ -547,15 +548,27 @@ describe('StaticFrontendCreationFlow', () => {
         ],
       } as Awaited<ReturnType<EnvironmentLogsApi['listEnvironmentLogs']>>)
       const open = jest.spyOn(window, 'open').mockReturnValue(null)
-      const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true)
+      const confirm = jest.spyOn(window, 'confirm')
       jest.spyOn(mutations, 'editProjectBuild').mockResolvedValue(undefined)
+      let finishCleanup!: () => void
+      const pending = new Promise<void>((resolve) => {
+        finishCleanup = resolve
+      })
       const remove = jest.spyOn(mutations, 'deleteFailedFrontend').mockImplementation(async () => {
-        const get = jest.mocked(BlueprintMainCallsApi.prototype.getBlueprint)
-        if (success) get.mockRejectedValueOnce({ response: { status: 404 } })
-        else
-          get.mockResolvedValueOnce({
-            data: { latest_deployment: { phase: 'DELETING', status: 'FAILED' } },
-          } as Awaited<ReturnType<BlueprintMainCallsApi['getBlueprint']>>)
+        jest.mocked(BlueprintMainCallsApi.prototype.getBlueprint).mockImplementationOnce(async () => {
+          await pending
+          if (success) throw Object.assign(new Error('Removed'), { response: { status: 404 } })
+          return {
+            data: {
+              latest_deployment: {
+                phase: 'DELETING',
+                status: 'FAILED',
+                failed_member: 'cdn',
+                execution_id: 'env-1-46',
+              },
+            },
+          } as Awaited<ReturnType<BlueprintMainCallsApi['getBlueprint']>>
+        })
       })
       const { user, folder, deploy } = await setup()
       await user.type(folder, '/dist')
@@ -571,13 +584,22 @@ describe('StaticFrontendCreationFlow', () => {
       const prefix = screen.getByLabelText('S3 bucket prefix')
       await user.clear(prefix)
       await user.type(prefix, 'qovery-portfolio')
-      const replace = screen.getByRole('button', { name: 'Replace hosting & redeploy' })
-      await user.click(replace)
-      expect(confirm).toHaveBeenCalled()
+      const replace = () => screen.getByRole('button', { name: 'Replace hosting & redeploy' })
+      await user.click(replace())
+      expect(await screen.findByText('qovery-portfolio')).toBeVisible()
+      await user.click(screen.getByRole('button', { name: 'Cancel' }))
       expect(remove).not.toHaveBeenCalled()
-      await user.click(replace)
-      await waitFor(() => expect(remove).toHaveBeenCalledWith('stack'))
-      await waitFor(() => expect(replace).toBeEnabled())
+      await user.click(replace())
+      await user.click(await screen.findByRole('button', { name: 'Confirm replacement' }))
+      expect(confirm).not.toHaveBeenCalled()
+      expect(await screen.findByText('Removing previous hosting…')).toBeVisible()
+      expect(mutations.createBlueprintDeployment).toHaveBeenCalledTimes(1)
+      finishCleanup()
+      expect(await screen.findByText(success ? 'Deployment failed' : /Couldn’t remove the CDN/)).toBeVisible()
+      expect(screen.queryByRole('link', { name: 'View logs' })?.getAttribute('href')).toBe(
+        success ? undefined : '/organization/org-1/project/project-1/environment/env-1/deployment/env-1-46'
+      )
+      expect(screen.queryByText('Removing previous hosting…')).not.toBeInTheDocument()
       expect(mutations.createBlueprintDeployment).toHaveBeenCalledTimes(success ? 2 : 1)
       expect(remove).toHaveBeenCalledWith('stack')
       expect(mutations.createProjectBuild).toHaveBeenCalledTimes(1)

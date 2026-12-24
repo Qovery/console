@@ -1,18 +1,14 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
-import { type BlueprintCreationResponse, type BlueprintDetailsResponse } from 'qovery-typescript-axios'
+import { type BlueprintCreationResponse } from 'qovery-typescript-axios'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { match } from 'ts-pattern'
 import { LiveElapsedDuration } from '@qovery/shared/console-shared'
 import { Button, FunnelFlow, FunnelFlowBody, Icon, Section, StatusChip, Tooltip } from '@qovery/shared/ui'
 import { dateDifference } from '@qovery/shared/util-dates'
 import { queries } from '@qovery/state/util-queries'
-import {
-  cloudFrontUrl,
-  frontendDeploymentKey,
-  frontendUrlKey,
-} from '../../hooks/use-deploy-static-frontend/use-frontend-deployment'
-import { type FrontendLine, useFrontendLogs } from '../../hooks/use-deploy-static-frontend/use-frontend-logs'
+import { type FrontendLine, useFrontendLogs } from '../../hooks/use-frontend-logs/use-frontend-logs'
+import { useFrontendProgress } from '../../hooks/use-frontend-progress/use-frontend-progress'
 import { type StaticFrontendFramework } from './frontend-presets'
 
 interface FrontendProgressProps {
@@ -26,69 +22,6 @@ interface FrontendProgressProps {
   onExit: () => void
 }
 
-function deploymentState(stack: BlueprintDetailsResponse | undefined, id: string) {
-  const deployment = stack?.latest_deployment
-  if (!deployment) return 'pending'
-  if (deployment.id !== id || deployment.phase === 'DELETING') return 'replaced'
-  return match(deployment.status)
-    .with('RUNNING', () => 'published' as const)
-    .with('FAILED', 'CANCELED', 'INTERNAL_ERROR', () => 'stopped' as const)
-    .otherwise(() => 'pending' as const)
-}
-
-function useProgress(created: BlueprintCreationResponse) {
-  const client = useQueryClient()
-  const { environment_id: environmentId, deployment_id: id } = created
-  const stack = useQuery({
-    ...queries.services.blueprint({ blueprintId: created.id }),
-    retry: 1,
-    refetchOnWindowFocus: (data) => deploymentState(data.state.data, id) === 'pending',
-    refetchInterval: (data) => (deploymentState(data, id) === 'pending' ? 5000 : false),
-    onSuccess(data) {
-      if (deploymentState(data, id) === 'pending') return
-      // Only the list needs a notification if the user left before completion.
-      client.setQueryData<BlueprintCreationResponse | null>(frontendDeploymentKey(environmentId), (pending) =>
-        pending?.deployment_id === id ? null : pending
-      )
-    },
-  })
-  const state = deploymentState(stack.data, id)
-  const deployment = state === 'replaced' ? undefined : stack.data?.latest_deployment
-  const history = useQuery({
-    ...queries.environments.deploymentHistoryV2({ environmentId, pageSize: 10 }),
-    enabled: deployment?.phase === 'DEPLOYING_STAGES' && state === 'pending',
-    refetchInterval: 5000,
-    retry: false,
-    select: (runs) => runs?.find((run) => run.identifier.execution_id === deployment?.execution_id)?.stages,
-  })
-  const urlKey = frontendUrlKey(stack.data)
-  const output = useQuery({
-    ...queries.variables.list({ parentId: environmentId, scope: 'ENVIRONMENT', isSecret: false }),
-    enabled: state === 'published' && Boolean(urlKey),
-    staleTime: 0,
-    select: (variables) => cloudFrontUrl(variables?.find((v) => v.key === urlKey)?.value),
-  })
-  const members = stack.data?.members?.filter((member) => member.service_type === 'TERRAFORM') ?? []
-  const hosting = (['storage', 'cdn'] as const).flatMap((key) => {
-    const id = members.find((member) => member.stage === key)?.service_id
-    if (!id || history.isError) return []
-    const stage = history.data?.find((stage) => stage.services.some((service) => service.identifier.service_id === id))
-    if (!stage) return []
-    const name = key === 'storage' ? 'Storage' : 'Content delivery (CDN)'
-    const label = match(stage.status)
-      .with('ONGOING', () => (key === 'storage' ? 'Setting up storage…' : 'Configuring content delivery (CDN)…'))
-      .with('DONE', () => name + ' ready')
-      .with('QUEUED', () => name + ' queued')
-      .with('ERROR', () => name + ' setup failed')
-      .with('SKIPPED', () => name + ' skipped')
-      .with('CANCELED', () => name + ' setup canceled')
-      .exhaustive()
-    return [{ key, status: stage.status, label }]
-  })
-  const infrastructureReady = hosting.length === 2 && hosting.every(({ status }) => status === 'DONE')
-  return { state, deployment, hosting, infrastructureReady, stack, output }
-}
-
 export function FrontendProgress({
   created,
   clusterId,
@@ -99,7 +32,7 @@ export function FrontendProgress({
   onEdit,
   onExit,
 }: FrontendProgressProps) {
-  const { state, deployment, hosting, infrastructureReady, stack, output } = useProgress(created)
+  const { state, deployment, hosting, infrastructureReady, stack, output, urlKey } = useFrontendProgress(created)
   const { organizationId, projectId } = useParams({ strict: false })
   const failedStage = deployment?.failed_member
   const failedService = stack.data?.members?.find(
@@ -377,7 +310,7 @@ export function FrontendProgress({
                 ) : (
                   <>
                     <span>{output.isFetching ? 'Getting your site URL…' : 'Your site URL is unavailable.'}</span>
-                    {frontendUrlKey(stack.data) && (
+                    {urlKey && (
                       <Button
                         variant="outline"
                         color="neutral"
