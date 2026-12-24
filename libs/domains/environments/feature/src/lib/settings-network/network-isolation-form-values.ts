@@ -1,12 +1,16 @@
 import {
+  type AllowedTrafficSourceRequest,
   type CreateEnvironmentModeEnum,
   type Environment,
+  type EnvironmentAllowedTrafficSourcesRequest,
   type EnvironmentEditRequest,
   type EnvironmentNetworkIsolationOpenPort,
   type EnvironmentNetworkIsolationPortProtocolEnum,
 } from 'qovery-typescript-axios'
 
 export const MAX_OPEN_PORTS = 10
+
+export const MAX_ALLOWED_TRAFFIC_SOURCES = 50
 
 export const NETWORK_ISOLATION_SUPPORTED_CLUSTERS =
   'managed AWS (EKS), Azure (AKS), Google Cloud (GKE) and Scaleway (Kapsule) clusters'
@@ -17,10 +21,19 @@ export interface OpenPortDraft {
   protocol: EnvironmentNetworkIsolationPortProtocolEnum
 }
 
+/** What the person changed on the loaded list: the list itself stays the server's, read again before each save. */
+export interface AllowedTrafficSourcesDraft {
+  added: AllowedTrafficSourceRequest[]
+  removed: AllowedTrafficSourceRequest[]
+}
+
 export interface NetworkIsolationFormValues {
   isolated: boolean
   openPorts: OpenPortDraft[]
+  sources: AllowedTrafficSourcesDraft
 }
+
+export const EMPTY_SOURCES_DRAFT: AllowedTrafficSourcesDraft = { added: [], removed: [] }
 
 export function toNetworkIsolationFormValues(environment: Environment): NetworkIsolationFormValues {
   return {
@@ -30,6 +43,69 @@ export function toNetworkIsolationFormValues(environment: Environment): NetworkI
       port: String(port),
       protocol,
     })),
+    sources: EMPTY_SOURCES_DRAFT,
+  }
+}
+
+export const allowedTrafficSourceKey = ({ kind, id }: AllowedTrafficSourceRequest) => `${kind}:${id}`
+
+export const isSameAllowedTrafficSource = (a: AllowedTrafficSourceRequest, b: AllowedTrafficSourceRequest) =>
+  a.kind === b.kind && a.id === b.id
+
+const includesSource = (sources: AllowedTrafficSourceRequest[], source: AllowedTrafficSourceRequest) =>
+  sources.some((other) => isSameAllowedTrafficSource(other, source))
+
+export const isSourcesDraftDirty = ({ added, removed }: AllowedTrafficSourcesDraft) =>
+  added.length > 0 || removed.length > 0
+
+/**
+ * `loaded` is the list on screen. Picking an entry removed earlier brings its saved row back; when a refetch dropped
+ * it from the list meanwhile, it is added again instead.
+ */
+export function addAllowedTrafficSource(
+  draft: AllowedTrafficSourcesDraft,
+  source: AllowedTrafficSourceRequest,
+  loaded: AllowedTrafficSourceRequest[]
+): AllowedTrafficSourcesDraft {
+  const removed = draft.removed.filter((other) => !isSameAllowedTrafficSource(other, source))
+  if (includesSource(loaded, source) || includesSource(draft.added, source)) return { ...draft, removed }
+  return { removed, added: [...draft.added, { kind: source.kind, id: source.id }] }
+}
+
+/** `loaded` is the list on screen: a refetch can bring in an entry the draft adds, which must then go too. */
+export function removeAllowedTrafficSource(
+  draft: AllowedTrafficSourcesDraft,
+  source: AllowedTrafficSourceRequest,
+  loaded: AllowedTrafficSourceRequest[]
+): AllowedTrafficSourcesDraft {
+  const added = draft.added.filter((other) => !isSameAllowedTrafficSource(other, source))
+  const isSaved = includesSource(loaded, source) || added.length === draft.added.length
+  if (!isSaved) return { ...draft, added }
+  return {
+    added,
+    removed: includesSource(draft.removed, source)
+      ? draft.removed
+      : [...draft.removed, { kind: source.kind, id: source.id }],
+  }
+}
+
+/**
+ * The PUT replaces the whole list, so the draft's adds and removes go on `current`, a read made right before it:
+ * entries another session saved meanwhile, and entries the caller can't view, stay unless the person removed them.
+ * Each entry goes once: the API counts its 50 limit before it removes duplicates.
+ */
+export function buildAllowedTrafficSourcesPayload({
+  current,
+  draft,
+}: {
+  current: AllowedTrafficSourceRequest[]
+  draft: AllowedTrafficSourcesDraft
+}): EnvironmentAllowedTrafficSourcesRequest {
+  const sources = [...current.filter((source) => !includesSource(draft.removed, source)), ...draft.added]
+  return {
+    sources: sources
+      .filter((source, index) => sources.findIndex((other) => isSameAllowedTrafficSource(other, source)) === index)
+      .map(({ kind, id }) => ({ kind, id })),
   }
 }
 
@@ -58,6 +134,10 @@ export function isDuplicateOpenPort(openPorts: OpenPortDraft[], index: number) {
 
 export function isTurningIsolationOff(loaded: NetworkIsolationFormValues, draft: NetworkIsolationFormValues) {
   return loaded.isolated && !draft.isolated
+}
+
+export function hasNetworkIsolationEditChanges(loaded: NetworkIsolationFormValues, draft: NetworkIsolationFormValues) {
+  return draft.isolated !== loaded.isolated || (draft.isolated && !areSameOpenPorts(draft.openPorts, loaded.openPorts))
 }
 
 /**
