@@ -557,6 +557,38 @@ describe('StaticFrontendCreationFlow', () => {
     expect(create.mock.calls[2]).toEqual(create.mock.calls[1])
   })
 
+  it('recovers when the connection drops while hosting is being removed', async () => {
+    mockDeployment('FAILED', 'dispatch', undefined, 'storage')
+    jest.spyOn(EnvironmentLogsApi.prototype, 'listEnvironmentLogs').mockResolvedValue({
+      data: [
+        { details: { transmitter: { id: 'storage' } }, message: { safe_message: 'AccessDenied: s3:CreateBucket' } },
+      ],
+    } as Awaited<ReturnType<EnvironmentLogsApi['listEnvironmentLogs']>>)
+    jest.spyOn(mutations, 'editProjectBuild').mockResolvedValue(undefined)
+    const get = jest.mocked(BlueprintMainCallsApi.prototype.getBlueprint)
+    // The server accepts the deletion, but its response never reaches the browser.
+    const remove = jest.spyOn(mutations, 'deleteFailedFrontend').mockRejectedValue({ message: 'Network Error' })
+    const { user, folder, deploy } = await setup()
+    await user.type(folder, '/dist')
+    await user.click(deploy)
+    await screen.findByText(/AWS denied permission/)
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    const prefix = screen.getByLabelText('S3 bucket prefix')
+    await user.clear(prefix)
+    await user.type(prefix, 'qovery-portfolio')
+    await user.click(screen.getByRole('button', { name: 'Replace hosting & redeploy' }))
+    await user.click(await screen.findByRole('button', { name: 'Confirm replacement' }))
+    await waitFor(() => expect(remove).toHaveBeenCalledTimes(1))
+    const retry = await screen.findByRole('button', { name: 'Replace hosting & redeploy' })
+    await waitFor(() => expect(retry).toBeEnabled())
+    get.mockRejectedValueOnce({ response: { status: 404 } })
+    await user.click(retry)
+    await user.click(await screen.findByRole('button', { name: 'Confirm replacement' }))
+    await waitFor(() => expect(mutations.createBlueprintDeployment).toHaveBeenCalledTimes(2))
+    expect(remove).toHaveBeenCalledTimes(1)
+    expect(mutations.createProjectBuild).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps the prefix locked when a different service reports a bucket error', async () => {
     mockDeployment('FAILED', 'dispatch', undefined, 'storage')
     jest.spyOn(EnvironmentLogsApi.prototype, 'listEnvironmentLogs').mockResolvedValue({

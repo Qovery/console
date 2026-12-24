@@ -179,6 +179,111 @@ describe('failed frontend retries', () => {
     }
   })
 
+  describe('hosting removal', () => {
+    const failed = {
+      environment_id: 'env',
+      name: retry.name,
+      tag: 'AWS/static-frontend/default/1.0.0',
+      latest_deployment: { id: 'first', status: 'FAILED', failed_member: 'storage' },
+    }
+    const deleting = { latest_deployment: { phase: 'DELETING', status: 'RUNNING', execution_id: 'a' } }
+    const notFound = { response: { status: 404 } }
+    const replacement = { ...request, retry: { ...retry, canChangePrefix: true }, bucketName: 'new-prefix' }
+    const resumed = { ...replacement, retry: { ...replacement.retry, removalRequested: true } }
+
+    beforeEach(() => {
+      jest.useFakeTimers()
+      jest
+        .mocked(mutations.createBlueprintDeployment)
+        .mockResolvedValue({ id: 'new-stack' } as Awaited<ReturnType<typeof mutations.createBlueprintDeployment>>)
+    })
+    afterEach(() => jest.useRealTimers())
+
+    it.each([
+      ['a network error', { message: 'Network Error' }],
+      ['a 502', { response: { status: 502 } }],
+    ])('keeps waiting for the removal after %s', async (_, error) => {
+      const read = jest
+        .fn()
+        .mockResolvedValueOnce(failed)
+        .mockResolvedValueOnce(failed)
+        .mockResolvedValueOnce(deleting)
+        .mockRejectedValueOnce(error)
+        .mockRejectedValueOnce(notFound)
+      jest.mocked(getBlueprint).mockImplementation(read)
+      const onHostingRemoved = jest.fn()
+      const result = deployStaticFrontend({ ...replacement, onHostingRemoved })
+      await jest.advanceTimersByTimeAsync(10000)
+      await expect(result).resolves.toMatchObject({ id: 'new-stack', buildId: 'build' })
+      expect(onHostingRemoved).toHaveBeenCalledTimes(1)
+      expect(mutations.deleteFailedFrontend).toHaveBeenCalledTimes(1)
+      expect(mutations.createBlueprintDeployment).toHaveBeenCalledTimes(1)
+    })
+
+    it('stops waiting when the removal can no longer be read', async () => {
+      const forbidden = { response: { status: 403 } }
+      const read = jest
+        .fn()
+        .mockResolvedValueOnce(failed)
+        .mockResolvedValueOnce(failed)
+        .mockRejectedValueOnce(forbidden)
+      jest.mocked(getBlueprint).mockImplementation(read)
+      await expect(deployStaticFrontend(replacement)).rejects.toBe(forbidden)
+      expect(mutations.createBlueprintDeployment).not.toHaveBeenCalled()
+    })
+
+    it('records the removal request even if the response is lost', async () => {
+      const lost = { message: 'Network Error' }
+      jest.mocked(getBlueprint).mockResolvedValue(failed as Awaited<ReturnType<typeof getBlueprint>>)
+      jest.mocked(mutations.deleteFailedFrontend).mockRejectedValue(lost)
+      const onRemovalRequested = jest.fn()
+      await expect(deployStaticFrontend({ ...replacement, onRemovalRequested })).rejects.toBe(lost)
+      expect(onRemovalRequested).toHaveBeenCalledTimes(1)
+      expect(mutations.createBlueprintDeployment).not.toHaveBeenCalled()
+    })
+
+    it('recreates hosting when the requested removal has already finished', async () => {
+      jest.mocked(getBlueprint).mockRejectedValue(notFound)
+      const onHostingRemoved = jest.fn()
+      await expect(deployStaticFrontend({ ...resumed, onHostingRemoved })).resolves.toMatchObject({ id: 'new-stack' })
+      expect(onHostingRemoved).toHaveBeenCalledTimes(1)
+      expect(mutations.deleteFailedFrontend).not.toHaveBeenCalled()
+    })
+
+    it('waits for a removal in progress instead of submitting it again', async () => {
+      const read = jest
+        .fn()
+        .mockResolvedValueOnce(deleting)
+        .mockResolvedValueOnce(deleting)
+        .mockRejectedValueOnce(notFound)
+      jest.mocked(getBlueprint).mockImplementation(read)
+      const result = deployStaticFrontend(resumed)
+      await jest.advanceTimersByTimeAsync(0)
+      expect(mutations.createBlueprintDeployment).not.toHaveBeenCalled()
+      await jest.advanceTimersByTimeAsync(5000)
+      await expect(result).resolves.toMatchObject({ id: 'new-stack' })
+      expect(mutations.deleteFailedFrontend).not.toHaveBeenCalled()
+    })
+
+    it('submits the removal again when the server never started it', async () => {
+      const read = jest
+        .fn()
+        .mockResolvedValueOnce(failed)
+        .mockResolvedValueOnce(failed)
+        .mockResolvedValueOnce(failed)
+        .mockRejectedValueOnce(notFound)
+      jest.mocked(getBlueprint).mockImplementation(read)
+      await expect(deployStaticFrontend(resumed)).resolves.toMatchObject({ id: 'new-stack' })
+      expect(mutations.deleteFailedFrontend).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not treat a missing stack as removed when no removal was requested', async () => {
+      jest.mocked(getBlueprint).mockRejectedValue(notFound)
+      await expect(deployStaticFrontend(replacement)).rejects.toBe(notFound)
+      expect(mutations.createBlueprintDeployment).not.toHaveBeenCalled()
+    })
+  })
+
   it('updates existing secrets, removes omitted Build variables and leaves inherited values alone', async () => {
     jest.mocked(mutations.deployBlueprint).mockResolvedValue({ deployment_id: 'second', execution_id: 'run2' })
     const next = await deployStaticFrontend({ ...request, retry })

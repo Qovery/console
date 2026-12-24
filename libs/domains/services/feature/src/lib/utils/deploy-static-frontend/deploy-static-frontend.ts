@@ -15,6 +15,8 @@ function versionOf({ id, key, updated_at, is_secret }: VariableResponse) {
 type Versions = ReturnType<typeof versionOf>[]
 
 export interface FrontendRetry {
+  // The deletion was submitted, but its outcome may still be unknown.
+  removalRequested?: boolean
   hostingRemoved?: boolean
   canChangePrefix?: boolean
   versions: Versions
@@ -28,6 +30,7 @@ export interface FrontendRetry {
 interface StaticFrontendDeployRequest {
   retry?: FrontendRetry
   onCleanup?: (executionId?: string) => void
+  onRemovalRequested?: () => void
   onHostingRemoved?: () => void
   onVersionsChange?: (versions: Versions) => void
   projectId: string
@@ -86,12 +89,49 @@ export class HostingCleanupError extends FrontendSettingsError {
   }
 }
 
+function httpStatus(error: unknown) {
+  return (error as { response?: { status?: number } } | null)?.response?.status
+}
+
+// A failed read says nothing about the deletion, which continues on the server.
+function isTransientError(error: unknown) {
+  const status = httpStatus(error)
+  return !status || status === 408 || status === 429 || status >= 500
+}
+
+async function waitForHostingRemoval(blueprintId: string, onCleanup: StaticFrontendDeployRequest['onCleanup']) {
+  let cleanupId: string | undefined
+  onCleanup?.()
+  // Deletion is asynchronous. Never submit the replacement while the old stack exists.
+  for (let attempt = 0; attempt < 120; attempt++) {
+    let latest: Awaited<ReturnType<typeof getBlueprint>>['latest_deployment'] | undefined
+    try {
+      latest = (await getBlueprint(blueprintId)).latest_deployment
+    } catch (error) {
+      if (httpStatus(error) === 404) return
+      if (!isTransientError(error)) throw error
+    }
+    if (latest?.phase === 'DELETING') {
+      if (latest.execution_id && latest.execution_id !== cleanupId) {
+        cleanupId = latest.execution_id
+        onCleanup?.(cleanupId)
+      }
+      if (['FAILED', 'CANCELED', 'INTERNAL_ERROR'].includes(latest.status)) {
+        const resource =
+          latest.failed_member === 'cdn' ? 'the CDN' : latest.failed_member === 'storage' ? 'storage' : 'hosting'
+        throw new HostingCleanupError('Couldn’t remove ' + resource + '. No replacement was created.')
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 5000))
+  }
+  throw new HostingCleanupError('Hosting cleanup timed out. Check the deployment before retrying.')
+}
+
 async function removeFailedHosting(
   created: BlueprintCreationResponse,
-  onCleanup: StaticFrontendDeployRequest['onCleanup']
+  { onCleanup, onRemovalRequested }: Pick<StaticFrontendDeployRequest, 'onCleanup' | 'onRemovalRequested'>
 ) {
-  const read = () => getBlueprint(created.id)
-  const current = (await read()).latest_deployment
+  const current = (await getBlueprint(created.id)).latest_deployment
   if (
     current?.id !== created.deployment_id ||
     current?.status !== 'FAILED' ||
@@ -100,31 +140,10 @@ async function removeFailedHosting(
   ) {
     throw new FrontendSettingsError('hosting', 'Hosting changed. Check the environment before retrying.')
   }
+  // Record the request first: the server can accept it even if the response is lost.
+  onRemovalRequested?.()
   await mutations.deleteFailedFrontend(created.id)
-  let cleanupId: string | undefined
-  onCleanup?.()
-  // Deletion is asynchronous. Never submit the replacement while the old stack exists.
-  for (let attempt = 0; attempt < 120; attempt++) {
-    try {
-      const latest = (await read()).latest_deployment
-      if (latest?.phase === 'DELETING') {
-        if (latest.execution_id && latest.execution_id !== cleanupId) {
-          cleanupId = latest.execution_id
-          onCleanup?.(cleanupId)
-        }
-        if (['FAILED', 'CANCELED', 'INTERNAL_ERROR'].includes(latest.status)) {
-          const resource =
-            latest.failed_member === 'cdn' ? 'the CDN' : latest.failed_member === 'storage' ? 'storage' : 'hosting'
-          throw new HostingCleanupError('Couldn’t remove ' + resource + '. No replacement was created.')
-        }
-      }
-    } catch (error) {
-      if ((error as { response?: { status?: number } })?.response?.status !== 404) throw error
-      return
-    }
-    await new Promise((resolve) => setTimeout(resolve, 5000))
-  }
-  throw new HostingCleanupError('Hosting cleanup timed out. Check the deployment before retrying.')
+  await waitForHostingRemoval(created.id, onCleanup)
 }
 
 async function updateBuild(
@@ -193,11 +212,29 @@ async function updateBuild(
   return [...versions.values()]
 }
 
+// Picks up a deletion submitted by a previous attempt. Returns false if the server never started it.
+async function resumeHostingRemoval(blueprintId: string, onCleanup: StaticFrontendDeployRequest['onCleanup']) {
+  try {
+    const stack = await getBlueprint(blueprintId)
+    if (stack.latest_deployment?.phase !== 'DELETING') return false
+  } catch (error) {
+    if (httpStatus(error) === 404) return true
+    throw error
+  }
+  await waitForHostingRemoval(blueprintId, onCleanup)
+  return true
+}
+
 async function retryFrontend(target: FrontendRetry, bucketName: string, request: StaticFrontendDeployRequest) {
-  const { onHostingRemoved, onCleanup } = request
+  const { onHostingRemoved, onCleanup, onRemovalRequested } = request
   const { buildId, created, name } = target
-  const replacing = bucketName !== target.bucketName
-  if (!target.hostingRemoved) {
+  const replacing = target.removalRequested || bucketName !== target.bucketName
+  let hostingRemoved = target.hostingRemoved
+  if (!hostingRemoved && target.removalRequested) {
+    hostingRemoved = await resumeHostingRemoval(created.id, onCleanup)
+    if (hostingRemoved) onHostingRemoved?.()
+  }
+  if (!hostingRemoved) {
     const stack = await getBlueprint(created.id)
     const latest = stack.latest_deployment
     if (
@@ -221,9 +258,9 @@ async function retryFrontend(target: FrontendRetry, bucketName: string, request:
     }
   }
   const versions = await updateBuild(target, request)
-  if (replacing || target.hostingRemoved) {
-    if (!target.hostingRemoved) {
-      await removeFailedHosting(created, onCleanup)
+  if (replacing || hostingRemoved) {
+    if (!hostingRemoved) {
+      await removeFailedHosting(created, { onCleanup, onRemovalRequested })
       onHostingRemoved?.()
     }
     const replacement = await createHosting(created.environment_id, name, bucketName, target.siteFolder, buildId)
@@ -264,7 +301,7 @@ export async function deployStaticFrontend(request: StaticFrontendDeployRequest)
     return { ...created, buildId: build.id, versions }
   } catch (error) {
     // A lost response can mean the stack already owns this Build.
-    const status = (error as { response?: { status?: number } } | null)?.response?.status
+    const status = httpStatus(error)
     if (submittingStack && ![400, 401, 403, 404, 409, 422].includes(status ?? 0)) {
       throw Object.assign(
         new Error(`Could not confirm deployment. Check the environment and Build ${build.id} before retrying.`),

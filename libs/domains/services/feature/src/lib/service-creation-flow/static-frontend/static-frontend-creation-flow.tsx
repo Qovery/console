@@ -109,7 +109,9 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
         .pop() ?? ''
     )
   const bucketName = bucketOverride ?? retry?.bucketName ?? name
-  const replacing = Boolean(retry && !retry.hostingRemoved && bucketName !== retry.bucketName)
+  const replacing = Boolean(
+    retry && !retry.hostingRemoved && (retry.removalRequested || bucketName !== retry.bucketName)
+  )
   const nameError = /^qovery(?:-|$)/i.test(name)
     ? 'Choose a name other than qovery or one starting with qovery-.'
     : getBucketNameError(name)
@@ -150,6 +152,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
       await deploy({
         retry,
         onCleanup: (executionId) => setCleanup({ executionId }),
+        onRemovalRequested: () => setRetry((current) => current && { ...current, removalRequested: true }),
         onHostingRemoved: () => setRetry((current) => current && { ...current, hostingRemoved: true }),
         onVersionsChange: (versions) => setRetry((current) => current && { ...current, versions }),
         projectId,
