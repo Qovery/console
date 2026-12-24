@@ -1,7 +1,7 @@
 import { mutations } from '@qovery/domains/services/data-access'
 import { mutations as variableMutations } from '@qovery/domains/variables/data-access'
 import { queries } from '@qovery/state/util-queries'
-import { deployStaticFrontend } from './use-deploy-static-frontend'
+import { deployStaticFrontend } from './use-create-static-frontend'
 
 jest.mock('@qovery/domains/services/data-access', () => ({
   mutations: {

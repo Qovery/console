@@ -2,11 +2,11 @@ import { useQuery } from '@tanstack/react-query'
 import { type BlueprintCreationResponse } from 'qovery-typescript-axios'
 import { match } from 'ts-pattern'
 import { queries } from '@qovery/state/util-queries'
-import { useFrontendDeployment } from '../use-frontend-deployment/use-frontend-deployment'
+import { useStaticFrontendCreationStatus } from '../use-static-frontend-creation-status/use-static-frontend-creation-status'
 
 export function useFrontendProgress(created: BlueprintCreationResponse) {
   const environmentId = created.environment_id
-  const { state, stack, output, urlKey } = useFrontendDeployment(environmentId, created)
+  const { state, stack, output, urlKey } = useStaticFrontendCreationStatus(environmentId, created)
   const deployment = state === 'replaced' ? undefined : stack.data?.latest_deployment
   const history = useQuery({
     ...queries.environments.deploymentHistoryV2({ environmentId, pageSize: 100 }),

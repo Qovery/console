@@ -25,7 +25,7 @@ function notifyStopped(deployment: BlueprintDetailsResponse['latest_deployment']
 }
 
 // With no explicit deployment, the service list follows a deployment left in progress.
-export function useFrontendDeployment(environmentId: string, created?: BlueprintCreationResponse) {
+export function useStaticFrontendCreationStatus(environmentId: string, created?: BlueprintCreationResponse) {
   const client = useQueryClient()
   const pending = created ?? pendingFrontends.get(environmentId)
   const id = pending?.deployment_id

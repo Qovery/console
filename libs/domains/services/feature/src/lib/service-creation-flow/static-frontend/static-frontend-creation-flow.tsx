@@ -10,8 +10,8 @@ import { useDebounce } from '@qovery/shared/util-hooks'
 import {
   type FrontendRetry,
   HostingCleanupError,
-  useDeployStaticFrontend,
-} from '../../hooks/use-deploy-static-frontend/use-deploy-static-frontend'
+  useCreateStaticFrontend,
+} from '../../hooks/use-create-static-frontend/use-create-static-frontend'
 import { useEnvironment } from '../../hooks/use-environment/use-environment'
 import { pendingFrontends } from '../../utils/frontend-deployment/frontend-deployment'
 import { BlueprintSection } from '../blueprint/blueprint-configuration-view/blueprint-creation-components/blueprint-section/blueprint-section'
@@ -143,7 +143,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
     reset,
     data: accepted,
     variables: submitted,
-  } = useDeployStaticFrontend()
+  } = useCreateStaticFrontend()
   const supported =
     environment?.cloud_provider?.provider === 'AWS' &&
     environment.mode &&

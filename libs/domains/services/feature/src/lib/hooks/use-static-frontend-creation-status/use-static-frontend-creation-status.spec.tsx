@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { toast } from '@qovery/shared/ui'
 import { pendingFrontends } from '../../utils/frontend-deployment/frontend-deployment'
-import { useFrontendDeployment } from './use-frontend-deployment'
+import { useStaticFrontendCreationStatus } from './use-static-frontend-creation-status'
 
 const mockStack = jest.fn()
 const mockOutputs = jest.fn()
@@ -29,7 +29,7 @@ function setup(status: string, id = 'dispatch') {
     latest_deployment: { id, status, failed_member: 'cdn', error_message: 'Access denied' },
     members: [{ stage: 'cdn', service_type: 'TERRAFORM', service_id: 'abc12345-1234' }],
   })
-  renderHook(() => useFrontendDeployment('env'), {
+  renderHook(() => useStaticFrontendCreationStatus('env'), {
     wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
   })
   return client
@@ -93,7 +93,7 @@ it('does not show a previous failure while retrying the same blueprint', async (
   client.setQueryData(['blueprint', 'stack', 'previous'], { latest_deployment: { id: 'previous', status: 'FAILED' } })
   pendingFrontends.set('env', { id: 'stack', deployment_id: 'dispatch' })
   mockStack.mockResolvedValueOnce({ latest_deployment: { id: 'dispatch', status: 'DEPLOYING' } })
-  const { result } = renderHook(() => useFrontendDeployment('env'), {
+  const { result } = renderHook(() => useStaticFrontendCreationStatus('env'), {
     wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
   })
   expect(result.current.state).toBe('pending')

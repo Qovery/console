@@ -264,7 +264,7 @@ export async function deployStaticFrontend(request: StaticFrontendDeployRequest)
   }
 }
 
-export function useDeployStaticFrontend() {
+export function useCreateStaticFrontend() {
   const client = useQueryClient()
   return useMutation(deployStaticFrontend, {
     retry: false,
@@ -279,4 +279,4 @@ export function useDeployStaticFrontend() {
   })
 }
 
-export default useDeployStaticFrontend
+export default useCreateStaticFrontend
