@@ -192,10 +192,10 @@ describe('CreateUpdateVariableModal', () => {
     })
   })
 
-  it('should reject a key that already exists in the list', async () => {
+  it.each(['TOKEN', 'TOKEN '])('should reject a key that already exists in the list as "%s"', async (existingKey) => {
     const onSubmit = jest.fn()
     const { userEvent } = renderWithProviders(
-      <VariableFormModal {...baseProps} mode="CREATE" type="VALUE" existingKeys={['TOKEN']} onSubmit={onSubmit} />
+      <VariableFormModal {...baseProps} mode="CREATE" type="VALUE" existingKeys={[existingKey]} onSubmit={onSubmit} />
     )
 
     await userEvent.type(screen.getByLabelText('Variable'), 'TOKEN')

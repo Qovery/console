@@ -307,7 +307,9 @@ export function VariableFormModal(props: VariableFormModalProps) {
             control={methods.control}
             rules={{
               required: 'Please enter a variable key.',
-              validate: (key) => !existingKeys?.includes(key.trim()) || 'This variable already exists.',
+              validate: (key) =>
+                !existingKeys?.some((existingKey) => existingKey.trim() === key.trim()) ||
+                'This variable already exists.',
             }}
             render={({ field, fieldState: { error } }) => (
               <InputText
