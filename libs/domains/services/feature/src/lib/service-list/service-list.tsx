@@ -33,7 +33,6 @@ import { pluralize, twMerge } from '@qovery/shared/util-js'
 import { useListDeploymentStages } from '../hooks/use-list-deployment-stages/use-list-deployment-stages'
 import { getServiceListStatus } from '../hooks/use-service-deployment-and-running-statuses/service-status-utils'
 import { useServices } from '../hooks/use-services/use-services'
-import { useStaticFrontendCreationStatus } from '../hooks/use-static-frontend-creation-status/use-static-frontend-creation-status'
 import { ServiceActions } from '../service-actions/service-actions'
 import { ServiceListActionBar } from './service-list-action-bar'
 import { ServiceLastDeploymentCell, ServiceNameCell, ServiceVersionCell } from './service-list-cells'
@@ -104,7 +103,6 @@ export function ServiceList({ className, containerClassName, environment, ...pro
   const organizationId = environment.organization.id || ''
   const projectId = environment.project.id || ''
 
-  useStaticFrontendCreationStatus(environmentId)
   const { data: services } = useServices({ environmentId, suspense: true })
   const { data: deploymentStages } = useListDeploymentStages({ environmentId, suspense: true })
 

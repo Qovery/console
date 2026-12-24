@@ -13,7 +13,6 @@ import {
   useCreateStaticFrontend,
 } from '../../hooks/use-create-static-frontend/use-create-static-frontend'
 import { useEnvironment } from '../../hooks/use-environment/use-environment'
-import { pendingFrontends } from '../../utils/frontend-deployment/frontend-deployment'
 import { BlueprintSection } from '../blueprint/blueprint-configuration-view/blueprint-creation-components/blueprint-section/blueprint-section'
 import { STATIC_FRONTEND_FRAMEWORKS, detectFramework, detectNginxOutput, publicManifestUrl } from './frontend-presets'
 import { FrontendProgress } from './frontend-progress'
@@ -170,7 +169,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
     setConfirming(false)
     setCleanup(undefined)
     try {
-      const { id, deployment_id } = await deploy({
+      await deploy({
         retry,
         onCleanup: (executionId) => setCleanup({ executionId }),
         onHostingRemoved: () => setRetry((current) => current && { ...current, hostingRemoved: true }),
@@ -191,7 +190,6 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
         siteFolder: siteFolder.trim(),
         variables,
       })
-      pendingFrontends.set(environmentId, { id, deployment_id })
       setRetry(undefined)
     } catch (error) {
       const message = error instanceof Error ? error.message : ''

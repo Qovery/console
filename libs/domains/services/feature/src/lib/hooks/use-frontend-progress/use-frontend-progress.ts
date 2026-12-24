@@ -6,7 +6,7 @@ import { useStaticFrontendCreationStatus } from '../use-static-frontend-creation
 
 export function useFrontendProgress(created: BlueprintCreationResponse) {
   const environmentId = created.environment_id
-  const { state, stack, output, urlKey } = useStaticFrontendCreationStatus(environmentId, created)
+  const { state, stack, output, urlKey } = useStaticFrontendCreationStatus(created)
   const deployment = state === 'replaced' ? undefined : stack.data?.latest_deployment
   const history = useQuery({
     ...queries.environments.deploymentHistoryV2({ environmentId, pageSize: 100 }),
