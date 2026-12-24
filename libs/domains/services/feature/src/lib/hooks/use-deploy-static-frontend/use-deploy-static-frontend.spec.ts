@@ -5,6 +5,7 @@ import { deployStaticFrontend } from './use-deploy-static-frontend'
 
 jest.mock('@qovery/domains/services/data-access', () => ({
   mutations: {
+    deleteFailedFrontend: jest.fn(),
     editProjectBuild: jest.fn(),
     deployBlueprint: jest.fn(),
     createProjectBuild: jest.fn(),
@@ -136,6 +137,42 @@ describe('failed frontend retries', () => {
       ],
     } as unknown as ReturnType<typeof queries.variables.list>)
   })
+  it('reports cleanup only when it starts or the execution changes', async () => {
+    const failed = {
+      environment_id: 'env',
+      name: retry.name,
+      tag: 'AWS/static-frontend/default/1.0.0',
+      latest_deployment: { id: 'first', status: 'FAILED', failed_member: 'storage' },
+    }
+    const deleting = (execution_id: string) => ({ latest_deployment: { phase: 'DELETING', execution_id } })
+    const queryFn = jest
+      .fn()
+      .mockResolvedValueOnce(failed)
+      .mockResolvedValueOnce(failed)
+      .mockResolvedValueOnce(deleting('a'))
+      .mockResolvedValueOnce(deleting('a'))
+      .mockResolvedValueOnce(deleting('b'))
+      .mockRejectedValueOnce({ response: { status: 404 } })
+    jest
+      .mocked(queries.services.blueprint)
+      .mockReturnValue({ queryFn } as unknown as ReturnType<typeof queries.services.blueprint>)
+    const onCleanup = jest.fn()
+    jest.useFakeTimers()
+    try {
+      const result = deployStaticFrontend({
+        ...request,
+        retry: { ...retry, canChangePrefix: true },
+        bucketName: 'new-prefix',
+        onCleanup,
+      })
+      await jest.advanceTimersByTimeAsync(15000)
+      await result
+      expect(onCleanup.mock.calls).toEqual([[], ['a'], ['b']])
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   it('updates existing secrets, removes omitted Build variables and leaves inherited values alone', async () => {
     jest.mocked(mutations.deployBlueprint).mockResolvedValue({ deployment_id: 'second', execution_id: 'run2' })
     const next = await deployStaticFrontend({ ...request, retry })

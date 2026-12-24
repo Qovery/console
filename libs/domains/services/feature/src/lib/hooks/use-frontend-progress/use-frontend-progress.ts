@@ -9,7 +9,7 @@ export function useFrontendProgress(created: BlueprintCreationResponse) {
   const { state, stack, output, urlKey } = useFrontendDeployment(environmentId, created)
   const deployment = state === 'replaced' ? undefined : stack.data?.latest_deployment
   const history = useQuery({
-    ...queries.environments.deploymentHistoryV2({ environmentId, pageSize: 10 }),
+    ...queries.environments.deploymentHistoryV2({ environmentId, pageSize: 100 }),
     enabled: deployment?.phase === 'DEPLOYING_STAGES' && state === 'pending',
     refetchInterval: 5000,
     retry: false,
@@ -18,7 +18,7 @@ export function useFrontendProgress(created: BlueprintCreationResponse) {
   const members = stack.data?.members?.filter((member) => member.service_type === 'TERRAFORM') ?? []
   const hosting = (['storage', 'cdn'] as const).flatMap((key) => {
     const id = members.find((member) => member.stage === key)?.service_id
-    if (!id || history.isError) return []
+    if (!id) return []
     const stage = history.data?.find((stage) => stage.services.some((service) => service.identifier.service_id === id))
     if (!stage) return []
     const name = key === 'storage' ? 'Storage' : 'Content delivery (CDN)'
@@ -33,5 +33,5 @@ export function useFrontendProgress(created: BlueprintCreationResponse) {
     return [{ key, status: stage.status, label }]
   })
   const infrastructureReady = hosting.length === 2 && hosting.every(({ status }) => status === 'DONE')
-  return { state, deployment, hosting, infrastructureReady, stack, output, urlKey }
+  return { state, deployment, hosting, history, infrastructureReady, stack, output, urlKey }
 }

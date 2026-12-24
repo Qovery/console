@@ -351,8 +351,45 @@ describe('StaticFrontendCreationFlow', () => {
     await user.type(folder, '/dist')
     await user.click(deploy)
     expect(await screen.findByText(storageLabel)).toBeVisible()
+    expect(EnvironmentDeploymentHistoryApi.prototype.listEnvironmentDeploymentHistoryV2).toHaveBeenCalledWith(
+      'env-1',
+      100
+    )
     expect(screen.getByText(cdnLabel)).toBeVisible()
     expect(screen.queryByRole('region', { name: 'Build logs' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the last hosting progress on a failed refresh and retries in place', async () => {
+    const history = jest.mocked(EnvironmentDeploymentHistoryApi.prototype.listEnvironmentDeploymentHistoryV2)
+    history
+      .mockResolvedValueOnce({
+        data: {
+          results: [
+            {
+              identifier: { execution_id: 'env-1-45' },
+              stages: [{ status: 'DONE', services: [{ identifier: { service_id: 'storage' } }] }],
+            },
+          ],
+        },
+      } as Awaited<ReturnType<typeof history>>)
+      .mockRejectedValueOnce(new Error('Offline'))
+    const { user, folder, deploy } = await setup()
+    await user.type(folder, '/dist')
+    jest.useFakeTimers()
+    try {
+      await user.click(deploy)
+      expect(await screen.findByText('Storage ready')).toBeVisible()
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(5000)
+      })
+      const retry = await screen.findByRole('button', { name: 'Retry' })
+      expect(screen.getByText('Storage ready')).toBeVisible()
+      await user.click(retry)
+      await waitFor(() => expect(screen.queryByText('Couldn’t refresh hosting progress.')).not.toBeInTheDocument())
+      expect(history).toHaveBeenCalledTimes(3)
+    } finally {
+      jest.useRealTimers()
+    }
   })
 
   it('keeps the form open after acceptance until the user leaves', async () => {

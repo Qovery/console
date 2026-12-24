@@ -32,7 +32,8 @@ export function FrontendProgress({
   onEdit,
   onExit,
 }: FrontendProgressProps) {
-  const { state, deployment, hosting, infrastructureReady, stack, output, urlKey } = useFrontendProgress(created)
+  const { state, deployment, hosting, history, infrastructureReady, stack, output, urlKey } =
+    useFrontendProgress(created)
   const { organizationId, projectId } = useParams({ strict: false })
   const failedStage = deployment?.failed_member
   const failedService = stack.data?.members?.find(
@@ -233,6 +234,27 @@ export function FrontendProgress({
                         ))}
                       </ul>
                     )}
+                    {i === 0 &&
+                      active &&
+                      state === 'pending' &&
+                      deployment?.phase === 'DEPLOYING_STAGES' &&
+                      history.isError && (
+                        <div className="flex flex-wrap items-center gap-2 pb-4 pl-9 pr-4">
+                          <span role="status" className="text-xs text-neutral-subtle">
+                            Couldn’t refresh hosting progress.
+                          </span>
+                          <Button
+                            type="button"
+                            size="sm"
+                            color="neutral"
+                            variant="outline"
+                            disabled={history.isFetching}
+                            onClick={() => void history.refetch()}
+                          >
+                            Retry
+                          </Button>
+                        </div>
+                      )}
                     {lines && (
                       <div hidden={!open} id={'frontend-step-' + i}>
                         {open && (

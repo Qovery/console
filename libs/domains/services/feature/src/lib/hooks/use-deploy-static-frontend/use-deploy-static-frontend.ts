@@ -92,13 +92,17 @@ async function removeFailedHosting(
     throw new Error('Hosting changed. Check the environment before retrying.')
   }
   await mutations.deleteFailedFrontend(created.id)
+  let cleanupId: string | undefined
   onCleanup?.()
   // Deletion is asynchronous. Never submit the replacement while the old stack exists.
   for (let attempt = 0; attempt < 120; attempt++) {
     try {
       const latest = (await read()).latest_deployment
       if (latest?.phase === 'DELETING') {
-        onCleanup?.(latest.execution_id ?? undefined)
+        if (latest.execution_id && latest.execution_id !== cleanupId) {
+          cleanupId = latest.execution_id
+          onCleanup?.(cleanupId)
+        }
         if (['FAILED', 'CANCELED', 'INTERNAL_ERROR'].includes(latest.status)) {
           const resource =
             latest.failed_member === 'cdn' ? 'the CDN' : latest.failed_member === 'storage' ? 'storage' : 'hosting'
