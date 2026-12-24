@@ -192,6 +192,23 @@ describe('CreateUpdateVariableModal', () => {
     })
   })
 
+  it('should reject a key that already exists in the list', async () => {
+    const onSubmit = jest.fn()
+    const { userEvent } = renderWithProviders(
+      <VariableFormModal {...baseProps} mode="CREATE" type="VALUE" existingKeys={['TOKEN']} onSubmit={onSubmit} />
+    )
+
+    await userEvent.type(screen.getByLabelText('Variable'), 'TOKEN')
+    expect(await screen.findByText('This variable already exists.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /confirm/i }))
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    await userEvent.type(screen.getByLabelText('Variable'), '_2')
+    await waitFor(() => expect(screen.queryByText('This variable already exists.')).not.toBeInTheDocument())
+    await userEvent.click(screen.getByRole('button', { name: /confirm/i }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ key: 'TOKEN_2' })))
+  })
+
   it('should not render the open editor button for aliases', async () => {
     renderWithProviders(<CreateUpdateVariableModal {...baseProps} mode="CREATE" type="ALIAS" variable={baseVariable} />)
 

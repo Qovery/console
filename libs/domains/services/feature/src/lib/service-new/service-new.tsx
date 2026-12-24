@@ -126,6 +126,7 @@ function BlueprintSection({
       .includes(blueprintSearchInput.toLowerCase())
   const compatibleBlueprints = blueprints.filter(
     (blueprint) =>
+      // Hidden even without the static-frontend flag: the generic form cannot supply its Git Build.
       !isStaticFrontendBlueprint(blueprint.provider, blueprint.serviceFamily) &&
       isBlueprintCompatibleWithCluster(blueprint.provider, cloudProvider)
   )

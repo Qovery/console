@@ -254,6 +254,39 @@ describe('StaticFrontendCreationFlow', () => {
     expect(screen.queryByText(/Choose one .env file/)).not.toBeInTheDocument()
   })
 
+  it('rejects a duplicate variable name in the modal but lets the user edit the original', async () => {
+    const { user } = await setup()
+    await user.click(screen.getByRole('button', { name: 'Environment variables' }))
+    await user.click(screen.getByRole('button', { name: 'Add variable' }))
+    await user.type(await screen.findByLabelText('Variable'), 'API_URL')
+    await user.click(screen.getByRole('button', { name: /confirm/i }))
+    await user.click(await screen.findByRole('button', { name: 'Edit API_URL' }))
+    await user.type(await screen.findByLabelText('Value'), 'v1')
+    await user.click(screen.getByRole('button', { name: /confirm/i }))
+    expect(await screen.findByText('v1')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Add secret' }))
+    await user.type(await screen.findByLabelText('Variable'), 'API_URL')
+    expect(await screen.findByText('This variable already exists.')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: /confirm/i }))
+    expect(screen.getByLabelText('Variable')).toBeVisible()
+    expect(screen.getAllByRole('button', { name: 'Edit API_URL', hidden: true })).toHaveLength(1)
+  })
+
+  it('explains why Deploy is disabled when the output directory is empty', async () => {
+    const { user, folder, deploy } = await setup(false)
+    const message = /Enter the folder in the final image/
+    expect(screen.queryByText(message)).not.toBeInTheDocument()
+    await user.click(screen.getByText('Choose a framework'))
+    await user.click(await screen.findByText('Other'))
+    expect(await screen.findByText(message)).toBeVisible()
+    expect(deploy).toBeDisabled()
+    await user.type(folder, '/dist')
+    expect(screen.queryByText(message)).not.toBeInTheDocument()
+    await waitFor(() => expect(deploy).toBeEnabled())
+    await user.clear(folder)
+    expect(await screen.findByText(message)).toBeVisible()
+  })
+
   it('resets build and hosting overrides when selecting another repository', async () => {
     const { user, folder } = await setup()
     await user.type(folder, '/dist')

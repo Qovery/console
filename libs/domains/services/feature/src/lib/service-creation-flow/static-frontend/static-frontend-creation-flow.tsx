@@ -304,9 +304,13 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
                             : 'Folder in the final image containing index.html and 404.html. Exclude secrets.'
                       }
                       error={
-                        siteFolder && !validSiteFolder(siteFolder.trim())
-                          ? 'Use an absolute directory such as /app/dist, without . or .. segments.'
-                          : undefined
+                        siteFolder.trim()
+                          ? validSiteFolder(siteFolder.trim())
+                            ? undefined
+                            : 'Use an absolute directory such as /app/dist, without . or .. segments.'
+                          : framework || folderOverride !== undefined
+                            ? 'Enter the folder in the final image containing index.html and 404.html.'
+                            : undefined
                       }
                     />
                     {!retry && folderOverride !== undefined && suggestedFolder && siteFolder !== suggestedFolder && (

@@ -96,6 +96,8 @@ export type VariableFormModalProps = {
   // Prefill used when the modal is opened from another flow, e.g. an override proposed after a creation conflict
   defaultValue?: string | null
   defaultScope?: keyof typeof APIVariableScopeEnum
+  // Other keys of a list that is not persisted yet, where the API cannot report a conflict
+  existingKeys?: string[]
   scope: Scope
   projectId?: string
   environmentId?: string
@@ -115,6 +117,7 @@ export function VariableFormModal(props: VariableFormModalProps) {
     hasClusterSecretManagerConfigured = false,
     defaultValue,
     defaultScope: initialScope,
+    existingKeys,
   } = props
   const isCreateValue = mode === 'CREATE' && type === 'VALUE'
   const [isFileVariable, setIsFileVariable] = useState(() =>
@@ -304,6 +307,7 @@ export function VariableFormModal(props: VariableFormModalProps) {
             control={methods.control}
             rules={{
               required: 'Please enter a variable key.',
+              validate: (key) => !existingKeys?.includes(key.trim()) || 'This variable already exists.',
             }}
             render={({ field, fieldState: { error } }) => (
               <InputText

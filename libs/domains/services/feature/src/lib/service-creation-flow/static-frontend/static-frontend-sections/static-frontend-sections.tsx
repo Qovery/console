@@ -215,6 +215,7 @@ function StaticFrontendVariablesFields({
                 : [...variables, variable]
             )
           }}
+          existingKeys={variables.flatMap(({ variable }, i) => (i !== index && variable ? [variable] : []))}
           scope="BUILD"
           isSecret={currentVariable ? currentVariable.isSecret : isSecret}
           projectId={projectId}
