@@ -138,6 +138,36 @@ describe('createPricingClient bank transfer', () => {
     await expect(client.requestWireTransfer!('org-1')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
   })
 
+  describe('bank details note', () => {
+    const bankDetails = { currency: 'EUR', net_term_days: 30, rows: [{ label: 'IBAN', value: 'FR76 0000' }] }
+    const answerWith = (note: Record<string, unknown>) => {
+      const data = { ...view, bank_details: { ...bankDetails, ...note } }
+      answer(data)
+      const client = createPricingClient({ pricingApiUrl: 'https://billing-api.example' })
+      return { data, calls: [() => client.wireTransfer!('org-1'), () => client.requestWireTransfer!('org-1')] }
+    }
+
+    it.each([
+      ['a string', { note: 'Quote the invoice number' }],
+      ['omitted', {}],
+      ['undefined', { note: undefined }],
+    ])('accepts a note that is %s', async (_, note) => {
+      const { data, calls } = answerWith(note)
+      for (const call of calls) {
+        await expect(call()).resolves.toEqual(data)
+      }
+    })
+
+    it.each([
+      ['null', { note: null }],
+      ['a number', { note: 42 }],
+    ])('rejects a note that is %s', async (_, note) => {
+      for (const call of answerWith(note).calls) {
+        await expect(call()).rejects.toMatchObject({ status: 502, code: 'INVALID_RESPONSE' })
+      }
+    })
+  })
+
   it('turns a refused request into a billing error', async () => {
     answer({ code: 'ALREADY_INVOICED', detail: 'this organization is invoiced by Qovery already' }, 409)
     const client = createPricingClient({ pricingApiUrl: 'https://billing-api.example' })
