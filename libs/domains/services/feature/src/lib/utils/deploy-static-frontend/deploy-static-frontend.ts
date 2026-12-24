@@ -167,10 +167,11 @@ async function updateBuild(
     for (const variable of variables) {
       const saved = versions.get(variable.variable ?? '')
       if (saved) {
-        await variableMutations.editVariable({
+        const updated = await variableMutations.editVariable({
           variableId: saved.id,
           variableEditRequest: { key: saved.key, value: variable.value ?? '', description: variable.description },
         })
+        versions.set(saved.key, versionOf(updated))
         edited.add(saved.id)
       } else {
         const added = await addBuildVariable(buildId, variable)
@@ -181,7 +182,8 @@ async function updateBuild(
     // q-core timestamps edits and database writes separately. Refresh only confirmed
     // edits, even if a later write failed, without adopting unrelated changes.
     if (edited.size) {
-      const refreshed = await listVariables(buildId, 'BUILD')
+      // A failed refresh must not discard confirmed writes or mask the original failure.
+      const refreshed = await listVariables(buildId, 'BUILD').catch(() => undefined)
       for (const v of refreshed ?? []) {
         if (edited.has(v.id) && versions.get(v.key)?.id === v.id) versions.set(v.key, versionOf(v))
       }

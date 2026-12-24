@@ -125,6 +125,14 @@ describe('failed frontend retries', () => {
     ],
   }
   beforeEach(() => {
+    jest.mocked(variableMutations.editVariable).mockImplementation(
+      async ({ variableId }) =>
+        ({
+          ...retry.versions.find((v) => v.id === variableId),
+          updated_at: 'confirmed',
+          value: 'redacted',
+        }) as Awaited<ReturnType<typeof variableMutations.editVariable>>
+    )
     jest
       .mocked(getBlueprint)
       .mockResolvedValue({ latest_deployment: { id: 'first', status: 'FAILED' } } as Awaited<
@@ -188,6 +196,29 @@ describe('failed frontend retries', () => {
     })
     expect(mutations.createProjectBuild).not.toHaveBeenCalled()
   })
+  it('keeps confirmed edits when the refresh fails and lets the user retry a failed deployment', async () => {
+    const confirmed = { ...retry.versions[0], updated_at: 'confirmed' }
+    const onVersionsChange = jest.fn()
+    jest.mocked(listVariables).mockImplementation(
+      jest
+        .fn()
+        .mockResolvedValueOnce(retry.versions.map((v) => ({ ...v, scope: 'BUILD' })))
+        .mockRejectedValueOnce(new Error('Refresh failed'))
+        .mockResolvedValue([{ ...confirmed, scope: 'BUILD' }])
+    )
+    jest
+      .mocked(mutations.deployBlueprint)
+      .mockRejectedValueOnce(new Error('Deployment rejected'))
+      .mockResolvedValue({ deployment_id: 'second', execution_id: 'run2' })
+    await expect(deployStaticFrontend({ ...request, retry, onVersionsChange })).rejects.toThrow('Deployment rejected')
+    expect(onVersionsChange).toHaveBeenCalledWith([confirmed])
+    const next = await deployStaticFrontend({
+      ...request,
+      retry: { ...retry, versions: onVersionsChange.mock.calls[0][0] },
+    })
+    expect(next.deployment_id).toBe('second')
+  })
+
   it('refreshes persisted timestamps in one read after editing multiple variables', async () => {
     const current = retry.versions.map((v) => ({ ...v, scope: 'BUILD' }))
     const updated = retry.versions.map((v) => ({ ...v, updated_at: 'second' }))
