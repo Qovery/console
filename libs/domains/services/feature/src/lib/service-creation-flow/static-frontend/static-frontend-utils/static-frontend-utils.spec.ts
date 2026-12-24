@@ -1,8 +1,8 @@
 import {
+  getBucketNameError,
   mergeVariables,
   parseDotEnv,
   toServiceSlug,
-  validBucketName,
   validDockerfilePath,
   validSiteFolder,
 } from './static-frontend-utils'
@@ -85,20 +85,28 @@ it.each(['/app/.output/public', '/build/v1.0/my_site-2', '/' + 'a'.repeat(254)])
   expect(validSiteFolder(path)).toBe(true)
 )
 it.each(['app', 'xn-demo', 'demo-s3alias-2', 'a'.repeat(54)])('accepts bucket base %s', (name) =>
-  expect(validBucketName(name)).toBe(true)
+  expect(getBucketNameError(name)).toBeUndefined()
 )
 it('checks the Dockerfile and image paths separately', () => {
   expect(validDockerfilePath('web/Dockerfile')).toBe(true)
   expect(validDockerfilePath('../Dockerfile')).toBe(false)
   expect(validSiteFolder('/app/dist')).toBe(true)
 })
-it.each(['ab', '-site', 'site-', 'a'.repeat(55), 'foo.bar', 'xn--demo', 'demo-s3alias'])(
-  'rejects invalid bucket base %s',
-  (name) => expect(validBucketName(name)).toBe(false)
+it.each(['ab', 'a'.repeat(55), 'foo.bar'])('rejects invalid bucket base %s', (name) =>
+  expect(getBucketNameError(name)).toBe('Use 3–54 lowercase letters, numbers or hyphens.')
 )
 
 it('keeps a manually protected variable secret when pasting a replacement', () => {
   expect(mergeVariables([{ variable: 'CONFIG', value: 'old', isSecret: true }], parseDotEnv('CONFIG=new'))).toEqual([
     { variable: 'CONFIG', value: 'new', isSecret: true },
   ])
+})
+
+it.each([
+  ['xn--demo', 'Cannot start with xn--.'],
+  ['demo-s3alias', 'Cannot end with -s3alias.'],
+  ['-site', 'Cannot start or end with a hyphen.'],
+  ['site-', 'Cannot start or end with a hyphen.'],
+])('explains the invalid prefix or suffix in %s', (name, message) => {
+  expect(getBucketNameError(name)).toBe(message)
 })

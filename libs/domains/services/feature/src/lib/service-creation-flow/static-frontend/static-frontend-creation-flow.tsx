@@ -17,8 +17,8 @@ import { STATIC_FRONTEND_FRAMEWORKS, detectFramework, detectNginxOutput, publicM
 import { FrontendProgress } from './frontend-progress'
 import { StaticFrontendVariablesAccordion } from './static-frontend-sections/static-frontend-sections'
 import {
+  getBucketNameError,
   toServiceSlug,
-  validBucketName,
   validDockerfilePath,
   validSiteFolder,
 } from './static-frontend-utils/static-frontend-utils'
@@ -128,7 +128,10 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
     )
   const bucketName = bucketOverride ?? retry?.bucketName ?? name
   const replacing = Boolean(retry && !retry.hostingRemoved && bucketName !== retry.bucketName)
-  const reservedName = /^qovery(?:-|$)/i.test(name)
+  const nameError = /^qovery(?:-|$)/i.test(name)
+    ? 'Choose a name other than qovery or one starting with qovery-.'
+    : getBucketNameError(name)
+  const bucketError = getBucketNameError(bucketName)
   const {
     mutateAsync: deploy,
     isLoading: isDeploying,
@@ -142,14 +145,13 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
     environment.mode !== 'PRODUCTION' &&
     environment.cluster_id
   const advancedInvalid =
-    !validDockerfilePath(dockerfile.trim()) || (bucketOverride !== undefined && !validBucketName(bucketName))
+    !validDockerfilePath(dockerfile.trim()) || (bucketOverride !== undefined && Boolean(bucketError))
   const canDeploy =
     supported &&
     isRepositoryReady &&
     Boolean(framework) &&
-    !reservedName &&
-    validBucketName(name) &&
-    validBucketName(bucketName) &&
+    !nameError &&
+    !bucketError &&
     !advancedInvalid &&
     validSiteFolder(siteFolder.trim()) &&
     manifestUrl === manifest &&
@@ -277,13 +279,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
                       label="Name"
                       value={name}
                       onChange={(event) => setNameOverride(event.currentTarget.value)}
-                      error={
-                        reservedName
-                          ? 'Choose a name other than qovery or one starting with qovery-.'
-                          : validBucketName(name)
-                            ? undefined
-                            : 'Use 3–54 lowercase letters, digits or hyphens. Start and end with a letter or digit. Avoid the prefix xn-- and suffix -s3alias.'
-                      }
+                      error={nameError}
                     />
                     <InputSelect
                       label="Application Preset"
@@ -352,8 +348,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
                     className="-mx-4 -mb-4"
                     value={openSections}
                     onValueChange={(next) => {
-                      if (bucketOverride !== undefined && !validBucketName(bucketName) && !next.includes('hosting'))
-                        return
+                      if (bucketOverride !== undefined && Boolean(bucketError) && !next.includes('hosting')) return
                       setOpenSections(next)
                     }}
                   >
@@ -381,11 +376,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
                           value={bucketName}
                           onChange={(event) => setBucketOverride(event.currentTarget.value)}
                           hint="Use a prefix allowed by your AWS policy. Qovery adds a unique suffix."
-                          error={
-                            validBucketName(bucketName)
-                              ? undefined
-                              : 'Use 3–54 lowercase letters, digits or hyphens. Start and end with a letter or digit. Avoid the prefix xn-- and suffix -s3alias.'
-                          }
+                          error={bucketError}
                         />
                       </Accordion.Content>
                     </Accordion.Item>

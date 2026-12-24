@@ -1,8 +1,13 @@
 import { type VariableData } from '@qovery/shared/interfaces'
 
 // Match the input constraints of AWS/static-frontend/default/1.0.0 before creating the Build.
-export const validBucketName = (name: string) =>
-  /^[a-z0-9][a-z0-9-]{1,52}[a-z0-9]$/.test(name) && !name.startsWith('xn--') && !name.endsWith('-s3alias')
+export function getBucketNameError(name: string) {
+  if (name.startsWith('xn--')) return 'Cannot start with xn--.'
+  if (name.endsWith('-s3alias')) return 'Cannot end with -s3alias.'
+  if (name.startsWith('-') || name.endsWith('-')) return 'Cannot start or end with a hyphen.'
+  if (!/^[a-z0-9-]{3,54}$/.test(name)) return 'Use 3–54 lowercase letters, numbers or hyphens.'
+  return undefined
+}
 
 export const validSiteFolder = (path: string) =>
   path.length <= 255 &&
