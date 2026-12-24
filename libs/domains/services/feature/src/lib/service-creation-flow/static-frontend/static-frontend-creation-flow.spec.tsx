@@ -526,7 +526,7 @@ describe('StaticFrontendCreationFlow', () => {
     } as Awaited<ReturnType<EnvironmentLogsApi['listEnvironmentLogs']>>)
     jest.spyOn(mutations, 'editProjectBuild').mockResolvedValue(undefined)
     const get = jest.mocked(BlueprintMainCallsApi.prototype.getBlueprint)
-    const remove = jest.spyOn(mutations, 'deleteFailedFrontend').mockImplementation(async () => {
+    const remove = jest.spyOn(mutations, 'deleteBlueprint').mockImplementation(async () => {
       get.mockRejectedValueOnce({ response: { status: 404 } })
     })
     const { user, folder, deploy } = await setup()
@@ -567,7 +567,7 @@ describe('StaticFrontendCreationFlow', () => {
     jest.spyOn(mutations, 'editProjectBuild').mockResolvedValue(undefined)
     const get = jest.mocked(BlueprintMainCallsApi.prototype.getBlueprint)
     // The server accepts the deletion, but its response never reaches the browser.
-    const remove = jest.spyOn(mutations, 'deleteFailedFrontend').mockRejectedValue({ message: 'Network Error' })
+    const remove = jest.spyOn(mutations, 'deleteBlueprint').mockRejectedValue({ message: 'Network Error' })
     const { user, folder, deploy } = await setup()
     await user.type(folder, '/dist')
     await user.click(deploy)
@@ -623,7 +623,7 @@ describe('StaticFrontendCreationFlow', () => {
       const pending = new Promise<void>((resolve) => {
         finishCleanup = resolve
       })
-      const remove = jest.spyOn(mutations, 'deleteFailedFrontend').mockImplementation(async () => {
+      const remove = jest.spyOn(mutations, 'deleteBlueprint').mockImplementation(async () => {
         jest.mocked(BlueprintMainCallsApi.prototype.getBlueprint).mockImplementationOnce(async () => {
           await pending
           if (success) throw Object.assign(new Error('Removed'), { response: { status: 404 } })
@@ -672,7 +672,7 @@ describe('StaticFrontendCreationFlow', () => {
       )
       expect(screen.queryByText('Removing previous hosting…')).not.toBeInTheDocument()
       expect(mutations.createBlueprintDeployment).toHaveBeenCalledTimes(success ? 2 : 1)
-      expect(remove).toHaveBeenCalledWith('stack')
+      expect(remove).toHaveBeenCalledWith({ blueprintId: 'stack' })
       expect(mutations.createProjectBuild).toHaveBeenCalledTimes(1)
       expect(mutations.createBlueprintDeployment).toHaveBeenLastCalledWith(
         expect.objectContaining({

@@ -1302,7 +1302,7 @@ export const mutations = {
     const response = await blueprintApi.updateBlueprint(blueprintId, payload)
     return response.data
   },
-  async deleteFailedFrontend(blueprintId: string) {
+  async deleteBlueprint({ blueprintId }: { blueprintId: string }) {
     await blueprintApi.deleteBlueprint(blueprintId)
   },
   async deployBlueprint({ blueprintId }: DeployBlueprintRequest) {

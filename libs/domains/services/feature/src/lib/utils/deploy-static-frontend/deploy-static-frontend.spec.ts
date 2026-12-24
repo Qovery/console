@@ -5,7 +5,7 @@ import { deployStaticFrontend } from './deploy-static-frontend'
 jest.mock('@qovery/domains/services/data-access', () => ({
   getBlueprint: jest.fn(),
   mutations: {
-    deleteFailedFrontend: jest.fn(),
+    deleteBlueprint: jest.fn(),
     editProjectBuild: jest.fn(),
     deployBlueprint: jest.fn(),
     createProjectBuild: jest.fn(),
@@ -216,7 +216,7 @@ describe('failed frontend retries', () => {
       await jest.advanceTimersByTimeAsync(10000)
       await expect(result).resolves.toMatchObject({ id: 'new-stack', buildId: 'build' })
       expect(onHostingRemoved).toHaveBeenCalledTimes(1)
-      expect(mutations.deleteFailedFrontend).toHaveBeenCalledTimes(1)
+      expect(mutations.deleteBlueprint).toHaveBeenCalledTimes(1)
       expect(mutations.createBlueprintDeployment).toHaveBeenCalledTimes(1)
     })
 
@@ -235,7 +235,7 @@ describe('failed frontend retries', () => {
     it('records the removal request even if the response is lost', async () => {
       const lost = { message: 'Network Error' }
       jest.mocked(getBlueprint).mockResolvedValue(failed as Awaited<ReturnType<typeof getBlueprint>>)
-      jest.mocked(mutations.deleteFailedFrontend).mockRejectedValue(lost)
+      jest.mocked(mutations.deleteBlueprint).mockRejectedValue(lost)
       const onRemovalRequested = jest.fn()
       await expect(deployStaticFrontend({ ...replacement, onRemovalRequested })).rejects.toBe(lost)
       expect(onRemovalRequested).toHaveBeenCalledTimes(1)
@@ -247,7 +247,7 @@ describe('failed frontend retries', () => {
       const onHostingRemoved = jest.fn()
       await expect(deployStaticFrontend({ ...resumed, onHostingRemoved })).resolves.toMatchObject({ id: 'new-stack' })
       expect(onHostingRemoved).toHaveBeenCalledTimes(1)
-      expect(mutations.deleteFailedFrontend).not.toHaveBeenCalled()
+      expect(mutations.deleteBlueprint).not.toHaveBeenCalled()
     })
 
     it('waits for a removal in progress instead of submitting it again', async () => {
@@ -262,7 +262,7 @@ describe('failed frontend retries', () => {
       expect(mutations.createBlueprintDeployment).not.toHaveBeenCalled()
       await jest.advanceTimersByTimeAsync(5000)
       await expect(result).resolves.toMatchObject({ id: 'new-stack' })
-      expect(mutations.deleteFailedFrontend).not.toHaveBeenCalled()
+      expect(mutations.deleteBlueprint).not.toHaveBeenCalled()
     })
 
     it('submits the removal again when the server never started it', async () => {
@@ -274,7 +274,7 @@ describe('failed frontend retries', () => {
         .mockRejectedValueOnce(notFound)
       jest.mocked(getBlueprint).mockImplementation(read)
       await expect(deployStaticFrontend(resumed)).resolves.toMatchObject({ id: 'new-stack' })
-      expect(mutations.deleteFailedFrontend).toHaveBeenCalledTimes(1)
+      expect(mutations.deleteBlueprint).toHaveBeenCalledTimes(1)
     })
 
     it('does not treat a missing stack as removed when no removal was requested', async () => {

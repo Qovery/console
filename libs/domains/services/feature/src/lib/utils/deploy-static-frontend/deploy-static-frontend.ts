@@ -142,7 +142,7 @@ async function removeFailedHosting(
   }
   // Record the request first: the server can accept it even if the response is lost.
   onRemovalRequested?.()
-  await mutations.deleteFailedFrontend(created.id)
+  await mutations.deleteBlueprint({ blueprintId: created.id })
   await waitForHostingRemoval(created.id, onCleanup)
 }
 
