@@ -1,20 +1,29 @@
-import { useQuery } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
 import { type GitProviderEnum, type GitRepository } from 'qovery-typescript-axios'
 import { useState } from 'react'
 import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { GitRepositorySettings } from '@qovery/domains/organizations/feature'
 import { type VariableData } from '@qovery/shared/interfaces'
-import { Accordion, Button, FunnelFlow, FunnelFlowBody, InputSelect, InputText, StatusChip } from '@qovery/shared/ui'
-import { useDebounce } from '@qovery/shared/util-hooks'
+import {
+  Accordion,
+  Button,
+  FunnelFlow,
+  FunnelFlowBody,
+  InputSelect,
+  InputText,
+  Link,
+  StatusChip,
+} from '@qovery/shared/ui'
+import { useCreateStaticFrontend } from '../../hooks/use-create-static-frontend/use-create-static-frontend'
+import { useDetectFrontendSettings } from '../../hooks/use-detect-frontend-settings/use-detect-frontend-settings'
+import { useEnvironment } from '../../hooks/use-environment/use-environment'
 import {
   type FrontendRetry,
+  FrontendSettingsError,
   HostingCleanupError,
-  useCreateStaticFrontend,
-} from '../../hooks/use-create-static-frontend/use-create-static-frontend'
-import { useEnvironment } from '../../hooks/use-environment/use-environment'
+} from '../../utils/deploy-static-frontend/deploy-static-frontend'
+import { STATIC_FRONTEND_FRAMEWORKS, publicManifestUrl } from '../../utils/frontend-presets/frontend-presets'
 import { BlueprintSection } from '../blueprint/blueprint-configuration-view/blueprint-creation-components/blueprint-section/blueprint-section'
-import { STATIC_FRONTEND_FRAMEWORKS, detectFramework, detectNginxOutput, publicManifestUrl } from './frontend-presets'
 import { FrontendProgress } from './frontend-progress'
 import { StaticFrontendVariablesAccordion } from './static-frontend-sections/static-frontend-sections'
 import {
@@ -68,37 +77,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
     (isPublic || selected?.is_private === false) && gitUrl && isRepositoryReady
       ? publicManifestUrl(gitUrl, branch, rootPath.trim())
       : undefined
-  const debouncedUrl = useDebounce(manifestUrl, 300)
-  const manifest = debouncedUrl === manifestUrl ? manifestUrl : undefined
-  const { data: detected, isFetching } = useQuery({
-    queryKey: ['public-frontend-settings', manifest],
-    enabled: Boolean(manifest),
-    staleTime: 60000,
-    retry: false,
-    queryFn: async ({ signal }) => {
-      if (!manifest) return null
-      const read = async (url: string) => {
-        try {
-          const response = await fetch(url, {
-            signal,
-            credentials: 'omit',
-            referrerPolicy: 'no-referrer',
-            redirect: 'error',
-          })
-          return response.ok ? await response.text() : null
-        } catch {
-          return null
-        }
-      }
-      const [pkg, file] = await Promise.all([read(manifest), read(manifest.replace(/package\.json$/, 'Dockerfile'))])
-      const output = file ? detectNginxOutput(file) : undefined
-      try {
-        return { framework: pkg ? detectFramework(JSON.parse(pkg)) : null, output }
-      } catch {
-        return { framework: null, output }
-      }
-    },
-  })
+  const { detected, isFetching } = useDetectFrontendSettings(manifestUrl)
   const framework = STATIC_FRONTEND_FRAMEWORKS.find((item) => item.id === (preset ?? detected?.framework))
   const [folderOverride, setFolderOverride] = useState<string>()
   const imageFolder = dockerfile.trim() === 'Dockerfile' ? detected?.output : undefined
@@ -158,7 +137,6 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
     !bucketError &&
     !advancedInvalid &&
     validSiteFolder(siteFolder.trim()) &&
-    manifestUrl === manifest &&
     !isFetching
   const handleDeploy = methods.handleSubmit(async (values) => {
     if (!canDeploy || !environment?.cluster_id || !values.provider || !gitUrl || isDeploying || accepted) return
@@ -192,24 +170,13 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
       })
       setRetry(undefined)
     } catch (error) {
-      const message = error instanceof Error ? error.message : ''
-      if (/bucket|hosting/i.test(message)) setOpenSections(['hosting'])
-      else if (/variable|secret/i.test(message)) setOpenSections(['variables'])
+      if (error instanceof FrontendSettingsError) setOpenSections([error.section])
       return
     }
   })
 
   const cleanupFailed = deployError instanceof HostingCleanupError
   const working = isDeploying && (replacing || retry?.hostingRemoved)
-  const logsUrl =
-    '/organization/' +
-    organizationId +
-    '/project/' +
-    projectId +
-    '/environment/' +
-    environmentId +
-    '/deployment/' +
-    cleanup?.executionId
   if (accepted && submitted) {
     return (
       <FrontendProgress
@@ -421,9 +388,16 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
                   )}
                 </div>
                 {cleanup?.executionId && (
-                  <a className="shrink-0 underline" href={logsUrl} target="_blank" rel="noopener noreferrer">
+                  <Link
+                    color="neutral"
+                    className="shrink-0 underline"
+                    to="/organization/$organizationId/project/$projectId/environment/$environmentId/deployment/$deploymentId"
+                    params={{ organizationId, projectId, environmentId, deploymentId: cleanup.executionId }}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
                     View logs
-                  </a>
+                  </Link>
                 )}
               </div>
             ) : confirming ? (

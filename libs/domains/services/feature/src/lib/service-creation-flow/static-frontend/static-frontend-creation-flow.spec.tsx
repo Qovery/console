@@ -9,6 +9,7 @@ import { useFormContext } from 'react-hook-form'
 import { mutations } from '@qovery/domains/services/data-access'
 import { mutations as variableMutations } from '@qovery/domains/variables/data-access'
 import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
+import { FrontendSettingsError } from '../../utils/deploy-static-frontend/deploy-static-frontend'
 import { StaticFrontendCreationFlow } from './static-frontend-creation-flow'
 
 jest.mock('@qovery/shared/util-hooks', () => ({
@@ -584,7 +585,6 @@ describe('StaticFrontendCreationFlow', () => {
           { details: { transmitter: { id: 'storage' } }, message: { safe_message: 'AccessDenied: s3:CreateBucket' } },
         ],
       } as Awaited<ReturnType<EnvironmentLogsApi['listEnvironmentLogs']>>)
-      const open = jest.spyOn(window, 'open').mockReturnValue(null)
       const confirm = jest.spyOn(window, 'confirm')
       jest.spyOn(mutations, 'editProjectBuild').mockResolvedValue(undefined)
       let finishCleanup!: () => void
@@ -611,11 +611,11 @@ describe('StaticFrontendCreationFlow', () => {
       await user.type(folder, '/dist')
       await user.click(deploy)
       await screen.findByText(/AWS denied permission/)
-      await user.click(screen.getByRole('button', { name: 'View logs' }))
-      expect(open).toHaveBeenCalledWith(
-        '/organization/org-1/project/project-1/environment/env-1/service/storage/deployments/logs/env-1-45',
-        '_blank',
-        'noopener,noreferrer'
+      const logs = screen.getByRole('link', { name: 'View logs' })
+      expect(logs).toHaveAttribute('target', '_blank')
+      expect(logs).toHaveAttribute(
+        'href',
+        '/organization/org-1/project/project-1/environment/env-1/service/storage/deployments/logs/env-1-45'
       )
       await user.click(screen.getByRole('button', { name: 'Edit' }))
       const prefix = screen.getByLabelText('S3 bucket prefix')
@@ -634,7 +634,9 @@ describe('StaticFrontendCreationFlow', () => {
       finishCleanup()
       expect(await screen.findByText(success ? 'Deployment failed' : /Couldn’t remove the CDN/)).toBeVisible()
       expect(screen.queryByRole('link', { name: 'View logs' })?.getAttribute('href')).toBe(
-        success ? undefined : '/organization/org-1/project/project-1/environment/env-1/deployment/env-1-46'
+        success
+          ? '/organization/org-1/project/project-1/environment/env-1/service/storage/deployments/logs/env-1-45'
+          : '/organization/org-1/project/project-1/environment/env-1/deployment/env-1-46'
       )
       expect(screen.queryByText('Removing previous hosting…')).not.toBeInTheDocument()
       expect(mutations.createBlueprintDeployment).toHaveBeenCalledTimes(success ? 2 : 1)
@@ -703,6 +705,30 @@ describe('StaticFrontendCreationFlow', () => {
     expect(screen.getByRole('button', { name: 'Pick acme/portfolio' })).toBeInTheDocument()
     expect(screen.getByLabelText('Output directory')).toHaveValue('/dist')
   })
+  it.each([
+    ['hosting', 'Hosting'],
+    ['variables', 'Environment variables'],
+  ] as const)('opens %s based on the error section regardless of wording', async (section, label) => {
+    jest
+      .mocked(mutations.createProjectBuild)
+      .mockRejectedValueOnce(new FrontendSettingsError(section, 'Please check the settings'))
+    const { user, folder, deploy } = await setup()
+    await user.type(folder, '/dist')
+    await user.click(deploy)
+    await waitFor(() => expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-expanded', 'true'))
+  })
+
+  it('links to deployment logs when no Terraform member matches the failure', async () => {
+    mockDeployment('FAILED')
+    const { user, folder, deploy } = await setup()
+    await user.type(folder, '/dist')
+    await user.click(deploy)
+    expect(await screen.findByRole('link', { name: 'View logs' })).toHaveAttribute(
+      'href',
+      '/organization/org-1/project/project-1/environment/env-1/deployment/env-1-45'
+    )
+  })
+
   it('keeps the form open if the stack request is rejected', async () => {
     jest
       .mocked(mutations.createBlueprintDeployment)

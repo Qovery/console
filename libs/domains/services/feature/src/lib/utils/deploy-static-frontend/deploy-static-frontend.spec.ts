@@ -1,9 +1,9 @@
-import { mutations } from '@qovery/domains/services/data-access'
-import { mutations as variableMutations } from '@qovery/domains/variables/data-access'
-import { queries } from '@qovery/state/util-queries'
-import { deployStaticFrontend } from './use-create-static-frontend'
+import { getBlueprint, mutations } from '@qovery/domains/services/data-access'
+import { listVariables, mutations as variableMutations } from '@qovery/domains/variables/data-access'
+import { deployStaticFrontend } from './deploy-static-frontend'
 
 jest.mock('@qovery/domains/services/data-access', () => ({
+  getBlueprint: jest.fn(),
   mutations: {
     deleteFailedFrontend: jest.fn(),
     editProjectBuild: jest.fn(),
@@ -14,10 +14,8 @@ jest.mock('@qovery/domains/services/data-access', () => ({
   },
 }))
 jest.mock('@qovery/domains/variables/data-access', () => ({
+  listVariables: jest.fn(),
   mutations: { editVariable: jest.fn(), deleteVariable: jest.fn(), createVariable: jest.fn() },
-}))
-jest.mock('@qovery/state/util-queries', () => ({
-  queries: { services: { blueprint: jest.fn() }, variables: { list: jest.fn() } },
 }))
 const request = {
   projectId: 'p',
@@ -127,15 +125,17 @@ describe('failed frontend retries', () => {
     ],
   }
   beforeEach(() => {
-    jest.mocked(queries.services.blueprint).mockReturnValue({
-      queryFn: async () => ({ latest_deployment: { id: 'first', status: 'FAILED' } }),
-    } as unknown as ReturnType<typeof queries.services.blueprint>)
-    jest.mocked(queries.variables.list).mockReturnValue({
-      queryFn: async () => [
+    jest
+      .mocked(getBlueprint)
+      .mockResolvedValue({ latest_deployment: { id: 'first', status: 'FAILED' } } as Awaited<
+        ReturnType<typeof getBlueprint>
+      >)
+    jest
+      .mocked(listVariables)
+      .mockResolvedValue([
         { scope: 'PROJECT', key: 'KEEP', id: 'env-var' },
         ...retry.versions.map((v) => ({ ...v, scope: 'BUILD' })),
-      ],
-    } as unknown as ReturnType<typeof queries.variables.list>)
+      ] as Awaited<ReturnType<typeof listVariables>>)
   })
   it('reports cleanup only when it starts or the execution changes', async () => {
     const failed = {
@@ -153,9 +153,7 @@ describe('failed frontend retries', () => {
       .mockResolvedValueOnce(deleting('a'))
       .mockResolvedValueOnce(deleting('b'))
       .mockRejectedValueOnce({ response: { status: 404 } })
-    jest
-      .mocked(queries.services.blueprint)
-      .mockReturnValue({ queryFn } as unknown as ReturnType<typeof queries.services.blueprint>)
+    jest.mocked(getBlueprint).mockImplementation(queryFn)
     const onCleanup = jest.fn()
     jest.useFakeTimers()
     try {
@@ -194,9 +192,7 @@ describe('failed frontend retries', () => {
     const current = retry.versions.map((v) => ({ ...v, scope: 'BUILD' }))
     const updated = retry.versions.map((v) => ({ ...v, updated_at: 'second' }))
     const queryFn = jest.fn().mockResolvedValueOnce(current).mockResolvedValueOnce(updated)
-    jest
-      .mocked(queries.variables.list)
-      .mockReturnValue({ queryFn } as unknown as ReturnType<typeof queries.variables.list>)
+    jest.mocked(listVariables).mockImplementation(queryFn)
     const next = await deployStaticFrontend({
       ...request,
       retry,

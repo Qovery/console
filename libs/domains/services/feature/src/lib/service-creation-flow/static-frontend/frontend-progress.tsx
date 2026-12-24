@@ -4,12 +4,12 @@ import { type BlueprintCreationResponse } from 'qovery-typescript-axios'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { match } from 'ts-pattern'
 import { LiveElapsedDuration } from '@qovery/shared/console-shared'
-import { Button, FunnelFlow, FunnelFlowBody, Icon, Section, StatusChip, Tooltip } from '@qovery/shared/ui'
+import { Button, FunnelFlow, FunnelFlowBody, Icon, Link, Section, StatusChip, Tooltip } from '@qovery/shared/ui'
 import { dateDifference } from '@qovery/shared/util-dates'
 import { queries } from '@qovery/state/util-queries'
 import { type FrontendLine, useFrontendLogs } from '../../hooks/use-frontend-logs/use-frontend-logs'
 import { useFrontendProgress } from '../../hooks/use-frontend-progress/use-frontend-progress'
-import { type StaticFrontendFramework } from './frontend-presets'
+import { type StaticFrontendFramework } from '../../utils/frontend-presets/frontend-presets'
 
 interface FrontendProgressProps {
   created: BlueprintCreationResponse
@@ -50,10 +50,7 @@ export function FrontendProgress({
   const denied = checkStorage && diagnosis.data === true
   const checking = checkStorage && (diagnosis.isLoading || diagnosis.isFetching)
   const diagnosisFailed = checkStorage && diagnosis.isError && !checking
-  const logBase = `/organization/${organizationId}/project/${projectId}/environment/${created.environment_id}`
-  const logs = failedService
-    ? `${logBase}/service/${failedService}/deployments/logs/${execution}`
-    : `${logBase}/deployment/${execution}`
+  const logParams = { organizationId, projectId, environmentId: created.environment_id }
   const published = state === 'published'
   const stopped = state === 'stopped'
   const publisher = stack.data?.members?.find((member) => member.service_type === 'PUBLISHER')
@@ -305,15 +302,25 @@ export function FrontendProgress({
                   </Button>
                 )}
                 {execution && deployment?.phase === 'DEPLOYING_STAGES' && deployment.status !== 'CANCELED' && (
-                  <Button
-                    type="button"
+                  <Link
+                    as="button"
                     size="sm"
                     color="neutral"
                     variant="outline"
-                    onClick={() => window.open(logs, '_blank', 'noopener,noreferrer')}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    {...(failedService
+                      ? {
+                          to: '/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId' as const,
+                          params: { ...logParams, serviceId: failedService, executionId: execution },
+                        }
+                      : {
+                          to: '/organization/$organizationId/project/$projectId/environment/$environmentId/deployment/$deploymentId' as const,
+                          params: { ...logParams, deploymentId: execution },
+                        })}
                   >
                     View logs <Icon iconName="arrow-up-right-from-square" />
-                  </Button>
+                  </Link>
                 )}
               </div>
             )}

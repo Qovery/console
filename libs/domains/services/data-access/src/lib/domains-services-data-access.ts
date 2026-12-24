@@ -336,6 +336,11 @@ export function isManagedDatabase(service?: AnyService): service is Database {
   return service !== undefined && isDatabase(service) && service.mode === 'MANAGED'
 }
 
+export async function getBlueprint(blueprintId: string) {
+  const response = await blueprintApi.getBlueprint(blueprintId)
+  return response.data
+}
+
 export const services = createQueryKeys('services', {
   blueprintCatalog: ({ organizationId }: { organizationId: string }) => ({
     queryKey: [organizationId],
@@ -407,10 +412,7 @@ export const services = createQueryKeys('services', {
   blueprint: ({ blueprintId, deploymentId }: { blueprintId: string; deploymentId?: string }) => ({
     // Each retry has its own status, but invalidating the blueprint covers every run.
     queryKey: deploymentId ? [blueprintId, deploymentId] : [blueprintId],
-    async queryFn() {
-      const response = await blueprintApi.getBlueprint(blueprintId)
-      return response.data
-    },
+    queryFn: () => getBlueprint(blueprintId),
   }),
   blueprintVariables: ({ blueprintId }: { blueprintId: string }) => ({
     queryKey: [blueprintId],
