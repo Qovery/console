@@ -129,7 +129,8 @@ describe('failed frontend retries', () => {
       async ({ variableId }) =>
         ({
           ...retry.versions.find((v) => v.id === variableId),
-          updated_at: 'confirmed',
+          // q-core persists an edit with a different timestamp from the one it returns.
+          updated_at: 'response',
           value: 'redacted',
         }) as Awaited<ReturnType<typeof variableMutations.editVariable>>
     )
@@ -302,26 +303,27 @@ describe('failed frontend retries', () => {
     expect(mutations.createProjectBuild).not.toHaveBeenCalled()
   })
   it('keeps confirmed edits when the refresh fails and lets the user retry a failed deployment', async () => {
-    const confirmed = { ...retry.versions[0], updated_at: 'confirmed' }
+    const persisted = { ...retry.versions[0], updated_at: 'persisted' }
     const onVersionsChange = jest.fn()
     jest.mocked(listVariables).mockImplementation(
       jest
         .fn()
         .mockResolvedValueOnce(retry.versions.map((v) => ({ ...v, scope: 'BUILD' })))
         .mockRejectedValueOnce(new Error('Refresh failed'))
-        .mockResolvedValue([{ ...confirmed, scope: 'BUILD' }])
+        .mockResolvedValue([{ ...persisted, scope: 'BUILD' }])
     )
     jest
       .mocked(mutations.deployBlueprint)
       .mockRejectedValueOnce(new Error('Deployment rejected'))
       .mockResolvedValue({ deployment_id: 'second', execution_id: 'run2' })
     await expect(deployStaticFrontend({ ...request, retry, onVersionsChange })).rejects.toThrow('Deployment rejected')
-    expect(onVersionsChange).toHaveBeenCalledWith([confirmed])
+    expect(onVersionsChange).toHaveBeenCalledWith([expect.objectContaining({ id: 'token', updated_at: 'response' })])
     const next = await deployStaticFrontend({
       ...request,
       retry: { ...retry, versions: onVersionsChange.mock.calls[0][0] },
     })
     expect(next.deployment_id).toBe('second')
+    expect(next.versions).toEqual([persisted])
   })
 
   it('refreshes persisted timestamps in one read after editing multiple variables', async () => {

@@ -12,7 +12,9 @@ function versionOf({ id, key, updated_at, is_secret }: VariableResponse) {
   return { id, key, updated_at, is_secret }
 }
 
-type Versions = ReturnType<typeof versionOf>[]
+// `unrefreshed` marks an edit whose persisted timestamp could not be read back.
+type Version = ReturnType<typeof versionOf> & { unrefreshed?: boolean }
+type Versions = Version[]
 
 export interface FrontendRetry {
   // The deletion was submitted, but its outcome may still be unknown.
@@ -155,7 +157,7 @@ async function updateBuild(
   const current = await listVariables(buildId, 'BUILD')
   if (!current) throw new FrontendSettingsError('variables', 'Could not load build variables.')
   const owned = current.filter((v) => v.scope === 'BUILD' && !v.is_created_by_qovery)
-  const versions = new Map(target.versions.map((v) => [v.key, v]))
+  const versions = new Map<string, Version>(target.versions.map((v) => [v.key, v]))
   const changed = owned.some((v) => {
     const saved = versions.get(v.key)
     return (
@@ -163,8 +165,7 @@ async function updateBuild(
       !saved ||
       saved.id !== v.id ||
       saved.is_secret !== v.is_secret ||
-      !saved.updated_at ||
-      saved.updated_at !== v.updated_at
+      (!saved.unrefreshed && (!saved.updated_at || saved.updated_at !== v.updated_at))
     )
   })
   if (changed || owned.length !== versions.size) {
@@ -190,7 +191,7 @@ async function updateBuild(
           variableId: saved.id,
           variableEditRequest: { key: saved.key, value: variable.value ?? '', description: variable.description },
         })
-        versions.set(saved.key, versionOf(updated))
+        versions.set(saved.key, { ...versionOf(updated), unrefreshed: true })
         edited.add(saved.id)
       } else {
         const added = await addBuildVariable(buildId, variable)
