@@ -27,7 +27,12 @@ import {
   TablePrimitives,
   Tooltip,
 } from '@qovery/shared/ui'
-import { generateAdvancedSettingDocUrl, objectFlattener, twMerge } from '@qovery/shared/util-js'
+import {
+  generateAdvancedSettingDocUrl,
+  normalizeAdvancedSettingValue,
+  objectFlattener,
+  twMerge,
+} from '@qovery/shared/util-js'
 import { useAdvancedSettings } from '../hooks/use-advanced-settings/use-advanced-settings'
 import { useDefaultAdvancedSettings } from '../hooks/use-default-advanced-settings/use-default-advanced-settings'
 import { useEditAdvancedSettings } from '../hooks/use-edit-advanced-settings/use-edit-advanced-settings'
@@ -126,22 +131,20 @@ export function AdvancedSettings({
   }, [advancedSettings, defaultAdvancedSettings, serviceType])
 
   const onSubmit = handleSubmit((data: Record<string, string>) => {
-    let dataFormatted = { ...data }
-    Object.keys(dataFormatted).forEach((key) => {
-      if (key.includes('.') || shouldHideKey(key)) delete dataFormatted[key]
+    const formData = { ...data }
+    Object.keys(formData).forEach((key) => {
+      if (key.includes('.') || shouldHideKey(key)) delete formData[key]
     })
-    dataFormatted = objectFlattener(dataFormatted)
-    Object.keys(dataFormatted).forEach((key) => {
-      try {
-        JSON.parse(dataFormatted[key])
-      } catch {
-        if (dataFormatted[key] === '') {
-          dataFormatted[key] = defaultAdvancedSettings ? defaultAdvancedSettings[key as keyof _AdvancedSettings] : ''
-        }
-        return
-      }
-      dataFormatted[key] = JSON.parse(dataFormatted[key])
-    })
+    const dataFormatted = Object.fromEntries(
+      Object.entries(objectFlattener(formData)).map(([key, value]) => [
+        key,
+        normalizeAdvancedSettingValue(
+          value,
+          defaultAdvancedSettings?.[key as keyof _AdvancedSettings],
+          advancedSettings?.[key as keyof _AdvancedSettings]
+        ),
+      ])
+    )
     editAdvancedSettings(
       { serviceId, payload: { serviceType, ...dataFormatted } },
       {

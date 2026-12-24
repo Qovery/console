@@ -36,7 +36,11 @@ export function ClusterAdvancedSettingsFeature() {
   }, [clusterAdvancedSettings, keys, methods])
 
   const onSubmit = methods.handleSubmit((data) => {
-    const payload = buildClusterAdvancedSettingsPayload(data, defaultAdvancedSettings)
+    const payload = buildClusterAdvancedSettingsPayload(
+      data,
+      defaultAdvancedSettings,
+      formBaseline ?? clusterAdvancedSettings
+    )
 
     if (clusterAdvancedSettings) {
       editClusterAdvancedSettings(
