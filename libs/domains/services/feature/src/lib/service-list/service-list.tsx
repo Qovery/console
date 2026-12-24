@@ -20,6 +20,7 @@ import { match } from 'ts-pattern'
 import { type AnyService, isEditableService } from '@qovery/domains/services/data-access'
 import {
   Badge,
+  Callout,
   Checkbox,
   EmptyState,
   Icon,
@@ -36,10 +37,12 @@ import { useFrontendDeployment } from '../hooks/use-deploy-static-frontend/use-f
 import { useListDeploymentStages } from '../hooks/use-list-deployment-stages/use-list-deployment-stages'
 import { getServiceListStatus } from '../hooks/use-service-deployment-and-running-statuses/service-status-utils'
 import { useServices } from '../hooks/use-services/use-services'
-import { useStacks } from '../hooks/use-stacks/use-stacks'
+import { mayBeInUnreadStack, useStacks } from '../hooks/use-stacks/use-stacks'
 import { ServiceActions } from '../service-actions/service-actions'
+import { StackPartActions } from '../service-actions/stack-part-actions'
 import { ServiceListActionBar } from './service-list-action-bar'
 import { ServiceLastDeploymentCell, ServiceNameCell, ServiceVersionCell } from './service-list-cells'
+import { StackActions } from './service-list-stacks/service-list-stacks-actions'
 import {
   StackExpandButton,
   StackLastOperationCell,
@@ -118,7 +121,11 @@ export function ServiceList({ className, containerClassName, environment, ...pro
   useFrontendDeployment(environmentId)
   const isStackListEnabled = Boolean(useFeatureFlagEnabled('static-frontend'))
   const { data: services } = useServices({ environmentId, suspense: true })
-  const { data: stacks } = useStacks({ environmentId, enabled: isStackListEnabled, suspense: true })
+  const { data: stacks, isError: isStackListFailed } = useStacks({
+    environmentId,
+    enabled: isStackListEnabled,
+    suspense: true,
+  })
   const { data: deploymentStages } = useListDeploymentStages({ environmentId, suspense: true })
 
   const [sorting, setSorting] = useState<SortingState>([])
@@ -158,6 +165,8 @@ export function ServiceList({ className, containerClassName, environment, ...pro
         ...service,
         kind: 'service' as const,
         isSkipped,
+        // Shown alone, a stack's part would offer its own deploy and delete
+        mayBeStackPart: mayBeInUnreadStack(service, isStackListFailed),
         status: getServiceListStatus(service),
       }
     })
@@ -172,7 +181,7 @@ export function ServiceList({ className, containerClassName, environment, ...pro
     if (stackRows.length === 0) return serviceRows
     // Services come sorted by name: stacks take their place among them
     return [...serviceRows, ...stackRows].sort((a, b) => a.name.localeCompare(b.name))
-  }, [grouped, skippedServicesMap])
+  }, [grouped, isStackListFailed, skippedServicesMap])
 
   const sortedServices = useMemo(() => {
     return [...actualServices].sort((a, b) => {
@@ -257,7 +266,13 @@ export function ServiceList({ className, containerClassName, environment, ...pro
           )
 
           return isDisabled ? (
-            <Tooltip content="This service is skipped and cannot be selected for bulk deployment">
+            <Tooltip
+              content={
+                row.original.isSkipped
+                  ? 'This service is skipped and cannot be selected for bulk deployment'
+                  : 'Reload the page to select this service'
+              }
+            >
               <span className="absolute inset-0 flex items-center pl-4" onClick={(e) => e.stopPropagation()}>
                 {checkbox}
               </span>
@@ -349,10 +364,16 @@ export function ServiceList({ className, containerClassName, environment, ...pro
         enableColumnFilter: false,
         enableSorting: false,
         cell: (info) => {
-          if (info.row.original.kind === 'stack') return null
+          const row = info.row.original
           return (
             <div className="flex h-full items-center" onClick={(e) => e.stopPropagation()}>
-              <ServiceActions serviceId={info.row.original.id} environment={environment} />
+              {row.kind === 'stack' ? (
+                <StackActions group={row.group} environment={environment} />
+              ) : row.mayBeStackPart ? (
+                <StackPartActions serviceId={row.id} environment={environment} />
+              ) : (
+                <ServiceActions serviceId={row.id} environment={environment} />
+              )}
             </div>
           )
         },
@@ -369,7 +390,7 @@ export function ServiceList({ className, containerClassName, environment, ...pro
     },
     getRowId: (row) => row.id,
     enableRowSelection: (row) => {
-      return row.original.kind === 'service' && !row.original.isSkipped
+      return row.original.kind === 'service' && !row.original.isSkipped && !row.original.mayBeStackPart
     },
     onSortingChange: setSorting,
     onRowSelectionChange: setRowSelection,
@@ -502,6 +523,19 @@ export function ServiceList({ className, containerClassName, environment, ...pro
       <div className="flex gap-1.5 bg-surface-neutral px-4 py-3">
         <ServicesBadges />
       </div>
+      {isStackListFailed && (
+        <div className="bg-surface-neutral px-4 pb-3">
+          <Callout.Root color="yellow">
+            <Callout.Icon>
+              <Icon iconName="triangle-exclamation" iconStyle="regular" />
+            </Callout.Icon>
+            <Callout.Text>
+              Deploy and delete are off for some services: part of this list couldn't load. Reload the page to try
+              again.
+            </Callout.Text>
+          </Callout.Root>
+        </div>
+      )}
       <div className="flex grow flex-col justify-between">
         <Table.Root
           className={twMerge(

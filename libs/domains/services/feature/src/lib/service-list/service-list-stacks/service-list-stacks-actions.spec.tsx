@@ -1,0 +1,224 @@
+import {
+  type BlueprintStackListDeployment,
+  type BlueprintStackListItem,
+  type Environment,
+} from 'qovery-typescript-axios'
+import { type ReactNode } from 'react'
+import { renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { StackActions, getStackDeleteWarning } from './service-list-stacks-actions'
+import { groupServicesByStack } from './service-list-stacks-utils'
+
+const mockDeployStack = jest.fn()
+const mockDeleteStack = jest.fn()
+const mockCopyToClipboard = jest.fn()
+
+jest.mock('../../hooks/use-deploy-stack/use-deploy-stack', () => ({
+  useDeployStack: () => ({ mutate: mockDeployStack }),
+}))
+
+jest.mock('../../hooks/use-delete-stack/use-delete-stack', () => ({
+  useDeleteStack: () => ({ mutateAsync: mockDeleteStack }),
+}))
+
+jest.mock('@qovery/shared/util-hooks', () => ({
+  ...jest.requireActual('@qovery/shared/util-hooks'),
+  useCopyToClipboard: () => [undefined, mockCopyToClipboard],
+}))
+
+jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
+  Link: ({
+    children,
+    to,
+    params,
+    ...props
+  }: {
+    children?: ReactNode
+    to: string
+    params: Record<string, string>
+    [key: string]: unknown
+  }) => (
+    <a href={to.replace(/\$(\w+)/g, (_, name: string) => params[name])} {...props}>
+      {children}
+    </a>
+  ),
+}))
+
+const environment = {
+  id: 'env',
+  organization: { id: 'org' },
+  project: { id: 'project' },
+  cluster_id: 'cluster',
+} as Environment
+
+const deployment = (overrides: Partial<BlueprintStackListDeployment> = {}): BlueprintStackListDeployment => ({
+  id: 'stack-deployment',
+  execution_id: 'stack-execution',
+  status: 'RUNNING',
+  phase: 'DEPLOYING_STAGES',
+  failed_member: null,
+  started_at: '2026-12-01T10:00:00Z',
+  terminated_at: '2026-12-01T10:02:00Z',
+  ...overrides,
+})
+
+const website = (overrides: Partial<BlueprintStackListItem> = {}): BlueprintStackListItem => ({
+  id: 'website-id',
+  name: 'Qovery Website',
+  icon_uri: 'app://qovery-console/cloudfront',
+  tag: 'AWS/static-frontend/default/1.0.0',
+  members: [
+    {
+      stage: 'storage',
+      service_type: 'TERRAFORM',
+      service_id: 'bucket-id',
+      blueprint_id: 'bucket-blueprint',
+      tag: null,
+      status: 'DEPLOYED',
+    },
+    {
+      stage: 'cdn',
+      service_type: 'TERRAFORM',
+      service_id: null,
+      blueprint_id: 'cdn-blueprint',
+      tag: null,
+      status: null,
+    },
+    { stage: 'site', service_type: 'PUBLISHER', service_id: null, blueprint_id: null, tag: null, status: null },
+  ],
+  latest_deployment: deployment(),
+  site: { url: 'https://d111111abcdef8.cloudfront.net', source: null },
+  ...overrides,
+})
+
+const groupOf = (stack: BlueprintStackListItem) =>
+  groupServicesByStack([{ id: 'bucket-id', name: 'qovery-website-bucket' }], [stack]).stacks[0]
+
+const renderStackActions = (stack: BlueprintStackListItem) =>
+  renderWithProviders(<StackActions group={groupOf(stack)} environment={environment} />)
+
+describe('StackActions', () => {
+  it('redeploys a running stack', async () => {
+    const { userEvent } = renderStackActions(website())
+
+    await userEvent.click(screen.getByRole('button', { name: 'Manage deployment' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Redeploy' }))
+
+    expect(mockDeployStack).toHaveBeenCalledWith({ blueprintId: 'website-id' })
+  })
+
+  it.each([
+    ['failed', deployment({ status: 'FAILED', failed_member: 'cdn' })],
+    ['never deployed', null],
+  ])('deploys a stack that %s', async (_, latestDeployment) => {
+    const { userEvent } = renderStackActions(website({ latest_deployment: latestDeployment }))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Manage deployment' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Deploy' }))
+
+    expect(mockDeployStack).toHaveBeenCalledWith({ blueprintId: 'website-id' })
+  })
+
+  it.each(['CREATING_MEMBERS', 'DEPLOYING_STAGES', 'DELETING'] as const)(
+    'keeps deploy and delete off while the stack runs %s',
+    async (phase) => {
+      const { userEvent } = renderStackActions(
+        website({ latest_deployment: deployment({ status: 'DEPLOYING', phase }) })
+      )
+
+      await userEvent.click(screen.getByRole('button', { name: 'Manage deployment' }))
+      const deploy = screen.getByRole('menuitem', { name: 'Deploy' })
+      expect(deploy).toHaveAttribute('aria-disabled', 'true')
+      await userEvent.hover(screen.getByText('Deploy'))
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Available once the current operation ends')
+      await userEvent.click(deploy)
+      expect(mockDeployStack).not.toHaveBeenCalled()
+
+      await userEvent.keyboard('{Escape}')
+      await userEvent.click(screen.getByRole('button', { name: 'Other actions' }))
+      expect(screen.getByRole('menuitem', { name: 'Delete' })).toHaveAttribute('aria-disabled', 'true')
+    }
+  )
+
+  it('keeps delete on after a failed delete, so it can be retried', async () => {
+    const { userEvent } = renderStackActions(
+      website({ latest_deployment: deployment({ status: 'FAILED', phase: 'DELETING', failed_member: 'storage' }) })
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Other actions' }))
+
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).not.toHaveAttribute('aria-disabled')
+  })
+
+  it("opens the logs of the stack's latest deployment", () => {
+    renderStackActions(website())
+
+    expect(screen.getByRole('link', { name: 'Logs' })).toHaveAttribute(
+      'href',
+      '/organization/org/project/project/environment/env/deployment/stack-execution'
+    )
+  })
+
+  it('has no logs before its first deployment', () => {
+    renderStackActions(website({ latest_deployment: null }))
+
+    expect(screen.queryByRole('link', { name: 'Logs' })).not.toBeInTheDocument()
+  })
+
+  it('copies the blueprint ID', async () => {
+    const { userEvent } = renderStackActions(website())
+
+    await userEvent.click(screen.getByRole('button', { name: 'Other actions' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Service metadata' }))
+    await userEvent.keyboard('{ArrowRight}{End}')
+    expect(screen.getByRole('menuitem', { name: /Blueprint ID/ })).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+
+    expect(mockCopyToClipboard).toHaveBeenCalledWith('website-id')
+  })
+
+  it('deletes a stack only once "delete" is typed', async () => {
+    const { userEvent } = renderStackActions(website())
+
+    await userEvent.click(screen.getByRole('button', { name: 'Other actions' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
+
+    expect(screen.getByText('Delete Qovery Website')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'This deletes qovery-website-bucket, cdn and their data. The site goes offline. This can\'t be undone. To confirm, type "delete":'
+      )
+    ).toBeInTheDocument()
+    const confirm = screen.getByRole('button', { name: 'Confirm' })
+    expect(confirm).toHaveClass('bg-surface-negative-solid')
+
+    const input = screen.getByPlaceholderText('Enter "delete"')
+    await userEvent.type(input, 'Qovery Website')
+    await userEvent.click(confirm)
+    expect(await screen.findByText('Please confirm by entering "delete".')).toBeInTheDocument()
+    expect(mockDeleteStack).not.toHaveBeenCalled()
+
+    await userEvent.clear(input)
+    await userEvent.type(input, 'delete')
+    await userEvent.click(confirm)
+    expect(mockDeleteStack).toHaveBeenCalledWith({ blueprintId: 'website-id' })
+  })
+})
+
+describe('getStackDeleteWarning', () => {
+  it.each([
+    [
+      'a site',
+      website(),
+      "This deletes qovery-website-bucket, cdn and their data. The site goes offline. This can't be undone.",
+    ],
+    [
+      'no site',
+      website({ site: null }),
+      "This deletes qovery-website-bucket, cdn and their data. This can't be undone.",
+    ],
+    ['no part', website({ members: [], site: null }), "This can't be undone."],
+  ])('names what goes for a stack with %s', (_, stack, warning) => {
+    expect(getStackDeleteWarning(groupOf(stack))).toBe(warning)
+  })
+})

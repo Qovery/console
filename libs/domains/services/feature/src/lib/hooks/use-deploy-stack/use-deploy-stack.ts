@@ -1,0 +1,22 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { mutations } from '@qovery/domains/services/data-access'
+import { queries } from '@qovery/state/util-queries'
+
+export function useDeployStack({ environmentId }: { environmentId: string }) {
+  const queryClient = useQueryClient()
+
+  return useMutation(mutations.deployBlueprint, {
+    onSuccess() {
+      queryClient.invalidateQueries({ queryKey: queries.services.list(environmentId).queryKey })
+      queryClient.invalidateQueries({ queryKey: queries.services.stacks(environmentId).queryKey })
+    },
+    meta: {
+      notifyOnSuccess: {
+        title: 'Your services are queuing',
+      },
+      notifyOnError: true,
+    },
+  })
+}
+
+export default useDeployStack

@@ -31,6 +31,8 @@ let mockRunningState = {
   state: 'RUNNING',
 }
 
+let mockServiceStack = { mayBeStackPart: false, isLoading: false }
+
 jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
   useParams: () => ({ organizationId: '123', projectId: '456', environmentId: '789' }),
@@ -79,6 +81,10 @@ jest.mock('../hooks/use-running-status/use-running-status', () => ({
   }),
 }))
 
+jest.mock('../hooks/use-service-stack/use-service-stack', () => ({
+  useServiceStack: () => mockServiceStack,
+}))
+
 jest.mock('../hooks/use-deploy-service/use-deploy-service', () => ({
   useDeployService: () => ({
     mutate: mockDeployService,
@@ -110,6 +116,7 @@ describe('ServiceActions', () => {
     mockRunningState = {
       state: 'RUNNING',
     }
+    mockServiceStack = { mayBeStackPart: false, isLoading: false }
   })
 
   afterEach(() => {
@@ -473,5 +480,47 @@ describe('ServiceActions', () => {
     ).resolves.toBeUndefined()
     expect(consoleErrorSpy).toHaveBeenCalledWith(error)
     expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
+  describe('on a part of a stack', () => {
+    beforeEach(() => {
+      mockServiceStack = { mayBeStackPart: true, isLoading: false }
+    })
+
+    it('keeps only its logs, IDs and settings', async () => {
+      const { userEvent } = renderWithProviders(
+        <ServiceActions serviceId={mockService.id} environment={mockEnvironment} />
+      )
+
+      expect(screen.queryByLabelText(/manage deployment/i)).not.toBeInTheDocument()
+      expect(screen.getByLabelText('Logs')).toBeInTheDocument()
+      await userEvent.click(screen.getByLabelText(/other actions/i))
+
+      expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Service metadata', 'Settings'])
+    })
+
+    it('keeps only the menu in the header of its page', () => {
+      renderWithProviders(<ServiceActions serviceId={mockService.id} environment={mockEnvironment} variant="header" />)
+
+      expect(screen.queryByLabelText(/manage deployment/i)).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('Logs')).not.toBeInTheDocument()
+      expect(screen.getByLabelText(/other actions/i)).toBeInTheDocument()
+    })
+
+    it('shows no deploy button on its deployments and logs pages', () => {
+      const { container } = renderWithProviders(
+        <ServiceActions serviceId={mockService.id} environment={mockEnvironment} variant="deploy-dropdown-only" />
+      )
+
+      expect(container).toBeEmptyDOMElement()
+    })
+  })
+
+  it('waits for the stacks before showing the actions of a service that may be a part', () => {
+    mockServiceStack = { mayBeStackPart: false, isLoading: true }
+    renderWithProviders(<ServiceActions serviceId={mockService.id} environment={mockEnvironment} />)
+
+    expect(screen.queryByLabelText(/manage deployment/i)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/other actions/i)).not.toBeInTheDocument()
   })
 })

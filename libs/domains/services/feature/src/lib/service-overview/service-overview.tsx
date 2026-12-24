@@ -1,5 +1,9 @@
 import { useParams } from '@tanstack/react-router'
-import { type AgenticWorkflowScheduleResponse, type Environment } from 'qovery-typescript-axios'
+import {
+  type AgenticWorkflowScheduleResponse,
+  type BlueprintStackListItem,
+  type Environment,
+} from 'qovery-typescript-axios'
 import { type ReactNode, Suspense, useMemo, useState } from 'react'
 import {
   type AgenticWorkflow,
@@ -12,10 +16,11 @@ import {
   isEditableService,
 } from '@qovery/domains/services/data-access'
 import { OutputVariables } from '@qovery/domains/variables/feature'
-import { CopyToClipboardButtonIcon, Heading, Icon, InputText, Link, Navbar, Section } from '@qovery/shared/ui'
+import { Callout, CopyToClipboardButtonIcon, Heading, Icon, InputText, Link, Navbar, Section } from '@qovery/shared/ui'
 import { formatCronExpression } from '@qovery/shared/util-js'
 import { AgenticWorkflowLastRun } from '../agentic-workflow-runs/agentic-workflow-runs'
 import { useRunningStatus } from '../hooks/use-running-status/use-running-status'
+import { useServiceStack } from '../hooks/use-service-stack/use-service-stack'
 import { useService } from '../hooks/use-service/use-service'
 import { ScaledObjectStatus, type ScaledObjectStatusDto } from '../keda/scaled-object-status/scaled-object-status'
 import { NeedRedeployFlag } from '../need-redeploy-flag/need-redeploy-flag'
@@ -60,6 +65,46 @@ function ServiceLastDeploymentSection({
       </div>
       <ServiceLastDeployment serviceId={service.id} serviceType={service?.serviceType} service={service} />
     </Section>
+  )
+}
+
+function StackPartCallout({ environment, stack }: { environment: Environment; stack: BlueprintStackListItem }) {
+  return (
+    <Callout.Root color="neutral">
+      <Callout.Icon>
+        <Icon iconName="circle-info" iconStyle="regular" />
+      </Callout.Icon>
+      <Callout.Text>
+        Part of{' '}
+        <Link
+          to="/organization/$organizationId/project/$projectId/environment/$environmentId/overview"
+          params={{
+            organizationId: environment.organization.id,
+            projectId: environment.project.id,
+            environmentId: environment.id,
+          }}
+          color="neutral"
+          underline
+          className="font-medium"
+        >
+          {stack.name}
+        </Link>
+        : deploy and delete it from its stack.
+      </Callout.Text>
+    </Callout.Root>
+  )
+}
+
+function UnreadStacksCallout() {
+  return (
+    <Callout.Root color="yellow">
+      <Callout.Icon>
+        <Icon iconName="triangle-exclamation" iconStyle="regular" />
+      </Callout.Icon>
+      <Callout.Text>
+        Deploy and delete are off for this service: the list of stacks couldn't load. Reload the page to try again.
+      </Callout.Text>
+    </Callout.Root>
   )
 }
 
@@ -201,6 +246,7 @@ function ServiceOverviewContent({ environment, terraformResourcesSection, jobSta
   const { environmentId = '', serviceId = '' } = useParams({ strict: false })
   const { data: service } = useService({ environmentId, serviceId, suspense: true })
   const { data: runningStatus } = useRunningStatus({ environmentId, serviceId })
+  const { stack, mayBeStackPart } = useServiceStack({ environmentId, service, suspense: true })
 
   const isTerraformService = useMemo(() => service?.serviceType === 'TERRAFORM', [service])
   const isKedaAutoscaling = useMemo(
@@ -233,11 +279,16 @@ function ServiceOverviewContent({ environment, terraformResourcesSection, jobSta
 
   return (
     <>
-      {isEditableService(service) && <NeedRedeployFlag />}
+      {isEditableService(service) && !mayBeStackPart && <NeedRedeployFlag />}
       <div className="flex min-h-0 flex-1 grow flex-col gap-6 pb-24">
         <div className="flex shrink-0 flex-col gap-5 pb-8 pt-6 text-sm">
           <Section className="gap-8">
             <ServiceHeader environment={environment} service={service} />
+            {stack ? (
+              <StackPartCallout environment={environment} stack={stack} />
+            ) : (
+              mayBeStackPart && <UnreadStacksCallout />
+            )}
             {isAgenticWorkflow(service) &&
               (service.schedule ? (
                 <AgenticWorkflowScheduleSection schedule={service.schedule} />

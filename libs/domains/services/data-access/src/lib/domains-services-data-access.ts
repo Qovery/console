@@ -955,6 +955,10 @@ type DeployBlueprintRequest = {
   blueprintId: string
 }
 
+type DeleteBlueprintRequest = {
+  blueprintId: string
+}
+
 type EditServiceRequest = {
   serviceId: string
   payload:
@@ -1294,6 +1298,9 @@ export const mutations = {
   async deployBlueprint({ blueprintId }: DeployBlueprintRequest) {
     const response = await blueprintApi.deployBlueprint(blueprintId)
     return response.data
+  },
+  async deleteBlueprint({ blueprintId }: DeleteBlueprintRequest) {
+    await blueprintApi.deleteBlueprint(blueprintId)
   },
   async editService({ serviceId, payload }: EditServiceRequest) {
     const { mutation } = match(payload)
