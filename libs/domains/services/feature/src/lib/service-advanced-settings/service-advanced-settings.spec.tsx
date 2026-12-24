@@ -156,6 +156,41 @@ describe('AdvancedSettings', () => {
     )
   })
 
+  describe('settings without a default value', () => {
+    const name = 'network.gateway_api.retry.http_status_codes'
+
+    function renderNullableSetting() {
+      return renderWithProviders(
+        <AdvancedSettings
+          service={mockApplication}
+          advancedSettings={{ [name]: '503' }}
+          defaultAdvancedSettings={{ [name]: null }}
+        />
+      )
+    }
+
+    it('should unset the setting when the field is cleared', async () => {
+      const { userEvent, container } = renderNullableSetting()
+
+      await userEvent.clear(container.querySelector(`textarea[name="${name}"]`) as HTMLTextAreaElement)
+      expect(screen.getByTestId('submit-button')).toBeEnabled()
+      await userEvent.click(screen.getByTestId('submit-button'))
+
+      expect(mockMutateEdit.mock.calls[0][0].payload[name]).toBeNull()
+    })
+
+    it('should unset the setting when null is typed', async () => {
+      const { userEvent, container } = renderNullableSetting()
+      const input = container.querySelector(`textarea[name="${name}"]`) as HTMLTextAreaElement
+
+      await userEvent.clear(input)
+      await userEvent.type(input, 'null')
+      await userEvent.click(screen.getByTestId('submit-button'))
+
+      expect(mockMutateEdit.mock.calls[0][0].payload[name]).toBeNull()
+    })
+  })
+
   describe('value types on submit', () => {
     const typedSettings = {
       'some.text': 'a',
