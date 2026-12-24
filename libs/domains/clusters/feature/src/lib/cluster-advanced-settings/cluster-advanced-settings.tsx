@@ -56,12 +56,15 @@ function ClusterAdvancedSettingsSaveAction({
   const formValues = useWatch({ control })
   const normalizedBaseline = useMemo(
     () =>
-      formBaseline === undefined ? undefined : normalizeClusterAdvancedSettings(formBaseline, defaultAdvancedSettings),
+      formBaseline === undefined
+        ? undefined
+        : normalizeClusterAdvancedSettings(formBaseline, defaultAdvancedSettings, formBaseline),
     [defaultAdvancedSettings, formBaseline]
   )
   const currentPayload = useMemo(
-    () => buildClusterAdvancedSettingsPayload(formValues as Record<string, unknown>, defaultAdvancedSettings),
-    [defaultAdvancedSettings, formValues]
+    () =>
+      buildClusterAdvancedSettingsPayload(formValues as Record<string, unknown>, defaultAdvancedSettings, formBaseline),
+    [defaultAdvancedSettings, formBaseline, formValues]
   )
   const hasChanged = useMemo(
     () => isDirty && normalizedBaseline !== undefined && !equal(currentPayload, normalizedBaseline),

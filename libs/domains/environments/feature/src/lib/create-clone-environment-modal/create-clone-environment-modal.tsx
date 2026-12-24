@@ -81,7 +81,7 @@ export function CreateCloneEnvironmentModal({
     )
     .with(
       { clusterSupportsNetworkIsolation: true, isSourceIsolated: true },
-      () => 'The clone keeps network isolation on, copied from the source environment.'
+      () => 'The clone keeps network isolation on and its allowed traffic sources, copied from the source environment.'
     )
     .otherwise(() => undefined)
   const shouldDisplayUnsupportedIsolationWarning =

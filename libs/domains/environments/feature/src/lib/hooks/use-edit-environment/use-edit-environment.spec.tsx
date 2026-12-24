@@ -11,7 +11,7 @@ afterEach(() => {
 })
 
 describe('useEditEnvironment', () => {
-  it('invalidates the network isolation status after an edit', async () => {
+  it('invalidates the network isolation status and the allowed traffic sources after an edit', async () => {
     jest
       .spyOn(EnvironmentMainCallsApi.prototype, 'editEnvironment')
       .mockResolvedValue({ data: { id: 'env-1', project: { id: 'proj-1' } } } as AxiosResponse<Environment>)
@@ -24,9 +24,12 @@ describe('useEditEnvironment', () => {
 
     await act(() => result.current.mutateAsync({ environmentId: 'env-1', payload: { name: 'staging' } }))
 
-    expect(invalidateQueries).toHaveBeenCalledWith({
-      queryKey: queries.environments.networkIsolationStatus({ environmentId: 'env-1' }).queryKey,
-    })
+    expect(invalidateQueries.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
+      queries.environments.list({ projectId: 'proj-1' }).queryKey,
+      queries.environments.details({ environmentId: 'env-1' }).queryKey,
+      queries.environments.networkIsolationStatus({ environmentId: 'env-1' }).queryKey,
+      queries.environments.allowedTrafficSources({ environmentId: 'env-1' }).queryKey,
+    ])
   })
 
   it("asks the app to toast the API's refusal", async () => {

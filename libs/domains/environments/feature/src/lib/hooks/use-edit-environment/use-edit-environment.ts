@@ -16,6 +16,9 @@ export function useEditEnvironment() {
       queryClient.invalidateQueries({
         queryKey: queries.environments.networkIsolationStatus({ environmentId }).queryKey,
       })
+      queryClient.invalidateQueries({
+        queryKey: queries.environments.allowedTrafficSources({ environmentId }).queryKey,
+      })
     },
     meta: {
       notifyOnSuccess: {
