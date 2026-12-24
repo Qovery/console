@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useParams } from '@tanstack/react-router'
 import { type BlueprintCreationResponse, type BlueprintDetailsResponse } from 'qovery-typescript-axios'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { match } from 'ts-pattern'
@@ -12,7 +13,7 @@ import {
   frontendUrlKey,
 } from '../../hooks/use-deploy-static-frontend/use-frontend-deployment'
 import { type FrontendLine, useFrontendLogs } from '../../hooks/use-deploy-static-frontend/use-frontend-logs'
-import { BlueprintSection } from '../blueprint/blueprint-configuration-view/blueprint-creation-components/blueprint-section/blueprint-section'
+import { type StaticFrontendFramework } from './frontend-presets'
 
 interface FrontendProgressProps {
   created: BlueprintCreationResponse
@@ -20,8 +21,8 @@ interface FrontendProgressProps {
   name: string
   repository: string
   branch: string
-  framework?: string
-  onEdit: () => void
+  framework?: StaticFrontendFramework
+  onEdit: (canChangePrefix: boolean) => void
   onExit: () => void
 }
 
@@ -58,10 +59,7 @@ function useProgress(created: BlueprintCreationResponse) {
     enabled: deployment?.phase === 'DEPLOYING_STAGES' && state === 'pending',
     refetchInterval: 5000,
     retry: false,
-    select: (runs) =>
-      runs
-        ?.find((run) => run.identifier.execution_id === deployment?.execution_id)
-        ?.stages.flatMap((stage) => stage.services),
+    select: (runs) => runs?.find((run) => run.identifier.execution_id === deployment?.execution_id)?.stages,
   })
   const urlKey = frontendUrlKey(stack.data)
   const output = useQuery({
@@ -71,14 +69,24 @@ function useProgress(created: BlueprintCreationResponse) {
     select: (variables) => cloudFrontUrl(variables?.find((v) => v.key === urlKey)?.value),
   })
   const members = stack.data?.members?.filter((member) => member.service_type === 'TERRAFORM') ?? []
-  const infrastructureReady =
-    members.length === 2 &&
-    members.every((member) =>
-      history.data?.some(
-        (service) => service.identifier.service_id === member.service_id && service.status === 'DEPLOYED'
-      )
-    )
-  return { state, deployment, infrastructureReady, stack, output }
+  const hosting = (['storage', 'cdn'] as const).flatMap((key) => {
+    const id = members.find((member) => member.stage === key)?.service_id
+    if (!id || history.isError) return []
+    const stage = history.data?.find((stage) => stage.services.some((service) => service.identifier.service_id === id))
+    if (!stage) return []
+    const name = key === 'storage' ? 'Storage' : 'Content delivery (CDN)'
+    const label = match(stage.status)
+      .with('ONGOING', () => (key === 'storage' ? 'Setting up storage…' : 'Configuring content delivery (CDN)…'))
+      .with('DONE', () => name + ' ready')
+      .with('QUEUED', () => name + ' queued')
+      .with('ERROR', () => name + ' setup failed')
+      .with('SKIPPED', () => name + ' skipped')
+      .with('CANCELED', () => name + ' setup canceled')
+      .exhaustive()
+    return [{ key, status: stage.status, label }]
+  })
+  const infrastructureReady = hosting.length === 2 && hosting.every(({ status }) => status === 'DONE')
+  return { state, deployment, hosting, infrastructureReady, stack, output }
 }
 
 export function FrontendProgress({
@@ -91,7 +99,22 @@ export function FrontendProgress({
   onEdit,
   onExit,
 }: FrontendProgressProps) {
-  const { state, deployment, infrastructureReady, stack, output } = useProgress(created)
+  const { state, deployment, hosting, infrastructureReady, stack, output } = useProgress(created)
+  const { organizationId, projectId } = useParams({ strict: false })
+  const failedStage = deployment?.failed_member
+  const failedService = stack.data?.members?.find(
+    (member) => member.stage === failedStage && member.service_type === 'TERRAFORM'
+  )?.service_id
+  const execution = deployment?.execution_id
+  const { data: denied } = useQuery({
+    ...queries.services.bucketCreationDenied(created.environment_id, execution ?? '', failedService ?? ''),
+    enabled: deployment?.status === 'FAILED' && failedStage === 'storage' && Boolean(execution && failedService),
+    retry: false,
+  })
+  const logBase = `/organization/${organizationId}/project/${projectId}/environment/${created.environment_id}`
+  const logs = failedService
+    ? `${logBase}/service/${failedService}/deployments/logs/${execution}`
+    : `${logBase}/deployment/${execution}`
   const published = state === 'published'
   const stopped = state === 'stopped'
   const publisher = stack.data?.members?.find((member) => member.service_type === 'PUBLISHER')
@@ -130,28 +153,54 @@ export function FrontendProgress({
       lines: feed.publish,
     },
   ]
+  const frameworkLabel = framework && framework.id !== 'other' ? framework.name : 'Dockerfile'
+  const repoPath = repository
+    .replace(/^https?:\/\/[^/]+\//i, '')
+    .replace(/[?#].*$/, '')
+    .replace(/\/$/, '')
+    .replace(/\.git$/, '')
   const current = steps.findIndex((step) => !step.complete)
   return (
-    <FunnelFlow totalSteps={1} currentStep={1} currentTitle="Frontend configuration" onExit={onExit}>
+    <FunnelFlow totalSteps={2} currentStep={2} currentTitle="Frontend deployment" onExit={onExit}>
       <FunnelFlowBody customContentWidth="max-w-[684px]">
         <header className="mb-5">
           <h1 className="text-2xl font-medium leading-8 text-neutral">Deploy a frontend</h1>
         </header>
         <div className="flex flex-col gap-3 pb-24 text-sm [overflow-wrap:anywhere]">
-          <BlueprintSection
-            completed
-            iconName="code-branch"
-            title="Repository"
-            onClick={stopped ? onEdit : undefined}
-            description={[repository, branch].join(' · ')}
-          />
-          <BlueprintSection
-            completed
-            iconName="hammer"
-            title="Build settings"
-            onClick={stopped ? onEdit : undefined}
-            description={framework ?? 'Dockerfile'}
-          />
+          <section
+            aria-label="Deployment summary"
+            className="flex items-center gap-3 rounded-xl border border-neutral bg-surface-neutral p-4 shadow-sm"
+          >
+            <Tooltip content={frameworkLabel}>
+              <button
+                type="button"
+                aria-label={frameworkLabel}
+                className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-neutral bg-surface-neutral-subtle focus-visible:outline-brand-strong"
+              >
+                {framework?.icon ? (
+                  <img src={framework.icon} alt="" className="size-6" />
+                ) : (
+                  <Icon iconName="code" iconStyle="regular" className="text-neutral-subtle" />
+                )}
+              </button>
+            </Tooltip>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-base font-medium text-neutral">{name}</h2>
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-neutral-subtle">
+                <span>{repoPath}</span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <Icon iconName="code-branch" iconStyle="regular" className="text-xs" />
+                  {branch}
+                </span>
+              </div>
+            </div>
+            {stopped && (
+              <Button type="button" size="sm" color="neutral" variant="outline" onClick={() => onEdit(Boolean(denied))}>
+                <Icon iconName="pen" iconStyle="regular" />
+                Edit
+              </Button>
+            )}
+          </section>
           <Section className="divide-y divide-neutral rounded-xl border border-neutral bg-surface-neutral shadow-sm">
             <div className="flex items-center justify-between gap-3 p-4">
               <h2 role="status" className="flex items-center gap-2 text-base font-medium">
@@ -211,7 +260,7 @@ export function FrontendProgress({
                         <button
                           type="button"
                           aria-label={'About ' + label}
-                          className="relative flex size-7 shrink-0 items-center justify-center rounded text-neutral-subtle hover:text-neutral focus-visible:outline-brand-strong"
+                          className="relative flex size-7 shrink-0 items-center justify-center rounded text-neutral-subtle focus-visible:outline-brand-strong"
                         >
                           <Icon iconName="circle-info" iconStyle="regular" />
                         </button>
@@ -224,6 +273,20 @@ export function FrontendProgress({
                         {caption}
                       </span>
                     </div>
+                    {i === 0 && active && state === 'pending' && hosting.length > 0 && (
+                      <ul
+                        aria-label="Hosting progress"
+                        aria-live="polite"
+                        className="-mt-2 space-y-2.5 pb-4 pl-9 pr-4 text-xs text-neutral-subtle"
+                      >
+                        {hosting.map(({ key, status, label }) => (
+                          <li key={key} className="flex items-center gap-2">
+                            <StatusChip disabledTooltip status={status} />
+                            <span className={status === 'ONGOING' ? 'text-neutral' : undefined}>{label}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     {lines && (
                       <div hidden={!open} id={'frontend-step-' + i}>
                         {open && (
@@ -246,9 +309,30 @@ export function FrontendProgress({
               })
             )}
             {stopped && (
-              <p role="alert" className="p-4 text-negative">
-                {deployment?.error_message || title}
-              </p>
+              <div className="flex flex-wrap items-center gap-3 p-4">
+                <p role="alert" className="min-w-0 flex-1 text-negative">
+                  {deployment?.status === 'CANCELED'
+                    ? title
+                    : denied
+                      ? 'AWS denied permission to create the S3 bucket. Select Edit to change the bucket prefix or contact your AWS administrator.'
+                      : failedStage === 'storage'
+                        ? 'We couldn’t set up S3 storage. Check the deployment logs for details.'
+                        : failedStage === 'cdn'
+                          ? 'We couldn’t set up CloudFront. Check the deployment logs for details.'
+                          : deployment?.error_message || title}
+                </p>
+                {execution && deployment?.phase === 'DEPLOYING_STAGES' && deployment.status !== 'CANCELED' && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    color="neutral"
+                    variant="outline"
+                    onClick={() => window.open(logs, '_blank', 'noopener,noreferrer')}
+                  >
+                    View logs <Icon iconName="arrow-up-right-from-square" />
+                  </Button>
+                )}
+              </div>
             )}
             {state === 'pending' && (
               <p className="p-4 text-neutral-subtle">You can close this window and your deployment will continue.</p>

@@ -126,7 +126,8 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
         .split('/')
         .pop() ?? ''
     )
-  const bucketName = retry?.bucketName ?? bucketOverride ?? name
+  const bucketName = bucketOverride ?? retry?.bucketName ?? name
+  const replacing = Boolean(retry && bucketName !== retry.bucketName)
   const reservedName = /^qovery(?:-|$)/i.test(name)
   const {
     mutateAsync: deploy,
@@ -155,6 +156,13 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
     !isFetching
   const handleDeploy = methods.handleSubmit(async (values) => {
     if (!canDeploy || !environment?.cluster_id || !values.provider || !gitUrl || isDeploying || accepted) return
+    if (
+      replacing &&
+      !window.confirm(
+        `Replace the failed hosting for ${name}? This deletes the failed stack and creates a new one with the S3 prefix "${bucketName}". The Build is reused.`
+      )
+    )
+      return
     try {
       await deploy({
         retry,
@@ -188,8 +196,10 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
     return (
       <FrontendProgress
         created={accepted}
-        onEdit={() => {
+        onEdit={(canChangePrefix) => {
+          setBucketOverride(submitted.bucketName)
           setRetry({
+            canChangePrefix,
             versions: accepted.versions,
             created: accepted,
             buildId: accepted.buildId,
@@ -197,14 +207,14 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
             bucketName: submitted.bucketName ?? submitted.name,
             siteFolder: submitted.siteFolder,
           })
-          setOpenSections(['variables'])
+          setOpenSections([canChangePrefix ? 'hosting' : 'variables'])
           reset()
         }}
         clusterId={submitted.clusterId}
         name={submitted.name}
-        repository={repository}
-        branch={branch}
-        framework={framework?.name}
+        repository={submitted.git.url}
+        branch={submitted.git.branch ?? branch}
+        framework={framework}
         onExit={onExit}
       />
     )
@@ -212,7 +222,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
 
   if (!supported)
     return (
-      <FunnelFlow totalSteps={1} currentStep={1} currentTitle="Frontend configuration" onExit={onExit}>
+      <FunnelFlow totalSteps={2} currentStep={1} currentTitle="Frontend configuration" onExit={onExit}>
         <FunnelFlowBody>
           <p>Static frontends require a non-production AWS environment.</p>
         </FunnelFlowBody>
@@ -221,7 +231,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
   return (
     <FormProvider {...methods}>
       <FunnelFlow
-        totalSteps={1}
+        totalSteps={2}
         currentStep={1}
         currentTitle="Frontend configuration"
         onExit={isDeploying ? undefined : onExit}
@@ -231,7 +241,9 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
             <h1 className="text-2xl font-medium leading-8 text-neutral">Deploy a frontend</h1>
             <p className="mt-2 text-sm leading-5 text-neutral-subtle">
               {retry
-                ? 'Update your build and redeploy to the same site.'
+                ? retry.canChangePrefix
+                  ? 'Check your S3 bucket prefix before redeploying.'
+                  : 'Update your build and redeploy to the same site.'
                 : 'Choose a Git repository to publish your static site.'}
             </p>
           </header>
@@ -356,7 +368,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
                       <Accordion.Content className="-mx-px rounded-t-lg border-x border-t border-neutral bg-surface-neutral p-4">
                         <InputText
                           name="bucket-name"
-                          disabled={Boolean(retry)}
+                          disabled={Boolean(retry && !retry.canChangePrefix)}
                           label="S3 bucket prefix"
                           value={bucketName}
                           onChange={(event) => setBucketOverride(event.currentTarget.value)}
@@ -390,7 +402,13 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
               loading={isDeploying}
               onClick={handleDeploy}
             >
-              {retry ? 'Redeploy' : 'Deploy'}
+              {replacing
+                ? isDeploying
+                  ? 'Replacing hosting… Keep this window open'
+                  : 'Replace hosting & redeploy'
+                : retry
+                  ? 'Redeploy'
+                  : 'Deploy'}
             </Button>
           </footer>
         </FunnelFlowBody>

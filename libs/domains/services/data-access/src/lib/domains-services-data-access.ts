@@ -44,6 +44,7 @@ import {
   DeploymentQueueActionsApi,
   type Environment,
   EnvironmentActionsApi,
+  EnvironmentLogsApi,
   EnvironmentMainCallsApi,
   type EnvironmentServiceIdsAllRequest,
   HelmActionsApi,
@@ -116,6 +117,7 @@ const databasesApi = new DatabasesApi()
 const jobsApi = new JobsApi()
 const helmsApi = new HelmsApi()
 const terraformsApi = new TerraformsApi()
+const environmentLogsApi = new EnvironmentLogsApi()
 const blueprintApi = new BlueprintMainCallsApi()
 const blueprintCatalogApi = new BlueprintCatalogApi()
 const agenticWorkflowsApi = new AgenticWorkflowsApi()
@@ -387,6 +389,19 @@ export const services = createQueryKeys('services', {
         environmentId
       )
       return response.data.results
+    },
+  }),
+  bucketCreationDenied: (environmentId: string, executionId: string, serviceId: string) => ({
+    queryKey: [environmentId, executionId, serviceId],
+    async queryFn() {
+      const { data } = await environmentLogsApi.listEnvironmentLogs(environmentId, executionId)
+      // Cache only the diagnosis, never the raw log stream.
+      return data.some((log) => {
+        const message = log.message?.safe_message ?? ''
+        return (
+          log.details.transmitter?.id === serviceId && /AccessDenied/i.test(message) && /s3:CreateBucket/i.test(message)
+        )
+      })
     },
   }),
   blueprint: ({ blueprintId }: { blueprintId: string }) => ({
@@ -1283,6 +1298,9 @@ export const mutations = {
   async updateBlueprint({ blueprintId, payload }: UpdateBlueprintRequest) {
     const response = await blueprintApi.updateBlueprint(blueprintId, payload)
     return response.data
+  },
+  async deleteFailedFrontend(blueprintId: string) {
+    await blueprintApi.deleteBlueprint(blueprintId)
   },
   async deployBlueprint({ blueprintId }: DeployBlueprintRequest) {
     const response = await blueprintApi.deployBlueprint(blueprintId)

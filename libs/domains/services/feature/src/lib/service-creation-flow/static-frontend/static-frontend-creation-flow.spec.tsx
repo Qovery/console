@@ -1,5 +1,10 @@
 import { act } from '@testing-library/react'
-import { BlueprintMainCallsApi, EnvironmentDeploymentHistoryApi, VariableMainCallsApi } from 'qovery-typescript-axios'
+import {
+  BlueprintMainCallsApi,
+  EnvironmentDeploymentHistoryApi,
+  EnvironmentLogsApi,
+  VariableMainCallsApi,
+} from 'qovery-typescript-axios'
 import { useFormContext } from 'react-hook-form'
 import { mutations } from '@qovery/domains/services/data-access'
 import { mutations as variableMutations } from '@qovery/domains/variables/data-access'
@@ -57,15 +62,18 @@ jest.mock('@qovery/domains/organizations/feature', () => ({
 
 jest.mock('../../hooks/use-environment/use-environment', () => ({ useEnvironment: () => mockEnvironment() }))
 describe('StaticFrontendCreationFlow', () => {
-  function mockDeployment(status: string, id = 'dispatch', url = 'https://demo.cloudfront.net') {
+  function mockDeployment(status: string, id = 'dispatch', url = 'https://demo.cloudfront.net', failedMember = 'site') {
     jest.spyOn(BlueprintMainCallsApi.prototype, 'getBlueprint').mockResolvedValue({
       data: {
+        name: 'portfolio',
+        tag: 'AWS/static-frontend/default/1.0.0',
+        environment_id: 'env-1',
         latest_deployment: {
           id,
           status,
           phase: 'DEPLOYING_STAGES',
           execution_id: 'env-1-45',
-          failed_member: status === 'FAILED' ? 'site' : null,
+          failed_member: status === 'FAILED' ? failedMember : null,
           error_message: 'Upload failed',
         },
         members: [
@@ -80,14 +88,10 @@ describe('StaticFrontendCreationFlow', () => {
         results: [
           {
             identifier: { execution_id: 'env-1-45' },
-            stages: [
-              {
-                services: ['storage', 'abc12345-1234'].map((service_id) => ({
-                  identifier: { service_id },
-                  status: 'DEPLOYED',
-                })),
-              },
-            ],
+            stages: ['storage', 'abc12345-1234'].map((service_id) => ({
+              status: 'DONE',
+              services: [{ identifier: { service_id }, status: 'DEPLOYED' }],
+            })),
           },
         ],
       },
@@ -289,6 +293,17 @@ describe('StaticFrontendCreationFlow', () => {
     await user.clear(folder)
     await user.type(folder, '/custom')
     await user.click(deploy)
+    const summary = await screen.findByRole('region', { name: 'Deployment summary' })
+    expect(summary).not.toHaveTextContent('Vite')
+    const logo = screen.getByRole('button', { name: 'Vite' })
+    await user.hover(logo)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Vite')
+    await user.unhover(logo)
+    await user.click(logo)
+    await user.tab()
+    await user.tab({ shift: true })
+    expect(logo).toHaveFocus()
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Vite')
     await waitFor(() =>
       expect(mutations.createBlueprintDeployment).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -313,6 +328,33 @@ describe('StaticFrontendCreationFlow', () => {
     expect(deploy).toBeEnabled()
   })
 
+  it.each([
+    ['ONGOING', 'QUEUED', 'Setting up storage…', 'Content delivery (CDN) queued'],
+    ['DONE', 'ONGOING', 'Storage ready', 'Configuring content delivery (CDN)…'],
+  ])('shows hosting progress for the current execution only (%s, %s)', async (storage, cdn, storageLabel, cdnLabel) => {
+    const stage = (service_id: string, status: string) => ({ status, services: [{ identifier: { service_id } }] })
+    jest.mocked(EnvironmentDeploymentHistoryApi.prototype.listEnvironmentDeploymentHistoryV2).mockResolvedValue({
+      data: {
+        results: [
+          {
+            identifier: { execution_id: 'env-1-44' },
+            stages: [stage('storage', 'DONE'), stage('abc12345-1234', 'DONE')],
+          },
+          {
+            identifier: { execution_id: 'env-1-45' },
+            stages: [stage('other', 'ERROR'), stage('abc12345-1234', cdn), stage('storage', storage)],
+          },
+        ],
+      },
+    } as Awaited<ReturnType<EnvironmentDeploymentHistoryApi['listEnvironmentDeploymentHistoryV2']>>)
+    const { user, folder, deploy } = await setup()
+    await user.type(folder, '/dist')
+    await user.click(deploy)
+    expect(await screen.findByText(storageLabel)).toBeVisible()
+    expect(screen.getByText(cdnLabel)).toBeVisible()
+    expect(screen.queryByRole('region', { name: 'Build logs' })).not.toBeInTheDocument()
+  })
+
   it('keeps the form open after acceptance until the user leaves', async () => {
     const { user, folder, deploy, onExit } = await setup()
     expect(deploy).toBeDisabled()
@@ -328,6 +370,14 @@ describe('StaticFrontendCreationFlow', () => {
     await user.type(path, 'web/Dockerfile')
     await user.click(deploy)
     expect(await screen.findByText('Deploying portfolio')).toBeInTheDocument()
+    expect(screen.getByText('2/2')).toBeVisible()
+    expect(screen.getByText('Frontend deployment')).toBeVisible()
+    const summary = screen.getByRole('region', { name: 'Deployment summary' })
+    expect(summary).toHaveTextContent('acme/portfolio')
+    expect(summary).toHaveTextContent('main')
+    expect(summary).not.toHaveTextContent('Dockerfile')
+    expect(screen.getByRole('button', { name: 'Dockerfile' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
     expect(await screen.findByRole('region', { name: 'Build logs' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Open site' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Deploy' })).not.toBeInTheDocument()
@@ -353,6 +403,7 @@ describe('StaticFrontendCreationFlow', () => {
     await user.type(folder, '/dist')
     await user.click(deploy)
     await screen.findByRole('region', { name: 'Build logs' })
+    expect(screen.queryByRole('list', { name: 'Hosting progress' })).not.toBeInTheDocument()
     const line = (step: string, safe_message: string, id = 'publisher', execution_id = 'env-1-45-1798039305') => ({
       type: 'info',
       timestamp: '2026-12-23T12:05:07Z',
@@ -393,6 +444,82 @@ describe('StaticFrontendCreationFlow', () => {
     expect(await screen.findByText(message)).toBeInTheDocument()
     await waitFor(() => expect(Boolean(screen.queryByRole('button', { name: /Open site/ }))).toBe(link))
   })
+  it('keeps the prefix locked when a different service reports a bucket error', async () => {
+    mockDeployment('FAILED', 'dispatch', undefined, 'storage')
+    jest.spyOn(EnvironmentLogsApi.prototype, 'listEnvironmentLogs').mockResolvedValue({
+      data: [
+        {
+          details: { transmitter: { id: 'another-service' } },
+          message: { safe_message: 'AccessDenied: s3:CreateBucket' },
+        },
+      ],
+    } as Awaited<ReturnType<EnvironmentLogsApi['listEnvironmentLogs']>>)
+    const { user, folder, deploy } = await setup()
+    await user.type(folder, '/dist')
+    await user.click(deploy)
+    await screen.findByText(/couldn’t set up S3 storage/)
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    await user.click(screen.getByRole('button', { name: 'Hosting' }))
+    expect(screen.getByLabelText('S3 bucket prefix')).toBeDisabled()
+  })
+
+  it.each([true, false])(
+    'replaces failed S3 hosting only after confirmation and successful cleanup (cleanup success %s)',
+    async (success) => {
+      mockDeployment('FAILED', 'dispatch', undefined, 'storage')
+      jest.spyOn(EnvironmentLogsApi.prototype, 'listEnvironmentLogs').mockResolvedValue({
+        data: [
+          { details: { transmitter: { id: 'storage' } }, message: { safe_message: 'AccessDenied: s3:CreateBucket' } },
+        ],
+      } as Awaited<ReturnType<EnvironmentLogsApi['listEnvironmentLogs']>>)
+      const open = jest.spyOn(window, 'open').mockReturnValue(null)
+      const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true)
+      jest.spyOn(mutations, 'editProjectBuild').mockResolvedValue(undefined)
+      const remove = jest.spyOn(mutations, 'deleteFailedFrontend').mockImplementation(async () => {
+        const get = jest.mocked(BlueprintMainCallsApi.prototype.getBlueprint)
+        if (success) get.mockRejectedValueOnce({ response: { status: 404 } })
+        else
+          get.mockResolvedValueOnce({
+            data: { latest_deployment: { phase: 'DELETING', status: 'FAILED' } },
+          } as Awaited<ReturnType<BlueprintMainCallsApi['getBlueprint']>>)
+      })
+      const { user, folder, deploy } = await setup()
+      await user.type(folder, '/dist')
+      await user.click(deploy)
+      await screen.findByText(/AWS denied permission/)
+      await user.click(screen.getByRole('button', { name: 'View logs' }))
+      expect(open).toHaveBeenCalledWith(
+        '/organization/org-1/project/project-1/environment/env-1/service/storage/deployments/logs/env-1-45',
+        '_blank',
+        'noopener,noreferrer'
+      )
+      await user.click(screen.getByRole('button', { name: 'Edit' }))
+      const prefix = screen.getByLabelText('S3 bucket prefix')
+      await user.clear(prefix)
+      await user.type(prefix, 'qovery-portfolio')
+      const replace = screen.getByRole('button', { name: 'Replace hosting & redeploy' })
+      await user.click(replace)
+      expect(confirm).toHaveBeenCalled()
+      expect(remove).not.toHaveBeenCalled()
+      await user.click(replace)
+      await waitFor(() => expect(remove).toHaveBeenCalledWith('stack'))
+      await waitFor(() => expect(replace).toBeEnabled())
+      expect(mutations.createBlueprintDeployment).toHaveBeenCalledTimes(success ? 2 : 1)
+      expect(remove).toHaveBeenCalledWith('stack')
+      expect(mutations.createProjectBuild).toHaveBeenCalledTimes(1)
+      expect(mutations.createBlueprintDeployment).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          payload: expect.objectContaining({
+            variables: expect.arrayContaining([
+              { name: 'bucket_name', value: success ? 'qovery-portfolio' : 'portfolio' },
+            ]),
+            stage_sources: [{ stage: 'site', build: { build_id: 'build', tag: 'latest' } }],
+          }),
+        })
+      )
+    }
+  )
+
   it('edits the failed Build and retries the same stack with a missing variable', async () => {
     mockDeployment('FAILED')
     jest.spyOn(mutations, 'editProjectBuild').mockResolvedValue(undefined)
@@ -407,8 +534,10 @@ describe('StaticFrontendCreationFlow', () => {
     expect(screen.getByText('Set up hosting').closest('button')).toBeNull()
     expect(screen.queryByText(/Hosting is ready|View setup logs/)).not.toBeInTheDocument()
     expect(screen.getByText('Skipped')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /Build settings/ }))
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
     expect(screen.getByLabelText('Output directory')).toHaveValue('/dist')
+    expect(screen.getByText('1/2')).toBeVisible()
+    expect(screen.getByText('Frontend configuration')).toBeVisible()
     expect(screen.getByLabelText('Name')).toBeDisabled()
     expect(screen.getByText('No environment variables added yet')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Paste .env' })).toBeVisible()
@@ -437,7 +566,7 @@ describe('StaticFrontendCreationFlow', () => {
     const { user, folder, deploy } = await setup()
     await user.type(folder, '/dist')
     await user.click(deploy)
-    await user.click(await screen.findByRole('button', { name: /Repository/ }))
+    await user.click(await screen.findByRole('button', { name: 'Edit' }))
     expect(screen.getByRole('button', { name: 'Pick acme/portfolio' })).toBeInTheDocument()
     expect(screen.getByLabelText('Output directory')).toHaveValue('/dist')
   })
