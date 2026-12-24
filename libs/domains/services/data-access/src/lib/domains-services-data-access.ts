@@ -21,6 +21,7 @@ import {
   type BlueprintCreateRequest,
   BlueprintMainCallsApi,
   type BlueprintUpdateRequest,
+  type BuildEditRequest,
   type CleanFailedJobsRequest,
   ContainerActionsApi,
   type ContainerAdvancedSettings,
@@ -43,6 +44,7 @@ import {
   DeploymentQueueActionsApi,
   type Environment,
   EnvironmentActionsApi,
+  EnvironmentLogsApi,
   EnvironmentMainCallsApi,
   type EnvironmentServiceIdsAllRequest,
   HelmActionsApi,
@@ -70,6 +72,7 @@ import {
   type DeployRequest as ServiceDeployRequest,
   type ServiceDeploymentRestrictionRequest,
   ServiceMainCallsApi,
+  type ServiceRequest,
   type Status,
   TerraformActionsApi,
   type TerraformAdvancedSettings,
@@ -114,6 +117,7 @@ const databasesApi = new DatabasesApi()
 const jobsApi = new JobsApi()
 const helmsApi = new HelmsApi()
 const terraformsApi = new TerraformsApi()
+const environmentLogsApi = new EnvironmentLogsApi()
 const blueprintApi = new BlueprintMainCallsApi()
 const blueprintCatalogApi = new BlueprintCatalogApi()
 const agenticWorkflowsApi = new AgenticWorkflowsApi()
@@ -332,6 +336,11 @@ export function isManagedDatabase(service?: AnyService): service is Database {
   return service !== undefined && isDatabase(service) && service.mode === 'MANAGED'
 }
 
+export async function getBlueprint(blueprintId: string) {
+  const response = await blueprintApi.getBlueprint(blueprintId)
+  return response.data
+}
+
 export const services = createQueryKeys('services', {
   blueprintCatalog: ({ organizationId }: { organizationId: string }) => ({
     queryKey: [organizationId],
@@ -387,12 +396,23 @@ export const services = createQueryKeys('services', {
       return response.data.results
     },
   }),
-  blueprint: ({ blueprintId }: { blueprintId: string }) => ({
-    queryKey: [blueprintId],
+  bucketCreationDenied: (environmentId: string, executionId: string, serviceId: string) => ({
+    queryKey: [environmentId, executionId, serviceId],
     async queryFn() {
-      const response = await blueprintApi.getBlueprint(blueprintId)
-      return response.data
+      const { data } = await environmentLogsApi.listEnvironmentLogs(environmentId, executionId)
+      // Cache only the diagnosis, never the raw log stream.
+      return data.some((log) => {
+        const message = log.error?.user_log_message || log.message?.safe_message || ''
+        return (
+          log.details.transmitter?.id === serviceId && /AccessDenied/i.test(message) && /s3:CreateBucket/i.test(message)
+        )
+      })
     },
+  }),
+  blueprint: ({ blueprintId, deploymentId }: { blueprintId: string; deploymentId?: string }) => ({
+    // Each retry has its own status, but invalidating the blueprint covers every run.
+    queryKey: deploymentId ? [blueprintId, deploymentId] : [blueprintId],
+    queryFn: () => getBlueprint(blueprintId),
   }),
   blueprintVariables: ({ blueprintId }: { blueprintId: string }) => ({
     queryKey: [blueprintId],
@@ -1260,6 +1280,16 @@ export const mutations = {
     const response = await mutation()
     return response.data
   },
+  async createProjectBuild(projectId: string, payload: ServiceRequest) {
+    const response = await serviceMainCallsApi.createService(projectId, payload)
+    return response.data
+  },
+  async editProjectBuild(buildId: string, payload: BuildEditRequest) {
+    await serviceMainCallsApi.editService(buildId, payload)
+  },
+  async deleteProjectBuild(buildId: string) {
+    await serviceMainCallsApi.deleteService(buildId)
+  },
   async createBlueprintDeployment({ environmentId, payload, deploy }: CreateBlueprintRequest) {
     const response = await blueprintApi.createBlueprintDeployment(environmentId, payload, deploy)
     return response.data
@@ -1271,6 +1301,9 @@ export const mutations = {
   async updateBlueprint({ blueprintId, payload }: UpdateBlueprintRequest) {
     const response = await blueprintApi.updateBlueprint(blueprintId, payload)
     return response.data
+  },
+  async deleteBlueprint({ blueprintId }: { blueprintId: string }) {
+    await blueprintApi.deleteBlueprint(blueprintId)
   },
   async deployBlueprint({ blueprintId }: DeployBlueprintRequest) {
     const response = await blueprintApi.deployBlueprint(blueprintId)
