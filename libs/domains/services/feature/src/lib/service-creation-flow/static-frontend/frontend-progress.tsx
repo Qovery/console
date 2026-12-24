@@ -106,11 +106,16 @@ export function FrontendProgress({
     (member) => member.stage === failedStage && member.service_type === 'TERRAFORM'
   )?.service_id
   const execution = deployment?.execution_id
-  const { data: denied } = useQuery({
+  const checkStorage =
+    deployment?.status === 'FAILED' && failedStage === 'storage' && Boolean(execution && failedService)
+  const diagnosis = useQuery({
     ...queries.services.bucketCreationDenied(created.environment_id, execution ?? '', failedService ?? ''),
-    enabled: deployment?.status === 'FAILED' && failedStage === 'storage' && Boolean(execution && failedService),
+    enabled: checkStorage,
     retry: false,
   })
+  const denied = checkStorage && diagnosis.data === true
+  const checking = checkStorage && (diagnosis.isLoading || diagnosis.isFetching)
+  const diagnosisFailed = checkStorage && diagnosis.isError && !checking
   const logBase = `/organization/${organizationId}/project/${projectId}/environment/${created.environment_id}`
   const logs = failedService
     ? `${logBase}/service/${failedService}/deployments/logs/${execution}`
@@ -172,8 +177,9 @@ export function FrontendProgress({
             className="flex items-center gap-3 rounded-xl border border-neutral bg-surface-neutral p-4 shadow-sm"
           >
             <Tooltip content={frameworkLabel}>
-              <button
-                type="button"
+              <span
+                role="img"
+                tabIndex={0}
                 aria-label={frameworkLabel}
                 className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-neutral bg-surface-neutral-subtle focus-visible:outline-brand-strong"
               >
@@ -182,7 +188,7 @@ export function FrontendProgress({
                 ) : (
                   <Icon iconName="code" iconStyle="regular" className="text-neutral-subtle" />
                 )}
-              </button>
+              </span>
             </Tooltip>
             <div className="min-w-0 flex-1">
               <h2 className="text-base font-medium text-neutral">{name}</h2>
@@ -195,7 +201,14 @@ export function FrontendProgress({
               </div>
             </div>
             {stopped && (
-              <Button type="button" size="sm" color="neutral" variant="outline" onClick={() => onEdit(Boolean(denied))}>
+              <Button
+                type="button"
+                size="sm"
+                color="neutral"
+                variant="outline"
+                disabled={checking || diagnosisFailed}
+                onClick={() => onEdit(denied)}
+              >
                 <Icon iconName="pen" iconStyle="regular" />
                 Edit
               </Button>
@@ -313,14 +326,29 @@ export function FrontendProgress({
                 <p role="alert" className="min-w-0 flex-1 text-negative">
                   {deployment?.status === 'CANCELED'
                     ? title
-                    : denied
-                      ? 'AWS denied permission to create the S3 bucket. Select Edit to change the bucket prefix or contact your AWS administrator.'
-                      : failedStage === 'storage'
-                        ? 'We couldn’t set up S3 storage. Check the deployment logs for details.'
-                        : failedStage === 'cdn'
-                          ? 'We couldn’t set up CloudFront. Check the deployment logs for details.'
-                          : deployment?.error_message || title}
+                    : checking
+                      ? 'Checking S3 permissions…'
+                      : diagnosisFailed
+                        ? 'Couldn’t load the storage logs. Retry the check to edit hosting.'
+                        : denied
+                          ? 'AWS denied permission to create the S3 bucket. Select Edit to change the bucket prefix or contact your AWS administrator.'
+                          : failedStage === 'storage'
+                            ? 'We couldn’t set up S3 storage. Check the deployment logs for details.'
+                            : failedStage === 'cdn'
+                              ? 'We couldn’t set up CloudFront. Check the deployment logs for details.'
+                              : deployment?.error_message || title}
                 </p>
+                {diagnosisFailed && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    color="neutral"
+                    variant="outline"
+                    onClick={() => void diagnosis.refetch()}
+                  >
+                    Retry check
+                  </Button>
+                )}
                 {execution && deployment?.phase === 'DEPLOYING_STAGES' && deployment.status !== 'CANCELED' && (
                   <Button
                     type="button"

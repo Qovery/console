@@ -295,7 +295,7 @@ describe('StaticFrontendCreationFlow', () => {
     await user.click(deploy)
     const summary = await screen.findByRole('region', { name: 'Deployment summary' })
     expect(summary).not.toHaveTextContent('Vite')
-    const logo = screen.getByRole('button', { name: 'Vite' })
+    const logo = screen.getByRole('img', { name: 'Vite' })
     await user.hover(logo)
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Vite')
     await user.unhover(logo)
@@ -376,7 +376,7 @@ describe('StaticFrontendCreationFlow', () => {
     expect(summary).toHaveTextContent('acme/portfolio')
     expect(summary).toHaveTextContent('main')
     expect(summary).not.toHaveTextContent('Dockerfile')
-    expect(screen.getByRole('button', { name: 'Dockerfile' })).toBeVisible()
+    expect(screen.getByRole('img', { name: 'Dockerfile' })).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
     expect(await screen.findByRole('region', { name: 'Build logs' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Open site' })).not.toBeInTheDocument()
@@ -444,6 +444,80 @@ describe('StaticFrontendCreationFlow', () => {
     expect(await screen.findByText(message)).toBeInTheDocument()
     await waitFor(() => expect(Boolean(screen.queryByRole('button', { name: /Open site/ }))).toBe(link))
   })
+  it('waits for the storage diagnosis, retries failed checks and reads user-facing errors', async () => {
+    mockDeployment('FAILED', 'dispatch', undefined, 'storage')
+    let rejectLogs!: (error: Error) => void
+    jest
+      .spyOn(EnvironmentLogsApi.prototype, 'listEnvironmentLogs')
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectLogs = reject
+          })
+      )
+      .mockResolvedValue({
+        data: [
+          {
+            details: { transmitter: { id: 'storage' } },
+            error: { user_log_message: 'AccessDenied: s3:CreateBucket' },
+            message: { safe_message: 'Terraform failed' },
+          },
+        ],
+      } as Awaited<ReturnType<EnvironmentLogsApi['listEnvironmentLogs']>>)
+    const { user, folder, deploy } = await setup()
+    await user.type(folder, '/dist')
+    await user.click(deploy)
+    await screen.findByText('Checking S3 permissions…')
+    const edit = screen.getByRole('button', { name: 'Edit' })
+    expect(edit).toBeDisabled()
+    rejectLogs(new Error('Offline'))
+    const retry = await screen.findByRole('button', { name: 'Retry check' })
+    expect(edit).toBeDisabled()
+    await user.click(retry)
+    await screen.findByText(/AWS denied permission/)
+    await user.click(edit)
+    expect(screen.getByLabelText('S3 bucket prefix')).toBeEnabled()
+  })
+
+  it('retries creation with the existing Build after deletion without reading or deleting the old stack again', async () => {
+    mockDeployment('FAILED', 'dispatch', undefined, 'storage')
+    jest.spyOn(EnvironmentLogsApi.prototype, 'listEnvironmentLogs').mockResolvedValue({
+      data: [
+        { details: { transmitter: { id: 'storage' } }, message: { safe_message: 'AccessDenied: s3:CreateBucket' } },
+      ],
+    } as Awaited<ReturnType<EnvironmentLogsApi['listEnvironmentLogs']>>)
+    jest.spyOn(window, 'confirm').mockReturnValue(true)
+    jest.spyOn(mutations, 'editProjectBuild').mockResolvedValue(undefined)
+    const get = jest.mocked(BlueprintMainCallsApi.prototype.getBlueprint)
+    const remove = jest.spyOn(mutations, 'deleteFailedFrontend').mockImplementation(async () => {
+      get.mockRejectedValueOnce({ response: { status: 404 } })
+    })
+    const { user, folder, deploy } = await setup()
+    await user.type(folder, '/dist')
+    await user.click(deploy)
+    await screen.findByText(/AWS denied permission/)
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    const prefix = screen.getByLabelText('S3 bucket prefix')
+    await user.clear(prefix)
+    await user.type(prefix, 'qovery-portfolio')
+    const create = jest.mocked(mutations.createBlueprintDeployment)
+    create.mockRejectedValueOnce(new Error('Creation failed'))
+    await user.click(screen.getByRole('button', { name: 'Replace hosting & redeploy' }))
+    const retry = await screen.findByRole('button', { name: 'Retry hosting creation' })
+    await waitFor(() => expect(retry).toBeEnabled())
+    get.mockClear()
+    create.mockResolvedValueOnce({ id: 'new-stack', deployment_id: 'dispatch', environment_id: 'env-1' } as Awaited<
+      ReturnType<typeof mutations.createBlueprintDeployment>
+    >)
+    await user.click(retry)
+    await waitFor(() => expect(get).toHaveBeenCalledWith('new-stack'))
+    expect(get).not.toHaveBeenCalledWith('stack')
+    expect(remove).toHaveBeenCalledTimes(1)
+    expect(mutations.createProjectBuild).toHaveBeenCalledTimes(1)
+    expect(create).toHaveBeenCalledTimes(3)
+    expect(create.mock.calls[2]).toEqual(create.mock.calls[1])
+  })
+
   it('keeps the prefix locked when a different service reports a bucket error', async () => {
     mockDeployment('FAILED', 'dispatch', undefined, 'storage')
     jest.spyOn(EnvironmentLogsApi.prototype, 'listEnvironmentLogs').mockResolvedValue({
@@ -602,6 +676,7 @@ describe('StaticFrontendCreationFlow', () => {
   ])('blocks %s %s even via direct navigation', (provider, mode) => {
     mockEnvironment.mockReturnValue({ data: { cluster_id: 'cluster', mode, cloud_provider: { provider } } })
     renderWithProviders(<StaticFrontendCreationFlow onExit={jest.fn()} />)
+    expect(screen.getByText('1/1')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Deploy' })).not.toBeInTheDocument()
   })
 })

@@ -397,7 +397,7 @@ export const services = createQueryKeys('services', {
       const { data } = await environmentLogsApi.listEnvironmentLogs(environmentId, executionId)
       // Cache only the diagnosis, never the raw log stream.
       return data.some((log) => {
-        const message = log.message?.safe_message ?? ''
+        const message = log.error?.user_log_message || log.message?.safe_message || ''
         return (
           log.details.transmitter?.id === serviceId && /AccessDenied/i.test(message) && /s3:CreateBucket/i.test(message)
         )

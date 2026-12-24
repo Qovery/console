@@ -127,7 +127,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
         .pop() ?? ''
     )
   const bucketName = bucketOverride ?? retry?.bucketName ?? name
-  const replacing = Boolean(retry && bucketName !== retry.bucketName)
+  const replacing = Boolean(retry && !retry.hostingRemoved && bucketName !== retry.bucketName)
   const reservedName = /^qovery(?:-|$)/i.test(name)
   const {
     mutateAsync: deploy,
@@ -157,6 +157,13 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
   const handleDeploy = methods.handleSubmit(async (values) => {
     if (!canDeploy || !environment?.cluster_id || !values.provider || !gitUrl || isDeploying || accepted) return
     if (
+      retry?.hostingRemoved &&
+      !window.confirm(
+        'Check your environment first. If the replacement already exists, cancel to avoid creating it twice. Retry with the existing Build?'
+      )
+    )
+      return
+    if (
       replacing &&
       !window.confirm(
         `Replace the failed hosting for ${name}? This deletes the failed stack and creates a new one with the S3 prefix "${bucketName}". The Build is reused.`
@@ -166,6 +173,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
     try {
       await deploy({
         retry,
+        onHostingRemoved: () => setRetry((current) => current && { ...current, hostingRemoved: true }),
         onVersionsChange: (versions) => setRetry((current) => current && { ...current, versions }),
         projectId,
         environmentId,
@@ -222,7 +230,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
 
   if (!supported)
     return (
-      <FunnelFlow totalSteps={2} currentStep={1} currentTitle="Frontend configuration" onExit={onExit}>
+      <FunnelFlow totalSteps={1} currentStep={1} currentTitle="Frontend configuration" onExit={onExit}>
         <FunnelFlowBody>
           <p>Static frontends require a non-production AWS environment.</p>
         </FunnelFlowBody>
@@ -402,13 +410,15 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
               loading={isDeploying}
               onClick={handleDeploy}
             >
-              {replacing
-                ? isDeploying
-                  ? 'Replacing hosting… Keep this window open'
-                  : 'Replace hosting & redeploy'
-                : retry
-                  ? 'Redeploy'
-                  : 'Deploy'}
+              {retry?.hostingRemoved
+                ? 'Retry hosting creation'
+                : replacing
+                  ? isDeploying
+                    ? 'Replacing hosting… Keep this window open'
+                    : 'Replace hosting & redeploy'
+                  : retry
+                    ? 'Redeploy'
+                    : 'Deploy'}
             </Button>
           </footer>
         </FunnelFlowBody>

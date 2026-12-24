@@ -18,6 +18,7 @@ function versionOf({ id, key, updated_at, is_secret }: VariableResponse) {
 type Versions = ReturnType<typeof versionOf>[]
 
 export interface FrontendRetry {
+  hostingRemoved?: boolean
   canChangePrefix?: boolean
   versions: Versions
   created: BlueprintCreationResponse
@@ -29,6 +30,7 @@ export interface FrontendRetry {
 
 interface StaticFrontendDeployRequest {
   retry?: FrontendRetry
+  onHostingRemoved?: () => void
   onVersionsChange?: (versions: Versions) => void
   projectId: string
   environmentId: string
@@ -72,8 +74,7 @@ function createHosting(environmentId: string, name: string, bucketName: string, 
 }
 
 // The stack owns bucket_name. A member update cannot change this input.
-async function replaceFailedHosting(target: FrontendRetry, bucketName: string) {
-  const { created, buildId, name, siteFolder } = target
+async function removeFailedHosting(created: BlueprintCreationResponse) {
   const query = queries.services.blueprint({ blueprintId: created.id })
   const read = () => query.queryFn({ meta: undefined, queryKey: query.queryKey })
   const current = (await read()).latest_deployment
@@ -95,7 +96,7 @@ async function replaceFailedHosting(target: FrontendRetry, bucketName: string) {
       }
     } catch (error) {
       if ((error as { response?: { status?: number } })?.response?.status !== 404) throw error
-      return createHosting(created.environment_id, name, bucketName, siteFolder, buildId)
+      return
     }
     await new Promise((resolve) => setTimeout(resolve, 5000))
   }
@@ -105,33 +106,33 @@ async function replaceFailedHosting(target: FrontendRetry, bucketName: string) {
 async function retryFrontend(
   target: FrontendRetry,
   bucketName: string,
-  git: ContainerGitRepositorySourceRequest,
-  variables: VariableData[],
-  onVersionsChange: StaticFrontendDeployRequest['onVersionsChange']
+  { git, variables, onVersionsChange, onHostingRemoved }: StaticFrontendDeployRequest
 ) {
   const { buildId, created, name } = target
-  const blueprint = queries.services.blueprint({ blueprintId: created.id })
-  const stack = await blueprint.queryFn({ meta: undefined, queryKey: blueprint.queryKey })
-  const latest = stack.latest_deployment
-  if (
-    !latest ||
-    latest.id !== created.deployment_id ||
-    latest.phase === 'DELETING' ||
-    !['FAILED', 'CANCELED', 'INTERNAL_ERROR'].includes(latest.status)
-  ) {
-    throw new Error('This deployment has changed. Check the environment before retrying.')
-  }
   const replacing = bucketName !== target.bucketName
-  if (
-    replacing &&
-    (!target.canChangePrefix ||
-      latest.status !== 'FAILED' ||
-      latest.failed_member !== 'storage' ||
-      stack.environment_id !== created.environment_id ||
-      stack.name !== name ||
-      stack.tag !== 'AWS/static-frontend/default/1.0.0')
-  ) {
-    throw new Error('Only a failed S3 bucket creation can be replaced.')
+  if (!target.hostingRemoved) {
+    const blueprint = queries.services.blueprint({ blueprintId: created.id })
+    const stack = await blueprint.queryFn({ meta: undefined, queryKey: blueprint.queryKey })
+    const latest = stack.latest_deployment
+    if (
+      !latest ||
+      latest.id !== created.deployment_id ||
+      latest.phase === 'DELETING' ||
+      !['FAILED', 'CANCELED', 'INTERNAL_ERROR'].includes(latest.status)
+    ) {
+      throw new Error('This deployment has changed. Check the environment before retrying.')
+    }
+    if (
+      replacing &&
+      (!target.canChangePrefix ||
+        latest.status !== 'FAILED' ||
+        latest.failed_member !== 'storage' ||
+        stack.environment_id !== created.environment_id ||
+        stack.name !== name ||
+        stack.tag !== 'AWS/static-frontend/default/1.0.0')
+    ) {
+      throw new Error('Only a failed S3 bucket creation can be replaced.')
+    }
   }
   // Re-read on each attempt so a partially saved edit can be retried.
   const list = queries.variables.list({ parentId: buildId, scope: 'BUILD' })
@@ -187,26 +188,20 @@ async function retryFrontend(
     }
     onVersionsChange?.([...versions.values()])
   }
-  if (replacing) {
-    const replacement = await replaceFailedHosting(target, bucketName)
+  if (replacing || target.hostingRemoved) {
+    if (!target.hostingRemoved) {
+      await removeFailedHosting(created)
+      onHostingRemoved?.()
+    }
+    const replacement = await createHosting(created.environment_id, name, bucketName, target.siteFolder, buildId)
     return { ...replacement, buildId, versions: [...versions.values()] }
   }
   const deployment = await mutations.deployBlueprint({ blueprintId: created.id })
   return { ...created, ...deployment, buildId, versions: [...versions.values()] }
 }
 
-export async function deployStaticFrontend({
-  retry,
-  onVersionsChange,
-  projectId,
-  environmentId,
-  clusterId,
-  name,
-  bucketName = name,
-  git,
-  siteFolder,
-  variables,
-}: StaticFrontendDeployRequest) {
+export async function deployStaticFrontend(request: StaticFrontendDeployRequest) {
+  const { retry, projectId, environmentId, clusterId, name, bucketName = name, git, siteFolder, variables } = request
   if (
     variables.some((v) => !v.variable || v.file) ||
     new Set(variables.map((v) => v.variable)).size !== variables.length
@@ -217,7 +212,7 @@ export async function deployStaticFrontend({
     if (retry.created.environment_id !== environmentId || retry.name !== name || retry.siteFolder !== siteFolder) {
       throw new Error('Hosting settings cannot change on retry.')
     }
-    return retryFrontend(retry, bucketName, git, variables, onVersionsChange)
+    return retryFrontend(retry, bucketName, request)
   }
   const build = await mutations.createProjectBuild(projectId, {
     kind: 'BUILD',
