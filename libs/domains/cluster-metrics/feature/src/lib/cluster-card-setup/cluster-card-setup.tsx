@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { match } from 'ts-pattern'
 import { useCluster, useClusterRunningStatus } from '@qovery/domains/clusters/feature'
 import { Badge, ExternalLink, Icon, Skeleton, StatusChip } from '@qovery/shared/ui'
+import { QOVERY_DOCS_URL } from '@qovery/shared/util-const'
 import { dateUTCString, timeAgo } from '@qovery/shared/util-dates'
 
 export interface ClusterCardSetupProps {
@@ -89,7 +90,7 @@ export function ClusterCardSetup({ organizationId, clusterId }: ClusterCardSetup
         {cluster?.cloud_provider !== 'ON_PREMISE' && (
           <Skeleton width="65%" height={32} show={isLoading} className="truncate">
             <ExternalLink
-              href="https://www.qovery.com/docs/configuration/clusters#faq"
+              href={`${QOVERY_DOCS_URL}/getting-started/configuration/maintenance#managed-cluster-maintenance-schedule`}
               color="neutral"
               withIcon={false}
               className="flex h-8 w-full items-center gap-2.5 rounded p-1.5 font-normal transition-colors hover:bg-surface-neutral-componentHover hover:text-neutral"
@@ -97,7 +98,7 @@ export function ClusterCardSetup({ organizationId, clusterId }: ClusterCardSetup
               <span className="flex w-5 shrink-0 justify-center">
                 <Icon className="text-base text-neutral-subtle" iconName="wrench" iconStyle="regular" />
               </span>
-              Maintenance every {cluster?.production ? 'Wednesday' : 'Monday'}
+              Maintenance every {cluster?.production ? 'Tue and Thu' : 'Monday'}
               <Icon className="ml-auto text-base text-neutral-subtle" iconName="arrow-up-right" iconStyle="regular" />
             </ExternalLink>
           </Skeleton>

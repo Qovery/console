@@ -18,6 +18,7 @@ import {
   type Subnets,
 } from '@qovery/shared/interfaces'
 import { Button, Callout, ExternalLink, Heading, Icon, Section } from '@qovery/shared/ui'
+import { QOVERY_DOCS_URL } from '@qovery/shared/util-const'
 import { pluralize } from '@qovery/shared/util-js'
 import { effectiveZonesCount } from '../../cluster-zones-count-setting/cluster-zones-count-setting'
 import { type ClusterAddonsData } from '../cluster-creation-flow'
@@ -153,11 +154,14 @@ export function StepSummaryPresentation(props: StepSummaryPresentationProps) {
                 Manage this cluster through the Qovery console instead of your cloud provider console. Automatic
                 maintenance, patching, and scheduled updates are handled for you.{' '}
                 {props.generalData.production
-                  ? 'Production clusters are updated every Wednesday with no downtime during rollout.'
+                  ? 'Production clusters are updated every Tuesday and Thursday with no downtime during rollout.'
                   : 'Staging clusters are updated every Monday with no downtime during rollout.'}{' '}
                 You can opt out of scheduled maintenance at any time.
                 <br />
-                <ExternalLink size="sm" href="https://www.qovery.com/docs/configuration/clusters#faq">
+                <ExternalLink
+                  size="sm"
+                  href={`${QOVERY_DOCS_URL}/getting-started/configuration/maintenance#managed-cluster-maintenance-schedule`}
+                >
                   More details about cluster management
                 </ExternalLink>
               </Callout.TextDescription>

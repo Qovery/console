@@ -47,11 +47,11 @@ describe('ClusterCardSetup', () => {
     expect(screen.getByText('v1.28.1')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Maintenance every Monday/ })).toHaveAttribute(
       'href',
-      'https://www.qovery.com/docs/configuration/clusters#faq'
+      'https://qovery.com/docs/getting-started/configuration/maintenance#managed-cluster-maintenance-schedule'
     )
   })
 
-  it('should show Wednesday maintenance for production clusters', () => {
+  it('should show Tuesday and Thursday maintenance for production clusters', () => {
     mockUseCluster.mockReturnValue({
       data: { ...mockCluster, production: true },
     })
@@ -68,7 +68,7 @@ describe('ClusterCardSetup', () => {
 
     renderWithProviders(<ClusterCardSetup organizationId={mockOrganizationId} clusterId={mockClusterId} />)
 
-    expect(screen.getByRole('link', { name: /Maintenance every Wednesday/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Maintenance every Tue and Thu/ })).toBeInTheDocument()
   })
 
   it('should render upgrade Kubernetes status', () => {

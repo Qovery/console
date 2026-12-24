@@ -22,6 +22,7 @@ import {
   STICKY_FORM_ACTIONS_CLASS_NAME,
   Section,
 } from '@qovery/shared/ui'
+import { QOVERY_DOCS_URL } from '@qovery/shared/util-const'
 
 export const Route = createFileRoute(
   '/_authenticated/organization/$organizationId/cluster/$clusterId/settings/general'
@@ -101,13 +102,13 @@ function ClusterGeneralSettingsForm({ cluster }: { cluster: Cluster }) {
                     Manage this cluster through the Qovery console instead of your cloud provider console. <br />
                     Automatic maintenance, patching, and scheduled updates are handled for you.{' '}
                     {cluster.production
-                      ? 'Production clusters are updated every Wednesday with no downtime during rollout.'
+                      ? 'Production clusters are updated every Tuesday and Thursday with no downtime during rollout.'
                       : 'Staging clusters are updated every Monday with no downtime during rollout.'}{' '}
                     You can opt out of scheduled maintenance at any time.
                     <br />
                     <ExternalLink
                       size="sm"
-                      href="https://www.qovery.com/docs/configuration/clusters#faq"
+                      href={`${QOVERY_DOCS_URL}/getting-started/configuration/maintenance#managed-cluster-maintenance-schedule`}
                       className="mt-3"
                     >
                       More details about cluster management
