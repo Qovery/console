@@ -2,7 +2,7 @@ import { AxiosError, AxiosHeaders } from 'axios'
 import { EnvironmentCustomDomainApi, OrganizationCustomDomainApi } from 'qovery-typescript-axios'
 import { customDomains, mutations } from './domains-custom-domains-data-access'
 
-it('sends organization filters, server pagination and cancellation to the generated client', async () => {
+it('sends organization filters, sort, server pagination and cancellation to the generated client', async () => {
   const response = { results: [], total_count: 0, page: 2, page_size: 10 }
   const list = jest.spyOn(OrganizationCustomDomainApi.prototype, 'listOrganizationCustomDomain').mockResolvedValue({
     data: response,
@@ -19,9 +19,11 @@ it('sends organization filters, server pagination and cancellation to the genera
     search: 'example',
     page: 2,
     pageSize: 10,
+    sortBy: 'PROJECT',
+    sortOrder: 'DESC',
   })
   expect(await query.queryFn({ signal } as Parameters<typeof query.queryFn>[0])).toEqual(response)
-  expect(list).toHaveBeenCalledWith('org', 'project', 'env', 'example', 2, 10, undefined, undefined, undefined, {
+  expect(list).toHaveBeenCalledWith('org', 'project', 'env', 'example', 2, 10, undefined, 'PROJECT', 'DESC', {
     signal,
   })
   list.mockRestore()
@@ -88,7 +90,7 @@ it('edits, deletes and bulk deletes domains through the environment and organiza
   jest.restoreAllMocks()
 })
 
-it('checks the DNS of a page of organization domains with the list filters', async () => {
+it('checks the DNS of a page of organization domains with the list filters and sort', async () => {
   const results = [{ environment_id: 'env', domain: 'app.example.com', checks: [] }]
   const check = jest.spyOn(OrganizationCustomDomainApi.prototype, 'checkOrganizationCustomDomains').mockResolvedValue({
     data: { results },
@@ -105,8 +107,12 @@ it('checks the DNS of a page of organization domains with the list filters', asy
     search: 'app',
     page: 2,
     pageSize: 10,
+    sortBy: 'ENVIRONMENT',
+    sortOrder: 'DESC',
   })
   expect(await query.queryFn({ signal } as Parameters<typeof query.queryFn>[0])).toEqual(results)
-  expect(check).toHaveBeenCalledWith('org', 'project', 'env', 'app', 2, 10, undefined, undefined, undefined, { signal })
+  expect(check).toHaveBeenCalledWith('org', 'project', 'env', 'app', 2, 10, undefined, 'ENVIRONMENT', 'DESC', {
+    signal,
+  })
   check.mockRestore()
 })
