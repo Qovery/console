@@ -10,6 +10,8 @@ export function useEditEnvironment() {
       queryClient.invalidateQueries({
         queryKey: queries.environments.list({ projectId }).queryKey,
       })
+      // The organization isn't known here: refresh every organization's list.
+      queryClient.invalidateQueries({ queryKey: queries.environments.listByOrganization._def })
       queryClient.invalidateQueries({
         queryKey: queries.environments.details({ environmentId }).queryKey,
       })

@@ -21,6 +21,7 @@ import {
   type EnvironmentStatus,
   EnvironmentsApi,
   LifecycleTemplateMainCallsApi,
+  OrganizationMainCallsApi,
 } from 'qovery-typescript-axios'
 import { type ServiceActionDetailsDto } from 'qovery-ws-typescript-axios'
 import { type RunningState } from '@qovery/shared/enums'
@@ -37,6 +38,7 @@ const databasesApi = new DatabasesApi()
 const deploymentStageMainCallApi = new DeploymentStageMainCallsApi()
 const lifecycleTemplateMainCallsApi = new LifecycleTemplateMainCallsApi()
 const deploymentQueueActionsApi = new DeploymentQueueActionsApi()
+const organizationApi = new OrganizationMainCallsApi()
 
 /** A read outside the query cache, which would join a read already in flight that may predate the call. */
 export async function readAllowedTrafficSources({ environmentId }: { environmentId: string }) {
@@ -130,6 +132,14 @@ export const environments = createQueryKeys('environments', {
     queryKey: [environmentId],
     async queryFn() {
       const result = await environmentApi.listEnvironmentServicesLinks(environmentId)
+      return result.data.results ?? []
+    },
+  }),
+  // Every environment of the organization, across its projects.
+  listByOrganization: ({ organizationId }: { organizationId: string }) => ({
+    queryKey: [organizationId],
+    async queryFn() {
+      const result = await organizationApi.listEnvironmentsByOrganizationId(organizationId)
       return result.data.results ?? []
     },
   }),
