@@ -1,15 +1,14 @@
 import { createFileRoute, useParams } from '@tanstack/react-router'
-import { Suspense } from 'react'
 import { useEnvironment } from '@qovery/domains/environments/feature'
 import { isAgenticWorkflow } from '@qovery/domains/services/data-access'
 import {
   AgenticWorkflowServiceActions,
   ServiceActions,
   ServiceDeploymentList,
-  ServiceDeploymentListSkeleton,
+  ServiceDeploymentListSample,
   useService,
 } from '@qovery/domains/services/feature'
-import { Heading, Section } from '@qovery/shared/ui'
+import { Heading, Section, SkeletonSuspense } from '@qovery/shared/ui'
 
 export const Route = createFileRoute(
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/'
@@ -41,9 +40,9 @@ function RouteComponent() {
           <hr className="w-full border-neutral" />
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-8 pb-20">
-          <Suspense fallback={<ServiceDeploymentListSkeleton />}>
+          <SkeletonSuspense label="Loading deployments" skeleton={<ServiceDeploymentListSample />}>
             <ServiceDeploymentList environment={environment} serviceId={serviceId} />
-          </Suspense>
+          </SkeletonSuspense>
         </div>
       </Section>
     </div>

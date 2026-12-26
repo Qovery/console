@@ -1,6 +1,8 @@
 import { renderWithProviders, screen, within } from '@qovery/shared/util-tests'
 import { VariableList, type VariableListProps } from './variable-list'
 
+let mockVariablesLoading = false
+
 jest.mock('../hooks/use-variables/use-variables', () => ({
   useVariables: () => ({
     data: [
@@ -228,6 +230,7 @@ jest.mock('../hooks/use-variables/use-variables', () => ({
         is_secret: false,
       },
     ],
+    ...(mockVariablesLoading && { data: undefined, isLoading: true }),
   }),
 }))
 
@@ -246,6 +249,7 @@ const scrollIntoView = jest.fn()
 
 describe('VariableList', () => {
   beforeEach(() => {
+    mockVariablesLoading = false
     scrollIntoView.mockClear()
     Element.prototype.scrollIntoView = scrollIntoView
   })
@@ -366,5 +370,17 @@ describe('VariableList', () => {
     renderWithProviders(<VariableList {...variableListProps} />)
     const row = screen.getByText('grafana_config').closest('tr')
     expect(within(row as HTMLElement).queryByText(/overridden in/i)).not.toBeInTheDocument()
+  })
+
+  it('loads the service variables table with its toolbar before revealing real rows', () => {
+    mockVariablesLoading = true
+    const props = { ...variableListProps, showOnly: 'custom' as const, headerActions: <button>Add variable</button> }
+    const { rerender } = renderWithProviders(<VariableList {...props} />)
+    expect(screen.getByText('Loading variables')).toBeInTheDocument()
+
+    mockVariablesLoading = false
+    rerender(<VariableList {...props} />)
+    expect(screen.getByRole('button', { name: 'Add variable' })).toBeVisible()
+    expect(screen.getByText('grafana_config')).toBeVisible()
   })
 })

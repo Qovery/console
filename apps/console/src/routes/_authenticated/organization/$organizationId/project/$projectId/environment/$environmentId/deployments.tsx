@@ -1,12 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { Suspense } from 'react'
 import {
   EnvironmentActionToolbar,
   EnvironmentDeploymentList,
-  EnvironmentDeploymentListSkeleton,
+  EnvironmentDeploymentListSample,
   useEnvironment,
 } from '@qovery/domains/environments/feature'
-import { Heading, Section } from '@qovery/shared/ui'
+import { Heading, Section, SkeletonSuspense } from '@qovery/shared/ui'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
 
 export const Route = createFileRoute(
@@ -33,9 +32,9 @@ function RouteComponent() {
           <hr className="w-full border-neutral" />
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-8 pb-20">
-          <Suspense fallback={<EnvironmentDeploymentListSkeleton />}>
+          <SkeletonSuspense label="Loading deployments" skeleton={<EnvironmentDeploymentListSample />}>
             <EnvironmentDeploymentList />
-          </Suspense>
+          </SkeletonSuspense>
         </div>
       </Section>
     </div>

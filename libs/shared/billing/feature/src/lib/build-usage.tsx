@@ -24,6 +24,7 @@ import {
   InputText,
   Modal,
   Pagination,
+  Skeleton,
   TablePrimitives,
   Tooltip,
 } from '@qovery/shared/ui'
@@ -276,9 +277,7 @@ export function BuildUsage({
           {error}
         </p>
       )}
-      {!d && !error && (
-        <div className="h-[320px] animate-pulse rounded bg-surface-neutral-subtle" aria-label="Loading" />
-      )}
+      {!d && !error && <Skeleton className="h-[320px]" aria-label="Loading" />}
       {d && t && (
         <div className={`flex flex-col gap-4 ${loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}`}>
           {t.deployments === 0 && t.builds === 0 ? (
@@ -670,9 +669,7 @@ function BuildDrill({
             {error}
           </p>
         )}
-        {!rows && !error && (
-          <div className="h-40 animate-pulse rounded bg-surface-neutral-subtle" aria-label="Loading" />
-        )}
+        {!rows && !error && <Skeleton className="h-40" aria-label="Loading" />}
         {rows && (
           <div className="max-h-[60vh] overflow-auto rounded border border-neutral">
             <TablePrimitives.Table.Root

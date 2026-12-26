@@ -1,47 +1,52 @@
-import { Skeleton } from '@qovery/shared/ui'
+import { Heading, InputSearch, MeasuredSkeleton } from '@qovery/shared/ui'
+import { DeploymentLogStepRow } from './deployment-log-step-row'
 
-// Placeholder shapes for pre-check, build and deploy, before their actual steps are known.
-const PHASE_ROW_WIDTHS = [
-  [176, 160, 144],
-  [176, 144, 136, 112, 104, 144],
-  [160, 128],
+const ignoreSampleInteraction = () => undefined
+
+const samplePhases = [
+  { label: 'Pre-check', steps: ['Check configuration', 'Validate resources', 'Check dependencies'] },
+  { label: 'Build', steps: ['Clone repository', 'Build image', 'Push image'] },
+  { label: 'Deploy', steps: ['Deploy resources', 'Check readiness'] },
 ]
 
 export function DeploymentLogsSkeleton() {
   return (
     <div role="status" aria-label="Loading deployment logs" className="h-full w-full overflow-y-auto">
-      <div aria-hidden="true" className="container mx-auto flex flex-col gap-3 px-4 pb-10 pt-8">
-        <div className="flex h-8 items-center justify-between gap-4">
-          <Skeleton width={48} height={20} />
-          <Skeleton width={200} height={32} />
-        </div>
-        {PHASE_ROW_WIDTHS.map((rowWidths, phaseIndex) => (
-          <div key={phaseIndex} className="rounded-lg border border-neutral bg-surface-neutral-subtle">
-            <div className="flex h-12 items-center justify-between gap-4 px-4">
-              <div className="flex items-center gap-2">
-                <Skeleton width={14} height={14} />
-                <Skeleton width={phaseIndex === 0 ? 80 : 48} height={16} />
-                <Skeleton width={14} height={14} rounded />
-              </div>
-              <Skeleton width={48} height={16} />
-            </div>
-            <div className="-mx-px -mb-px overflow-hidden rounded-lg border border-neutral bg-surface-neutral">
-              {rowWidths.map((width, rowIndex) => (
-                <div key={rowIndex} className="border-b border-neutral last:border-b-0">
-                  <div className="flex h-12 items-center justify-between gap-4 px-4">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Skeleton width={14} height={14} className="shrink-0" />
-                      <Skeleton width={width} height={16} className="max-w-full" />
-                      <Skeleton width={14} height={14} rounded className="shrink-0" />
-                    </div>
-                    <Skeleton width={32} height={16} className="shrink-0" />
-                  </div>
-                </div>
-              ))}
-            </div>
+      <MeasuredSkeleton loading>
+        <section className="container mx-auto flex flex-col gap-3 px-4 pb-10 pt-8">
+          <div className="flex items-center justify-between gap-4">
+            <Heading level={2}>Logs</Heading>
+            <InputSearch
+              className="w-[200px]"
+              customSize="h-8 pl-[30px] text-sm"
+              placeholder="Search logs"
+              value=""
+              onChange={ignoreSampleInteraction}
+            />
           </div>
-        ))}
-      </div>
+          {samplePhases.map(({ label, steps }) => (
+            <div key={label} className="rounded-lg border border-neutral bg-surface-neutral-subtle">
+              <div className="flex h-12 items-center px-4">
+                <Heading level={3}>{label}</Heading>
+              </div>
+              <div className="-mx-px -mb-px overflow-hidden rounded-lg border border-neutral bg-surface-neutral">
+                {steps.map((name) => (
+                  <DeploymentLogStepRow
+                    key={name}
+                    step={{ name, isLive: false, lines: [], status: 'SUCCESS', durationSec: 30 }}
+                    label={name}
+                    isOpen={false}
+                    searchQuery=""
+                    onToggle={ignoreSampleInteraction}
+                    onSelectLine={ignoreSampleInteraction}
+                    onScrolledToLine={ignoreSampleInteraction}
+                  />
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
+      </MeasuredSkeleton>
     </div>
   )
 }

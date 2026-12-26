@@ -1,49 +1,30 @@
-import { Heading, Section, Skeleton } from '@qovery/shared/ui'
-import { InstanceMetricsSkeleton } from './instance-metrics/instance-metrics-skeleton'
-import { ServiceLastDeploymentSkeleton } from './service-last-deployment/service-last-deployment'
+import { Heading, Section } from '@qovery/shared/ui'
+import { InstanceMetricsSample } from './instance-metrics/instance-metrics'
+import { ServiceHeaderLayout } from './service-header/service-header'
+import { ServiceLastDeploymentSample } from './service-last-deployment/service-last-deployment'
+import { ServiceOverviewLayout } from './service-overview-layout'
 
-export function ServiceOverviewSkeleton() {
+export function ServiceOverviewSample() {
   return (
-    <div className="flex min-h-0 flex-1 grow flex-col gap-6 pb-24">
-      <div className="flex shrink-0 flex-col gap-5 py-8 text-sm">
-        <Section className="gap-8">
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Skeleton width={32} height={32} show rounded />
-                  <Skeleton width={100} height={16} show />
-                  <Skeleton width={100} height={16} show />
-                  <span className="mx-2 h-4 w-px bg-surface-neutral-component" />
-                  <Skeleton width={100} height={16} show />
-                </div>
-                <Skeleton width={100} height={16} show />
-              </div>
-              <Skeleton width={500} height={16} show />
-              <div className="mt-3 flex items-center gap-1">
-                <Skeleton width={100} height={16} show />
-                <Skeleton width={100} height={16} show />
-                <Skeleton width={100} height={16} show />
-                <Skeleton width={100} height={16} show />
-              </div>
-            </div>
-            <hr className="border-neutral" />
-          </div>
-          <Section className="gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <Heading>Last deployment</Heading>
-              <Skeleton width={100} height={16} show />
-            </div>
-            <ServiceLastDeploymentSkeleton />
-          </Section>
-          <Section className="gap-3">
-            <Heading>Instances</Heading>
-            <InstanceMetricsSkeleton />
-          </Section>
-        </Section>
-      </div>
-    </div>
+    <ServiceOverviewLayout>
+      <ServiceHeaderLayout
+        identity={<span className="text-xl font-medium">Application service</span>}
+        description="Production application"
+        metadata={<span className="text-sm">Repository and service settings</span>}
+      />
+      <Section className="gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <Heading>Last deployment</Heading>
+          <span className="text-ssm">See all deployments</span>
+        </div>
+        <ServiceLastDeploymentSample />
+      </Section>
+      <Section className="gap-3">
+        <Heading>Instances</Heading>
+        <InstanceMetricsSample />
+      </Section>
+    </ServiceOverviewLayout>
   )
 }
 
-export default ServiceOverviewSkeleton
+export default ServiceOverviewSample
