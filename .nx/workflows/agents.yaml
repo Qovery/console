@@ -19,6 +19,5 @@ launch-templates:
 
       - name: Build cached dependencies
         env:
-          BILLING_NPM_READ_TOKEN: ''
           YARN_ENABLE_NETWORK: 'false'
         uses: 'nrwl/nx-cloud-workflows/v6/workflow-steps/install-node-modules/main.yaml'

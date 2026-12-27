@@ -15,10 +15,6 @@ jobs:
           node-version-file: '.nvmrc'
       - name: Enable Corepack
         run: corepack enable
-      - name: Fetch dependencies
-        env:
-          BILLING_NPM_READ_TOKEN: ${{ secrets.BILLING_NPM_READ_TOKEN }}
-        run: yarn install --immutable --mode=skip-build
       - name: Install dependencies
         run: yarn install --immutable
 
@@ -36,10 +32,6 @@ jobs:
           node-version-file: '.nvmrc'
       - name: Enable Corepack
         run: corepack enable
-      - name: Fetch dependencies
-        env:
-          BILLING_NPM_READ_TOKEN: ${{ secrets.BILLING_NPM_READ_TOKEN }}
-        run: yarn install --immutable --mode=skip-build
       - name: Install dependencies
         run: yarn install --immutable
       - name: Launch Semantic release
