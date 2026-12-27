@@ -32,6 +32,8 @@ coverage
 .env
 .env.local
 .env.*.local
+nx-cloud.env
+.nx-cloud.env
 
 # Logs
 *.log
