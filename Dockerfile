@@ -41,10 +41,6 @@ ENV NODE_ENV=$NODE_ENV \
 COPY package.json yarn.lock .yarnrc.yml ./
 COPY .yarn .yarn
 RUN --mount=type=cache,target=/root/.yarn \
-    --mount=type=secret,id=BILLING_NPM_READ_TOKEN,required=true \
-    BILLING_NPM_READ_TOKEN="$(cat /run/secrets/BILLING_NPM_READ_TOKEN)" yarn install --immutable --mode=skip-build
-
-RUN --mount=type=cache,target=/root/.yarn \
     yarn install --immutable
 
 # Copy source files (use .dockerignore to exclude unnecessary files)
