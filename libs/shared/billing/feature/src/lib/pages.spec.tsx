@@ -382,9 +382,37 @@ describe('BillingSettingsPage', () => {
       then: { kind: 'free' as const, plan: 'FREE_2026', plan_name: 'Free', detail: 'Then the Free plan.' },
     }
     let linked = false
-    const billingUsage = jest.fn(async () => {
+    const billingUsage = jest.fn(async (): Promise<BillingUsage> => {
       if (!linked) throw new BillingError(404, 'ORGANIZATION_NOT_LINKED', 'organization org-1 has no billing plan yet')
-      return { access: 'billing', promotion }
+      return {
+        organization_id: 'org-1',
+        generated_at: '2026-12-07',
+        access: 'billing',
+        plan: { code: 'starter', name: 'Starter', version: 1, legacy: false },
+        billing: {
+          currency: 'USD',
+          period: 'month',
+          cadence: 'monthly',
+          term_start: '2026-12-07',
+          term_end: '2027-01-07',
+          status: 'active',
+          locked: false,
+        },
+        entitlements: [],
+        organization_usage: {},
+        deployments: {
+          from: '2026-12-01',
+          to: '2026-12-31',
+          deployments: 0,
+          build_minutes: 0,
+          deploy_minutes: 0,
+          days: [],
+        },
+        prepaid_credits: [],
+        status: { status: 'ok' },
+        notes: [],
+        promotion,
+      }
     })
     const redeemPromoCode = jest.fn(async () => {
       linked = true
