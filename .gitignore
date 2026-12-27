@@ -21,6 +21,8 @@ yarn-debug.log*
 
 # legacy gitignore config for s.sh
 .env
+nx-cloud.env
+.nx-cloud.env
 
 ################################################################################
 # NX GENERATED

@@ -24,14 +24,9 @@ jobs:
       aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       s3-bucket-name: 'qovery-console-staging'
       cloudfront-distribution-id: 'EN3DKJ81R0NBQ'
-      nx-cloud-access-token: ${{ secrets.NX_CLOUD_ACCESS_TOKEN }}
-      npm-registry-read-token: ${{ secrets.BILLING_NPM_READ_TOKEN }}
+      NX_CLOUD_TRUSTED_TOKEN: ${{ secrets.NX_CLOUD_TRUSTED_TOKEN }}
       codecov-token: ${{ secrets.CODECOV_TOKEN }}
       e2e-auth-token: ${{ secrets.E2E_AUTH_TOKEN }}
       e2e-project-id: ${{ secrets.E2E_PROJECT_ID }}
       e2e-environment-id: ${{ secrets.E2E_ENVIRONMENT_ID }}
       slack-webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
-
-      # Qovery secrets
-      organization-id: ${{ secrets.QOVERY_ORGANIZATION_ID }}
-      api-token: ${{ secrets.QOVERY_API_TOKEN }}
