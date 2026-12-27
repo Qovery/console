@@ -40,7 +40,7 @@ exports[`RedeployModal should match snapshot 1`] = `
               <p
                 class="mt-1 text-xs font-normal text-neutral-subtle"
               >
-                This action will not restart your service but it will allow to align again your configuration with your cluster.
+                Applies your current configuration to your cluster again, without restarting your service.
               </p>
             </label>
           </div>

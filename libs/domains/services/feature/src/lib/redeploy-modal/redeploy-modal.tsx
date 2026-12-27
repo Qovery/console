@@ -63,7 +63,7 @@ export function RedeployModal({ service, organizationId, projectId }: RedeployMo
                 value="redeploy"
                 name={field.name}
                 label="Redeploy"
-                description="This action will not restart your service but it will allow to align again your configuration with your cluster."
+                description="Applies your current configuration to your cluster again, without restarting your service."
                 onChange={field.onChange}
                 formValue={field.value}
               />
