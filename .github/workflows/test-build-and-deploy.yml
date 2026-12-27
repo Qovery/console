@@ -153,14 +153,14 @@ jobs:
         run: |
           yarn nx affected --target=lint --parallel=3
 
-          # Include every project so Codecov can compare the PR against its base.
+          # Keep full coverage for Codecov. On one runner, each parallel project gets one Jest worker.
           yarn nx run-many \
             --target=test \
             --parallel=3 \
             --configuration=${{ inputs.configuration }} \
             --ci \
             --coverage \
-            --maxWorkers=2 \
+            --maxWorkers=${{ steps.start-agents.outcome == 'success' && 2 || 1 }} \
             --forceExit
 
       - name: Complete Nx Cloud CI run
