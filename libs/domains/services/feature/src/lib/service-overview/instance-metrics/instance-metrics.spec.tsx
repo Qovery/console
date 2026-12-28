@@ -16,6 +16,7 @@ let mockClusterMetrics: ClusterMetricsDto | 'NotFound' | undefined
 // Plain arrays: the suite's jest.restoreAllMocks() would reset jest.fn() implementations
 let mockSocketCalls: { organizationId: string; clusterId: string; enabled?: boolean }[] = []
 let mockClusterCalls: { enabled?: boolean }[] = []
+let mockClusterMetricsCalls: { enabled?: boolean }[] = []
 
 jest.mock('posthog-js/react', () => ({
   ...jest.requireActual('posthog-js/react'),
@@ -33,7 +34,10 @@ jest.mock('@qovery/domains/clusters/feature', () => ({
     mockClusterCalls.push(props)
     return { data: mockCluster }
   },
-  useClusterMetrics: () => ({ data: mockClusterMetrics }),
+  useClusterMetrics: (props: { enabled?: boolean }) => {
+    mockClusterMetricsCalls.push(props)
+    return { data: mockClusterMetrics }
+  },
   useClusterMetricsSocket: (props: { organizationId: string; clusterId: string; enabled?: boolean }) => {
     mockSocketCalls.push(props)
   },
@@ -265,6 +269,7 @@ describe('InstanceMetrics', () => {
       mockClusterMetrics = clusterMetricsWith([{ name: 'app-1', serviceId: '1' }], 'stable')
       mockSocketCalls = []
       mockClusterCalls = []
+      mockClusterMetricsCalls = []
       useEnvironmentSpy = jest.spyOn(useEnvironmentImport, 'useEnvironment').mockReturnValue({
         data: { id: '1', cluster_id: 'cluster-1' },
       } as ReturnType<typeof useEnvironmentImport.useEnvironment>)
@@ -275,6 +280,7 @@ describe('InstanceMetrics', () => {
       renderWithProviders(<InstanceMetrics environmentId="1" serviceId="1" service={application} />)
 
       expectSocket(true)
+      expect(mockClusterMetricsCalls.at(-1)).toMatchObject({ enabled: true })
       expect(headers().slice(0, 5)).toEqual(['Instance (1)', 'Status', 'Version', 'Nodepool', 'Memory'])
       const link = within(rowOf('app-1')).getByRole('link', { name: 'stable' })
       expect(link).toHaveAttribute('href', '/organization/org-1/cluster/cluster-1/overview?nodepool=stable')
@@ -320,6 +326,7 @@ describe('InstanceMetrics', () => {
 
       expectSocket(false)
       expect(mockClusterCalls.at(-1)).toMatchObject({ enabled: false })
+      expect(mockClusterMetricsCalls.at(-1)).toMatchObject({ enabled: false })
       expect(screen.queryByRole('columnheader', { name: 'Nodepool' })).not.toBeInTheDocument()
     })
 
@@ -331,6 +338,7 @@ describe('InstanceMetrics', () => {
       expectSocket(false)
       expect(useEnvironmentSpy).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false }))
       expect(mockClusterCalls.at(-1)).toMatchObject({ enabled: false })
+      expect(mockClusterMetricsCalls.at(-1)).toMatchObject({ enabled: false })
       expect(headers()).not.toContain('Nodepool')
     })
 

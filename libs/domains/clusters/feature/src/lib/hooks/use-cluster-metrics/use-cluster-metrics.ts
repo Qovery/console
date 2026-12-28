@@ -4,13 +4,15 @@ import { queries } from '@qovery/state/util-queries'
 interface UseClusterMetricsWSProps {
   organizationId: string
   clusterId: string
+  enabled?: boolean
 }
 
 // XXX: This hook requires initializing 'use-cluster-metrics-socket'.
 // This enables WebSocket integration with react-query
-export function useClusterMetrics({ organizationId, clusterId }: UseClusterMetricsWSProps) {
+export function useClusterMetrics({ organizationId, clusterId, enabled = true }: UseClusterMetricsWSProps) {
   return useQuery({
     ...queries.clusters.metrics({ organizationId, clusterId }),
+    enabled,
     refetchOnMount: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,

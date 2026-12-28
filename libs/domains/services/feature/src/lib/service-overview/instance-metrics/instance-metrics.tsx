@@ -542,7 +542,7 @@ export function InstanceMetrics(props: InstanceMetricsProps) {
   const { data: cluster } = useCluster({ organizationId, clusterId, enabled: canShowNodepools })
   const isNodepoolSocketEnabled = canShowNodepools && Boolean(clusterId) && Boolean(getKarpenterFeatureValue(cluster))
   useClusterMetricsSocket({ organizationId, clusterId, enabled: isNodepoolSocketEnabled })
-  const { data: clusterMetrics } = useClusterMetrics({ organizationId, clusterId })
+  const { data: clusterMetrics } = useClusterMetrics({ organizationId, clusterId, enabled: isNodepoolSocketEnabled })
   const nodepoolByPodName = useInstanceNodepools({
     clusterMetrics: isNodepoolSocketEnabled ? clusterMetrics : undefined,
     serviceId,
