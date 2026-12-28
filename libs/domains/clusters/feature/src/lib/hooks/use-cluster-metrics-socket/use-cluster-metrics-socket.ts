@@ -5,11 +5,13 @@ import { queries, useReactQueryWsSubscription } from '@qovery/state/util-queries
 interface UseClusterMetricsSocketProps {
   organizationId: string
   clusterId: string
+  enabled?: boolean
 }
 
-export function useClusterMetricsSocket({ organizationId, clusterId }: UseClusterMetricsSocketProps) {
+export function useClusterMetricsSocket({ organizationId, clusterId, enabled = true }: UseClusterMetricsSocketProps) {
   useReactQueryWsSubscription({
     url: QOVERY_WS + '/cluster/metrics',
+    enabled,
     urlSearchParams: {
       organization: organizationId,
       cluster: clusterId,

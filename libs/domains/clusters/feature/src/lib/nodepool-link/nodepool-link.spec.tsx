@@ -36,6 +36,12 @@ describe('NodepoolLink', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(longName)
   })
 
+  it('takes the size of the table it sits in', async () => {
+    await renderWithRouter(<NodepoolLink organizationId="org-1" clusterId="cluster-1" nodepool="stable" size="xs" />)
+
+    expect(screen.getByRole('link', { name: 'stable' })).toHaveClass('text-xs')
+  })
+
   it('does not trigger the row it sits in, by mouse or by keyboard', async () => {
     const onClick = jest.fn()
     const onKeyDown = jest.fn()
