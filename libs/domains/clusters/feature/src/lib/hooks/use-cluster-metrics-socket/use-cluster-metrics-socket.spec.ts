@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react'
+import { renderHook } from '@qovery/shared/util-tests'
 import { useReactQueryWsSubscription } from '@qovery/state/util-queries'
 import { useClusterMetricsSocket } from './use-cluster-metrics-socket'
 

@@ -1,5 +1,5 @@
-import { renderHook } from '@testing-library/react'
 import { type ClusterMetricsDto, type ClusterNodeDto, type NodePodInfoDto } from 'qovery-ws-typescript-axios'
+import { renderHook } from '@qovery/shared/util-tests'
 import { getInstanceNodepools, useInstanceNodepools } from './use-instance-nodepools'
 
 const pod = (name: string, serviceId?: string) =>
