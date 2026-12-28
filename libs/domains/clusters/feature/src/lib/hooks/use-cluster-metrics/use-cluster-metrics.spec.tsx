@@ -3,8 +3,10 @@ import { type PropsWithChildren } from 'react'
 import { renderHook } from '@qovery/shared/util-tests'
 import { useClusterMetrics } from './use-cluster-metrics'
 
+let queryClient: QueryClient
+
 const renderClusterMetrics = (enabled?: boolean) => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, cacheTime: 0 } } })
   const wrapper = ({ children }: PropsWithChildren) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   )
@@ -14,6 +16,10 @@ const renderClusterMetrics = (enabled?: boolean) => {
 }
 
 describe('useClusterMetrics', () => {
+  afterEach(() => {
+    queryClient.clear()
+  })
+
   it('waits for the socket by default', () => {
     const { result } = renderClusterMetrics()
 
