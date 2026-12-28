@@ -1,14 +1,22 @@
 import { useQueries } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { type EnvironmentModeEnum, type ServiceLightResponse } from 'qovery-typescript-axios'
-import { Fragment, type KeyboardEvent, useMemo, useState } from 'react'
-import { useClusterMetrics, useServicesCluster } from '@qovery/domains/clusters/feature'
+import { Fragment, type KeyboardEvent, type SyntheticEvent, useMemo, useState } from 'react'
+import {
+  NodepoolLink,
+  getKarpenterFeatureValue,
+  getNodepoolName,
+  useCluster,
+  useClusterMetrics,
+  useServicesCluster,
+} from '@qovery/domains/clusters/feature'
 import { ServiceAvatar } from '@qovery/domains/services/feature'
 import {
   EnvironmentMode,
   Heading,
   Icon,
   Link,
+  Popover,
   ProgressBar,
   Skeleton,
   TablePrimitives,
@@ -27,6 +35,7 @@ import { ReservedTooltipContent } from '../metric-progress-bar/metric-progress-b
 import {
   type ClusterWorkloads as ClusterWorkloadsData,
   type EnvironmentWorkload,
+  type NodepoolPods,
   type ServiceWorkload,
   type WorkloadResources,
   type WorkloadSortKey,
@@ -218,6 +227,53 @@ function NamespacesCell({ namespaces }: { namespaces: string[] }) {
   )
 }
 
+const stopPropagation = (event: SyntheticEvent) => event.stopPropagation()
+
+function NodepoolsCell({
+  organizationId,
+  clusterId,
+  nodepools,
+}: {
+  organizationId: string
+  clusterId: string
+  nodepools: NodepoolPods[]
+}) {
+  const [main, ...others] = nodepools
+  if (!main) return null
+
+  return (
+    <div className="flex min-w-0 items-center gap-1.5 text-sm">
+      <NodepoolLink organizationId={organizationId} clusterId={clusterId} nodepool={main.name} />
+      {others.length > 0 && (
+        <Popover.Root>
+          <Popover.Trigger>
+            <button
+              type="button"
+              aria-label={`Show ${others.length} more ${pluralize(others.length, 'nodepool', 'nodepools')}`}
+              className="shrink-0 rounded bg-surface-neutral-component px-1 text-neutral hover:bg-surface-neutral-componentHover"
+              onClick={stopPropagation}
+              onKeyDown={stopPropagation}
+            >
+              +{others.length}
+            </button>
+          </Popover.Trigger>
+          {/* React events bubble through the portal to the table row */}
+          <Popover.Content
+            className="flex max-w-xs flex-col gap-1 p-3 text-sm"
+            onClick={stopPropagation}
+            onKeyDown={stopPropagation}
+          >
+            <span className="text-neutral-subtle">Also running on:</span>
+            {others.map(({ name }) => (
+              <NodepoolLink key={name} organizationId={organizationId} clusterId={clusterId} nodepool={name} />
+            ))}
+          </Popover.Content>
+        </Popover.Root>
+      )}
+    </div>
+  )
+}
+
 function ResourceCell({ type, value, total }: { type: WorkloadSortKey; value: number; total: number }) {
   const percentage = calculatePercentage(value, total)
   const toUnit = type === 'cpu' ? milliCoreToVCPU : mibToGib
@@ -247,12 +303,16 @@ function ResourceCell({ type, value, total }: { type: WorkloadSortKey; value: nu
 }
 
 // Same grid and cell treatment as the environment service list
-const tableGridLayoutClassName =
+const gridLayoutClassName =
   'grid w-full grid-cols-[minmax(260px,1.6fr)_minmax(180px,1fr)_72px_minmax(200px,1fr)_minmax(200px,1fr)]'
+const gridLayoutWithNodepoolClassName =
+  'grid w-full grid-cols-[minmax(260px,1.6fr)_minmax(180px,1fr)_minmax(180px,1fr)_72px_minmax(200px,1fr)_minmax(200px,1fr)]'
 const cellClassName = 'relative flex h-full min-w-0 items-center border-r border-neutral last:border-r-0'
 
 function WorkloadsTable({
   organizationId,
+  clusterId,
+  hasNodepools,
   workloads,
   servicesById,
   colorById,
@@ -263,6 +323,8 @@ function WorkloadsTable({
   onToggle,
 }: {
   organizationId: string
+  clusterId: string
+  hasNodepools: boolean
   workloads: ClusterWorkloadsData
   servicesById: Map<string, ServiceLightResponse>
   colorById: Map<string, string>
@@ -284,6 +346,7 @@ function WorkloadsTable({
   )
   const namespaces = useMemo(() => sortWorkloads(workloads.system.namespaces, sortKey), [workloads.system, sortKey])
   const { capacity } = workloads
+  const tableGridLayoutClassName = hasNodepools ? gridLayoutWithNodepoolClassName : gridLayoutClassName
 
   const goToService = (service: ServiceWorkload) =>
     navigate({
@@ -342,6 +405,13 @@ function WorkloadsTable({
     ),
   })
 
+  const nodepoolCell = (nodepools: NodepoolPods[]) =>
+    hasNodepools && (
+      <Table.Cell className={cellClassName}>
+        <NodepoolsCell organizationId={organizationId} clusterId={clusterId} nodepools={nodepools} />
+      </Table.Cell>
+    )
+
   const resourceCells = (resources: WorkloadResources) => (
     <>
       <Table.Cell className={twMerge(cellClassName, 'text-sm text-neutral-subtle')}>{resources.pods}</Table.Cell>
@@ -384,6 +454,7 @@ function WorkloadsTable({
         <Table.Cell className={cellClassName}>
           <NamespacesCell namespaces={environment.namespaces} />
         </Table.Cell>
+        {nodepoolCell(environment.nodepools)}
         {resourceCells(environment)}
       </Table.Row>
       {expandedIds.has(environment.id) &&
@@ -406,6 +477,7 @@ function WorkloadsTable({
             <Table.Cell className={cellClassName}>
               <NamespacesCell namespaces={service.namespaces} />
             </Table.Cell>
+            {nodepoolCell(service.nodepools)}
             <Table.Cell className={twMerge(cellClassName, 'text-sm text-neutral-subtle')}>{service.pods}</Table.Cell>
             <Table.Cell className={cellClassName}>
               <ResourceCell type="cpu" value={service.cpuMilli} total={capacity.cpuMilli} />
@@ -419,7 +491,10 @@ function WorkloadsTable({
   )
 
   return (
-    <Table.Root className="w-full min-w-[960px] text-xs" containerClassName="rounded-none border-none">
+    <Table.Root
+      className={twMerge('w-full min-w-[960px] text-xs', hasNodepools && 'min-w-[1140px]')}
+      containerClassName="rounded-none border-none"
+    >
       <Table.Header className="border-t border-neutral">
         <Table.Row className={`h-9 w-full ${tableGridLayoutClassName}`}>
           <Table.ColumnHeaderCell className={twMerge(cellClassName, 'text-neutral-subtle')}>
@@ -428,6 +503,11 @@ function WorkloadsTable({
           <Table.ColumnHeaderCell className={twMerge(cellClassName, 'text-neutral-subtle')}>
             Namespace
           </Table.ColumnHeaderCell>
+          {hasNodepools && (
+            <Table.ColumnHeaderCell className={twMerge(cellClassName, 'text-neutral-subtle')}>
+              Nodepool
+            </Table.ColumnHeaderCell>
+          )}
           <Table.ColumnHeaderCell className={twMerge(cellClassName, 'text-neutral-subtle')}>
             Pods
           </Table.ColumnHeaderCell>
@@ -457,6 +537,7 @@ function WorkloadsTable({
               <Table.Cell className={twMerge(cellClassName, 'text-sm text-neutral-subtle')}>
                 {countLabel(workloads.system.namespaces.length, 'namespace', 'namespaces')}
               </Table.Cell>
+              {nodepoolCell(workloads.system.nodepools)}
               {resourceCells(workloads.system)}
             </Table.Row>
             {expandedIds.has(SYSTEM_ROW_ID) &&
@@ -466,6 +547,7 @@ function WorkloadsTable({
                   <Table.Cell className={cellClassName}>
                     <NamespacesCell namespaces={[namespace.name]} />
                   </Table.Cell>
+                  {nodepoolCell(namespace.nodepools)}
                   <Table.Cell className={twMerge(cellClassName, 'text-sm text-neutral-subtle')}>
                     {namespace.pods}
                   </Table.Cell>
@@ -490,6 +572,7 @@ export interface ClusterWorkloadsProps {
 }
 
 export function ClusterWorkloads({ organizationId, clusterId }: ClusterWorkloadsProps) {
+  const { data: cluster } = useCluster({ organizationId, clusterId })
   const { data: metrics } = useClusterMetrics({ organizationId, clusterId })
   const { data: services = [] } = useServicesCluster({ organizationId, clusterId })
   const [hoveredId, setHoveredId] = useState<string>()
@@ -499,10 +582,9 @@ export function ClusterWorkloads({ organizationId, clusterId }: ClusterWorkloads
   const isLoading = metrics === undefined
   const isUnavailable = typeof metrics === 'string'
 
-  const workloads = useMemo(
-    () => calculateClusterWorkloads(typeof metrics === 'object' && metrics !== null ? metrics.nodes : undefined),
-    [metrics]
-  )
+  const nodes = typeof metrics === 'object' && metrics !== null ? metrics.nodes : undefined
+  const workloads = useMemo(() => calculateClusterWorkloads(nodes), [nodes])
+  const hasNodepools = Boolean(getKarpenterFeatureValue(cluster) && nodes?.some(getNodepoolName))
   const servicesById = useMemo(() => new Map(services.map((service) => [service.id, service])), [services])
 
   // Environment modes (production, staging...) are not part of the pod data, so load them per project on the cluster
@@ -632,6 +714,8 @@ export function ClusterWorkloads({ organizationId, clusterId }: ClusterWorkloads
             ) : (
               <WorkloadsTable
                 organizationId={organizationId}
+                clusterId={clusterId}
+                hasNodepools={hasNodepools}
                 workloads={workloads}
                 servicesById={servicesById}
                 colorById={colorById}
