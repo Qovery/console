@@ -1,15 +1,11 @@
 import { type NodePoolInfoDto } from 'qovery-ws-typescript-axios'
-import { useClusterRunningStatus } from '@qovery/domains/clusters/feature'
+import { useClusterMetrics, useClusterRunningStatus } from '@qovery/domains/clusters/feature'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
-import { useClusterMetrics } from '../hooks/use-cluster-metrics/use-cluster-metrics'
 import { ClusterTableNode } from './cluster-table-node'
 
 jest.mock('@qovery/domains/clusters/feature', () => ({
-  useClusterRunningStatus: jest.fn(),
-}))
-
-jest.mock('../hooks/use-cluster-metrics/use-cluster-metrics', () => ({
   useClusterMetrics: jest.fn(),
+  useClusterRunningStatus: jest.fn(),
 }))
 
 describe('ClusterTableNode', () => {

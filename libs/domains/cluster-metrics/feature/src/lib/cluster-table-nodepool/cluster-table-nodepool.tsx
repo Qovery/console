@@ -3,11 +3,10 @@ import clsx from 'clsx'
 import { type ClusterNodeDto } from 'qovery-ws-typescript-axios'
 import { useMemo } from 'react'
 import { match } from 'ts-pattern'
-import { useCluster, useClusterRunningStatus } from '@qovery/domains/clusters/feature'
+import { useCluster, useClusterMetrics, useClusterRunningStatus } from '@qovery/domains/clusters/feature'
 import { Icon, Link, ProgressBar, Tooltip } from '@qovery/shared/ui'
 import { calculatePercentage, pluralize, upperCaseFirstLetter } from '@qovery/shared/util-js'
 import { ClusterTableNode } from '../cluster-table-node/cluster-table-node'
-import { useClusterMetrics } from '../hooks/use-cluster-metrics/use-cluster-metrics'
 import { calculateNodePoolMetrics, calculateUntrackedNodesMetrics } from './calculate-nodepool-metrics'
 
 export interface ClusterTableNodepoolProps {

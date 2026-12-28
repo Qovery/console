@@ -1,15 +1,11 @@
-import { useCluster, useClusterRunningStatus } from '@qovery/domains/clusters/feature'
+import { useCluster, useClusterMetrics, useClusterRunningStatus } from '@qovery/domains/clusters/feature'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
-import { useClusterMetrics } from '../hooks/use-cluster-metrics/use-cluster-metrics'
 import { ClusterTableNodepool } from './cluster-table-nodepool'
 
 jest.mock('@qovery/domains/clusters/feature', () => ({
   useCluster: jest.fn(),
-  useClusterRunningStatus: jest.fn(),
-}))
-
-jest.mock('../hooks/use-cluster-metrics/use-cluster-metrics', () => ({
   useClusterMetrics: jest.fn(),
+  useClusterRunningStatus: jest.fn(),
 }))
 
 describe('ClusterTableNodepool', () => {

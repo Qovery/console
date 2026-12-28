@@ -1,11 +1,5 @@
 import { createFileRoute, useParams } from '@tanstack/react-router'
-import {
-  ClusterCardNodeUsage,
-  ClusterTableNode,
-  ClusterTableNodepool,
-  useClusterMetrics,
-  useClusterMetricsSocket,
-} from '@qovery/domains/cluster-metrics/feature'
+import { ClusterCardNodeUsage, ClusterTableNode, ClusterTableNodepool } from '@qovery/domains/cluster-metrics/feature'
 import { ClusterCardResources } from '@qovery/domains/cluster-metrics/feature'
 import { ClusterCardSetup } from '@qovery/domains/cluster-metrics/feature'
 import {
@@ -18,6 +12,8 @@ import {
   ClusterType,
   hasGpuInstance,
   useCluster,
+  useClusterMetrics,
+  useClusterMetricsSocket,
   useClusterRunningStatus,
   useClusterRunningStatusSocket,
   useClusterStatus,

@@ -1,5 +1,6 @@
 import { createFileRoute, useParams } from '@tanstack/react-router'
-import { ClusterWorkloads, useClusterMetricsSocket } from '@qovery/domains/cluster-metrics/feature'
+import { ClusterWorkloads } from '@qovery/domains/cluster-metrics/feature'
+import { useClusterMetricsSocket } from '@qovery/domains/clusters/feature'
 import { ErrorBoundary, Section } from '@qovery/shared/ui'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
 

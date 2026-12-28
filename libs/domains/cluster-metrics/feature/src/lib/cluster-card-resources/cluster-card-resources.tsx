@@ -1,7 +1,7 @@
 import { type IconName } from '@fortawesome/fontawesome-common-types'
 import { useMemo } from 'react'
+import { useClusterMetrics } from '@qovery/domains/clusters/feature'
 import { Icon, Skeleton } from '@qovery/shared/ui'
-import { useClusterMetrics } from '../hooks/use-cluster-metrics/use-cluster-metrics'
 import { type ResourcesProps, calculateClusterResources } from './calculate-cluster-resources'
 
 export interface ClusterCardResourcesProps {

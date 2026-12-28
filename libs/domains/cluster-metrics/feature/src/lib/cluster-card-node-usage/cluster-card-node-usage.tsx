@@ -1,9 +1,8 @@
 import { useMemo } from 'react'
 import { match } from 'ts-pattern'
-import { useCluster, useClusterRunningStatus } from '@qovery/domains/clusters/feature'
+import { useCluster, useClusterMetrics, useClusterRunningStatus } from '@qovery/domains/clusters/feature'
 import { Icon, Link, ProgressBar, Skeleton, Tooltip } from '@qovery/shared/ui'
 import { calculatePercentage, pluralize } from '@qovery/shared/util-js'
-import { useClusterMetrics } from '../hooks/use-cluster-metrics/use-cluster-metrics'
 
 const MAX_INT_32 = 2 ** 31 - 1
 
