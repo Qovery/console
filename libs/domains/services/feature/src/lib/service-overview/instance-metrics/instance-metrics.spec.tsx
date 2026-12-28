@@ -254,6 +254,8 @@ describe('InstanceMetrics', () => {
       environment: { id: '1' },
     } as AnyService
 
+    let useEnvironmentSpy: jest.SpyInstance
+
     const expectSocket = (enabled: boolean) =>
       expect(mockSocketCalls.at(-1)).toEqual({ organizationId: 'org-1', clusterId: 'cluster-1', enabled })
 
@@ -263,7 +265,7 @@ describe('InstanceMetrics', () => {
       mockClusterMetrics = clusterMetricsWith([{ name: 'app-1', serviceId: '1' }], 'stable')
       mockSocketCalls = []
       mockClusterCalls = []
-      jest.spyOn(useEnvironmentImport, 'useEnvironment').mockReturnValue({
+      useEnvironmentSpy = jest.spyOn(useEnvironmentImport, 'useEnvironment').mockReturnValue({
         data: { id: '1', cluster_id: 'cluster-1' },
       } as ReturnType<typeof useEnvironmentImport.useEnvironment>)
       mockPods(['app-1'])
@@ -279,17 +281,20 @@ describe('InstanceMetrics', () => {
       expect(link).toHaveClass('text-xs')
     })
 
-    it('shows the nodepool after Version for a job, and no link for an execution whose pod is gone', () => {
-      const job = { ...application, serviceType: ServiceTypeEnum.JOB, job_type: 'CRON' } as AnyService
-      mockPods(['job-1', 'job-2'])
-      mockClusterMetrics = clusterMetricsWith([{ name: 'job-1', serviceId: '1' }], 'cronjob')
+    it.each(['CRON', 'KEDA', 'LIFECYCLE'])(
+      'shows the nodepool after Version for a %s job, and no link for an execution whose pod is gone',
+      (job_type) => {
+        const job = { ...application, serviceType: ServiceTypeEnum.JOB, job_type } as AnyService
+        mockPods(['job-1', 'job-2'])
+        mockClusterMetrics = clusterMetricsWith([{ name: 'job-1', serviceId: '1' }], 'cronjob')
 
-      renderWithProviders(<InstanceMetrics environmentId="1" serviceId="1" service={job} />)
+        renderWithProviders(<InstanceMetrics environmentId="1" serviceId="1" service={job} />)
 
-      expect(headers().slice(0, 5)).toEqual(['Job executions', 'Status', 'Version', 'Nodepool', 'Memory'])
-      expect(within(rowOf('job-1')).getByRole('link', { name: 'cronjob' })).toBeInTheDocument()
-      expect(within(rowOf('job-2')).queryByRole('link')).not.toBeInTheDocument()
-    })
+        expect(headers().slice(0, 5)).toEqual(['Job executions', 'Status', 'Version', 'Nodepool', 'Memory'])
+        expect(within(rowOf('job-1')).getByRole('link', { name: 'cronjob' })).toBeInTheDocument()
+        expect(within(rowOf('job-2')).queryByRole('link')).not.toBeInTheDocument()
+      }
+    )
 
     it('shows the nodepool after Status for a container database', () => {
       const database = {
@@ -324,6 +329,8 @@ describe('InstanceMetrics', () => {
       renderWithProviders(<InstanceMetrics environmentId="1" serviceId="1" service={application} />)
 
       expectSocket(false)
+      expect(useEnvironmentSpy).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false }))
+      expect(mockClusterCalls.at(-1)).toMatchObject({ enabled: false })
       expect(headers()).not.toContain('Nodepool')
     })
 
