@@ -292,8 +292,9 @@ export function ClusterTableNodepool({ organizationId, clusterId, nodepool }: Cl
   })
   const { data: cluster } = useCluster({ organizationId, clusterId })
 
+  const [rowsClusterId, setRowsClusterId] = useState(clusterId)
   const [openRows, setOpenRows] = useState<string[]>([])
-  const [linkedRow, setLinkedRow] = useState<string>()
+  const [linkedRow, setLinkedRow] = useState<{ clusterId: string; nodepool: string }>()
   const linkedRowRef = useRef<HTMLDivElement>(null)
 
   const nodePools = metrics?.node_pools
@@ -313,9 +314,13 @@ export function ClusterTableNodepool({ organizationId, clusterId, nodepool }: Cl
   const hasNodepools = Boolean(getKarpenterFeatureValue(cluster)) && nodes.some(getNodepoolName)
   const linkedNodepool = hasNodepools ? nodePools?.find(({ name }) => name === nodepool)?.name : undefined
 
-  // Follow each link once: later metrics must not re-open a row the user closed
-  if (linkedNodepool && linkedNodepool !== linkedRow) {
-    setLinkedRow(linkedNodepool)
+  // The route keeps this table mounted across clusters, so rows reset on another cluster.
+  // Each link is followed once per cluster: later metrics must not re-open a row the user closed
+  if (rowsClusterId !== clusterId) {
+    setRowsClusterId(clusterId)
+    setOpenRows([])
+  } else if (linkedNodepool && (linkedRow?.clusterId !== clusterId || linkedRow.nodepool !== linkedNodepool)) {
+    setLinkedRow({ clusterId, nodepool: linkedNodepool })
     setOpenRows([...new Set([...openRows, linkedNodepool])])
   }
 
@@ -349,7 +354,7 @@ export function ClusterTableNodepool({ organizationId, clusterId, nodepool }: Cl
             return (
               <Accordion.Item
                 key={nodePool.name}
-                ref={nodePool.name === linkedRow ? linkedRowRef : undefined}
+                ref={nodePool.name === linkedRow?.nodepool ? linkedRowRef : undefined}
                 value={nodePool.name}
                 className="scroll-mt-16 rounded border border-neutral bg-surface-neutral [box-shadow:0px_1px_2px_0px_rgba(27,36,44,0.12)]"
               >

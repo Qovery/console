@@ -170,8 +170,8 @@ describe('ClusterTableNodepool', () => {
       (useClusterMetrics as jest.Mock).mockReturnValue({
         data: { node_pools: pools.map((name) => ({ ...defaultPool, name })), nodes },
       })
-    const table = (nodepool?: string) => (
-      <ClusterTableNodepool organizationId="org-123" clusterId="cluster-456" nodepool={nodepool} />
+    const table = (nodepool?: string, clusterId = 'cluster-456') => (
+      <ClusterTableNodepool organizationId="org-123" clusterId={clusterId} nodepool={nodepool} />
     )
     // Unlike the default wrapper of `renderWithProviders`, this one keeps the table mounted across renders
     const renderTable = (nodepool?: string) => renderWithProviders(table(nodepool), { wrapper: TooltipProvider })
@@ -242,6 +242,28 @@ describe('ClusterTableNodepool', () => {
       expect(row(/Stable nodepool/)).toHaveAttribute('aria-expanded', 'true')
       expect(row(/Default nodepool/)).toHaveAttribute('aria-expanded', 'true')
       expect(scrollIntoView).toHaveBeenCalledTimes(2)
+    })
+
+    it('follows the link again on another cluster, without the open rows of the first', async () => {
+      const { userEvent, rerender } = renderTable('stable')
+      await userEvent.click(row(/Default nodepool/))
+
+      rerender(table('stable', 'cluster-789'))
+
+      expect(row(/Stable nodepool/)).toHaveAttribute('aria-expanded', 'true')
+      expect(row(/Default nodepool/)).toHaveAttribute('aria-expanded', 'false')
+      expect(scrollIntoView).toHaveBeenCalledTimes(2)
+      expect(scrollIntoView.mock.contexts[1]).toContainElement(row(/Stable nodepool/))
+    })
+
+    it('opens no row on another cluster without a link', async () => {
+      const { userEvent, rerender } = renderTable('stable')
+      await userEvent.click(row(/Default nodepool/))
+
+      rerender(table(undefined, 'cluster-789'))
+
+      expect(screen.queryByRole('button', { expanded: true })).not.toBeInTheDocument()
+      expect(scrollIntoView).toHaveBeenCalledTimes(1)
     })
 
     it.each([undefined, 'unknown', 'untracked-nodes'])('opens nothing for the nodepool %s', (nodepool) => {
