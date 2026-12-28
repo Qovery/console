@@ -122,8 +122,8 @@ function ClusterResourcesSettingsForm({ cluster }: { cluster: Cluster }) {
             enabled: true,
             spot_enabled: karpenterFeature.value.spot_enabled,
             disk_size_in_gib: karpenterFeature.value.disk_size_in_gib,
-            disk_iops: karpenterFeature.value.disk_iops,
-            disk_throughput: karpenterFeature.value.disk_throughput,
+            disk_iops: karpenterFeature.value.disk_iops ?? undefined,
+            disk_throughput: karpenterFeature.value.disk_throughput ?? undefined,
             default_service_architecture: karpenterFeature.value.default_service_architecture,
             qovery_node_pools: normalizeKarpenterSpot(karpenterFeature.value),
           }
