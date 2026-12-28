@@ -27,5 +27,3 @@ export function NodepoolLink({ organizationId, clusterId, nodepool }: NodepoolLi
     </Tooltip>
   )
 }
-
-export default NodepoolLink
