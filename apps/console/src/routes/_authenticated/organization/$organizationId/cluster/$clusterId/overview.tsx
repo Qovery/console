@@ -38,7 +38,7 @@ import { useDocumentTitle } from '@qovery/shared/util-hooks'
 export const Route = createFileRoute('/_authenticated/organization/$organizationId/cluster/$clusterId/overview')({
   component: RouteComponent,
   validateSearch: z.object({
-    nodepool: z.string().optional(),
+    nodepool: z.string().optional().catch(undefined),
     // `ClusterActions` only reads its presence
     'show-self-managed-guide': z.unknown().optional(),
   }),
