@@ -120,6 +120,29 @@ describe('Cluster resources route', () => {
 
       expect(submittedKarpenterValue()).toMatchObject({ disk_iops: 9000, disk_throughput: 250 })
     })
+
+    it('sends no disk IOPS when the field is emptied', async () => {
+      mockCluster = buildCluster([karpenterFeature({ disk_iops: 6000, disk_throughput: 250 })])
+      const { userEvent } = renderWithProviders(<RouteComponent />)
+
+      await userEvent.clear(screen.getByLabelText('Disk IOPS (optional)'))
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+      expect(mockEditCluster).toHaveBeenCalledTimes(1)
+      expect(submittedKarpenterValue()).not.toHaveProperty('disk_iops')
+      expect(submittedKarpenterValue()).toMatchObject({ disk_throughput: 250 })
+    })
+
+    it('sends no disk IOPS or throughput when the API returns null for both', async () => {
+      mockCluster = buildCluster([karpenterFeature({ disk_iops: null, disk_throughput: null })])
+      const { userEvent } = renderWithProviders(<RouteComponent />)
+
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+      expect(mockEditCluster).toHaveBeenCalledTimes(1)
+      expect(submittedKarpenterValue()).not.toHaveProperty('disk_iops')
+      expect(submittedKarpenterValue()).not.toHaveProperty('disk_throughput')
+    })
   })
 
   describe('when Karpenter is just turned on', () => {
