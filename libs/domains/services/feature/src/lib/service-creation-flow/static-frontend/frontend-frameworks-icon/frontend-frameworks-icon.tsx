@@ -1,39 +1,17 @@
-import clsx from 'clsx'
+import JavaScript from 'devicon/icons/javascript/javascript-original.svg'
 import NextJS from 'devicon/icons/nextjs/nextjs-original.svg'
 import ReactLogo from 'devicon/icons/react/react-original.svg'
 import Vue from 'devicon/icons/vuejs/vuejs-original.svg'
+import { twMerge } from '@qovery/shared/util-js'
 
-const STACKED_FRAMEWORKS = [
-  { icon: ReactLogo, zIndex: 'z-30' },
-  { icon: NextJS, zIndex: 'z-20' },
-  { icon: Vue, zIndex: 'z-10' },
-]
+const FRONTEND_LOGOS = [ReactLogo, NextJS, Vue, JavaScript]
 
-export interface FrontendFrameworksIconProps {
-  /** Set by the service catalog card: 20 in the compact layout, 32 in the detailed one. */
-  height?: number
-}
-
-export function FrontendFrameworksIcon({ height = 32 }: FrontendFrameworksIconProps) {
-  const isCompact = height <= 20
-
+export function FrontendFrameworksIcon({ className }: { className?: string }) {
   return (
-    <span className="flex shrink-0 items-center" aria-hidden>
-      {STACKED_FRAMEWORKS.map(({ icon, zIndex }, index) => {
-        return (
-          <span
-            key={icon}
-            className={clsx(
-              'relative flex items-center justify-center rounded-full border border-neutral bg-surface-neutral',
-              zIndex,
-              isCompact ? 'h-5 w-5' : 'h-8 w-8',
-              index > 0 && (isCompact ? '-ml-2.5' : '-ml-4')
-            )}
-          >
-            <img src={icon} alt="" className={isCompact ? 'h-3 w-3' : 'h-[18px] w-[18px]'} />
-          </span>
-        )
-      })}
+    <span className={twMerge('grid h-8 w-8 grid-cols-2 gap-0.5', className)} aria-hidden>
+      {FRONTEND_LOGOS.map((logo) => (
+        <img key={logo} src={logo} alt="" className="h-[15px] w-[15px]" />
+      ))}
     </span>
   )
 }
