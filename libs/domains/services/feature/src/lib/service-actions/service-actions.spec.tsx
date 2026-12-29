@@ -21,6 +21,7 @@ const mockOpenModal = jest.fn()
 const mockOpenModalConfirmation = jest.fn()
 const mockOpenServiceRemoveModal = jest.fn()
 const mockCopyToClipboard = jest.fn()
+const mockLink = jest.fn()
 
 let mockDeploymentStatus = {
   state: 'READY',
@@ -39,9 +40,10 @@ jest.mock('@tanstack/react-router', () => ({
   useNavigate: () => mockNavigate,
   useLocation: () => ({ pathname: '/', search: '' }),
   useRouter: () => ({ buildLocation: () => ({ href: '/' }) }),
-  Link: ({ children, params, ...props }: { children?: ReactNode; [key: string]: unknown }) => (
-    <a {...props}>{children}</a>
-  ),
+  Link: ({ children, params, ...props }: { children?: ReactNode; [key: string]: unknown }) => {
+    mockLink({ to: props['to'], params, search: props['search'] })
+    return <a {...props}>{children}</a>
+  },
 }))
 
 jest.mock('@qovery/shared/ui', () => ({
@@ -522,5 +524,36 @@ describe('ServiceActions', () => {
 
     expect(screen.queryByLabelText(/manage deployment/i)).not.toBeInTheDocument()
     expect(screen.queryByLabelText(/other actions/i)).not.toBeInTheDocument()
+  })
+})
+
+describe('ServiceActions audit logs', () => {
+  it.each([
+    ['a Helm chart', () => helmFactoryMock(1)[0]],
+    ['a database', () => databaseFactoryMock(1)[0]],
+  ])('should open the Audit Logs tab of %s', async (_, createService) => {
+    mockService = createService() as typeof mockService
+    mockLink.mockClear()
+    const { userEvent } = renderWithProviders(
+      <ServiceActions serviceId={mockService.id} environment={mockEnvironment} />,
+      { container: document.body }
+    )
+
+    await userEvent.click(screen.getByLabelText(/other actions/i))
+
+    expect(screen.getByRole('menuitem', { name: 'Audit logs' })).toHaveAttribute(
+      'to',
+      '/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/audit-logs'
+    )
+    expect(mockLink).toHaveBeenCalledWith({
+      to: '/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/audit-logs',
+      params: {
+        organizationId: mockEnvironment.organization.id,
+        projectId: mockEnvironment.project.id,
+        environmentId: mockEnvironment.id,
+        serviceId: mockService.id,
+      },
+      search: undefined,
+    })
   })
 })

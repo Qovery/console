@@ -895,14 +895,8 @@ function MenuOtherActions({
         <DropdownMenu.Item icon={<Icon iconName="clock-rotate-left" />} asChild>
           <Link
             className="gap-0"
-            to="/organization/$organizationId/audit-logs"
-            params={{ organizationId }}
-            search={{
-              targetId: service.id,
-              targetType: isEditableService(service) ? service.serviceType : undefined,
-              projectId,
-              environmentId,
-            }}
+            to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/audit-logs"
+            params={{ organizationId, projectId, environmentId, serviceId: service.id }}
           >
             Audit logs
           </Link>

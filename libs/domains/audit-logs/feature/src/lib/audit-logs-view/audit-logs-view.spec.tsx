@@ -339,3 +339,54 @@ describe('AuditLogsView on another resource', () => {
     expect(lastFetchParams()).toEqual({ ...search, projectId: PROJECT_ID, environmentId: SECOND_ENVIRONMENT_ID })
   })
 })
+
+describe('AuditLogsView empty and error states', () => {
+  const PROJECT_ID = '3f8c5e2a-1b4d-4c6e-9a7f-0d2e4b6c8a1f'
+  const ENVIRONMENT_ID = '7a1d9c3e-5f2b-4e8a-b6c4-2e9f1a3d5b7c'
+  const environmentScope: AuditLogsScope = { type: 'environment', projectId: PROJECT_ID, environmentId: ENVIRONMENT_ID }
+
+  beforeEach(() => {
+    mockUseFetchEvents.mockReset()
+  })
+
+  it.each<[string, AuditLogsScope]>([
+    ['the organization', { type: 'organization' }],
+    ['an environment', environmentScope],
+  ])('should not count the scope of %s as a filter', (_, scope) => {
+    mockUseFetchEvents.mockReturnValue(mockUseQueryResult<OrganizationEventResponseList>({ events: [], links: {} }))
+
+    renderWithProviders(<AuditLogsView scope={scope} search={{ pageSize: 30 }} navigate={jest.fn()} />)
+
+    expect(screen.getByTestId('empty-result')).toHaveTextContent(/^No events found$/)
+  })
+
+  it('should say no event matches when the search narrows the scope', () => {
+    mockUseFetchEvents.mockReturnValue(mockUseQueryResult<OrganizationEventResponseList>({ events: [], links: {} }))
+
+    renderWithProviders(
+      <AuditLogsView
+        scope={environmentScope}
+        search={{ pageSize: 30, triggeredBy: 'jane@example.com' }}
+        navigate={jest.fn()}
+      />
+    )
+
+    expect(screen.getByTestId('empty-result')).toHaveTextContent(/^No events match these filters$/)
+  })
+
+  it('should show the failure and load the events again on request', async () => {
+    const refetch = jest.fn()
+    mockUseFetchEvents.mockReturnValue({ data: undefined, isLoading: false, isError: true, refetch })
+
+    const { userEvent } = renderWithProviders(
+      <AuditLogsView scope={environmentScope} search={{ pageSize: 30 }} navigate={jest.fn()} />
+    )
+
+    expect(screen.getByTestId('error-result')).toBeInTheDocument()
+    expect(screen.queryByTestId('empty-result')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(refetch).toHaveBeenCalledTimes(1)
+  })
+})

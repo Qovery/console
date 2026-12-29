@@ -10,6 +10,7 @@ import {
   Button,
   Heading,
   Icon,
+  Link,
   type NavigationLevel,
   Pagination,
   Section,
@@ -33,6 +34,9 @@ import {
 export interface AuditLogsProps {
   scope: AuditLogsScope
   isLoading: boolean
+  isError: boolean
+  onRetry: () => void
+  hasFilters: boolean
   showChat: () => void
   handleClearFilter: () => void
   organizationMaxLimitReached: boolean
@@ -209,12 +213,77 @@ function createTableDataHead(
   return dataHead
 }
 
+// The organization page's filters that make sense outside the scope: never the scope's own ids.
+function getOrganizationAuditLogsSearch({
+  eventType,
+  targetType,
+  triggeredBy,
+  origin,
+  fromTimestamp,
+  toTimestamp,
+}: AuditLogsParams): AuditLogsParams {
+  return { eventType, targetType, triggeredBy, origin, fromTimestamp, toTimestamp }
+}
+
+function AuditLogsHead({
+  scope,
+  organizationId,
+  organizationName,
+  queryParams,
+}: {
+  scope: AuditLogsScope
+  organizationId: string
+  organizationName?: string
+  queryParams: AuditLogsParams
+}) {
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-4">
+          <Heading level={1}>Audit logs</Heading>
+          {scope.type !== 'organization' && organizationName && (
+            <Link
+              as="button"
+              variant="outline"
+              color="neutral"
+              size="md"
+              className="min-w-0"
+              to="/organization/$organizationId/audit-logs"
+              params={{ organizationId }}
+              search={getOrganizationAuditLogsSearch(queryParams)}
+            >
+              <span className="truncate">View all of {organizationName}</span>
+            </Link>
+          )}
+        </div>
+        {scope.type === 'service' && (
+          <p className="text-sm text-neutral-subtle">
+            Actions on the whole environment (deploy, stop, restart, delete) are on the{' '}
+            <Link
+              to="/organization/$organizationId/project/$projectId/environment/$environmentId/audit-logs"
+              params={{ organizationId, projectId: scope.projectId, environmentId: scope.environmentId }}
+              size="sm"
+            >
+              environment's Audit Logs tab
+            </Link>
+            .
+          </p>
+        )}
+      </div>
+      <hr className="w-full border-neutral" />
+    </div>
+  )
+}
+
 const COLUMNS_WIDTH = '18% 15% 25% 15% 15% 12%'
 const SERVICE_SCOPE_COLUMNS_WIDTH = '25% 35% 25% 15%'
 
 export function AuditLogs({
   scope,
   isLoading,
+  isError,
+  onRetry,
+  hasFilters,
   events,
   onNext,
   onPrevious,
@@ -311,10 +380,12 @@ export function AuditLogs({
 
   return (
     <Section className="mt-6 grow px-4 max-md:min-w-0 md:px-8">
-      <div className="flex flex-col gap-6">
-        <Heading level={1}>Audit logs</Heading>
-        <hr className="w-full border-neutral" />
-      </div>
+      <AuditLogsHead
+        scope={scope}
+        organizationId={organizationId}
+        organizationName={organization?.name}
+        queryParams={queryParams}
+      />
       <div className="mt-8 flex items-start">
         <FilterSection
           clearFilter={handleClearFilter}
@@ -348,19 +419,27 @@ export function AuditLogs({
                   hideTargetColumns={hideTargetColumns}
                 />
               ))
+            ) : isError ? (
+              <div className="flex h-[30vh] items-center justify-center px-5 py-4 text-center">
+                <div className="flex flex-col items-center gap-3">
+                  <p className="text-xs font-medium text-neutral-subtle" data-testid="error-result">
+                    Couldn't load the audit logs.
+                  </p>
+                  <Button type="button" variant="outline" color="neutral" size="sm" onClick={() => onRetry()}>
+                    Try again
+                  </Button>
+                </div>
+              </div>
             ) : !organizationMaxLimitReached && events?.length === 0 ? (
               <div className="flex h-[30vh] items-center justify-center px-5 py-4 text-center">
                 <div>
                   <Icon iconName="wave-pulse" className="text-neutral-subtle" />
                   <p className="mt-1 text-xs font-medium text-neutral-subtle" data-testid="empty-result">
-                    {retentionDays === undefined ? (
-                      'No events found. Try to change your filters.'
-                    ) : (
-                      <>
-                        No events found, we retain logs for a maximum of {retentionDays} days <br /> Try to change your
-                        filters.
-                      </>
-                    )}
+                    {hasFilters
+                      ? 'No events match these filters'
+                      : retentionDays === undefined
+                        ? 'No events found'
+                        : `No events in the last ${Math.min(retentionDays, AUDIT_LOGS_MAX_RANGE_IN_DAYS)} days`}
                   </p>
                 </div>
               </div>

@@ -1,14 +1,15 @@
 import { type IconName } from '@fortawesome/fontawesome-common-types'
 import { useMatchRoute } from '@tanstack/react-router'
-import { isEditableServiceType } from '@qovery/domains/services/data-access'
 import {
   AUDIT_LOGS_PARAMS_URL,
   DEPLOYMENT_LOGS_VERSION_URL,
+  ENVIRONMENT_AUDIT_LOGS_URL,
   ENVIRONMENT_LOGS_URL,
   INFRA_LOGS_URL,
+  PROJECT_AUDIT_LOGS_URL,
+  SERVICE_AUDIT_LOGS_URL,
   SERVICE_LOGS_URL,
 } from '@qovery/shared/routes'
-import useServiceType from '../use-service-type/use-service-type'
 
 export type QuickAction = { label: string; iconName: IconName; link: string }
 
@@ -31,12 +32,6 @@ export function useQuickActions(): QuickAction[] {
     to: '/organization/$organizationId/cluster/$clusterId',
     fuzzy: true,
   })
-  const serviceParams = serviceMatch || undefined
-
-  const { data: serviceType } = useServiceType({
-    serviceId: serviceParams?.serviceId,
-    environmentId: serviceParams?.environmentId,
-  })
 
   if (serviceMatch) {
     const { organizationId, projectId, environmentId, serviceId } = serviceMatch
@@ -54,13 +49,7 @@ export function useQuickActions(): QuickAction[] {
       {
         label: 'See audit logs',
         iconName: 'clock-rotate-left',
-        link: AUDIT_LOGS_PARAMS_URL(organizationId, {
-          targetId: serviceId,
-          targetType:
-            serviceType !== 'AGENTIC_WORKFLOW' && isEditableServiceType(serviceType) ? serviceType : undefined,
-          projectId,
-          environmentId,
-        }),
+        link: SERVICE_AUDIT_LOGS_URL(organizationId, projectId, environmentId, serviceId),
       },
     ]
   }
@@ -76,11 +65,7 @@ export function useQuickActions(): QuickAction[] {
       {
         label: 'See audit logs',
         iconName: 'clock-rotate-left',
-        link: AUDIT_LOGS_PARAMS_URL(organizationId, {
-          projectId,
-          targetId: environmentId,
-          targetType: 'ENVIRONMENT',
-        }),
+        link: ENVIRONMENT_AUDIT_LOGS_URL(organizationId, projectId, environmentId),
       },
     ]
   }
@@ -91,11 +76,7 @@ export function useQuickActions(): QuickAction[] {
       {
         label: 'See audit logs',
         iconName: 'clock-rotate-left',
-        link: AUDIT_LOGS_PARAMS_URL(organizationId, {
-          projectId,
-          targetId: projectId,
-          targetType: 'PROJECT',
-        }),
+        link: PROJECT_AUDIT_LOGS_URL(organizationId, projectId),
       },
     ]
   }

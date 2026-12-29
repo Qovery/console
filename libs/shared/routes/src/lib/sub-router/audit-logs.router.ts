@@ -15,3 +15,16 @@ export const AUDIT_LOGS_PARAMS_URL = (
   const url = new URLSearchParams(params).toString()
   return `${path}?${url}`
 }
+
+export const PROJECT_AUDIT_LOGS_URL = (organizationId: string, projectId: string) =>
+  `/organization/${organizationId}/project/${projectId}/audit-logs`
+
+export const ENVIRONMENT_AUDIT_LOGS_URL = (organizationId: string, projectId: string, environmentId: string) =>
+  `/organization/${organizationId}/project/${projectId}/environment/${environmentId}/audit-logs`
+
+export const SERVICE_AUDIT_LOGS_URL = (
+  organizationId: string,
+  projectId: string,
+  environmentId: string,
+  serviceId: string
+) => `/organization/${organizationId}/project/${projectId}/environment/${environmentId}/service/${serviceId}/audit-logs`

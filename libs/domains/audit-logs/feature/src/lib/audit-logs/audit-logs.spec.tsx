@@ -5,10 +5,12 @@ import {
   OrganizationEventApi,
   OrganizationEventOrigin,
   type OrganizationEventResponse,
+  OrganizationEventTargetType,
   OrganizationEventType,
   PlanEnum,
 } from 'qovery-typescript-axios'
 import { eventsFactoryMock } from '@qovery/shared/factories'
+import { type AuditLogsParams } from '@qovery/shared/router'
 import { type TableHeadProps } from '@qovery/shared/ui'
 import { renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
 import { AuditLogs, type AuditLogsProps } from './audit-logs'
@@ -24,6 +26,21 @@ jest.mock('@qovery/shared/ui', () => {
       mockTableProps(props)
       return createElement(actual.Table, props)
     },
+  }
+})
+
+const mockRouterLink = jest.fn()
+jest.mock('@tanstack/react-router', () => {
+  const actual = jest.requireActual('@tanstack/react-router')
+  const { createElement, forwardRef } = jest.requireActual('react')
+  return {
+    ...actual,
+    Link: forwardRef(
+      ({ children, to, params, search, ...rest }: { children?: unknown; [key: string]: unknown }, ref: unknown) => {
+        mockRouterLink({ to, params, search })
+        return createElement('a', { ref, href: to, ...rest }, children)
+      }
+    ),
   }
 })
 
@@ -65,6 +82,9 @@ const props: AuditLogsProps = {
     environmentId: undefined,
   },
   pageSize: '10',
+  isError: false,
+  onRetry: jest.fn(),
+  hasFilters: false,
   handleClearFilter: jest.fn(),
   nextDisabled: false,
   previousDisabled: false,
@@ -183,7 +203,7 @@ describe.skip('PageGeneral', () => {
     }
     renderWithProviders(<AuditLogs {...props} isLoading={false} events={[]} organization={customOrganization} />)
 
-    screen.getByText(/we retain logs for a maximum of 90 days/i)
+    screen.getByText('No events in the last 30 days')
   })
 
   it('should display correct retention message when organizationMaxLimitReached', () => {
@@ -260,7 +280,7 @@ describe('AuditLogs retention', () => {
     it('should show no retention number in the empty state', () => {
       renderAuditLogs()
 
-      expect(screen.getByTestId('empty-result')).toHaveTextContent(/^No events found\. Try to change your filters\.$/)
+      expect(screen.getByTestId('empty-result')).toHaveTextContent(/^No events found$/)
     })
 
     it('should show no retention number in the limit banner', () => {
@@ -290,7 +310,7 @@ describe('AuditLogs retention', () => {
     it('should say 15 days in the empty state', () => {
       renderAuditLogs({ organization })
 
-      expect(screen.getByTestId('empty-result')).toHaveTextContent('we retain logs for a maximum of 15 days')
+      expect(screen.getByTestId('empty-result')).toHaveTextContent('No events in the last 15 days')
     })
 
     it('should say 15 days in the limit banner', () => {
@@ -330,6 +350,12 @@ describe('AuditLogs retention', () => {
       expect(datePickerData?.timestamps.automaticallySelected).toBe(true)
       const { fromTimestamp, toTimestamp } = datePickerData?.timestamps ?? {}
       expect(fromTimestamp && toTimestamp && differenceInCalendarDays(toTimestamp, fromTimestamp)).toBe(29)
+    })
+
+    it('should say 30 days in the empty state, the longest range the events query covers', () => {
+      renderAuditLogs({ organization })
+
+      expect(screen.getByTestId('empty-result')).toHaveTextContent('No events in the last 30 days')
     })
 
     it('should say no target was found in the last 30 days', () => {
@@ -562,5 +588,140 @@ describe('AuditLogs scope', () => {
       undefined
     )
     getTargets.mockRestore()
+  })
+})
+
+describe('AuditLogs empty and error states', () => {
+  const organization = organizationWithRetention(15)
+  // Event rows read the router: these cases render none.
+  const renderAuditLogs = (overrides: Partial<AuditLogsProps> = {}) =>
+    renderWithProviders(<AuditLogs {...props} events={[]} organization={organization} {...overrides} />)
+
+  it('should say no event was found in the retention window when no filter is set', () => {
+    renderAuditLogs()
+
+    expect(screen.getByTestId('empty-result')).toHaveTextContent(/^No events in the last 15 days$/)
+  })
+
+  it('should say no event matches when a filter is set', () => {
+    renderAuditLogs({ hasFilters: true })
+
+    expect(screen.getByTestId('empty-result')).toHaveTextContent(/^No events match these filters$/)
+  })
+
+  it('should show the failure, never an empty list, when the events cannot be loaded', async () => {
+    const onRetry = jest.fn()
+    const { userEvent } = renderAuditLogs({ isError: true, onRetry })
+
+    expect(screen.getByTestId('error-result')).toHaveTextContent("Couldn't load the audit logs.")
+    expect(screen.queryByTestId('empty-result')).not.toBeInTheDocument()
+    expect(screen.queryByText(/No events/)).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('AuditLogs page head', () => {
+  const ORGANIZATION_ID = '2b4d6f8a-0c2e-4a6c-8e0a-2c4e6a8c0e2a'
+  const PROJECT_ID = '3f8c5e2a-1b4d-4c6e-9a7f-0d2e4b6c8a1f'
+  const ENVIRONMENT_ID = '7a1d9c3e-5f2b-4e8a-b6c4-2e9f1a3d5b7c'
+  const SERVICE_ID = 'c4e6a8b0-2d4f-4a6c-8e0b-4f6a8c0e2b4d'
+  const organization = organizationWithRetention(15)
+
+  const queryParams: AuditLogsParams = {
+    pageSize: 10,
+    eventType: OrganizationEventType.DEPLOYED,
+    targetType: OrganizationEventTargetType.APPLICATION,
+    triggeredBy: 'jane@example.com',
+    origin: OrganizationEventOrigin.CONSOLE,
+    fromTimestamp: '1700000000',
+    toTimestamp: '1700086400',
+    projectId: PROJECT_ID,
+    environmentId: ENVIRONMENT_ID,
+    targetId: SERVICE_ID,
+    continueToken: '1700000000000',
+  }
+
+  // Event rows read the router: these cases render none.
+  const renderHead = (scope: AuditLogsProps['scope'], overrides: Partial<AuditLogsProps> = {}) =>
+    renderWithProviders(
+      <AuditLogs
+        {...props}
+        scope={scope}
+        events={[]}
+        organization={organization}
+        organizationId={ORGANIZATION_ID}
+        queryParams={queryParams}
+        {...overrides}
+      />
+    )
+
+  const linkTo = (name: string) => {
+    const link = screen.getByRole('link', { name })
+    const href = link.getAttribute('href')
+    return mockRouterLink.mock.calls.map(([call]) => call).find(({ to }) => to === href)
+  }
+
+  beforeEach(() => {
+    mockRouterLink.mockClear()
+  })
+
+  it('should give the organization page no link to itself', () => {
+    renderHead({ type: 'organization' })
+
+    expect(screen.getByRole('heading', { name: 'Audit logs' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /View all/ })).not.toBeInTheDocument()
+  })
+
+  it.each<[string, AuditLogsProps['scope']]>([
+    ['a project', { type: 'project', projectId: PROJECT_ID }],
+    ['an environment', { type: 'environment', projectId: PROJECT_ID, environmentId: ENVIRONMENT_ID }],
+    ['a service', { type: 'service', projectId: PROJECT_ID, environmentId: ENVIRONMENT_ID, serviceId: SERVICE_ID }],
+  ])('should link %s to the organization page with its filters, never its scope', (_, scope) => {
+    renderHead(scope)
+
+    expect(linkTo('View all of Test Org')).toEqual({
+      to: '/organization/$organizationId/audit-logs',
+      params: { organizationId: ORGANIZATION_ID },
+      search: {
+        eventType: OrganizationEventType.DEPLOYED,
+        targetType: OrganizationEventTargetType.APPLICATION,
+        triggeredBy: 'jane@example.com',
+        origin: OrganizationEventOrigin.CONSOLE,
+        fromTimestamp: '1700000000',
+        toTimestamp: '1700086400',
+      },
+    })
+  })
+
+  it('should wait for the organization before naming it', () => {
+    renderHead({ type: 'project', projectId: PROJECT_ID }, { organization: undefined })
+
+    expect(screen.queryByRole('link', { name: /View all/ })).not.toBeInTheDocument()
+  })
+
+  it("should point a service to its environment's tab for environment-wide actions", () => {
+    renderHead({ type: 'service', projectId: PROJECT_ID, environmentId: ENVIRONMENT_ID, serviceId: SERVICE_ID })
+
+    expect(
+      screen.getByText(/Actions on the whole environment \(deploy, stop, restart, delete\) are on the/)
+    ).toBeInTheDocument()
+    expect(linkTo("environment's Audit Logs tab")).toEqual({
+      to: '/organization/$organizationId/project/$projectId/environment/$environmentId/audit-logs',
+      params: { organizationId: ORGANIZATION_ID, projectId: PROJECT_ID, environmentId: ENVIRONMENT_ID },
+      search: undefined,
+    })
+  })
+
+  it.each<[string, AuditLogsProps['scope']]>([
+    ['the organization', { type: 'organization' }],
+    ['a project', { type: 'project', projectId: PROJECT_ID }],
+    ['an environment', { type: 'environment', projectId: PROJECT_ID, environmentId: ENVIRONMENT_ID }],
+  ])('should not send %s to an environment tab', (_, scope) => {
+    renderHead(scope)
+
+    expect(screen.queryByText(/Actions on the whole environment/)).not.toBeInTheDocument()
   })
 })
