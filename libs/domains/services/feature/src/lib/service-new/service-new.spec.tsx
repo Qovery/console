@@ -797,6 +797,30 @@ describe('ServiceNew', () => {
       }
       expect(screen.queryByRole('button', { name: 'Not now' })).not.toBeInTheDocument()
     })
+
+    it('opens the paywall from the Frontend card instead of linking to its creation flow', async () => {
+      mockUseFeatureFlagEnabled.mockImplementation(
+        (flag: string) => flag === 'service-catalog' || flag === 'static-frontend'
+      )
+      const { userEvent } = renderWithProviders(
+        <ServiceNew
+          organizationId="org-1"
+          projectId="project-1"
+          environmentId="env-1"
+          cloudProvider="AWS"
+          environmentMode="DEVELOPMENT"
+          availableTemplates={[]}
+        />
+      )
+      const base = within(screen.getByRole('heading', { name: 'Base services' }).closest('section') as HTMLElement)
+      const frontend = await base.findByRole('button', { name: /Frontend.*Try it free/ })
+
+      expect(base.queryByRole('link', { name: /Frontend/ })).not.toBeInTheDocument()
+
+      await userEvent.click(frontend)
+
+      expect(await screen.findByRole('button', { name: 'Start a 14-day trial' })).toBeInTheDocument()
+    })
   })
 
   describe('when the plan includes blueprints', () => {
