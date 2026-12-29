@@ -19,13 +19,13 @@ export const AUDIT_LOG_EVENT_TYPES: OrganizationEventType[] = [
   'SKILL_PRESET_REJECTED' as OrganizationEventType,
 ]
 
-/**
- * Every target type the audit logs can be filtered on: the generated enum, plus the Build target q-core records
- * that the SDK does not list yet.
- */
+/** The Build target type: q-core records it, the SDK does not list it yet. */
+export const AUDIT_LOG_BUILD_TARGET_TYPE = 'BUILD' as OrganizationEventTargetType
+
+/** Every target type the audit logs can be filtered on: the generated enum, plus the Build target. */
 export const AUDIT_LOG_TARGET_TYPES: OrganizationEventTargetType[] = [
   ...Object.values(OrganizationEventTargetType),
-  'BUILD' as OrganizationEventTargetType,
+  AUDIT_LOG_BUILD_TARGET_TYPE,
 ]
 
 export const auditLogsParamsSchema = z.object({

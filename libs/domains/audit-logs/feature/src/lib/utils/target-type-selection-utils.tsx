@@ -1,7 +1,7 @@
 import { OrganizationEventApi, OrganizationEventTargetType } from 'qovery-typescript-axios'
 import { match } from 'ts-pattern'
 import { type AuditLogsScope, getAuditLogsScopeQueryParams } from '@qovery/domains/audit-logs/data-access'
-import { AUDIT_LOG_TARGET_TYPES, type AuditLogsParams } from '@qovery/shared/router'
+import { AUDIT_LOG_BUILD_TARGET_TYPE, AUDIT_LOG_TARGET_TYPES, type AuditLogsParams } from '@qovery/shared/router'
 import {
   type HierarchicalFilterResult,
   type HierarchicalMenuItem,
@@ -22,8 +22,6 @@ const SERVICE_TARGET_TYPES: ReadonlySet<OrganizationEventTargetType> = new Set([
 
 const ORGANIZATION_SCOPE: AuditLogsScope = { type: 'organization' }
 
-const BUILD_TARGET_TYPE = 'BUILD' as OrganizationEventTargetType
-
 const ENVIRONMENT_SCOPE_TARGET_TYPES: ReadonlySet<OrganizationEventTargetType> = new Set([
   OrganizationEventTargetType.ENVIRONMENT,
   ...SERVICE_TARGET_TYPES,
@@ -31,7 +29,7 @@ const ENVIRONMENT_SCOPE_TARGET_TYPES: ReadonlySet<OrganizationEventTargetType> =
 
 const PROJECT_SCOPE_TARGET_TYPES: ReadonlySet<OrganizationEventTargetType> = new Set([
   OrganizationEventTargetType.PROJECT,
-  BUILD_TARGET_TYPE,
+  AUDIT_LOG_BUILD_TARGET_TYPE,
   ...ENVIRONMENT_SCOPE_TARGET_TYPES,
 ])
 
@@ -319,6 +317,9 @@ export interface InitializationData {
   level: number
 }
 
+// The deepest path: target type, then project, environment and service.
+const MAX_LEVELS_BELOW_ROOT = 3
+
 const SEARCH_KEY_BY_FILTER_KEY: Record<string, keyof AuditLogsParams> = {
   project_id: 'projectId',
   environment_id: 'environmentId',
@@ -347,7 +348,7 @@ export async function initializeSelectedItemsFromQueryParams(
   }
   selectedItems.push({ filterKey: rootFilterKey, item: targetTypeItem })
 
-  for (;;) {
+  while (navigationStack.length <= MAX_LEVELS_BELOW_ROOT) {
     const menu = await computeMenusToDisplay(organizationId, selectedItems, queryParams, scope)
     if (!menu) {
       break
@@ -355,7 +356,8 @@ export async function initializeSelectedItemsFromQueryParams(
     navigationStack.push({ items: menu.items, filterKey: menu.filterKey })
 
     const searchKey = SEARCH_KEY_BY_FILTER_KEY[menu.filterKey]
-    const selectedItem = searchKey && menu.items.find((item) => item.value === queryParams[searchKey])
+    const searchValue = searchKey ? queryParams[searchKey] : undefined
+    const selectedItem = searchValue ? menu.items.find((item) => item.value === searchValue) : undefined
     if (!selectedItem) {
       break
     }

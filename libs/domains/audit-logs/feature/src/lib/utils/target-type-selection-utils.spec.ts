@@ -1,7 +1,9 @@
 import { OrganizationEventApi, OrganizationEventTargetType } from 'qovery-typescript-axios'
 import { type AuditLogsScope } from '@qovery/domains/audit-logs/data-access'
+import { type AuditLogsParams } from '@qovery/shared/router'
 import { type SelectedItem } from '@qovery/shared/ui'
 import {
+  type InitializationData,
   computeMenusToDisplay,
   getScopeTargetTypes,
   getTargetTypeLabel,
@@ -376,5 +378,112 @@ describe('initializeSelectedItemsFromQueryParams', () => {
 
     expect(result).toEqual({ selectedItems: [], navigationStack: [root(environmentScope)], level: 0 })
     expect(mockGetOrganizationEventTargets).not.toHaveBeenCalled()
+  })
+})
+
+describe('initializeSelectedItemsFromQueryParams on each target type path', () => {
+  const organizationScope: AuditLogsScope = { type: 'organization' }
+  const CLUSTER_ID = 'e8a6c4b2-0f8d-4e6c-a4b2-0e8c6a4f2d0b'
+  const restore = (queryParams: AuditLogsParams, scope: AuditLogsScope) =>
+    initializeSelectedItemsFromQueryParams(
+      'organization-1',
+      getScopeTargetTypes(scope),
+      'target_type',
+      queryParams,
+      scope
+    )
+  const selectedValues = (result: InitializationData) =>
+    result.selectedItems.map(({ filterKey, item }) => [filterKey, item.value])
+
+  beforeEach(() => {
+    mockGetOrganizationEventTargets.mockReset()
+  })
+
+  it('restores the project and environment of an environment filter on the organization', async () => {
+    mockGetOrganizationEventTargets
+      .mockResolvedValueOnce({ data: { targets: [{ id: PROJECT_ID, name: 'Project 1' }] } } as never)
+      .mockResolvedValueOnce({ data: { targets: [{ id: ENVIRONMENT_ID, name: 'Environment 1' }] } } as never)
+
+    const result = await restore(
+      { targetType: 'ENVIRONMENT', projectId: PROJECT_ID, environmentId: ENVIRONMENT_ID },
+      organizationScope
+    )
+
+    expect(selectedValues(result)).toEqual([
+      ['target_type', 'ENVIRONMENT'],
+      ['project_id', PROJECT_ID],
+      ['environment_id', ENVIRONMENT_ID],
+    ])
+    expect(result.navigationStack.slice(1)).toEqual([
+      { items: [{ value: PROJECT_ID, name: 'Project 1' }], filterKey: 'project_id' },
+      { items: [{ value: ENVIRONMENT_ID, name: 'Environment 1', isLeaf: true }], filterKey: 'environment_id' },
+    ])
+    expect(result.level).toBe(2)
+    expect(mockGetOrganizationEventTargets).toHaveBeenCalledTimes(2)
+    expect(mockGetOrganizationEventTargets).toHaveBeenNthCalledWith(
+      1,
+      ...targetsCall('ENVIRONMENT', undefined, undefined, OrganizationEventTargetType.PROJECT)
+    )
+    expect(mockGetOrganizationEventTargets).toHaveBeenNthCalledWith(
+      2,
+      ...targetsCall('ENVIRONMENT', PROJECT_ID, undefined, OrganizationEventTargetType.ENVIRONMENT)
+    )
+  })
+
+  it('restores the target of another target type on the organization', async () => {
+    mockGetOrganizationEventTargets.mockResolvedValue({
+      data: { targets: [{ id: CLUSTER_ID, name: 'Cluster 1' }] },
+    } as never)
+
+    const result = await restore({ targetType: 'CLUSTER', targetId: CLUSTER_ID }, organizationScope)
+
+    expect(selectedValues(result)).toEqual([
+      ['target_type', 'CLUSTER'],
+      ['target_id', CLUSTER_ID],
+    ])
+    expect(result.navigationStack.map(({ filterKey }) => filterKey)).toEqual(['target_type', 'target_id'])
+    expect(result.level).toBe(1)
+    expect(mockGetOrganizationEventTargets).toHaveBeenCalledTimes(1)
+    expect(mockGetOrganizationEventTargets).toHaveBeenCalledWith(
+      ...targetsCall('CLUSTER', undefined, undefined, undefined)
+    )
+  })
+
+  it('restores the environment of an environment filter on a project', async () => {
+    mockGetOrganizationEventTargets.mockResolvedValue({
+      data: { targets: [{ id: ENVIRONMENT_ID, name: 'Environment 1' }] },
+    } as never)
+
+    const result = await restore({ targetType: 'ENVIRONMENT', environmentId: ENVIRONMENT_ID }, projectScope)
+
+    expect(selectedValues(result)).toEqual([
+      ['target_type', 'ENVIRONMENT'],
+      ['environment_id', ENVIRONMENT_ID],
+    ])
+    expect(result.navigationStack.map(({ filterKey }) => filterKey)).toEqual(['target_type', 'environment_id'])
+    expect(result.level).toBe(1)
+    expect(mockGetOrganizationEventTargets).toHaveBeenCalledTimes(1)
+    expect(mockGetOrganizationEventTargets).toHaveBeenCalledWith(
+      ...targetsCall('ENVIRONMENT', PROJECT_ID, undefined, OrganizationEventTargetType.ENVIRONMENT)
+    )
+  })
+
+  it('restores the project type of a project with no level below it', async () => {
+    const result = await restore({ targetType: 'PROJECT' }, projectScope)
+
+    expect(selectedValues(result)).toEqual([['target_type', 'PROJECT']])
+    expect(result.navigationStack.map(({ filterKey }) => filterKey)).toEqual(['target_type'])
+    expect(result.level).toBe(0)
+    expect(mockGetOrganizationEventTargets).not.toHaveBeenCalled()
+  })
+
+  it('stops at an empty search value, even when a target has no id', async () => {
+    mockGetOrganizationEventTargets.mockResolvedValue({ data: { targets: [{ name: 'No id' }] } } as never)
+
+    const result = await restore({ targetType: 'CLUSTER', targetId: '' }, organizationScope)
+
+    expect(selectedValues(result)).toEqual([['target_type', 'CLUSTER']])
+    expect(result.level).toBe(1)
+    expect(mockGetOrganizationEventTargets).toHaveBeenCalledTimes(1)
   })
 })
