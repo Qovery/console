@@ -81,6 +81,14 @@ jest.mock('../need-redeploy-flag/need-redeploy-flag', () => ({
   NeedRedeployFlag: () => <div>need-redeploy-flag</div>,
 }))
 
+const mockRecentActivitySection = jest.fn()
+jest.mock('@qovery/domains/audit-logs/feature', () => ({
+  RecentActivitySection: (props: unknown) => {
+    mockRecentActivitySection(props)
+    return <div>recent-activity</div>
+  },
+}))
+
 jest.mock('@qovery/domains/variables/feature', () => ({
   OutputVariables: () => <div>output-variables</div>,
 }))
@@ -163,7 +171,29 @@ describe('ServiceOverview', () => {
     expect(screen.queryByText('need-redeploy-flag')).not.toBeInTheDocument()
     expect(screen.queryByText('service-last-deployment')).not.toBeInTheDocument()
     expect(screen.queryByText('service-instance')).not.toBeInTheDocument()
+    expect(screen.queryByText('recent-activity')).not.toBeInTheDocument()
   })
+
+  it.each(['APPLICATION', 'DATABASE', 'TERRAFORM', 'AGENTIC_WORKFLOW'])(
+    'renders the recent activity of the %s service',
+    (serviceType) => {
+      mockUseService.mockReturnValue({
+        data: {
+          id: 'service-1',
+          serviceType,
+          autoscaling: { mode: 'FIXED' },
+          webhook: { url: 'https://example.com/webhook' },
+        },
+      })
+
+      renderWithProviders(<ServiceOverview environment={environment} />)
+
+      expect(screen.getByText('recent-activity')).toBeInTheDocument()
+      expect(mockRecentActivitySection).toHaveBeenCalledWith({
+        scope: { type: 'service', projectId: 'project-1', environmentId: 'env-1', serviceId: 'service-1' },
+      })
+    }
+  )
 
   it('renders the instances block for an agentic workflow', () => {
     mockUseService.mockReturnValue({

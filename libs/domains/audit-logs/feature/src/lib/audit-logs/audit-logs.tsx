@@ -22,6 +22,7 @@ import {
 } from '@qovery/shared/ui'
 import { type SelectedTimestamps } from '@qovery/shared/ui'
 import { queries } from '@qovery/state/util-queries'
+import { EnvironmentWideActionsNote } from '../environment-wide-actions-note/environment-wide-actions-note'
 import FilterSection from '../filter-section/filter-section'
 import RowEventFeature from '../row-event-feature/row-event-feature'
 import {
@@ -259,15 +260,11 @@ function AuditLogsHead({
         </div>
         {scope.type === 'service' && (
           <p className="text-sm text-neutral-subtle">
-            Actions on the whole environment (deploy, stop, restart, delete) are on the{' '}
-            <Link
-              to="/organization/$organizationId/project/$projectId/environment/$environmentId/audit-logs"
-              params={{ organizationId, projectId: scope.projectId, environmentId: scope.environmentId }}
-              size="sm"
-            >
-              environment's Audit Logs tab
-            </Link>
-            .
+            <EnvironmentWideActionsNote
+              organizationId={organizationId}
+              projectId={scope.projectId}
+              environmentId={scope.environmentId}
+            />
           </p>
         )}
       </div>

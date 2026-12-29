@@ -5,6 +5,7 @@ import {
   type Environment,
 } from 'qovery-typescript-axios'
 import { type ReactNode, Suspense, useMemo, useState } from 'react'
+import { RecentActivitySection } from '@qovery/domains/audit-logs/feature'
 import {
   type AgenticWorkflow,
   type AnyService,
@@ -340,6 +341,16 @@ function ServiceOverviewContent({ environment, terraformResourcesSection, jobSta
               <ServiceTerraformResourcesSection
                 service={service}
                 terraformResourcesSection={terraformResourcesSection}
+              />
+            )}
+            {!isArgoCd(service) && (
+              <RecentActivitySection
+                scope={{
+                  type: 'service',
+                  projectId: environment.project.id,
+                  environmentId: environment.id,
+                  serviceId: service.id,
+                }}
               />
             )}
           </Section>
