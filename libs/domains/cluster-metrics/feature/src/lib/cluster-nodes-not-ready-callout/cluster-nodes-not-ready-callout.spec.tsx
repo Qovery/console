@@ -115,6 +115,35 @@ describe('ClusterNodesNotReadyCallout', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
+  it('shows nothing when the status socket cannot find the agent, even with live metrics listing nodes not ready', () => {
+    jest
+      .mocked(useClusterRunningStatus)
+      .mockReturnValue({ data: 'NotFound' } as unknown as ReturnType<typeof useClusterRunningStatus>)
+    jest.mocked(useClusterMetrics).mockReturnValue({
+      data: {
+        nodes: [
+          {
+            name: 'node-b',
+            created_at: minutesAgo(600),
+            taints: [],
+            conditions: [{ type: 'Ready', status: 'Unknown', last_transition_time: minutesAgo(40) }],
+          },
+        ],
+      },
+    } as unknown as ReturnType<typeof useClusterMetrics>)
+    jest
+      .mocked(useClusterSocketState)
+      .mockImplementation(({ socket }) =>
+        socket === 'status'
+          ? { isLive: false, lastFrameAt: minutesAgo(5) }
+          : { isLive: true, lastFrameAt: minutesAgo(1) }
+      )
+
+    const { container } = renderWithProviders(<ClusterNodesNotReadyCallout />)
+
+    expect(container).toBeEmptyDOMElement()
+  })
+
   it('names the nodes not ready from the raw conditions without a node summary', () => {
     jest.mocked(useClusterRunningStatus).mockReturnValue({
       data: { computed_status: { node_warnings: {} } },

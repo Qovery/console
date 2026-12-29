@@ -1,3 +1,4 @@
+import { useParams } from '@tanstack/react-router'
 import WS from 'jest-websocket-mock'
 import { type Client } from 'mock-socket'
 import { type ClusterMetricsDto, type ClusterStatusDto } from 'qovery-ws-typescript-axios'
@@ -8,6 +9,7 @@ import {
   useClusterRunningStatusSocket,
 } from '@qovery/domains/clusters/feature'
 import { act, renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
+import { ClusterNodesNotReadyCallout } from '../cluster-nodes-not-ready-callout/cluster-nodes-not-ready-callout'
 import { ClusterNodesStatusUnknown } from '../cluster-nodes-status-unknown/cluster-nodes-status-unknown'
 import { useClusterNodesState } from '../hooks/use-cluster-nodes-state/use-cluster-nodes-state'
 import { ClusterCardNodeUsage } from './cluster-card-node-usage'
@@ -45,6 +47,16 @@ const statusFrameWithNodeSummary = JSON.stringify({
     },
   },
 })
+const metricsFrameWithNodeDown = JSON.stringify({
+  nodes: ['node-1', 'node-2', 'node-3'].map((name) => ({
+    name,
+    instance_type: 't3.large',
+    created_at: '2026-12-29T10:00:00Z',
+    conditions: [
+      { type: 'Ready', status: name === 'node-3' ? 'Unknown' : 'True', last_transition_time: Date.now() - 40 * 60_000 },
+    ],
+  })),
+} as unknown as ClusterMetricsDto)
 const metricsFrame = JSON.stringify({
   nodes: ['node-1', 'node-2', 'node-3'].map((name) => ({
     name,
@@ -90,25 +102,29 @@ describe('ClusterCardNodeUsage with the cluster sockets', () => {
   let clusterId: string
   let clusterIndex = 0
 
-  // Same branches as the cluster overview, with a placeholder for its node tables
+  // Same branches as the cluster overview, with the not-ready callout and a placeholder for its node tables
   function ClusterNodes({ clusterId }: { clusterId: string }) {
     useClusterRunningStatusSocket({ organizationId, clusterId })
     useClusterMetricsSocket({ organizationId, clusterId })
     const { data: runningStatus } = useClusterRunningStatus({ organizationId, clusterId })
     const { tableState: nodesTableState } = useClusterNodesState({ organizationId, clusterId })
 
-    if (typeof runningStatus === 'string') {
-      return <ClusterNodesStatusUnknown organizationId={organizationId} clusterId={clusterId} />
-    }
     return (
       <>
-        <ClusterCardNodeUsage organizationId={organizationId} clusterId={clusterId} />
-        {nodesTableState === 'unknown' ? (
+        <ClusterNodesNotReadyCallout />
+        {typeof runningStatus === 'string' ? (
           <ClusterNodesStatusUnknown organizationId={organizationId} clusterId={clusterId} />
-        ) : nodesTableState === 'loading' ? (
-          <span>Loading node table</span>
         ) : (
-          <span>Node table</span>
+          <>
+            <ClusterCardNodeUsage organizationId={organizationId} clusterId={clusterId} />
+            {nodesTableState === 'unknown' ? (
+              <ClusterNodesStatusUnknown organizationId={organizationId} clusterId={clusterId} />
+            ) : nodesTableState === 'loading' ? (
+              <span>Loading node table</span>
+            ) : (
+              <span>Node table</span>
+            )}
+          </>
         )}
       </>
     )
@@ -130,6 +146,7 @@ describe('ClusterCardNodeUsage with the cluster sockets', () => {
   beforeEach(() => {
     // The socket state lives for the session: each test reads its own cluster
     clusterId = `cluster-${++clusterIndex}`
+    jest.mocked(useParams).mockReturnValue({ organizationId, clusterId })
     jest.mocked(useCluster).mockReturnValue({
       data: { cloud_provider: 'AWS', instance_type: 'EC2', min_running_nodes: 1, max_running_nodes: 5 },
     } as ReturnType<typeof useCluster>)
@@ -268,6 +285,22 @@ describe('ClusterCardNodeUsage with the cluster sockets', () => {
         restore()
       }
     })
+  })
+
+  it('hides the not-ready callout when the status socket closes because the agent is not found, even with live metrics', async () => {
+    const { unmount } = renderWithProviders(<ClusterPage />)
+    await waitFor(() => expect(statusConnections).toHaveLength(1))
+    await waitFor(() => expect(metricsConnections).toHaveLength(1))
+    act(() => statusConnections[0].send(statusFrameWithNodeSummary))
+    act(() => metricsConnections[0].send(metricsFrameWithNodeDown))
+    expect(await screen.findByText('1 node not ready')).toBeInTheDocument()
+
+    act(() => statusConnections[0].close(AGENT_NOT_FOUND))
+
+    expect(await screen.findByText(NODE_STATUS_UNKNOWN)).toBeInTheDocument()
+    expect(screen.queryByText('1 node not ready')).not.toBeInTheDocument()
+    expect(screen.queryByText('node-3')).not.toBeInTheDocument()
+    unmount()
   })
 
   it('shows Unknown when coming back to the page, never the cached counts or rows, until the first frame of the new socket', async () => {

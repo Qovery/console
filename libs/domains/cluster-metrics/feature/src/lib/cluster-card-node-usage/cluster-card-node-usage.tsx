@@ -74,7 +74,7 @@ export function ClusterCardNodeUsage({ organizationId, clusterId }: ClusterCardN
   const readiness = useClusterNodeReadiness({ organizationId, clusterId })
   const liveReadiness = nodesState === 'live' ? readiness : undefined
   const isMaxNodesSizeReached = Boolean(liveReadiness && runningStatus?.computed_status?.is_max_nodes_size_reached)
-  const isMetricsLoading = nodesState === 'loading'
+  const isNodesLoading = nodesState === 'loading'
 
   const { data: cluster } = useCluster({ organizationId, clusterId })
   const isEksAnywhereCluster = cluster?.cloud_provider === 'AWS' && cluster?.kubernetes === 'PARTIALLY_MANAGED'
@@ -109,8 +109,8 @@ export function ClusterCardNodeUsage({ organizationId, clusterId }: ClusterCardN
           <Skeleton
             width={32}
             height={32}
-            show={!cluster || isMetricsLoading}
-            className={!cluster || isMetricsLoading ? 'mt-1' : ''}
+            show={!cluster || isNodesLoading}
+            className={!cluster || isNodesLoading ? 'mt-1' : ''}
             rounded
           >
             {liveReadiness && liveReadiness.total > 0 ? (
@@ -171,7 +171,7 @@ export function ClusterCardNodeUsage({ organizationId, clusterId }: ClusterCardN
             </Tooltip>
           ))}
       </div>
-      <Skeleton width="100%" height={8} show={!cluster || isMetricsLoading}>
+      <Skeleton width="100%" height={8} show={!cluster || isNodesLoading}>
         <div className="flex w-full flex-col gap-2.5">
           {shouldDisplayNodeLimits && (
             <div className="flex items-center justify-between text-sm text-neutral-subtle">

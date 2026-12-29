@@ -42,14 +42,24 @@ export function useClusterNodesState({ organizationId, clusterId }: UseClusterNo
   const statusSocket = useClusterSocketState({ organizationId, clusterId, socket: 'status' })
   const metricsSocket = useClusterSocketState({ organizationId, clusterId, socket: 'metrics' })
 
-  const hasNodeSummary = getNodeSummary(runningStatus) !== undefined
   const rows: SocketNodes = {
     ...metricsSocket,
     hasNodes: typeof metrics === 'object' && metrics !== null,
     isNotFound: typeof metrics === 'string',
   }
-  // The counts come from the status socket when its frames carry the node summary, else from the metrics' conditions
-  const counts: SocketNodes = hasNodeSummary ? { ...statusSocket, hasNodes: true, isNotFound: false } : rows
+  // The counts come from the status socket when its frames carry the node summary, else from the metrics' conditions.
+  // An agent the status socket can't find leaves the counts unknown, whatever the metrics socket still holds
+  const counts = match(runningStatus)
+    .returnType<SocketNodes>()
+    .when(
+      (status) => typeof status === 'string',
+      () => ({ ...statusSocket, hasNodes: false, isNotFound: true })
+    )
+    .when(
+      (status) => getNodeSummary(status) !== undefined,
+      () => ({ ...statusSocket, hasNodes: true, isNotFound: false })
+    )
+    .otherwise(() => rows)
 
   const isWaiting = isWaitingForFirstFrame(counts) || isWaitingForFirstFrame(rows)
   const clusterKey = `${organizationId}/${clusterId}`

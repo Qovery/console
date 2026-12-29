@@ -28,11 +28,9 @@ export interface ClusterNodeSummary {
   }[]
 }
 
-export interface NodeReadinessOfNode {
-  state: NodeReadinessState
-  isReady: boolean
-  notReadySince?: number
-}
+export type NodeReadinessOfNode =
+  | { state: 'READY' | 'REMOVING'; isReady: true; notReadySince?: undefined }
+  | { state: NodeNotReadyState; isReady: false; notReadySince?: number }
 
 export interface NotReadyNode {
   name: string
@@ -65,20 +63,22 @@ function isBeingRemoved(node: ClusterNodeDto) {
 // Same rule as the gateway's node summary; the metrics have no deletion date, so removal is read from taints only
 export function classifyNode(node: ClusterNodeDto, now: number): NodeReadinessOfNode {
   const readyCondition = node.conditions?.find((condition) => condition.type === 'Ready')
-  const isReady = readyCondition?.status === 'True'
-  const notReadySince = readyCondition && !isReady ? readyCondition.last_transition_time || undefined : undefined
+  if (readyCondition?.status === 'True') {
+    return { state: isBeingRemoved(node) ? 'REMOVING' : 'READY', isReady: true }
+  }
+
+  const notReadySince = readyCondition?.last_transition_time || undefined
   const isLongNotReady = notReadySince !== undefined && now - notReadySince >= LONG_NOT_READY_PERIOD_MS
   const isCreatedRecently = now - new Date(node.created_at).getTime() < STARTING_PERIOD_MS
 
-  const state = ((): NodeReadinessState => {
+  const state = ((): NodeNotReadyState => {
     if (isBeingRemoved(node)) return isLongNotReady ? 'NOT_READY' : 'REMOVING'
-    if (isReady) return 'READY'
     if (node.unschedulable && !isLongNotReady) return 'MAINTENANCE'
     if (!readyCondition || isCreatedRecently) return 'STARTING'
     return 'NOT_READY'
   })()
 
-  return { state, isReady, notReadySince }
+  return { state, isReady: false, notReadySince }
 }
 
 function byName(a: NotReadyNode, b: NotReadyNode) {
@@ -121,8 +121,8 @@ function fromNodes(nodes: ClusterNodeDto[], now: number): NodeReadiness {
     maintenance: countOf('MAINTENANCE'),
     removing: countOf('REMOVING'),
     notReady: [...readinessByName]
-      .flatMap(([name, { state, isReady, notReadySince }]): NotReadyNode[] =>
-        isReady || state === 'READY' ? [] : [{ name, state, notReadySince }]
+      .flatMap(([name, readiness]): NotReadyNode[] =>
+        readiness.isReady ? [] : [{ name, state: readiness.state, notReadySince: readiness.notReadySince }]
       )
       .sort(byName),
     stateOf: (node) => readinessByName.get(node.name) ?? classifyNode(node, now),

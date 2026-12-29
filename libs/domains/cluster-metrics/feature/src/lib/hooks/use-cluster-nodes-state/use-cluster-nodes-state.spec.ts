@@ -159,6 +159,28 @@ describe('useClusterNodesState', () => {
     })
   })
 
+  describe('when the status socket cannot find the agent', () => {
+    it('is unknown with the time of the last status frame, even with live metrics', () => {
+      mockSockets({
+        metrics: { data: metrics, isLive: true, lastFrameAt },
+        status: { data: 'NotFound', isLive: false, lastFrameAt: statusFrameAt },
+      })
+      const { result } = renderHook(() => useClusterNodesState(props))
+
+      expect(result.current).toEqual({ state: 'unknown', tableState: 'unknown', lastFrameAt: statusFrameAt })
+    })
+
+    it('is unknown at once before any status frame, even with live metrics', () => {
+      mockSockets({
+        metrics: { data: metrics, isLive: true, lastFrameAt },
+        status: { data: 'NotFound', isLive: false },
+      })
+      const { result } = renderHook(() => useClusterNodesState(props))
+
+      expect(result.current).toEqual({ state: 'unknown', tableState: 'unknown', lastFrameAt: undefined })
+    })
+  })
+
   it('waits for a first frame again on another cluster', () => {
     mockSocket({ data: undefined, isLive: false })
     const { result, rerender } = renderHook((clusterId: string) => useClusterNodesState({ ...props, clusterId }), {

@@ -25,8 +25,8 @@ const NOT_READY_STATE_LABELS: Record<Exclude<NodeNotReadyState, 'NOT_READY'>, st
   REMOVING: 'Removing',
 }
 
-function notReadyStatus({ state, notReadySince }: NodeReadinessOfNode) {
-  if (state === 'READY' || state === 'NOT_READY') {
+function notReadyStatus({ state, notReadySince }: Extract<NodeReadinessOfNode, { isReady: false }>) {
+  if (state === 'NOT_READY') {
     return notReadySince === undefined ? 'Not ready' : `Not ready for ${timeAgo(new Date(notReadySince))}`
   }
   const label = NOT_READY_STATE_LABELS[state]
