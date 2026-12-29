@@ -358,6 +358,42 @@ describe('useReactQueryWsSubscription', () => {
     }
   })
 
+  it('should start the backoff over when the url params change and resetBackoffOnFirstMessage is set', async () => {
+    const { backoffDelays, restore } = skipReconnectDelays()
+    try {
+      const connections = trackConnections(server)
+      const { rerender, unmount } = renderHook(
+        ({ cluster }) =>
+          useReactQueryWsSubscription({
+            url: 'ws://localhost:1234',
+            urlSearchParams: { cluster },
+            shouldReconnect: true,
+            resetBackoffOnFirstMessage: true,
+          }),
+        { initialProps: { cluster: 'cluster-a' } }
+      )
+
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await waitFor(() => expect(connections).toHaveLength(attempt + 1))
+        act(() => connections[attempt].close({ code: 4001, reason: 'AgentNotFound', wasClean: true }))
+      }
+      await waitFor(() => expect(connections).toHaveLength(4))
+      expect(backoffDelays).toEqual([5000, 10000, 20000])
+
+      rerender({ cluster: 'cluster-b' })
+      await waitFor(() => expect(connections).toHaveLength(5))
+      expect(connections[4].url).toBe('ws://localhost:1234/?cluster=cluster-b')
+      act(() => connections[4].close({ code: 4001, reason: 'AgentNotFound', wasClean: true }))
+      await waitFor(() => expect(connections).toHaveLength(6))
+
+      // cluster-b's first retry waits 5s, not the 40s that cluster-a's retries had reached
+      expect(backoffDelays).toEqual([5000, 10000, 20000, 5000])
+      unmount()
+    } finally {
+      restore()
+    }
+  })
+
   it('should not call onClose when the component cleans up its own socket', async () => {
     const onClose = jest.fn()
     const { unmount } = renderHook(() => useReactQueryWsSubscription({ url: 'ws://localhost:1234', onClose }))

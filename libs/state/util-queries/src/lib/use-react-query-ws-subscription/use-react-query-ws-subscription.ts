@@ -99,6 +99,11 @@ export function useReactQueryWsSubscription({
       return
     }
 
+    // A socket opening no longer resets the backoff, so a new url must not inherit the previous one's
+    if (resetBackoffOnFirstMessage) {
+      backoffAttempt.current = 0
+    }
+
     let timeout: ReturnType<typeof setTimeout> | undefined
     const controller = new AbortController()
     let canReconnect = shouldReconnect
