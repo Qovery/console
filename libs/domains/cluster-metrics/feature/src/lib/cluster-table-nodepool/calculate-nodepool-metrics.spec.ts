@@ -204,7 +204,9 @@ describe('calculateNodePoolMetrics', () => {
       memoryTotalRaw: 2,
       nodesCount: 2,
       nodesWarningCount: 1,
+      nodesReadyCount: 2,
       nodesNotReadyCount: 0,
+      nodesBeingRemovedCount: 0,
     })
   })
 
@@ -226,7 +228,9 @@ describe('calculateNodePoolMetrics', () => {
       memoryTotalRaw: 0,
       nodesCount: 0,
       nodesWarningCount: 0,
+      nodesReadyCount: 0,
       nodesNotReadyCount: 0,
+      nodesBeingRemovedCount: 0,
     })
   })
 
@@ -288,7 +292,9 @@ describe('calculateNodePoolMetrics', () => {
       memoryTotalRaw: 2,
       nodesCount: 1,
       nodesWarningCount: 0,
+      nodesReadyCount: 0,
       nodesNotReadyCount: 1,
+      nodesBeingRemovedCount: 0,
     })
   })
 
@@ -310,7 +316,9 @@ describe('calculateNodePoolMetrics', () => {
       memoryTotalRaw: 2,
       nodesCount: 1,
       nodesWarningCount: 0,
+      nodesReadyCount: 0,
       nodesNotReadyCount: 1,
+      nodesBeingRemovedCount: 0,
     })
   })
 
@@ -346,7 +354,28 @@ describe('calculateNodePoolMetrics', () => {
       memoryTotalRaw: 2,
       nodesCount: 2,
       nodesWarningCount: 1,
+      nodesReadyCount: 2,
       nodesNotReadyCount: 0,
+      nodesBeingRemovedCount: 0,
+    })
+  })
+
+  it('should count a ready node being removed apart, neither ready nor not ready', () => {
+    const [readyNode] = mockNodes
+    const removedNode = {
+      ...readyNode,
+      name: 'node-removed',
+      taints: [{ key: 'karpenter.sh/disrupted', value: '', effect: 'NoSchedule' }],
+    }
+    const nodes = [readyNode, removedNode]
+
+    const result = calculateNodePoolMetrics(mockNodePool, nodes, {}, readinessOf(nodes))
+
+    expect(result).toMatchObject({
+      nodesCount: 2,
+      nodesReadyCount: 1,
+      nodesNotReadyCount: 0,
+      nodesBeingRemovedCount: 1,
     })
   })
 })
@@ -471,7 +500,9 @@ describe('calculateUntrackedNodesMetrics', () => {
       memoryTotalRaw: null,
       nodesCount: 2,
       nodesWarningCount: 0,
+      nodesReadyCount: 2,
       nodesNotReadyCount: 0,
+      nodesBeingRemovedCount: 0,
     })
   })
 
@@ -493,7 +524,9 @@ describe('calculateUntrackedNodesMetrics', () => {
       memoryTotalRaw: null,
       nodesCount: 0,
       nodesWarningCount: 0,
+      nodesReadyCount: 0,
       nodesNotReadyCount: 0,
+      nodesBeingRemovedCount: 0,
     })
   })
 
@@ -592,7 +625,9 @@ describe('calculateUntrackedNodesMetrics', () => {
       memoryTotalRaw: null,
       nodesCount: 1,
       nodesWarningCount: 0,
+      nodesReadyCount: 0,
       nodesNotReadyCount: 1,
+      nodesBeingRemovedCount: 0,
     })
   })
 })

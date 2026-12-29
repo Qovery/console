@@ -341,6 +341,35 @@ describe('ClusterTableNodepool', () => {
       expect(isMarkedNotReady('node-e')).toBe(true)
     })
 
+    it('counts a ready node being removed apart from the ready ones, outside the bar', async () => {
+      ;(useClusterMetrics as jest.Mock).mockReturnValue({
+        data: {
+          node_pools: [{ ...defaultPool, name: 'default' }],
+          nodes: [
+            nodeIn('node-a', 'default'),
+            {
+              ...nodeIn('node-removed', 'default'),
+              taints: [{ key: 'karpenter.sh/disrupted', value: '', effect: 'NoSchedule' }],
+            },
+          ],
+        },
+      })
+      const { userEvent } = renderWithProviders(
+        <ClusterTableNodepool organizationId="org-123" clusterId="cluster-456" />
+      )
+
+      expect(row(/Default nodepool/)).toHaveTextContent('2 nodes')
+      expect(row(/Default nodepool/)).not.toHaveTextContent('not ready')
+      const readyCell = row(/Default nodepool/).querySelector('[style*="--positive-9"]') as HTMLElement
+      expect(readyCell).toHaveStyle({ width: '100%' })
+
+      await userEvent.hover(readyCell)
+      const tooltip = await screen.findByRole('tooltip')
+      expect(tooltip).toHaveTextContent('Ready node1')
+      expect(tooltip).toHaveTextContent('Being removed1')
+      expect(tooltip).not.toHaveTextContent('Ready nodes2')
+    })
+
     it('takes the nodes that are not ready from the node summary when it is present', async () => {
       ;(useClusterRunningStatus as jest.Mock).mockReturnValue({
         data: {

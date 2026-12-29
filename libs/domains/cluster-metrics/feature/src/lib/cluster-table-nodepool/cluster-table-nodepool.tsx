@@ -15,7 +15,11 @@ import { calculatePercentage, pluralize, upperCaseFirstLetter } from '@qovery/sh
 import { ClusterTableNode } from '../cluster-table-node/cluster-table-node'
 import { useClusterNodeReadiness } from '../hooks/use-cluster-node-readiness/use-cluster-node-readiness'
 import { type NodeReadiness } from '../utils/node-readiness'
-import { calculateNodePoolMetrics, calculateUntrackedNodesMetrics } from './calculate-nodepool-metrics'
+import {
+  type NodePoolMetrics,
+  calculateNodePoolMetrics,
+  calculateUntrackedNodesMetrics,
+} from './calculate-nodepool-metrics'
 
 export interface ClusterTableNodepoolProps {
   organizationId: string
@@ -31,10 +35,7 @@ interface SystemNodepoolProps {
   readiness: NodeReadiness | undefined
 }
 
-interface NodesReadinessProps {
-  nodesCount: number
-  nodesNotReadyCount: number
-}
+type NodesReadinessProps = Pick<NodePoolMetrics, 'nodesReadyCount' | 'nodesNotReadyCount' | 'nodesBeingRemovedCount'>
 
 function NodesNotReadyCount({ nodesNotReadyCount }: Pick<NodesReadinessProps, 'nodesNotReadyCount'>) {
   if (nodesNotReadyCount === 0) return null
@@ -47,8 +48,9 @@ function NodesNotReadyCount({ nodesNotReadyCount }: Pick<NodesReadinessProps, 'n
   )
 }
 
-function NodesReadinessBar({ nodesCount, nodesNotReadyCount }: NodesReadinessProps) {
-  const nodesReadyCount = nodesCount - nodesNotReadyCount
+function NodesReadinessBar({ nodesReadyCount, nodesNotReadyCount, nodesBeingRemovedCount }: NodesReadinessProps) {
+  // Ready nodes being removed are left out of the bar, as the node card leaves them out of its total
+  const nodesTotal = nodesReadyCount + nodesNotReadyCount
 
   return (
     <Tooltip
@@ -68,16 +70,23 @@ function NodesReadinessBar({ nodesCount, nodesNotReadyCount }: NodesReadinessPro
               <span className="ml-auto block font-semibold">{nodesNotReadyCount}</span>
             </div>
           )}
+          {nodesBeingRemovedCount > 0 && (
+            <div className="flex w-full items-center gap-1.5">
+              <Icon iconName="circle-minus" iconStyle="regular" className="text-neutralInvert-subtle" />
+              <span>Being removed</span>
+              <span className="ml-auto block font-semibold">{nodesBeingRemovedCount}</span>
+            </div>
+          )}
         </div>
       }
       classNameContent="w-[157px] px-2.5 py-1.5"
     >
       <ProgressBar.Root>
         {nodesReadyCount > 0 && (
-          <ProgressBar.Cell value={calculatePercentage(nodesReadyCount, nodesCount)} color="var(--positive-9)" />
+          <ProgressBar.Cell value={calculatePercentage(nodesReadyCount, nodesTotal)} color="var(--positive-9)" />
         )}
         {nodesNotReadyCount > 0 && (
-          <ProgressBar.Cell value={calculatePercentage(nodesNotReadyCount, nodesCount)} color="var(--warning-9)" />
+          <ProgressBar.Cell value={calculatePercentage(nodesNotReadyCount, nodesTotal)} color="var(--warning-9)" />
         )}
       </ProgressBar.Root>
     </Tooltip>
@@ -184,8 +193,9 @@ function SystemNodepool({ organizationId, clusterId, untrackedNodes, nodeWarning
               <NodesNotReadyCount nodesNotReadyCount={untrackedMetrics.nodesNotReadyCount} />
             </span>
             <NodesReadinessBar
-              nodesCount={untrackedMetrics.nodesCount}
+              nodesReadyCount={untrackedMetrics.nodesReadyCount}
               nodesNotReadyCount={untrackedMetrics.nodesNotReadyCount}
+              nodesBeingRemovedCount={untrackedMetrics.nodesBeingRemovedCount}
             />
           </div>
         </Accordion.Trigger>
@@ -509,8 +519,9 @@ export function ClusterTableNodepool({ organizationId, clusterId, nodepool }: Cl
                       <NodesNotReadyCount nodesNotReadyCount={metrics.nodesNotReadyCount} />
                     </span>
                     <NodesReadinessBar
-                      nodesCount={metrics.nodesCount}
+                      nodesReadyCount={metrics.nodesReadyCount}
                       nodesNotReadyCount={metrics.nodesNotReadyCount}
+                      nodesBeingRemovedCount={metrics.nodesBeingRemovedCount}
                     />
                   </div>
                 </Accordion.Trigger>
