@@ -9,8 +9,6 @@ COPY package.json .
 COPY yarn.lock .
 COPY .yarn .yarn
 COPY .yarnrc.yml .yarnrc.yml
-RUN --mount=type=secret,id=BILLING_NPM_READ_TOKEN,required=true \
-    BILLING_NPM_READ_TOKEN="$(cat /run/secrets/BILLING_NPM_READ_TOKEN)" yarn install --immutable --mode=skip-build
 RUN yarn install --immutable
 
 # Copy app files

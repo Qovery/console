@@ -36,6 +36,13 @@ describe('normalizeAdvancedSettingValue', () => {
     expect(normalizeAdvancedSettingValue('503', null, '503')).toBe('503')
   })
 
+  it.each(['503', 'null', 30, undefined])(
+    'should unset the setting on null when the default is null and %p is saved',
+    (saved) => {
+      expect(normalizeAdvancedSettingValue('null', null, saved)).toBeNull()
+    }
+  )
+
   it('should follow the saved number when the default is null', () => {
     expect(normalizeAdvancedSettingValue('45', null, 30)).toBe(45)
   })

@@ -20,6 +20,7 @@ import { useDocumentTitle } from '@qovery/shared/util-hooks'
 import { useDeployEnvironment } from '../hooks/use-deploy-environment/use-deploy-environment'
 import { useEnvironmentServices } from '../hooks/use-environment-services/use-environment-services'
 import { useEnvironment } from '../hooks/use-environment/use-environment'
+import { useNetworkIsolationDeploymentEnd } from '../hooks/use-network-isolation-deployment-end/use-network-isolation-deployment-end'
 import { useNetworkIsolationStatus } from '../hooks/use-network-isolation-status/use-network-isolation-status'
 import { type NetworkIsolationClusterSupport, NetworkIsolationForm } from './network-isolation-form'
 import { NETWORK_ISOLATION_SUPPORTED_CLUSTERS } from './network-isolation-form-values'
@@ -36,15 +37,17 @@ function UnavailableCallout({ children }: PropsWithChildren) {
   )
 }
 
-function NetworkIsolationStatus({ environment }: { environment: Environment }) {
+function NetworkIsolationStatus({
+  environment,
+  isDeploymentRunning,
+  isRefreshingAfterDeployment,
+}: {
+  environment: Environment
+  isDeploymentRunning: boolean
+  isRefreshingAfterDeployment: boolean
+}) {
   const { organizationId = '', projectId = '', environmentId = '' } = useParams({ strict: false })
-  const {
-    data: status,
-    isLoading,
-    isError,
-    isDeploymentRunning,
-    isRefreshingAfterDeployment,
-  } = useNetworkIsolationStatus({ environmentId })
+  const { data: status, isLoading, isError } = useNetworkIsolationStatus({ environmentId })
   const { mutate: deployEnvironment, isLoading: isDeploying } = useDeployEnvironment({
     organizationId,
     projectId,
@@ -175,6 +178,7 @@ function SettingsNetworkContent() {
   const { organizationId = '', environmentId = '' } = useParams({ strict: false })
   const { data: environment, isLoading: isEnvironmentLoading } = useEnvironment({ environmentId })
   const { data: clusters, isLoading: isClustersLoading } = useClusters({ organizationId })
+  const { isDeploymentRunning, isRefreshingAfterDeployment } = useNetworkIsolationDeploymentEnd({ environmentId })
 
   if (isEnvironmentLoading || isClustersLoading) {
     return (
@@ -202,7 +206,11 @@ function SettingsNetworkContent() {
     <>
       <BlockContent title="Isolation status">
         <div role="status">
-          <NetworkIsolationStatus environment={environment} />
+          <NetworkIsolationStatus
+            environment={environment}
+            isDeploymentRunning={isDeploymentRunning}
+            isRefreshingAfterDeployment={isRefreshingAfterDeployment}
+          />
         </div>
       </BlockContent>
       <EditableIsolation environment={environment} clusterSupport={toClusterSupport(cluster)} />

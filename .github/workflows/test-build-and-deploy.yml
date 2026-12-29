@@ -38,10 +38,8 @@ on:
         required: false
       cloudfront-distribution-id:
         required: false
-      nx-cloud-access-token:
-        required: true
-      npm-registry-read-token:
-        required: true
+      NX_CLOUD_TRUSTED_TOKEN:
+        required: false
       codecov-token:
         required: true
       e2e-auth-token:
@@ -53,12 +51,6 @@ on:
       slack-webhook-url:
         required: false
 
-      # Qovery secrets
-      organization-id:
-        required: true
-      api-token:
-        required: true
-
 # Define a concurrency group at the branch level for the current workflows..
 # Trigerred workflow will be queued and cancel the previous ones.
 concurrency:
@@ -69,9 +61,15 @@ jobs:
   nx-main:
     name: Nx Cloud - Main Job
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    # Only protected branch pushes can use the nx-cloud environment. Releases run on tags.
+    environment:
+      name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/staging' && 'nx-cloud' || 'nx-local' }}
+      deployment: false
     env:
-      NX_CLOUD_ACCESS_TOKEN: ${{ secrets.nx-cloud-access-token }}
-      NX_CLOUD_CONTINUOUS_ASSIGNMENT: true
+      NX_NO_CLOUD: true
+      USE_NX_AGENTS: ${{ github.event_name == 'push' && github.ref == 'refs/heads/staging' && secrets.NX_CLOUD_TRUSTED_TOKEN != '' }}
       NX_PUBLIC_GIT_SHA: ${{ inputs.application-commit-id }}
       NX_PUBLIC_GTM: ${{ vars.NX_PUBLIC_GTM }}
       NX_PUBLIC_OAUTH_AUDIENCE: ${{ vars.NX_PUBLIC_OAUTH_AUDIENCE }}
@@ -92,6 +90,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v7.1.0
@@ -100,11 +99,6 @@ jobs:
 
       - name: Enable Corepack
         run: corepack enable
-
-      - name: Fetch dependencies
-        env:
-          BILLING_NPM_READ_TOKEN: ${{ secrets.npm-registry-read-token }}
-        run: yarn install --immutable --mode=skip-build
 
       - name: Install dependencies
         run: yarn install --immutable
@@ -131,48 +125,58 @@ jobs:
           echo "NX_BASE=$base_sha" >> "$GITHUB_ENV"
           echo "NX_HEAD=$HEAD_SHA" >> "$GITHUB_ENV"
 
+      - name: Check formatting
+        run: yarn nx format:check
+
       - name: Start Nx Agents
         id: start-agents
+        if: env.USE_NX_AGENTS == 'true'
+        continue-on-error: true
         env:
-          BILLING_NPM_READ_TOKEN: ${{ secrets.npm-registry-read-token }}
+          NX_NO_CLOUD: false
+          NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_TRUSTED_TOKEN }}
+          NX_CLOUD_CONTINUOUS_ASSIGNMENT: true
         run: |
           yarn nx start-ci-run \
             --distribute-on="3 console-ci" \
             --require-explicit-completion \
             --stop-agents-on-failure=true \
-            --with-env-vars="NX_PUBLIC_GIT_SHA,NX_PUBLIC_GTM,NX_PUBLIC_OAUTH_AUDIENCE,NX_PUBLIC_OAUTH_DOMAIN,NX_PUBLIC_OAUTH_KEY,NX_PUBLIC_POSTHOG,NX_PUBLIC_POSTHOG_APIHOST,NX_PUBLIC_QOVERY_API,NX_PUBLIC_QOVERY_WS,NX_PUBLIC_INSTATUS_APP_ID,NX_PUBLIC_MINTLIFY_API_KEY,NX_PUBLIC_CARGO_API_TOKEN,NX_PUBLIC_PYLON_APP_ID,NX_PUBLIC_DEVOPS_COPILOT_API_BASE_URL,NX_PUBLIC_SLACK_BOT_API_URL,NX_PUBLIC_PRICING_API_URL,BILLING_NPM_READ_TOKEN"
+            --with-env-vars="NX_PUBLIC_GIT_SHA,NX_PUBLIC_GTM,NX_PUBLIC_OAUTH_AUDIENCE,NX_PUBLIC_OAUTH_DOMAIN,NX_PUBLIC_OAUTH_KEY,NX_PUBLIC_POSTHOG,NX_PUBLIC_POSTHOG_APIHOST,NX_PUBLIC_QOVERY_API,NX_PUBLIC_QOVERY_WS,NX_PUBLIC_INSTATUS_APP_ID,NX_PUBLIC_MINTLIFY_API_KEY,NX_PUBLIC_PYLON_APP_ID,NX_PUBLIC_DEVOPS_COPILOT_API_BASE_URL,NX_PUBLIC_SLACK_BOT_API_URL,NX_PUBLIC_PRICING_API_URL"
 
-      - name: Check formatting
-        run: yarn nx-cloud record -- yarn nx format:check
-
-      - name: Run distributed checks and build
+      - name: Lint and test
         shell: bash
+        env:
+          NX_NO_CLOUD: ${{ steps.start-agents.outcome != 'success' }}
+          NX_CLOUD_DISTRIBUTED_EXECUTION: ${{ steps.start-agents.outcome == 'success' }}
+          NX_CLOUD_ACCESS_TOKEN: ${{ steps.start-agents.outcome == 'success' && secrets.NX_CLOUD_TRUSTED_TOKEN || '' }}
+          NX_CLOUD_CONTINUOUS_ASSIGNMENT: ${{ steps.start-agents.outcome == 'success' }}
         run: |
-          if [ "${{ inputs.flow }}" = "pull-request" ]; then
-            build_configuration="development"
-          else
-            build_configuration="production"
-          fi
-
           yarn nx affected --target=lint --parallel=3
 
-          # Run every project (unchanged ones are Nx Cloud cache hits) so each Codecov upload
-          # covers the whole repo and PR vs. base comparisons are meaningful.
+          # Keep full coverage for Codecov. On one runner, each parallel project gets one Jest worker.
           yarn nx run-many \
             --target=test \
             --parallel=3 \
             --configuration=${{ inputs.configuration }} \
             --ci \
             --coverage \
-            --maxWorkers=2 \
+            --maxWorkers=${{ steps.start-agents.outcome == 'success' && 2 || 1 }} \
             --forceExit
 
-          yarn nx run console:build \
-            --parallel=3 \
-            --configuration="$build_configuration"
+      - name: Complete Nx Cloud CI run
+        if: always() && steps.start-agents.outcome == 'success'
+        env:
+          NX_NO_CLOUD: false
+          NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_TRUSTED_TOKEN }}
+        run: yarn nx-cloud complete-ci-run
+
+      - name: Build Console without Nx Cloud
+        env:
+          NX_CLOUD_DISTRIBUTED_EXECUTION: false
+          BUILD_CONFIGURATION: ${{ inputs.flow == 'pull-request' && 'development' || 'production' }}
+        run: yarn nx run console:build --parallel=3 --configuration="$BUILD_CONFIGURATION" --skip-nx-cache
 
       - name: Upload build and coverage artifacts
-        if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
           name: dist-and-coverage-artifacts
@@ -184,10 +188,6 @@ jobs:
             !coverage/**/*.html
             !coverage/**/*.png
           if-no-files-found: warn
-
-      - name: Complete Nx Cloud CI run
-        if: always() && steps.start-agents.outcome == 'success'
-        run: yarn nx-cloud complete-ci-run
 
   codecoverage:
     runs-on: ubuntu-latest
@@ -250,10 +250,6 @@ jobs:
           node-version-file: '.nvmrc'
       - name: Enable Corepack
         run: corepack enable
-      - name: Fetch dependencies
-        env:
-          BILLING_NPM_READ_TOKEN: ${{ secrets.npm-registry-read-token }}
-        run: yarn install --immutable --mode=skip-build
       - name: Install dependencies
         run: yarn install --immutable
       - name: Install Playwright browser
@@ -261,12 +257,11 @@ jobs:
       - name: Run staging smoke test
         env:
           E2E_BASE_URL: https://console-staging.qovery.com
-          # E2E_AUTH_TOKEN is a long-lived JWT scoped to the staging test organization.
-          # This smoke test intentionally skips Auth0/social login and only checks key Console pages.
           E2E_AUTH_TOKEN: ${{ secrets.e2e-auth-token }}
           E2E_PROJECT_ID: ${{ secrets.e2e-project-id }}
           E2E_ENVIRONMENT_ID: ${{ secrets.e2e-environment-id }}
-        run: yarn e2e:staging
+        # Keep authenticated browser requests out of uploaded traces.
+        run: yarn playwright test --config apps/console-e2e/playwright.config.ts --trace off
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@v7.0.2

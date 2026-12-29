@@ -164,7 +164,8 @@ describe('CreateCloneEnvironmentModal', () => {
   describe('network isolation hints', () => {
     const CREATE_HINT =
       "Network isolation starts with this cluster's default. You can change it later in the environment's Network settings."
-    const CLONE_HINT = 'The clone keeps network isolation on, copied from the source environment.'
+    const CLONE_HINT =
+      'The clone keeps network isolation on and its allowed traffic sources, copied from the source environment.'
     const UNSUPPORTED_WARNING =
       "Network isolation doesn't work on this cluster: the clone keeps the setting, but it won't be isolated."
 

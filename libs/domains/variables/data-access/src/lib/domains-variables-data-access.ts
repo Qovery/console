@@ -15,13 +15,19 @@ const variableMainCallsApi = new VariableMainCallsApi()
 
 export type VariableScope = keyof typeof APIVariableScopeEnum
 
+export async function listVariables(
+  parentId: string,
+  scope: VariableScope,
+  isSecret?: boolean
+): Promise<VariableResponse[] | undefined> {
+  const response = await variableMainCallsApi.listVariables(parentId, scope, isSecret)
+  return response.data.results
+}
+
 export const variables = createQueryKeys('variables', {
   list: ({ parentId, scope, isSecret }: { parentId: string; scope: VariableScope; isSecret?: boolean }) => ({
     queryKey: [parentId, scope, isSecret],
-    async queryFn(): Promise<VariableResponse[] | undefined> {
-      const response = await variableMainCallsApi.listVariables(parentId, scope, isSecret)
-      return response.data.results
-    },
+    queryFn: () => listVariables(parentId, scope, isSecret),
   }),
 })
 

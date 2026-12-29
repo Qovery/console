@@ -40,6 +40,7 @@ function ServiceNewContent() {
           projectId={projectId}
           environmentId={environmentId}
           cloudProvider={cloudProvider}
+          environmentMode={environment?.mode}
           availableTemplates={availableTemplates}
         />
       </div>

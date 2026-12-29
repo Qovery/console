@@ -135,7 +135,7 @@
       }
     }
   },
-  "nxCloudAccessToken": "MzQ5ZWRiNjctYmE2NS00MmYyLTliZDktOWU5MWQ0MGYxNzY4fHJlYWQ=",
+  "nxCloudId": "635932a66ecea758758f0563",
   "useInferencePlugins": false,
   "defaultBase": "staging",
   "plugins": [

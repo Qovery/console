@@ -1,9 +1,15 @@
 import { type Environment } from 'qovery-typescript-axios'
 import {
+  EMPTY_SOURCES_DRAFT,
   type NetworkIsolationFormValues,
+  addAllowedTrafficSource,
+  buildAllowedTrafficSourcesPayload,
   buildNetworkIsolationEditPayload,
+  hasNetworkIsolationEditChanges,
   isDuplicateOpenPort,
+  isSourcesDraftDirty,
   isValidPort,
+  removeAllowedTrafficSource,
   toNetworkIsolationFormValues,
 } from './network-isolation-form-values'
 
@@ -16,6 +22,7 @@ const port = (service_id: string, value: string, protocol: 'TCP' | 'UDP' = 'TCP'
 const values = (isolated: boolean, openPorts = [port('service-1', '8443')]): NetworkIsolationFormValues => ({
   isolated,
   openPorts,
+  sources: EMPTY_SOURCES_DRAFT,
 })
 
 describe('buildNetworkIsolationEditPayload', () => {
@@ -75,7 +82,11 @@ describe('buildNetworkIsolationEditPayload', () => {
 
 describe('toNetworkIsolationFormValues', () => {
   it('reads a missing flag and list as off and empty', () => {
-    expect(toNetworkIsolationFormValues({ id: 'env-1' } as Environment)).toEqual({ isolated: false, openPorts: [] })
+    expect(toNetworkIsolationFormValues({ id: 'env-1' } as Environment)).toEqual({
+      isolated: false,
+      openPorts: [],
+      sources: { added: [], removed: [] },
+    })
   })
 })
 
@@ -94,5 +105,75 @@ describe('isDuplicateOpenPort', () => {
 
   it('does not flag the same port with another protocol', () => {
     expect(isDuplicateOpenPort(openPorts, 2)).toBe(false)
+  })
+})
+
+describe('hasNetworkIsolationEditChanges', () => {
+  it('needs an environment edit only for the toggle or the open ports of an isolated draft', () => {
+    expect(hasNetworkIsolationEditChanges(values(true), values(true))).toBe(false)
+    expect(hasNetworkIsolationEditChanges(values(false), values(true))).toBe(true)
+    expect(hasNetworkIsolationEditChanges(values(true), values(true, []))).toBe(true)
+    expect(hasNetworkIsolationEditChanges(values(false), values(false, []))).toBe(false)
+  })
+})
+
+describe('allowed traffic sources draft', () => {
+  const kept = { kind: 'ENVIRONMENT' as const, id: 'env-2' }
+  const hiddenKept = { kind: 'PROJECT' as const, id: 'proj-hidden' }
+  const added = { kind: 'PROJECT' as const, id: 'proj-2' }
+
+  it("keeps an entry the caller can't view, since only the person's removes leave the list", () => {
+    const draft = removeAllowedTrafficSource(EMPTY_SOURCES_DRAFT, kept, [kept])
+
+    expect(buildAllowedTrafficSourcesPayload({ current: [hiddenKept, kept], draft })).toEqual({
+      sources: [hiddenKept],
+    })
+  })
+
+  it('applies the adds and removes on the fresh list, not on the one loaded with the page', () => {
+    const savedMeanwhile = { kind: 'ENVIRONMENT' as const, id: 'env-3' }
+    const draft = addAllowedTrafficSource(removeAllowedTrafficSource(EMPTY_SOURCES_DRAFT, kept, [kept]), added, [kept])
+
+    expect(buildAllowedTrafficSourcesPayload({ current: [kept, savedMeanwhile], draft })).toEqual({
+      sources: [savedMeanwhile, added],
+    })
+  })
+
+  it('sends each entry once, since the API counts its limit before it removes duplicates', () => {
+    const draft = addAllowedTrafficSource(EMPTY_SOURCES_DRAFT, added, [kept])
+
+    expect(buildAllowedTrafficSourcesPayload({ current: [kept, added], draft })).toEqual({ sources: [kept, added] })
+  })
+
+  it('adds again an entry picked after its removal, once a refetch dropped it from the list', () => {
+    const removed = removeAllowedTrafficSource(EMPTY_SOURCES_DRAFT, kept, [kept])
+    const draft = addAllowedTrafficSource(removed, kept, [])
+
+    expect(draft).toEqual({ added: [kept], removed: [] })
+    expect(buildAllowedTrafficSourcesPayload({ current: [], draft })).toEqual({ sources: [kept] })
+  })
+
+  it('sends only kind and id, whatever the fresh read holds', () => {
+    const current = [{ ...kept, name: 'api', visible: true, state: 'APPLIED' }]
+
+    expect(buildAllowedTrafficSourcesPayload({ current, draft: EMPTY_SOURCES_DRAFT })).toEqual({ sources: [kept] })
+  })
+
+  it('brings back a saved entry picked again after its removal, and drops an unsaved add on removal', () => {
+    const removed = removeAllowedTrafficSource(EMPTY_SOURCES_DRAFT, kept, [kept])
+    expect(addAllowedTrafficSource(removed, kept, [kept])).toEqual(EMPTY_SOURCES_DRAFT)
+
+    const withAdd = addAllowedTrafficSource(EMPTY_SOURCES_DRAFT, added, [kept])
+    expect(isSourcesDraftDirty(withAdd)).toBe(true)
+    expect(removeAllowedTrafficSource(withAdd, added, [kept])).toEqual(EMPTY_SOURCES_DRAFT)
+    expect(isSourcesDraftDirty(EMPTY_SOURCES_DRAFT)).toBe(false)
+  })
+
+  it('removes, in one go, an added entry that a refetch brought into the list', () => {
+    const withAdd = addAllowedTrafficSource(EMPTY_SOURCES_DRAFT, added, [kept])
+    const draft = removeAllowedTrafficSource(withAdd, added, [kept, added])
+
+    expect(draft).toEqual({ added: [], removed: [added] })
+    expect(buildAllowedTrafficSourcesPayload({ current: [kept, added], draft })).toEqual({ sources: [kept] })
   })
 })

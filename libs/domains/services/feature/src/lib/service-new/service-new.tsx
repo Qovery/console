@@ -16,8 +16,10 @@ import {
   getBlueprintDisplayName,
   getBlueprintPrimaryCategory,
   isBlueprintCompatibleWithCluster,
+  isStaticFrontendBlueprint,
 } from '../blueprint-utils/blueprint-utils'
 import { useBlueprintCatalog } from '../hooks/use-blueprint-catalog/use-blueprint-catalog'
+import { FrontendFrameworksIcon } from '../service-creation-flow/static-frontend/frontend-frameworks-icon/frontend-frameworks-icon'
 import { BlueprintCard, type BlueprintLock } from './blueprint-card/blueprint-card'
 import { BlueprintMissingModal } from './blueprint-missing-modal/blueprint-missing-modal'
 import { BaseServiceCard, Card, CardService, SectionByTag, type ServiceBlock } from './service-card/service-card'
@@ -30,6 +32,7 @@ export interface ServiceNewProps {
   environmentId: string
   /** From environment.cloud_provider.provider (may be string from API) */
   cloudProvider?: CloudProviderEnum | string
+  environmentMode?: string
   availableTemplates?: LifecycleTemplateListResponseResultsInner[]
 }
 
@@ -121,8 +124,11 @@ function BlueprintSection({
     `${blueprint.name} ${getBlueprintDisplayName(blueprint)} ${blueprint.description} ${blueprint.categories?.join(' ')}`
       .toLowerCase()
       .includes(blueprintSearchInput.toLowerCase())
-  const compatibleBlueprints = blueprints.filter((blueprint) =>
-    isBlueprintCompatibleWithCluster(blueprint.provider, cloudProvider)
+  const compatibleBlueprints = blueprints.filter(
+    (blueprint) =>
+      // Hidden even without the static-frontend flag: the generic form cannot supply its Git Build.
+      !isStaticFrontendBlueprint(blueprint.provider, blueprint.serviceFamily) &&
+      isBlueprintCompatibleWithCluster(blueprint.provider, cloudProvider)
   )
   const filteredBlueprints = compatibleBlueprints.filter(filterBlueprint)
   const categorizedBlueprints = Array.from(
@@ -218,17 +224,29 @@ export function ServiceNew({
   projectId,
   environmentId,
   cloudProvider,
+  environmentMode,
   availableTemplates = [],
 }: ServiceNewProps) {
   const isServiceCatalogEnabled = Boolean(useFeatureFlagEnabled('service-catalog'))
+  const isStaticFrontendEnabled =
+    Boolean(useFeatureFlagEnabled('static-frontend')) &&
+    cloudProvider === 'AWS' &&
+    Boolean(environmentMode && environmentMode !== 'PRODUCTION')
   const { showChat } = useSupportChat()
   // Blueprints and Terraform can be outside the plan (pricing-api decides): the list stays browsable.
   const paywall = useBillingPaywall(
     organizationId,
-    { actions: isServiceCatalogEnabled ? ['blueprint.create', 'terraform.create'] : ['terraform.create'] },
+    {
+      actions:
+        isServiceCatalogEnabled || isStaticFrontendEnabled
+          ? ['blueprint.create', 'terraform.create']
+          : ['terraform.create'],
+    },
     { onContactSales: showChat, variant: 'page' }
   )
   const { open: openPaywall } = paywall
+  const blueprintGate = paywall.gate('blueprint.create')
+  const blueprintLockedGate = blueprintGate && paywall.locked('blueprint.create') ? blueprintGate : undefined
   const terraformGate = paywall.gate('terraform.create')
   const terraformLockedGate = terraformGate && paywall.locked('terraform.create') ? terraformGate : undefined
 
@@ -241,6 +259,20 @@ export function ServiceNew({
         link: getServicesPath(organizationId, projectId, environmentId, getCreateFlowPath('application')),
         cloud_provider: cloudProvider,
       },
+      ...(isStaticFrontendEnabled
+        ? [
+            {
+              title: 'Frontend',
+              description: 'Deploy a static site from Git to S3 and CloudFront in your AWS account.',
+              icon: <FrontendFrameworksIcon />,
+              ...(blueprintLockedGate
+                ? { lock: { gate: blueprintLockedGate, open: () => openPaywall('blueprint.create') } }
+                : { link: getServicesPath(organizationId, projectId, environmentId, getCreateFlowPath('frontend')) }),
+              cloud_provider: cloudProvider,
+              badge: 'NEW',
+            },
+          ]
+        : []),
       {
         title: 'Job',
         description:
@@ -269,23 +301,30 @@ export function ServiceNew({
         badge: 'NEW',
       },
     ],
-    [cloudProvider, environmentId, openPaywall, terraformLockedGate, organizationId, projectId]
+    [
+      blueprintLockedGate,
+      cloudProvider,
+      environmentId,
+      isStaticFrontendEnabled,
+      openPaywall,
+      terraformLockedGate,
+      organizationId,
+      projectId,
+    ]
   )
 
   const [blueprintSearchInput, setBlueprintSearchInput] = useState('')
   const [selectedBlueprint, setSelectedBlueprint] = useState<BlueprintItem | null>(null)
   const [isBlueprintDetailsOpen, setIsBlueprintDetailsOpen] = useState(false)
-  const blueprintGate = paywall.gate('blueprint.create')
-  const blueprintLock: BlueprintLock | undefined =
-    blueprintGate && paywall.locked('blueprint.create')
-      ? {
-          gate: blueprintGate,
-          open: () => {
-            setIsBlueprintDetailsOpen(false)
-            paywall.open('blueprint.create')
-          },
-        }
-      : undefined
+  const blueprintLock: BlueprintLock | undefined = blueprintLockedGate
+    ? {
+        gate: blueprintLockedGate,
+        open: () => {
+          setIsBlueprintDetailsOpen(false)
+          paywall.open('blueprint.create')
+        },
+      }
+    : undefined
 
   const openBlueprintDetails = (blueprint: BlueprintItem) => {
     if (blueprintLock) return blueprintLock.open()

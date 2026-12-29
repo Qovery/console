@@ -1,10 +1,11 @@
-import { Outlet, createFileRoute, useLocation, useNavigate } from '@tanstack/react-router'
+import { Navigate, Outlet, createFileRoute, useLocation, useNavigate } from '@tanstack/react-router'
 import { useCallback, useEffect } from 'react'
 import {
   BlueprintCreationFlow,
   BlueprintPaywall,
   BlueprintQueryBoundary,
   blueprintCreationSteps,
+  isStaticFrontendBlueprint,
   useBlueprintCatalog,
 } from '@qovery/domains/services/feature'
 import { serviceCreateParamsSchema } from '@qovery/shared/router'
@@ -28,6 +29,16 @@ function RouteComponent() {
       params: { organizationId, projectId, environmentId },
     })
   }, [environmentId, navigate, organizationId, projectId])
+
+  if (isStaticFrontendBlueprint(provider, serviceFamily)) {
+    return (
+      <Navigate
+        to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/create/frontend"
+        params={{ organizationId, projectId, environmentId }}
+        replace
+      />
+    )
+  }
 
   return (
     <BlueprintQueryBoundary

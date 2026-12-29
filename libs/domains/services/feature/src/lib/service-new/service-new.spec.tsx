@@ -264,6 +264,50 @@ describe('ServiceNew', () => {
     expect(screen.queryByRole('heading', { name: 'More template' })).not.toBeInTheDocument()
   })
 
+  it.each([
+    ['AWS', 'DEVELOPMENT', true, true],
+    ['AWS', 'PRODUCTION', true, false],
+    ['GCP', 'DEVELOPMENT', true, false],
+    ['AWS', 'DEVELOPMENT', false, false],
+  ] as const)(
+    'uses only the dedicated Frontend flow on %s in %s with flag %s',
+    (cloudProvider, environmentMode, enabled, visible) => {
+      mockUseFeatureFlagEnabled.mockImplementation(
+        (flag: string) => flag === 'service-catalog' || (flag === 'static-frontend' && enabled)
+      )
+      mockUseBlueprintCatalog.mockReturnValue({
+        data: {
+          blueprints: [
+            ...blueprints,
+            {
+              ...blueprints[0],
+              provider: 'AWS',
+              name: 'aws-static-frontend',
+              displayName: 'Static frontend (S3 + CloudFront)',
+              serviceFamily: 'static-frontend',
+              kind: 'StackBlueprint',
+            },
+          ],
+        },
+      })
+      renderWithProviders(
+        <ServiceNew
+          organizationId="org-1"
+          projectId="project-1"
+          environmentId="env-1"
+          cloudProvider={cloudProvider}
+          environmentMode={environmentMode}
+        />
+      )
+      expect(screen.queryByText('Static frontend (S3 + CloudFront)')).not.toBeInTheDocument()
+      expect(screen.queryAllByText('AWS S3 Bucket')).toHaveLength(cloudProvider === 'AWS' ? 1 : 0)
+      const links = screen.queryAllByRole('link', { name: /Frontend/ })
+      expect(links.map((link) => link.getAttribute('href'))).toEqual(
+        visible ? ['/organization/org-1/project/project-1/environment/env-1/service/create/frontend'] : []
+      )
+    }
+  )
+
   it('should render blueprint cards from the catalog', async () => {
     mockUseFeatureFlagEnabled.mockImplementation((flag: string) => flag === 'service-catalog')
     mockUseBlueprintCatalog.mockReturnValue({ data: { blueprints } })

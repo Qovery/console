@@ -5,6 +5,7 @@ import { type Environment } from 'qovery-typescript-axios'
 import { useState } from 'react'
 import { Controller, FormProvider, useFieldArray, useForm, useFormContext } from 'react-hook-form'
 import { match } from 'ts-pattern'
+import { readAllowedTrafficSources } from '@qovery/domains/environments/data-access'
 import { type AnyService, isArgoCd } from '@qovery/domains/services/data-access'
 import { ServiceAvatar } from '@qovery/domains/services/feature'
 import {
@@ -17,18 +18,38 @@ import {
   InputTextSmall,
   InputToggle,
   STICKY_FORM_ACTIONS_CLASS_NAME,
+  toast,
   toastError,
   useModalConfirmation,
 } from '@qovery/shared/ui'
 import { twMerge } from '@qovery/shared/util-js'
 import { queries } from '@qovery/state/util-queries'
+import { useAllowedTrafficSources } from '../hooks/use-allowed-traffic-sources/use-allowed-traffic-sources'
+import { useEditAllowedTrafficSources } from '../hooks/use-edit-allowed-traffic-sources/use-edit-allowed-traffic-sources'
 import { useEditEnvironment } from '../hooks/use-edit-environment/use-edit-environment'
 import {
+  SOURCES_SAVE_UNCONFIRMED_DESCRIPTION,
+  SOURCES_SAVE_UNCONFIRMED_TITLE,
+  UNSAVED_LISTS_DISCARDED,
+  getKeptListsLine,
+} from './allowed-traffic-sources-copy'
+import {
+  AllowedTrafficSourcesEditor,
+  type AllowedTrafficSourcesRefusal,
+  toAllowedTrafficSourcesRefusal,
+} from './allowed-traffic-sources-editor'
+import {
+  type AllowedTrafficSourcesDraft,
+  EMPTY_SOURCES_DRAFT,
   MAX_OPEN_PORTS,
   NETWORK_ISOLATION_SUPPORTED_CLUSTERS,
   type NetworkIsolationFormValues,
+  areSameOpenPorts,
+  buildAllowedTrafficSourcesPayload,
   buildNetworkIsolationEditPayload,
+  hasNetworkIsolationEditChanges,
   isDuplicateOpenPort,
+  isSourcesDraftDirty,
   isTurningIsolationOff,
   isValidPort,
   toNetworkIsolationFormValues,
@@ -312,8 +333,17 @@ export function NetworkIsolationForm({
   const queryClient = useQueryClient()
   const { openModalConfirmation } = useModalConfirmation()
   const { mutateAsync: editEnvironment } = useEditEnvironment()
+  const { mutateAsync: editAllowedTrafficSources } = useEditAllowedTrafficSources()
+  const {
+    data: allowedTrafficSources,
+    isLoading: isSourcesLoading,
+    isError: isSourcesReadFailed,
+  } = useAllowedTrafficSources({ environmentId })
   const [loaded, setLoaded] = useState(() => toNetworkIsolationFormValues(environment))
   const [isSaving, setIsSaving] = useState(false)
+  const [sourcesRefusal, setSourcesRefusal] = useState<AllowedTrafficSourcesRefusal>()
+  // Only a save tells whether the caller may edit the list: once refused, it stays read-only on this page.
+  const [isSourcesReadOnly, setIsSourcesReadOnly] = useState(false)
   const methods = useForm<NetworkIsolationFormValues>({ mode: 'onChange', defaultValues: loaded })
   const isolated = methods.watch('isolated')
 
@@ -338,10 +368,56 @@ export function NetworkIsolationForm({
     }))
     .otherwise(() => undefined)
   const isEditingLocked = isSaving || isServicesRefreshFailed
+  const keptListsLine = getKeptListsLine({
+    openPorts: loaded.openPorts.length,
+    sources: allowedTrafficSources?.sources.length ?? 0,
+  })
 
+  const saveSources = async (sources: AllowedTrafficSourcesDraft) => {
+    let current
+    try {
+      current = await readAllowedTrafficSources({ environmentId })
+    } catch (error) {
+      toastError(error as Error, "Couldn't read the allowed traffic sources", 'Your changes were not saved. Try again.')
+      throw error
+    }
+    try {
+      await editAllowedTrafficSources({
+        environmentId,
+        payload: buildAllowedTrafficSourcesPayload({ current: current.sources, draft: sources }),
+      })
+    } catch (error) {
+      const refusal = toAllowedTrafficSourcesRefusal(error)
+      if (refusal) {
+        setSourcesRefusal(refusal)
+        if (refusal.kind === 'FORBIDDEN') setIsSourcesReadOnly(true)
+      } else {
+        // A 5xx, a timeout or a lost answer can follow a save that went through: read the list again, keep the draft.
+        toastError(error as Error, SOURCES_SAVE_UNCONFIRMED_TITLE, SOURCES_SAVE_UNCONFIRMED_DESCRIPTION)
+        queryClient.invalidateQueries({
+          queryKey: queries.environments.allowedTrafficSources({ environmentId }).queryKey,
+        })
+      }
+      throw error
+    }
+    // The rows now show the saved list: a failed environment edit after this retries only that edit.
+    methods.setValue('sources', EMPTY_SOURCES_DRAFT)
+  }
+
+  // The list goes first: a refused list stops the save, so isolation never goes on without the sources picked.
   const save = async (draft: NetworkIsolationFormValues) => {
     setIsSaving(true)
+    // The Manager sentence stays with the read-only lock it explains; any other refusal is about the last save.
+    setSourcesRefusal((refusal) => (refusal?.kind === 'FORBIDDEN' ? refusal : undefined))
     try {
+      const isSourcesChanged = draft.isolated && isSourcesDraftDirty(draft.sources)
+      if (isSourcesChanged) {
+        await saveSources(draft.sources)
+        if (!hasNetworkIsolationEditChanges(loaded, draft)) {
+          toast('success', 'Allowed traffic sources saved')
+          return
+        }
+      }
       let current: Environment
       try {
         current = await queryClient.fetchQuery({
@@ -349,7 +425,13 @@ export function NetworkIsolationForm({
           staleTime: 0,
         })
       } catch (error) {
-        toastError(error as Error, "Couldn't read the environment", 'Your changes were not saved. Try again.')
+        toastError(
+          error as Error,
+          "Couldn't read the environment",
+          isSourcesChanged
+            ? "The allowed traffic sources were saved, but the isolation changes weren't. Try again."
+            : 'Your changes were not saved. Try again.'
+        )
         throw error
       }
       const updated = await editEnvironment({
@@ -364,6 +446,9 @@ export function NetworkIsolationForm({
     }
   }
 
+  const hasUnsavedListChanges = (draft: NetworkIsolationFormValues) =>
+    !areSameOpenPorts(draft.openPorts, loaded.openPorts) || isSourcesDraftDirty(draft.sources)
+
   const onSubmit = methods.handleSubmit(async (draft) => {
     if (isTurningIsolationOff(loaded, draft)) {
       openModalConfirmation({
@@ -371,7 +456,8 @@ export function NetworkIsolationForm({
         description: (
           <>
             From the next deploy or restart, services in other environments can open connections to this environment
-            again. The open ports list is kept but unused. To confirm, type "turn off".
+            again. The open ports and allowed traffic sources lists are kept but unused.
+            {hasUnsavedListChanges(draft) && ` ${UNSAVED_LISTS_DISCARDED}`} To confirm, type "turn off".
           </>
         ),
         confirmationMethod: 'action',
@@ -432,16 +518,26 @@ export function NetworkIsolationForm({
                   <Callout.Text id={TURN_ON_BLOCKED_REASON_ID}>{turnOnBlockedReason.text}</Callout.Text>
                 </Callout.Root>
               )}
-              {!isolated && loaded.openPorts.length > 0 && (
-                <p className="text-neutral">
-                  {loaded.openPorts.length} open port(s) are kept and apply again when isolation is turned on.
-                </p>
-              )}
+              {!isolated && keptListsLine && <p className="text-neutral">{keptListsLine}</p>}
             </div>
           </BlockContent>
           {isolated && (
             <BlockContent title="Open ports">
               <OpenPortsEditor services={services} isLocked={isEditingLocked} />
+            </BlockContent>
+          )}
+          {isolated && (
+            <BlockContent title="Allowed traffic sources">
+              <AllowedTrafficSourcesEditor
+                environmentId={environmentId}
+                ownProjectId={environment.project?.id}
+                list={allowedTrafficSources}
+                isListLoading={isSourcesLoading}
+                isListRefreshFailed={isSourcesReadFailed && Boolean(allowedTrafficSources)}
+                refusal={sourcesRefusal}
+                isReadOnly={isSourcesReadOnly}
+                isLocked={isEditingLocked}
+              />
             </BlockContent>
           )}
         </fieldset>

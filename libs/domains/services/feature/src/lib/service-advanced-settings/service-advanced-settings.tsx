@@ -48,6 +48,7 @@ interface Entry {
   name: string
   defaultValue: string
   value: string
+  isRequired: boolean
 }
 
 type AdvancedSettingsData =
@@ -121,7 +122,12 @@ export function AdvancedSettings({
     for (const [k1, v1] of Object.entries(advancedSettings)) {
       for (const [k2, v2] of Object.entries(defaultAdvancedSettings)) {
         if (k1 === k2) {
-          entries.push({ name: k1, defaultValue: formatValue(v2), value: formatValue(v1) })
+          entries.push({
+            name: k1,
+            defaultValue: formatValue(v2),
+            value: formatValue(v1),
+            isRequired: v2 !== null && formatValue(v2) !== '',
+          })
         }
       }
     }
@@ -194,14 +200,14 @@ export function AdvancedSettings({
       columnHelper.accessor('value', {
         header: 'Value',
         cell(info) {
-          const { name, defaultValue } = info.row.original
+          const { name, isRequired } = info.row.original
           return (
             <div className="px-1">
               <Controller
                 name={name}
                 control={control}
                 rules={{
-                  required: defaultValue === null || defaultValue === '' ? false : 'Please enter a value.',
+                  required: isRequired ? 'Please enter a value.' : false,
                 }}
                 render={({ field, fieldState: { error } }) => (
                   <div className="flex gap-3">

@@ -9,6 +9,7 @@ import {
   type DeploymentStageWithServicesStatuses,
   type DockerfileCheckRequest,
   EnvironmentActionsApi,
+  type EnvironmentAllowedTrafficSourcesRequest,
   EnvironmentApi,
   EnvironmentDeploymentHistoryApi,
   EnvironmentDeploymentRuleApi,
@@ -16,6 +17,7 @@ import {
   type EnvironmentEditRequest,
   EnvironmentExportApi,
   EnvironmentMainCallsApi,
+  EnvironmentNetworkApi,
   type EnvironmentStatus,
   EnvironmentsApi,
   LifecycleTemplateMainCallsApi,
@@ -26,6 +28,7 @@ import { type RunningState } from '@qovery/shared/enums'
 const environmentsApi = new EnvironmentsApi()
 const environmentApi = new EnvironmentApi()
 const environmentMainCallsApi = new EnvironmentMainCallsApi()
+const environmentNetworkApi = new EnvironmentNetworkApi()
 const environmentDeploymentsApi = new EnvironmentDeploymentHistoryApi()
 const environmentActionApi = new EnvironmentActionsApi()
 const environmentExportApi = new EnvironmentExportApi()
@@ -34,6 +37,12 @@ const databasesApi = new DatabasesApi()
 const deploymentStageMainCallApi = new DeploymentStageMainCallsApi()
 const lifecycleTemplateMainCallsApi = new LifecycleTemplateMainCallsApi()
 const deploymentQueueActionsApi = new DeploymentQueueActionsApi()
+
+/** A read outside the query cache, which would join a read already in flight that may predate the call. */
+export async function readAllowedTrafficSources({ environmentId }: { environmentId: string }) {
+  const result = await environmentNetworkApi.getEnvironmentAllowedTrafficSources(environmentId)
+  return result.data
+}
 
 export type EnvironmentRunningStatusScope = 'environment' | 'project'
 
@@ -96,6 +105,17 @@ export const environments = createQueryKeys('environments', {
     queryKey: [environmentId],
     async queryFn() {
       const result = await environmentMainCallsApi.getEnvironmentNetworkIsolationStatus(environmentId)
+      return result.data
+    },
+  }),
+  allowedTrafficSources: ({ environmentId }: { environmentId: string }) => ({
+    queryKey: [environmentId],
+    queryFn: () => readAllowedTrafficSources({ environmentId }),
+  }),
+  allowedTrafficSourceCandidates: ({ environmentId }: { environmentId: string }) => ({
+    queryKey: [environmentId],
+    async queryFn() {
+      const result = await environmentNetworkApi.listEnvironmentAllowedTrafficSourceCandidates(environmentId)
       return result.data
     },
   }),
@@ -193,6 +213,16 @@ export const mutations = {
   },
   async editEnvironment({ environmentId, payload }: { environmentId: string; payload: EnvironmentEditRequest }) {
     const result = await environmentMainCallsApi.editEnvironment(environmentId, payload)
+    return result.data
+  },
+  async editAllowedTrafficSources({
+    environmentId,
+    payload,
+  }: {
+    environmentId: string
+    payload: EnvironmentAllowedTrafficSourcesRequest
+  }) {
+    const result = await environmentNetworkApi.editEnvironmentAllowedTrafficSources(environmentId, payload)
     return result.data
   },
   async cloneEnvironment({ environmentId, payload }: { environmentId: string; payload: CloneEnvironmentRequest }) {
