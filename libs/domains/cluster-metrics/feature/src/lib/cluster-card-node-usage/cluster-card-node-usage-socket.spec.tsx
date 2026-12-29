@@ -143,6 +143,19 @@ describe('ClusterCardNodeUsage with the cluster sockets', () => {
     unmount()
   })
 
+  it('shows Unknown at once, in the card and in place of the node table, when the agent is not found before any frame', async () => {
+    const { unmount } = renderWithProviders(<ClusterPage />)
+    await waitFor(() => expect(metricsConnections).toHaveLength(1))
+    expect(screen.getByText('Loading node table')).toBeInTheDocument()
+
+    act(() => metricsConnections[0].close(AGENT_NOT_FOUND))
+
+    expect(await screen.findByText('Unknown')).toBeInTheDocument()
+    expect(screen.getByText(NODE_STATUS_UNKNOWN)).toBeInTheDocument()
+    expect(screen.queryByText('Loading node table')).not.toBeInTheDocument()
+    unmount()
+  })
+
   it('stays Unknown while the metrics socket opens and is closed again, and counts come back only with a metrics frame', async () => {
     const { backoffDelays, restore } = skipReconnectDelays()
     try {

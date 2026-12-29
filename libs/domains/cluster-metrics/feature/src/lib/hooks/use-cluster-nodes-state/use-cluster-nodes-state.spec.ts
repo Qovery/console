@@ -51,6 +51,13 @@ describe('useClusterNodesState', () => {
     expect(result.current).toEqual({ state: 'unknown', lastFrameAt: undefined })
   })
 
+  it('is unknown at once when the agent is not found before any frame', () => {
+    mockSocket({ data: 'NotFound', isLive: false })
+    const { result } = renderHook(() => useClusterNodesState(props))
+
+    expect(result.current.state).toBe('unknown')
+  })
+
   it('is unknown at once with the time of the last frame after a drop or when coming back, even with cached metrics', () => {
     mockSocket({ data: metrics, isLive: false, lastFrameAt })
     const { result } = renderHook(() => useClusterNodesState(props))

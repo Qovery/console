@@ -18,7 +18,7 @@ export function useClusterNodesState({ organizationId, clusterId }: UseClusterNo
 
   // Nodes are live only from a frame of the current connection, never from cached metrics
   const hasLiveMetrics = isLive && typeof metrics === 'object' && metrics !== null
-  const isWaitingForFirstFrame = !isLive && lastFrameAt === undefined
+  const isWaitingForFirstFrame = !isLive && lastFrameAt === undefined && typeof metrics !== 'string'
   const clusterKey = `${organizationId}/${clusterId}`
   const [timedOutClusterKey, setTimedOutClusterKey] = useState<string>()
 

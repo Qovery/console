@@ -144,6 +144,14 @@ describe('ClusterCardNodeUsage', () => {
       expect(screen.getByText(`Last update ${formatHoursMinutes(lastFrameAt)} (12 minutes ago)`)).toBeInTheDocument()
     })
 
+    it('should show Unknown at once, without waiting 3 seconds, when the agent is not found before any frame', () => {
+      setupMocks('AWS', 'EC2', null, 'NotFound', {}, { isLive: false })
+      renderWithProviders(<ClusterCardNodeUsage organizationId={mockOrganizationId} clusterId={mockClusterId} />)
+
+      expect(screen.getByText('Unknown')).toBeInTheDocument()
+      expect(screen.queryByText(/Last update/)).not.toBeInTheDocument()
+    })
+
     it('should show Unknown when the socket is live again but the cached metrics say NotFound', () => {
       setupMocks('AWS', 'EC2', null, 'NotFound', {}, LIVE)
       renderWithProviders(<ClusterCardNodeUsage organizationId={mockOrganizationId} clusterId={mockClusterId} />)
