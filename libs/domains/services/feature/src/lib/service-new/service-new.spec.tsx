@@ -224,18 +224,16 @@ describe('ServiceNew', () => {
     expect(screen.queryByRole('button', { name: 'Request agent template' })).not.toBeInTheDocument()
   })
 
-  it('should show base service descriptions in info tooltips', async () => {
-    const { userEvent } = renderWithProviders(
+  it('should show what each base service is for on its card', () => {
+    renderWithProviders(
       <ServiceNew organizationId="org-1" projectId="project-1" environmentId="env-1" availableTemplates={[]} />
     )
+    const base = within(screen.getByRole('heading', { name: 'Base services' }).closest('section') as HTMLElement)
 
-    await userEvent.hover(screen.getByRole('img', { name: 'Job details' }))
-
-    expect(
-      await screen.findAllByText(
-        'Execute any type of script from Git or a Container Registry: on a schedule, on environment changes, or on queue or metric activity.'
-      )
-    ).not.toHaveLength(0)
+    expect(base.getByRole('link', { name: /Application.*API, web app, worker/ })).toBeInTheDocument()
+    expect(base.getByRole('link', { name: /Job.*Cron or event script/ })).toBeInTheDocument()
+    expect(base.getByRole('link', { name: /Helm.*Any Helm chart/ })).toBeInTheDocument()
+    expect(base.getByRole('link', { name: /Terraform.*Your Terraform code/ })).toBeInTheDocument()
   })
 
   it('should render legacy template sections when the service catalog is disabled', () => {
@@ -798,6 +796,30 @@ describe('ServiceNew', () => {
         ).toBeInTheDocument()
       }
       expect(screen.queryByRole('button', { name: 'Not now' })).not.toBeInTheDocument()
+    })
+
+    it('opens the paywall from the Frontend card instead of linking to its creation flow', async () => {
+      mockUseFeatureFlagEnabled.mockImplementation(
+        (flag: string) => flag === 'service-catalog' || flag === 'static-frontend'
+      )
+      const { userEvent } = renderWithProviders(
+        <ServiceNew
+          organizationId="org-1"
+          projectId="project-1"
+          environmentId="env-1"
+          cloudProvider="AWS"
+          environmentMode="DEVELOPMENT"
+          availableTemplates={[]}
+        />
+      )
+      const base = within(screen.getByRole('heading', { name: 'Base services' }).closest('section') as HTMLElement)
+      const frontend = await base.findByRole('button', { name: /Frontend.*Try it free/ })
+
+      expect(base.queryByRole('link', { name: /Frontend/ })).not.toBeInTheDocument()
+
+      await userEvent.click(frontend)
+
+      expect(await screen.findByRole('button', { name: 'Start a 14-day trial' })).toBeInTheDocument()
     })
   })
 

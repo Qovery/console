@@ -1,4 +1,5 @@
 import { useParams } from '@tanstack/react-router'
+import clsx from 'clsx'
 import { useFeatureFlagEnabled } from 'posthog-js/react'
 import {
   type BlueprintItem,
@@ -254,7 +255,7 @@ export function ServiceNew({
     () => [
       {
         title: 'Application',
-        description: 'Deploy a long running service running from Git or a Container Registry.',
+        description: 'API, web app, worker',
         icon: <Icon name="APPLICATION" width={32} height={32} />,
         link: getServicesPath(organizationId, projectId, environmentId, getCreateFlowPath('application')),
         cloud_provider: cloudProvider,
@@ -263,7 +264,7 @@ export function ServiceNew({
         ? [
             {
               title: 'Frontend',
-              description: 'Deploy a static site from Git to S3 and CloudFront in your AWS account.',
+              description: 'Static site on a CDN',
               icon: <FrontendFrameworksIcon />,
               ...(blueprintLockedGate
                 ? { lock: { gate: blueprintLockedGate, open: () => openPaywall('blueprint.create') } }
@@ -275,22 +276,21 @@ export function ServiceNew({
         : []),
       {
         title: 'Job',
-        description:
-          'Execute any type of script from Git or a Container Registry: on a schedule, on environment changes, or on queue or metric activity.',
+        description: 'Cron or event script',
         icon: <Icon name="LIFECYCLE_JOB" width={32} height={32} />,
         link: getServicesPath(organizationId, projectId, environmentId, getCreateFlowPath('job')),
         cloud_provider: cloudProvider,
       },
       {
         title: 'Helm',
-        description: 'Deploy a Helm Chart on your Kubernetes cluster.',
+        description: 'Any Helm chart',
         icon: <Icon name="HELM" width={32} height={32} />,
         link: getServicesPath(organizationId, projectId, environmentId, getCreateFlowPath('helm')),
         cloud_provider: cloudProvider,
       },
       {
         title: 'Terraform',
-        description: 'Deploy external cloud resources directly from your Terraform configuration.',
+        description: 'Your Terraform code',
         icon: <Icon name="TERRAFORM" width={32} height={32} />,
         ...(terraformLockedGate
           ? {
@@ -341,11 +341,16 @@ export function ServiceNew({
         <Section className="gap-4">
           <div className="flex flex-col gap-1">
             <Heading>Base services</Heading>
-            <p className="text-sm leading-5 text-neutral-subtle">
-              Services without pre-configuration. These are the basic blocks to deploy any technical stack.
-            </p>
+            <p className="text-sm leading-5 text-neutral-subtle">Start from your own code, chart or configuration.</p>
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
+          <div
+            className={clsx(
+              'grid grid-cols-1 gap-3 sm:grid-cols-2',
+              serviceEmpty.length > 4 ? 'md:grid-cols-3' : 'lg:grid-cols-4',
+              // The paywall label is longer than a description: locked cards need the full page width to sit in one row.
+              serviceEmpty.length > 4 && (serviceEmpty.some(({ lock }) => lock) ? 'xl:grid-cols-5' : 'lg:grid-cols-5')
+            )}
+          >
             {serviceEmpty.map((service) => (
               <BaseServiceCard key={service.title} {...service} />
             ))}

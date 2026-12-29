@@ -4,7 +4,7 @@ import { type Gate } from 'qovery-pricing-typescript-axios'
 import { type CloudProviderEnum, type LifecycleTemplateListResponseResultsInner } from 'qovery-typescript-axios'
 import { type ReactElement, cloneElement, useState } from 'react'
 import { PaywallLock } from '@qovery/shared/billing/feature'
-import { Badge, Button, Heading, Icon, Link, Section, Tooltip } from '@qovery/shared/ui'
+import { Badge, Button, Heading, Icon, Link, Section } from '@qovery/shared/ui'
 import { twMerge } from '@qovery/shared/util-js'
 import { ServiceIcons } from '../../service-icon/service-icon'
 import { getServicesPath, servicePathSuffix } from '../service-new-utils/service-new-utils'
@@ -21,81 +21,37 @@ export type ServiceBlock = {
   icon: ReactElement
   cloud_provider?: CloudProviderEnum | string
   link?: string
-  search?: Record<string, string>
   onClick?: () => void
   lock?: { gate: Gate; open: () => void }
   badge?: string
-  showDescription?: boolean
 }
 
-function resizeIcon(icon: ReactElement, size: 20 | 32) {
-  const iconWithClassName = icon as ReactElement<{ className?: string; height?: number; width?: number }>
-  const className = twMerge(iconWithClassName.props.className, size === 20 ? 'h-5 w-5 shrink-0' : 'h-8 w-8 shrink-0')
-
-  // Agent use-case icons use a span wrapper, which is sized by classes rather than width/height attributes.
-  return icon.type === 'span'
-    ? cloneElement(iconWithClassName, { className })
-    : cloneElement(iconWithClassName, { width: size, height: size, className })
-}
-
-export function BaseServiceCard({
-  title,
-  description,
-  icon,
-  link,
-  search,
-  onClick: onClickProp,
-  lock,
-  showDescription,
-}: ServiceBlock) {
+export function BaseServiceCard({ title, description, icon, link, onClick: onClickProp, lock }: ServiceBlock) {
   const onClick = lock?.open ?? onClickProp
-  const trailing = lock ? (
-    <PaywallLock gate={lock.gate} className="shrink-0" />
-  ) : (
-    <Icon iconName="chevron-right" className="shrink-0 text-sm text-neutral-subtle" />
-  )
-  const className = clsx(
-    'flex w-full rounded-lg border border-neutral bg-surface-neutral p-4 text-left transition [box-shadow:0px_0px_4px_0px_rgba(0,0,0,0.01),0px_2px_3px_0px_rgba(0,0,0,0.02)] hover:bg-surface-neutral-subtle',
-    showDescription ? 'min-h-40 flex-col items-start justify-between gap-4' : 'h-14 items-center justify-between gap-3'
-  )
-  const compactContent = (
+  const className =
+    'flex h-full w-full items-center justify-start gap-3 rounded-lg border border-neutral bg-surface-neutral px-4 py-3 text-left transition-colors [box-shadow:0px_0px_4px_0px_rgba(0,0,0,0.01),0px_2px_3px_0px_rgba(0,0,0,0.02)] hover:border-neutral-component hover:bg-surface-neutral-subtle focus-visible:outline-2'
+  const content = (
     <>
-      <span className="flex min-w-0 items-center gap-1.5">
-        {resizeIcon(icon, 20)}
-        <span className="min-w-0">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-sm font-medium leading-5 text-neutral">{title}</span>
-            {title === 'Job' && (
-              <Tooltip content={description}>
-                <span role="img" aria-label={`${title} details`} className="inline-flex shrink-0">
-                  <Icon iconName="circle-info" iconStyle="regular" className="text-sm text-neutral-subtle" />
-                </span>
-              </Tooltip>
-            )}
-          </span>
-        </span>
-      </span>
-      {trailing}
-    </>
-  )
-  const detailedContent = (
-    <>
-      <span className="flex w-full items-start justify-between gap-3">
-        {resizeIcon(icon, 32)}
-        {trailing}
-      </span>
-      <span className="flex w-full min-w-0 flex-col gap-1">
-        <span className="text-sm font-medium leading-5 text-neutral">{title}</span>
-        <span className="line-clamp-3 text-xs font-normal leading-5 text-neutral-subtle">{description}</span>
+      {cloneElement(icon as ReactElement<{ className?: string; height?: number; width?: number }>, {
+        width: 32,
+        height: 32,
+        className: 'h-8 w-8 shrink-0',
+      })}
+      <span className="flex min-w-0 flex-col items-start gap-0.5">
+        <span className="text-sm font-medium text-neutral">{title}</span>
+        {lock ? (
+          <PaywallLock gate={lock.gate} className="whitespace-nowrap" />
+        ) : (
+          <span className="text-pretty text-xs font-normal leading-[18px] text-neutral-subtle">{description}</span>
+        )}
       </span>
     </>
   )
-  const content = showDescription ? detailedContent : compactContent
 
   if (link) {
     return (
       // @ts-expect-error-next-line TODO new-nav : Route strings need to be updated using the next typed routes
-      <Link to={link} search={search} onClick={onClick} className={className}>
+      <Link to={link} onClick={onClick} className={className}>
         {content}
       </Link>
     )
