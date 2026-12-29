@@ -28,6 +28,18 @@ describe('createClusterSocketStateStore', () => {
     expect(store.getState(clusterKey)).toEqual({ isLive: true, lastFrameAt: Date.now() })
   })
 
+  it('moves the time of the last frame to each later frame', () => {
+    const store = createClusterSocketStateStore()
+    const connection = store.connect(clusterKey)
+    connection.receiveFrame()
+    const firstFrameAt = Date.now()
+
+    jest.advanceTimersByTime(30_000)
+    connection.receiveFrame()
+
+    expect(store.getState(clusterKey)).toEqual({ isLive: true, lastFrameAt: firstFrameAt + 30_000 })
+  })
+
   it('keeps the time of the last frame once the connection drops', () => {
     const store = createClusterSocketStateStore()
     const connection = store.connect(clusterKey)
