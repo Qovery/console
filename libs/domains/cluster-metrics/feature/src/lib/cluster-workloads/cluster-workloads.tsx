@@ -2,7 +2,7 @@ import { useQueries } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { type EnvironmentModeEnum, type ServiceLightResponse } from 'qovery-typescript-axios'
 import { Fragment, type KeyboardEvent, useMemo, useState } from 'react'
-import { useServicesCluster } from '@qovery/domains/clusters/feature'
+import { useClusterMetrics, useServicesCluster } from '@qovery/domains/clusters/feature'
 import { ServiceAvatar } from '@qovery/domains/services/feature'
 import {
   EnvironmentMode,
@@ -23,7 +23,6 @@ import {
   twMerge,
 } from '@qovery/shared/util-js'
 import { queries } from '@qovery/state/util-queries'
-import { useClusterMetrics } from '../hooks/use-cluster-metrics/use-cluster-metrics'
 import { ReservedTooltipContent } from '../metric-progress-bar/metric-progress-bar'
 import {
   type ClusterWorkloads as ClusterWorkloadsData,
