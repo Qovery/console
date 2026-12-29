@@ -217,12 +217,13 @@ function createTableDataHead(
 function getOrganizationAuditLogsSearch({
   eventType,
   targetType,
+  subTargetType,
   triggeredBy,
   origin,
   fromTimestamp,
   toTimestamp,
 }: AuditLogsParams): AuditLogsParams {
-  return { eventType, targetType, triggeredBy, origin, fromTimestamp, toTimestamp }
+  return { eventType, targetType, subTargetType, triggeredBy, origin, fromTimestamp, toTimestamp }
 }
 
 function AuditLogsHead({
@@ -406,6 +407,18 @@ export function AuditLogs({
           columnsWidth={columnsWidth}
         >
           <div>
+            {!isLoading && isError && Boolean(events?.length) && (
+              <div
+                className="flex h-14 items-center justify-center gap-3 border-b border-neutral text-sm text-neutral-subtle"
+                data-testid="error-banner"
+              >
+                <Icon iconName="circle-exclamation" className="text-negative" />
+                Couldn't load the audit logs
+                <Button type="button" variant="outline" color="neutral" size="sm" onClick={() => onRetry()}>
+                  Try again
+                </Button>
+              </div>
+            )}
             {isLoading ? (
               placeholderEvents?.map((event) => (
                 <RowEventFeature
@@ -419,7 +432,7 @@ export function AuditLogs({
                   hideTargetColumns={hideTargetColumns}
                 />
               ))
-            ) : isError ? (
+            ) : isError && !events?.length ? (
               <div className="flex h-[30vh] items-center justify-center px-5 py-4 text-center">
                 <div className="flex flex-col items-center">
                   <Icon iconName="circle-exclamation" className="text-negative" />

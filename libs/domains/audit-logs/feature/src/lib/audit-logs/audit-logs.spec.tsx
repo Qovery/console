@@ -5,6 +5,7 @@ import {
   OrganizationEventApi,
   OrganizationEventOrigin,
   type OrganizationEventResponse,
+  OrganizationEventSubTargetType,
   OrganizationEventTargetType,
   OrganizationEventType,
   PlanEnum,
@@ -35,6 +36,7 @@ jest.mock('@tanstack/react-router', () => {
   const { createElement, forwardRef } = jest.requireActual('react')
   return {
     ...actual,
+    useParams: () => ({ organizationId: 'test-org-id' }),
     Link: forwardRef(
       ({ children, to, params, search, ...rest }: { children?: unknown; [key: string]: unknown }, ref: unknown) => {
         mockRouterLink({ to, params, search })
@@ -609,6 +611,22 @@ describe('AuditLogs empty and error states', () => {
     expect(screen.getByTestId('empty-result')).toHaveTextContent(/^No events match these filters$/)
   })
 
+  it('should keep the events already loaded when a refresh fails, with a way to try again', async () => {
+    const onRetry = jest.fn()
+    // An organization event: its row needs no project route.
+    const cachedEvent = { ...eventsFactoryMock(1)[0], target_type: OrganizationEventTargetType.ORGANIZATION }
+    const { userEvent } = renderAuditLogs({ isError: true, onRetry, events: [cachedEvent] })
+
+    expect(screen.getAllByTestId('row-event')).toHaveLength(1)
+    expect(screen.getByTestId('error-banner')).toHaveTextContent("Couldn't load the audit logs")
+    expect(screen.queryByTestId('error-result')).not.toBeInTheDocument()
+    expect(screen.queryByText(/No events/)).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+
   it('should show the failure, never an empty list, when the events cannot be loaded', async () => {
     const onRetry = jest.fn()
     const { userEvent } = renderAuditLogs({ isError: true, onRetry })
@@ -634,6 +652,7 @@ describe('AuditLogs page head', () => {
     pageSize: 10,
     eventType: OrganizationEventType.DEPLOYED,
     targetType: OrganizationEventTargetType.APPLICATION,
+    subTargetType: OrganizationEventSubTargetType.ADVANCED_SETTINGS,
     triggeredBy: 'jane@example.com',
     origin: OrganizationEventOrigin.CONSOLE,
     fromTimestamp: '1700000000',
@@ -688,6 +707,7 @@ describe('AuditLogs page head', () => {
       search: {
         eventType: OrganizationEventType.DEPLOYED,
         targetType: OrganizationEventTargetType.APPLICATION,
+        subTargetType: OrganizationEventSubTargetType.ADVANCED_SETTINGS,
         triggeredBy: 'jane@example.com',
         origin: OrganizationEventOrigin.CONSOLE,
         fromTimestamp: '1700000000',

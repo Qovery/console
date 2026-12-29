@@ -53,7 +53,7 @@ export function useQuickActions(): QuickAction[] {
         link: ENVIRONMENT_LOGS_URL(organizationId, projectId, environmentId) + SERVICE_LOGS_URL(serviceId),
       },
       // q-core writes no audit rows for ArgoCD apps: their service has no Audit Logs tab.
-      ...(serviceType === 'ARGOCD_APP'
+      ...(serviceType === undefined || serviceType === 'ARGOCD_APP'
         ? []
         : [
             {

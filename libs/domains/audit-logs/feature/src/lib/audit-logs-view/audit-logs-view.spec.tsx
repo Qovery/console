@@ -374,6 +374,21 @@ describe('AuditLogsView empty and error states', () => {
     expect(screen.getByTestId('empty-result')).toHaveTextContent(/^No events match these filters$/)
   })
 
+  it('should keep the events already loaded when a refresh fails', () => {
+    mockUseFetchEvents.mockReturnValue({
+      data: { events: eventsFactoryMock(2), links: {} },
+      isLoading: false,
+      isError: true,
+      refetch: jest.fn(),
+    })
+
+    renderWithProviders(<AuditLogsView scope={environmentScope} search={{ pageSize: 30 }} navigate={jest.fn()} />)
+
+    expect(screen.getAllByTestId('row-event')).toHaveLength(2)
+    expect(screen.getByTestId('error-banner')).toBeInTheDocument()
+    expect(screen.queryByTestId('error-result')).not.toBeInTheDocument()
+  })
+
   it('should show the failure and load the events again on request', async () => {
     const refetch = jest.fn()
     mockUseFetchEvents.mockReturnValue({ data: undefined, isLoading: false, isError: true, refetch })

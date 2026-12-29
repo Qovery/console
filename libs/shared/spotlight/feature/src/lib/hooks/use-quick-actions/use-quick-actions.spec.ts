@@ -57,8 +57,11 @@ describe('useQuickActions audit logs', () => {
     })
   })
 
-  it('should offer no audit logs on an ArgoCD app, which has no audit rows', () => {
-    mockServiceType = 'ARGOCD_APP'
+  it.each([
+    ['an ArgoCD app, which has no audit rows', 'ARGOCD_APP'],
+    ['a service whose type is not known yet', undefined],
+  ])('should offer no audit logs on %s', (_, type) => {
+    mockServiceType = type
     mockMatches = serviceMatches()
 
     const { result } = renderHook(() => useQuickActions())
