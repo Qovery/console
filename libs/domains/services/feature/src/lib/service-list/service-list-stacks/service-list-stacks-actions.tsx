@@ -43,6 +43,8 @@ export interface StackActionsProps {
 export function StackActions({ group, environment }: StackActionsProps) {
   const { stack } = group
   const deployment = stack.latest_deployment
+  // Only environment executions have pipeline logs. Member dispatches and queued requests use bare UUIDs.
+  const executionId = deployment?.execution_id
   const isBusy = deployment?.status === 'DEPLOYING'
   const isRedeploy = deployment?.status === 'RUNNING'
   const { mutate: deployStack } = useDeployStack({ environmentId: environment.id })
@@ -87,7 +89,7 @@ export function StackActions({ group, environment }: StackActionsProps) {
         </DropdownMenu.Content>
       </DropdownMenu.Root>
 
-      {deployment && (
+      {executionId?.startsWith(`${environment.id}-`) && (
         <Tooltip content="Logs">
           <Link
             as="button"
@@ -96,7 +98,7 @@ export function StackActions({ group, environment }: StackActionsProps) {
               organizationId: environment.organization.id,
               projectId: environment.project.id,
               environmentId: environment.id,
-              deploymentId: deployment.execution_id,
+              deploymentId: executionId,
             }}
             color="neutral"
             variant="outline"

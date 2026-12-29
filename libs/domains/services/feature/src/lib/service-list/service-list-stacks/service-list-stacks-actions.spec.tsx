@@ -53,7 +53,7 @@ const environment = {
 
 const deployment = (overrides: Partial<BlueprintStackListDeployment> = {}): BlueprintStackListDeployment => ({
   id: 'stack-deployment',
-  execution_id: 'stack-execution',
+  execution_id: 'env-42',
   status: 'RUNNING',
   phase: 'DEPLOYING_STAGES',
   failed_member: null,
@@ -150,12 +150,31 @@ describe('StackActions', () => {
     expect(screen.getByRole('menuitem', { name: 'Delete' })).not.toHaveAttribute('aria-disabled')
   })
 
-  it("opens the logs of the stack's latest deployment", () => {
-    renderStackActions(website())
+  it.each(['CREATING_MEMBERS', 'DEPLOYING_STAGES'] as const)(
+    'hides logs while %s only has a member or request ID',
+    (phase) => {
+      renderStackActions(
+        website({
+          latest_deployment: deployment({
+            status: 'DEPLOYING',
+            phase,
+            execution_id: '3718fa50-8eed-45bd-a95f-a5cf052959f9',
+            terminated_at: null,
+          }),
+        })
+      )
+
+      expect(screen.queryByRole('link', { name: 'Logs' })).not.toBeInTheDocument()
+    }
+  )
+
+  it.each(['DEPLOYING', 'RUNNING'] as const)('opens the environment logs when the stack is %s', (status) => {
+    const latestDeployment = status === 'DEPLOYING' ? deployment({ status, terminated_at: null }) : deployment()
+    renderStackActions(website({ latest_deployment: latestDeployment }))
 
     expect(screen.getByRole('link', { name: 'Logs' })).toHaveAttribute(
       'href',
-      '/organization/org/project/project/environment/env/deployment/stack-execution'
+      '/organization/org/project/project/environment/env/deployment/env-42'
     )
   })
 

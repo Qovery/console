@@ -472,7 +472,7 @@ const serviceListProps: ServiceListProps = {
 
 const stackDeployment = (overrides: Partial<BlueprintStackListDeployment> = {}): BlueprintStackListDeployment => ({
   id: 'stack-deployment',
-  execution_id: 'stack-execution',
+  execution_id: `${serviceListProps.environment.id}-42`,
   status: 'RUNNING',
   phase: 'DEPLOYING_STAGES',
   failed_member: null,
