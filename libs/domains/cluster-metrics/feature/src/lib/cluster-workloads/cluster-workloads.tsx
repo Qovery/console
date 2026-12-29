@@ -744,21 +744,28 @@ export function ClusterWorkloads({ organizationId, clusterId, nodepool, onNodepo
               ) : isNodepoolWithoutNodes ? (
                 <p className="text-sm text-neutral-subtle">No nodes are running in this nodepool</p>
               ) : (
-                <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 md:grid-cols-[auto_auto_minmax(0,1fr)] md:gap-y-3">
-                  {bars.map((bar) => (
-                    <AllocationBar
-                      key={bar.sortKey}
-                      label={bar.label}
-                      sortKey={bar.sortKey}
-                      segments={bar.segments}
-                      allocated={bar.allocated}
-                      total={bar.total}
-                      scope={selectedNodepool ? 'nodepool' : 'cluster'}
-                      highlightedId={highlightedId}
-                      onHighlight={setHoveredId}
-                      onSelect={selectRow}
-                    />
-                  ))}
+                <div className="flex flex-col gap-3">
+                  <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 md:grid-cols-[auto_auto_minmax(0,1fr)] md:gap-y-3">
+                    {bars.map((bar) => (
+                      <AllocationBar
+                        key={bar.sortKey}
+                        label={bar.label}
+                        sortKey={bar.sortKey}
+                        segments={bar.segments}
+                        allocated={bar.allocated}
+                        total={bar.total}
+                        scope={selectedNodepool ? 'nodepool' : 'cluster'}
+                        highlightedId={highlightedId}
+                        onHighlight={setHoveredId}
+                        onSelect={selectRow}
+                      />
+                    ))}
+                  </div>
+                  {selectedNodepool && (
+                    <p className="text-sm text-neutral-subtle">
+                      CPU and memory: pod requests on this nodepool, against the capacity of its current nodes.
+                    </p>
+                  )}
                 </div>
               )}
             </div>

@@ -290,6 +290,8 @@ describe('ClusterWorkloads', () => {
 
   describe('nodepool filter', () => {
     const nodepoolSelect = () => screen.getByRole('combobox', { name: 'Nodepool' })
+    const nodepoolUsageLine =
+      'CPU and memory: pod requests on this nodepool, against the capacity of its current nodes.'
 
     it('lists the nodepools of the cluster, the ones without nodes included', async () => {
       mockPage(karpenterCluster, nodes, ['team-a', 'qovery-default-public', 'stable'])
@@ -308,6 +310,7 @@ describe('ClusterWorkloads', () => {
       expect(screen.getByRole('group', { name: 'CPU: 540 mCPU allocated out of 20 vCPU' })).toBeInTheDocument()
       expect(screen.getByRole('group', { name: 'Memory: 890 MiB allocated out of 40 GiB' })).toBeInTheDocument()
       expect(screen.getByRole('img', { name: 'Cluster system: 210 MiB, 0.5% of cluster' })).toBeInTheDocument()
+      expect(screen.queryByText(nodepoolUsageLine)).not.toBeInTheDocument()
 
       await userEvent.selectOptions(nodepoolSelect(), 'stable')
 
@@ -316,11 +319,13 @@ describe('ClusterWorkloads', () => {
       expect(screen.getByRole('group', { name: 'Memory: 520 MiB allocated out of 8 GiB' })).toBeInTheDocument()
       expect(screen.getByRole('img', { name: 'Cluster system: 100 mCPU, 2.5% of nodepool' })).toBeInTheDocument()
       expect(screen.queryByRole('row', { name: /legacy/ })).not.toBeInTheDocument()
+      expect(screen.getByText(nodepoolUsageLine)).toBeInTheDocument()
 
       await userEvent.selectOptions(nodepoolSelect(), 'All nodepools')
 
       expect(onNodepoolChange).toHaveBeenLastCalledWith(undefined)
       expect(screen.getByRole('group', { name: 'CPU: 540 mCPU allocated out of 20 vCPU' })).toBeInTheDocument()
+      expect(screen.queryByText(nodepoolUsageLine)).not.toBeInTheDocument()
       expect(screen.getByRole('row', { name: /legacy/ })).toBeInTheDocument()
     })
 
@@ -390,6 +395,7 @@ describe('ClusterWorkloads', () => {
       expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
       expect(onNodepoolChange).not.toHaveBeenCalled()
       expect(screen.getByRole('group', { name: 'CPU: 540 mCPU allocated out of 20 vCPU' })).toBeInTheDocument()
+      expect(screen.queryByText(nodepoolUsageLine)).not.toBeInTheDocument()
     })
 
     it.each([
