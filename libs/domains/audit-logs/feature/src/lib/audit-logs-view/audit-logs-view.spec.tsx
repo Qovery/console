@@ -284,6 +284,8 @@ describe('AuditLogsView on another resource', () => {
     environmentId,
   })
   const lastFetchParams = () => mockUseFetchEvents.mock.lastCall?.[1]
+  const filterBadges = () =>
+    screen.queryAllByRole('button', { name: 'Delete filter' }).map((button) => button.parentElement?.textContent)
 
   beforeEach(() => {
     mockUseFetchEvents.mockReset()
@@ -315,7 +317,7 @@ describe('AuditLogsView on another resource', () => {
       )
     }
     const { userEvent } = renderWithProviders(<SwitchEnvironment />)
-    expect(await screen.findByText('first-env-service')).toBeInTheDocument()
+    await waitFor(() => expect(filterBadges()).toContain('Application: first-env-service'))
 
     await userEvent.click(screen.getByRole('button', { name: 'Open the second environment' }))
 
@@ -333,7 +335,7 @@ describe('AuditLogsView on another resource', () => {
         undefined
       )
     )
-    expect(screen.queryByText('first-env-service')).not.toBeInTheDocument()
+    expect(filterBadges()).not.toContain('Application: first-env-service')
     expect(lastFetchParams()).toEqual({ ...search, projectId: PROJECT_ID, environmentId: SECOND_ENVIRONMENT_ID })
   })
 })
