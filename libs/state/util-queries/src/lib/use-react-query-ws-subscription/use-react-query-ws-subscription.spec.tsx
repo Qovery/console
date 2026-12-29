@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import WS from 'jest-websocket-mock'
+import { type Client } from 'mock-socket'
 import useReactQueryWsSubscription from './use-react-query-ws-subscription'
 
 jest.mock('@tanstack/react-query', () => {
@@ -19,6 +20,33 @@ jest.mock('@auth0/auth0-react', () => ({
     getAccessTokenSilently: () => Promise.resolve('my-secret-token'),
   }),
 }))
+
+// Records each reconnect delay and runs it at once: mock-socket relies on short timeouts so fake timers can't be used here.
+// Not a jest spy, so `waitFor` keeps polling with real timers
+function skipReconnectDelays() {
+  const realSetTimeout = global.setTimeout
+  const backoffDelays: number[] = []
+  global.setTimeout = ((callback: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) => {
+    if (ms && ms >= 5000) {
+      backoffDelays.push(ms)
+      return realSetTimeout(callback, 0, ...args)
+    }
+    return realSetTimeout(callback, ms, ...args)
+  }) as typeof setTimeout
+
+  return {
+    backoffDelays,
+    restore: () => {
+      global.setTimeout = realSetTimeout
+    },
+  }
+}
+
+function trackConnections(server: WS) {
+  const connections: Client[] = []
+  server.on('connection', (socket) => connections.push(socket))
+  return connections
+}
 
 describe('useReactQueryWsSubscription', () => {
   let server: WS
@@ -237,6 +265,96 @@ describe('useReactQueryWsSubscription', () => {
       unmount()
     } finally {
       setTimeoutSpy.mockRestore()
+    }
+  })
+
+  it('should call onDisconnect on every close while it reconnects, without calling onClose', async () => {
+    const { restore } = skipReconnectDelays()
+    try {
+      const onClose = jest.fn()
+      const onDisconnect = jest.fn()
+      const connections = trackConnections(server)
+      const { unmount } = renderHook(() =>
+        useReactQueryWsSubscription({ url: 'ws://localhost:1234', onClose, onDisconnect, shouldReconnect: true })
+      )
+      const queryClient = useQueryClient()
+
+      await waitFor(() => expect(connections).toHaveLength(1))
+      act(() => connections[0].close({ code: 4001, reason: 'AgentNotFound', wasClean: true }))
+      await waitFor(() => expect(connections).toHaveLength(2))
+      act(() => connections[1].close({ code: 1006, reason: '', wasClean: false }))
+      await waitFor(() => expect(connections).toHaveLength(3))
+
+      expect(onDisconnect).toHaveBeenCalledTimes(2)
+      expect(onDisconnect).toHaveBeenNthCalledWith(1, queryClient, expect.objectContaining({ reason: 'AgentNotFound' }))
+      expect(onClose).not.toHaveBeenCalled()
+
+      unmount()
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+      expect(onDisconnect).toHaveBeenCalledTimes(2)
+    } finally {
+      restore()
+    }
+  })
+
+  it('should call onDisconnect before onClose once the maximum number of attempts is reached', async () => {
+    const { restore } = skipReconnectDelays()
+    try {
+      const calls: string[] = []
+      const connections = trackConnections(server)
+      const { unmount } = renderHook(() =>
+        useReactQueryWsSubscription({
+          url: 'ws://localhost:1234',
+          onClose: () => calls.push('close'),
+          onDisconnect: () => calls.push('disconnect'),
+          shouldReconnect: 1,
+        })
+      )
+
+      await waitFor(() => expect(connections).toHaveLength(1))
+      act(() => connections[0].close())
+      await waitFor(() => expect(connections).toHaveLength(2))
+      act(() => connections[1].close())
+
+      await waitFor(() => expect(calls).toEqual(['disconnect', 'disconnect', 'close']))
+      unmount()
+    } finally {
+      restore()
+    }
+  })
+
+  it('should grow the backoff across sockets that open without a message when resetBackoffOnFirstMessage is set', async () => {
+    const { backoffDelays, restore } = skipReconnectDelays()
+    try {
+      const onOpen = jest.fn()
+      const connections = trackConnections(server)
+      const { unmount } = renderHook(() =>
+        useReactQueryWsSubscription({
+          url: 'ws://localhost:1234',
+          onOpen,
+          shouldReconnect: true,
+          resetBackoffOnFirstMessage: true,
+        })
+      )
+
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await waitFor(() => expect(connections).toHaveLength(attempt + 1))
+        act(() => connections[attempt].close({ code: 4001, reason: 'AgentNotFound', wasClean: true }))
+      }
+      await waitFor(() => expect(connections).toHaveLength(4))
+
+      expect(onOpen).toHaveBeenCalledTimes(4)
+      expect(backoffDelays).toEqual([5000, 10000, 20000])
+
+      act(() => connections[3].send(JSON.stringify({ foo: 'bar' })))
+      act(() => connections[3].close())
+      await waitFor(() => expect(connections).toHaveLength(5))
+
+      // The message reset the backoff, so this disconnect waits 5s again instead of 40s
+      expect(backoffDelays).toEqual([5000, 10000, 20000, 5000])
+      unmount()
+    } finally {
+      restore()
     }
   })
 

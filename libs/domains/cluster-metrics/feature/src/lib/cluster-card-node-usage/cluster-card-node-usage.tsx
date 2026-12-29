@@ -1,10 +1,17 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { match } from 'ts-pattern'
-import { useCluster, useClusterMetrics, useClusterRunningStatus } from '@qovery/domains/clusters/feature'
+import {
+  useCluster,
+  useClusterMetrics,
+  useClusterRunningStatus,
+  useClusterSocketState,
+} from '@qovery/domains/clusters/feature'
 import { Icon, Link, ProgressBar, Skeleton, Tooltip } from '@qovery/shared/ui'
 import { calculatePercentage, pluralize } from '@qovery/shared/util-js'
+import { ClusterNodesLastUpdate } from '../cluster-nodes-last-update/cluster-nodes-last-update'
 
 const MAX_INT_32 = 2 ** 31 - 1
+const LOADING_TIMEOUT_MS = 3_000
 
 export interface ClusterCardNodeUsageProps {
   organizationId: string
@@ -20,8 +27,25 @@ export function ClusterCardNodeUsage({ organizationId, clusterId }: ClusterCardN
     organizationId: organizationId,
     clusterId: clusterId,
   })
-  const isMaxNodesSizeReached = runningStatus?.computed_status.is_max_nodes_size_reached
-  const metricsNotAvailable = typeof metrics !== 'object'
+  const metricsSocket = useClusterSocketState({ organizationId, clusterId, socket: 'metrics' })
+  const isMaxNodesSizeReached = runningStatus?.computed_status?.is_max_nodes_size_reached
+
+  // Counts are shown only from a frame of the current connection, never from a cached one
+  const hasLiveMetrics = metricsSocket.isLive && typeof metrics === 'object' && metrics !== null
+  const isWaitingForFirstFrame = !metricsSocket.isLive && metricsSocket.lastFrameAt === undefined
+  const clusterKey = `${organizationId}/${clusterId}`
+  const [timedOutClusterKey, setTimedOutClusterKey] = useState<string>()
+
+  useEffect(() => {
+    if (!isWaitingForFirstFrame) {
+      return
+    }
+    const timeoutId = setTimeout(() => setTimedOutClusterKey(clusterKey), LOADING_TIMEOUT_MS)
+    return () => clearTimeout(timeoutId)
+  }, [isWaitingForFirstFrame, clusterKey])
+
+  const isMetricsLoading = isWaitingForFirstFrame && timedOutClusterKey !== clusterKey
+  const isNodeStatusUnknown = !hasLiveMetrics && !isMetricsLoading
 
   const { data: cluster } = useCluster({ organizationId, clusterId })
   const isEksAnywhereCluster = cluster?.cloud_provider === 'AWS' && cluster?.kubernetes === 'PARTIALLY_MANAGED'
@@ -99,12 +123,17 @@ export function ClusterCardNodeUsage({ organizationId, clusterId }: ClusterCardN
           <Skeleton
             width={32}
             height={32}
-            show={!cluster || metricsNotAvailable}
-            className={!cluster || metricsNotAvailable ? 'mt-1' : ''}
+            show={!cluster || isMetricsLoading}
+            className={!cluster || isMetricsLoading ? 'mt-1' : ''}
             rounded
           >
-            <span className="text-[28px] font-medium text-neutral">{metrics?.nodes?.length}</span>
+            <span className="text-[28px] font-medium text-neutral">
+              {hasLiveMetrics ? metrics.nodes?.length : 'Unknown'}
+            </span>
           </Skeleton>
+          {cluster && isNodeStatusUnknown && metricsSocket.lastFrameAt !== undefined && (
+            <ClusterNodesLastUpdate lastFrameAt={metricsSocket.lastFrameAt} />
+          )}
         </div>
         {match(cluster?.cloud_provider)
           .with('GCP', () => null)
@@ -138,7 +167,7 @@ export function ClusterCardNodeUsage({ organizationId, clusterId }: ClusterCardN
             </Tooltip>
           ))}
       </div>
-      <Skeleton width="100%" height={8} show={!cluster || metricsNotAvailable}>
+      <Skeleton width="100%" height={8} show={!cluster || isMetricsLoading}>
         <div className="flex w-full flex-col gap-2.5">
           {shouldDisplayNodeLimits && (
             <div className="flex items-center justify-between text-sm text-neutral-subtle">
@@ -146,13 +175,17 @@ export function ClusterCardNodeUsage({ organizationId, clusterId }: ClusterCardN
               {hasKnownMaxRunningNodes ? <span>max: {cluster?.max_running_nodes}</span> : null}
             </div>
           )}
-          <Tooltip content={tooltipContent} classNameContent="w-[157px] px-2.5 py-1.5">
-            <ProgressBar.Root>
-              {deployingPercentage > 0 && <ProgressBar.Cell value={deployingPercentage} color="var(--brand-9)" />}
-              {healthyPercentage > 0 && <ProgressBar.Cell value={healthyPercentage} color="var(--positive-9)" />}
-              {warningPercentage > 0 && <ProgressBar.Cell value={warningPercentage} color="var(--warning-9)" />}
-            </ProgressBar.Root>
-          </Tooltip>
+          {hasLiveMetrics ? (
+            <Tooltip content={tooltipContent} classNameContent="w-[157px] px-2.5 py-1.5">
+              <ProgressBar.Root>
+                {deployingPercentage > 0 && <ProgressBar.Cell value={deployingPercentage} color="var(--brand-9)" />}
+                {healthyPercentage > 0 && <ProgressBar.Cell value={healthyPercentage} color="var(--positive-9)" />}
+                {warningPercentage > 0 && <ProgressBar.Cell value={warningPercentage} color="var(--warning-9)" />}
+              </ProgressBar.Root>
+            </Tooltip>
+          ) : (
+            <ProgressBar.Root />
+          )}
         </div>
       </Skeleton>
     </div>

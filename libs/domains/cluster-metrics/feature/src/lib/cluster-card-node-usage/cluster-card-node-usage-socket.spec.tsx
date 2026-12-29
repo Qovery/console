@@ -1,0 +1,201 @@
+import WS from 'jest-websocket-mock'
+import { type Client } from 'mock-socket'
+import { type ClusterMetricsDto, type ClusterStatusDto } from 'qovery-ws-typescript-axios'
+import {
+  useCluster,
+  useClusterMetrics,
+  useClusterMetricsSocket,
+  useClusterRunningStatus,
+  useClusterRunningStatusSocket,
+} from '@qovery/domains/clusters/feature'
+import { act, renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
+import { ClusterNodesStatusUnknown } from '../cluster-nodes-status-unknown/cluster-nodes-status-unknown'
+import { ClusterCardNodeUsage } from './cluster-card-node-usage'
+
+jest.mock('@qovery/domains/clusters/feature', () => ({
+  ...jest.requireActual('@qovery/domains/clusters/feature'),
+  useCluster: jest.fn(),
+}))
+
+jest.mock('@qovery/shared/util-node-env', () => ({
+  ...jest.requireActual('@qovery/shared/util-node-env'),
+  QOVERY_WS: 'ws://localhost:1234',
+}))
+
+const organizationId = 'org-1'
+const AGENT_NOT_FOUND = { code: 4001, reason: 'AgentNotFound', wasClean: true }
+const DROP = { code: 1006, reason: '', wasClean: false }
+const statusFrame = JSON.stringify({
+  computed_status: { global_status: 'RUNNING', node_warnings: {}, qovery_components_in_failure: [] },
+} as unknown as ClusterStatusDto)
+const metricsFrame = JSON.stringify({
+  nodes: ['node-1', 'node-2', 'node-3'].map((name) => ({
+    name,
+    instance_type: 't3.large',
+    created_at: '2026-12-29T10:00:00Z',
+    conditions: [{ type: 'Ready', status: 'True' }],
+  })),
+} as unknown as ClusterMetricsDto)
+
+// Records each reconnect delay and runs it at once: mock-socket relies on short timeouts so fake timers can't be used here.
+// Not a jest spy, so `waitFor` keeps polling with real timers
+function skipReconnectDelays() {
+  const realSetTimeout = global.setTimeout
+  const backoffDelays: number[] = []
+  global.setTimeout = ((callback: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) => {
+    if (ms && ms >= 5000 && ms <= 100_000) {
+      backoffDelays.push(ms)
+      return realSetTimeout(callback, 0, ...args)
+    }
+    return realSetTimeout(callback, ms, ...args)
+  }) as typeof setTimeout
+
+  return {
+    backoffDelays,
+    restore: () => {
+      global.setTimeout = realSetTimeout
+    },
+  }
+}
+
+const formatHoursMinutes = (time: number) => {
+  const date = new Date(time)
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
+describe('ClusterCardNodeUsage with the cluster sockets', () => {
+  let statusServer: WS
+  let metricsServer: WS
+  let statusConnections: Client[]
+  let metricsConnections: Client[]
+  let clusterId: string
+  let clusterIndex = 0
+
+  // Same branches as the cluster overview
+  function ClusterNodes({ clusterId }: { clusterId: string }) {
+    useClusterRunningStatusSocket({ organizationId, clusterId })
+    useClusterMetricsSocket({ organizationId, clusterId })
+    const { data: runningStatus } = useClusterRunningStatus({ organizationId, clusterId })
+    const { data: metrics } = useClusterMetrics({ organizationId, clusterId })
+
+    if (typeof runningStatus === 'string') {
+      return <ClusterNodesStatusUnknown organizationId={organizationId} clusterId={clusterId} />
+    }
+    return (
+      <>
+        <ClusterCardNodeUsage organizationId={organizationId} clusterId={clusterId} />
+        {typeof metrics === 'string' && (
+          <ClusterNodesStatusUnknown organizationId={organizationId} clusterId={clusterId} />
+        )}
+      </>
+    )
+  }
+
+  function ClusterPage({ isOpen = true }: { isOpen?: boolean }) {
+    return isOpen ? <ClusterNodes clusterId={clusterId} /> : null
+  }
+
+  async function receiveFrames() {
+    await waitFor(() => expect(statusConnections).toHaveLength(1))
+    await waitFor(() => expect(metricsConnections).toHaveLength(1))
+    act(() => statusConnections[0].send(statusFrame))
+    act(() => metricsConnections[0].send(metricsFrame))
+    expect(await screen.findByText('3')).toBeInTheDocument()
+  }
+
+  beforeEach(() => {
+    // The socket state lives for the session: each test reads its own cluster
+    clusterId = `cluster-${++clusterIndex}`
+    jest.mocked(useCluster).mockReturnValue({
+      data: { cloud_provider: 'AWS', instance_type: 'EC2', min_running_nodes: 1, max_running_nodes: 5 },
+    } as ReturnType<typeof useCluster>)
+    statusServer = new WS('ws://localhost:1234/cluster/status')
+    metricsServer = new WS('ws://localhost:1234/cluster/metrics')
+    statusConnections = []
+    metricsConnections = []
+    statusServer.on('connection', (socket) => statusConnections.push(socket))
+    metricsServer.on('connection', (socket) => metricsConnections.push(socket))
+  })
+
+  afterEach(() => {
+    jest.restoreAllMocks()
+    WS.clean()
+  })
+
+  it('shows Unknown with the last update as soon as the metrics socket drops', async () => {
+    const { unmount } = renderWithProviders(<ClusterPage />)
+    await receiveFrames()
+
+    act(() => metricsConnections[0].close(DROP))
+
+    expect(await screen.findByText('Unknown')).toBeInTheDocument()
+    expect(screen.getByText(/^Last update \d{2}:\d{2} \(\d+ seconds? ago\)$/)).toBeInTheDocument()
+    expect(screen.queryByText('3')).not.toBeInTheDocument()
+    unmount()
+  })
+
+  it('stays Unknown while the metrics socket opens and is closed again, and counts come back only with a metrics frame', async () => {
+    const { backoffDelays, restore } = skipReconnectDelays()
+    try {
+      const { unmount } = renderWithProviders(<ClusterPage />)
+      await receiveFrames()
+
+      act(() => metricsConnections[0].close(AGENT_NOT_FOUND))
+      expect(await screen.findByText('Unknown')).toBeInTheDocument()
+      expect(screen.getByText("Node status unknown: the cluster agent isn't reporting.")).toBeInTheDocument()
+      const metricsRetries = metricsConnections
+      for (let attempt = 1; attempt < 3; attempt++) {
+        await waitFor(() => expect(metricsRetries).toHaveLength(attempt + 1))
+        act(() => metricsRetries[attempt].close(AGENT_NOT_FOUND))
+      }
+      await waitFor(() => expect(metricsConnections).toHaveLength(4))
+      expect(backoffDelays).toEqual([5000, 10000, 20000])
+      expect(screen.getByText('Unknown')).toBeInTheDocument()
+
+      // A status frame without the node summary doesn't bring back the counts of the metrics socket
+      act(() => statusConnections[0].send(statusFrame))
+      expect(screen.getByText('Unknown')).toBeInTheDocument()
+      expect(screen.queryByText('3')).not.toBeInTheDocument()
+
+      act(() => metricsConnections[3].send(metricsFrame))
+      expect(await screen.findByText('3')).toBeInTheDocument()
+      expect(screen.queryByText('Unknown')).not.toBeInTheDocument()
+      expect(screen.queryByText("Node status unknown: the cluster agent isn't reporting.")).not.toBeInTheDocument()
+      unmount()
+    } finally {
+      restore()
+    }
+  })
+
+  it('shows the node status block with the time of the last frame, not of the close, when the agent is not found', async () => {
+    const frameAt = new Date('2026-12-29T14:02:00Z').getTime()
+    const dateNow = jest.spyOn(Date, 'now').mockReturnValue(frameAt)
+    const { unmount } = renderWithProviders(<ClusterPage />)
+    await receiveFrames()
+
+    dateNow.mockReturnValue(frameAt + 12 * 60_000)
+    act(() => statusConnections[0].close(AGENT_NOT_FOUND))
+    act(() => metricsConnections[0].close(AGENT_NOT_FOUND))
+
+    expect(await screen.findByText("Node status unknown: the cluster agent isn't reporting.")).toBeInTheDocument()
+    expect(screen.getByText(`Last update ${formatHoursMinutes(frameAt)} (12 minutes ago)`)).toBeInTheDocument()
+    unmount()
+  })
+
+  it('shows Unknown when coming back to the page, never the cached counts, until the first frame of the new socket', async () => {
+    const { rerender, unmount } = renderWithProviders(<ClusterPage />)
+    await receiveFrames()
+
+    rerender(<ClusterPage isOpen={false} />)
+    rerender(<ClusterPage />)
+
+    expect(screen.getByText('Unknown')).toBeInTheDocument()
+    expect(screen.getByText(/^Last update/)).toBeInTheDocument()
+    expect(screen.queryByText('3')).not.toBeInTheDocument()
+
+    await waitFor(() => expect(metricsConnections).toHaveLength(2))
+    act(() => metricsConnections[1].send(metricsFrame))
+    expect(await screen.findByText('3')).toBeInTheDocument()
+    unmount()
+  })
+})
