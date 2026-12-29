@@ -5,7 +5,10 @@ import { ServiceOverview } from './service-overview'
 
 const mockUseService = jest.fn()
 const mockUseRunningStatus = jest.fn()
-let mockServiceStack: { stack?: { id: string; name: string }; mayBeStackPart: boolean } = { mayBeStackPart: false }
+let mockServiceStack: {
+  stack?: { id: string; name: string; site?: object; members?: { service_id: string; tag: string }[] }
+  mayBeStackPart: boolean
+} = { mayBeStackPart: false }
 
 jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
@@ -49,7 +52,9 @@ jest.mock('../hooks/use-running-status/use-running-status', () => ({
 }))
 
 jest.mock('./service-header/service-header', () => ({
-  ServiceHeader: () => <div>service-header</div>,
+  ServiceHeader: ({ service }: { service: { icon_uri?: string } }) => (
+    <div data-icon={service.icon_uri}>service-header</div>
+  ),
 }))
 
 jest.mock('./instance-metrics/instance-metrics', () => ({
@@ -229,13 +234,27 @@ describe('ServiceOverview', () => {
   })
 
   it('tells a part of a stack where it is deployed and deleted, and offers no deploy of its own', () => {
-    mockServiceStack = { stack: { id: 'website-id', name: 'Qovery Website' }, mayBeStackPart: true }
+    mockServiceStack = {
+      stack: {
+        id: 'website-id',
+        name: 'Qovery Website',
+        site: {},
+        members: [{ service_id: 'bucket-id', tag: 'AWS/s3/default/1.5.0' }],
+      },
+      mayBeStackPart: true,
+    }
     mockUseService.mockReturnValue({
-      data: { id: 'bucket-id', serviceType: 'TERRAFORM', autoscaling: { mode: 'FIXED' } },
+      data: {
+        id: 'bucket-id',
+        serviceType: 'TERRAFORM',
+        icon_uri: 'app://qovery-console/react',
+        autoscaling: { mode: 'FIXED' },
+      },
     })
 
     renderWithProviders(<ServiceOverview environment={environment} />)
 
+    expect(screen.getByText('service-header')).toHaveAttribute('data-icon', 'app://qovery-console/s3')
     expect(screen.getByText(/deploy and delete it from its stack/)).toHaveTextContent(
       'Part of Qovery Website: deploy and delete it from its stack.'
     )

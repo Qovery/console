@@ -15,9 +15,11 @@ import {
   Tooltip,
 } from '@qovery/shared/ui'
 import { twMerge } from '@qovery/shared/util-js'
+import { getFrontendHostingIcon } from '../../blueprint-utils/blueprint-utils'
 import { useBlueprint } from '../../hooks/use-blueprint/use-blueprint'
 import { StackPartActions } from '../../service-actions/stack-part-actions'
 import { ServiceAvatar } from '../../service-avatar/service-avatar'
+import { type IconURI } from '../../service-icon/service-icon'
 import { ServiceLastDeploymentCell } from '../service-list-cells'
 import { CatalogVersion, CommitChip, getHost } from './service-list-stacks-cells'
 import { type StackGroup, type StackMemberEntry } from './service-list-stacks-utils'
@@ -58,12 +60,12 @@ function PlaceholderIcon() {
   return <Icon iconName="circle-dashed" iconStyle="regular" className="w-5 shrink-0 text-center text-neutral-subtle" />
 }
 
-function MemberAvatar({ service }: { service: AnyService }) {
+function MemberAvatar({ service, iconUri }: { service: AnyService; iconUri?: IconURI }) {
   return (
     <ServiceAvatar
-      service={service}
+      service={iconUri ? { ...service, icon_uri: iconUri } : service}
       size="custom"
-      className="h-5 w-5 shrink-0"
+      className={clsx('shrink-0', iconUri ? 'size-4' : 'size-5')}
       serviceAvatarRadius="sm"
       radius="none"
     />
@@ -250,16 +252,16 @@ function CommitAuthor({ name, avatarUrl }: { name: string; avatarUrl?: string | 
     .join('')
 
   return (
-    <span className="flex shrink-0 items-center gap-1.5 text-neutral-subtle">
+    <span className="flex min-w-0 items-center gap-1.5 text-neutral-subtle">
       <Avatar
         src={avatarUrl ?? undefined}
         alt=""
         size="custom"
         radius="full"
-        className="h-5 w-5 border border-neutral"
+        className="size-4 shrink-0 border border-neutral"
         fallback={<span className="text-2xs font-medium text-neutral-subtle">{initials}</span>}
       />
-      {name}
+      <span className="truncate">{name}</span>
     </span>
   )
 }
@@ -279,12 +281,12 @@ export function StackSitePanel({ group, environment, rowClassName }: StackSitePa
 
   return (
     <Table.Row id={rowId} className={twMerge(rowClassName, 'bg-surface-neutral-subtle')}>
-      <Table.Cell className="col-[2/-1] h-auto py-4 pl-0 pr-4">
-        <div className="flex items-start justify-between gap-4 text-sm">
-          <div className="flex min-w-0 flex-1 flex-col gap-4">
-            <dl className="flex flex-col gap-4">
+      <Table.Cell className="col-[2/-1] h-auto py-3 pl-0 pr-4">
+        <div className="flex items-start justify-between gap-4 text-ssm">
+          <div className="flex min-w-0 flex-1 flex-col gap-3">
+            <dl className="flex flex-col gap-3">
               {source?.commit_id && (
-                <div className="flex flex-col gap-1">
+                <div className="flex flex-col gap-0.5">
                   <dt className="text-neutral-subtle">Last commit</dt>
                   <dd className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                     <CommitChip commitId={source.commit_id} />
@@ -293,14 +295,15 @@ export function StackSitePanel({ group, environment, rowClassName }: StackSitePa
                         <ExternalLink
                           href={source.commit_page_url}
                           color="neutral"
+                          size="ssm"
                           underline
                           withIcon={false}
-                          className="min-w-0 font-normal"
+                          className="min-w-0 break-words font-normal"
                         >
-                          {commitMessage}
+                          <span className="min-w-0">{commitMessage}</span>
                         </ExternalLink>
                       ) : (
-                        <span className="min-w-0 text-neutral">{commitMessage}</span>
+                        <span className="min-w-0 break-words text-neutral">{commitMessage}</span>
                       ))}
                     {source.commit_author_name && (
                       <CommitAuthor name={source.commit_author_name} avatarUrl={source.commit_author_avatar_url} />
@@ -309,34 +312,35 @@ export function StackSitePanel({ group, environment, rowClassName }: StackSitePa
                 </div>
               )}
               {url && (
-                <div className="flex flex-col gap-1">
+                <div className="flex flex-col gap-0.5">
                   <dt className="text-neutral-subtle">Domains</dt>
-                  <dd>
-                    <ExternalLink href={url} color="neutral" className="font-normal">
-                      {getHost(url)}
+                  <dd className="flex">
+                    <ExternalLink href={url} color="neutral" size="ssm" className="min-w-0 font-normal">
+                      <span className="truncate">{getHost(url)}</span>
                     </ExternalLink>
                   </dd>
                 </div>
               )}
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-0.5">
                 <dt className="text-neutral-subtle">Runs on</dt>
                 <dd>
-                  <ul className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                  <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
                     {members.map((entry) => (
                       <li key={entry.member.stage} className="flex min-w-0 items-center gap-1.5">
                         {entry.kind === 'service' ? (
                           <>
-                            <MemberAvatar service={entry.service} />
+                            <MemberAvatar service={entry.service} iconUri={getFrontendHostingIcon(entry.member.tag)} />
                             <Link
                               to={serviceOverviewRoute}
                               params={serviceLinkParams(environment, entry.service.id)}
                               color="neutral"
+                              size="ssm"
                               underline
                               className="min-w-0 font-normal"
                             >
-                              {entry.service.name}
+                              <span className="truncate">{entry.service.name}</span>
                             </Link>
-                            <StatusChip status={entry.status} />
+                            <StatusChip status={entry.status} className="shrink-0" />
                           </>
                         ) : (
                           <>

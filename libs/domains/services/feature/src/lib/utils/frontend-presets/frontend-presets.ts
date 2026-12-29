@@ -1,12 +1,4 @@
-import Angular from 'devicon/icons/angular/angular-original.svg'
-import Astro from 'devicon/icons/astro/astro-original.svg'
-import Gatsby from 'devicon/icons/gatsby/gatsby-original.svg'
-import NextJS from 'devicon/icons/nextjs/nextjs-original.svg'
-import NuxtJS from 'devicon/icons/nuxtjs/nuxtjs-original.svg'
-import React from 'devicon/icons/react/react-original.svg'
-import Svelte from 'devicon/icons/svelte/svelte-original.svg'
-import Vite from 'devicon/icons/vitejs/vitejs-original.svg'
-import Vue from 'devicon/icons/vuejs/vuejs-original.svg'
+import { type IconURI, ServiceIcons } from '../../service-icon/service-icon'
 
 export type StaticFrontendFrameworkId =
   | 'vite'
@@ -23,62 +15,67 @@ export interface StaticFrontendFramework {
   id: StaticFrontendFrameworkId
   name: string
   icon?: string
+  iconUri?: IconURI
   outputDirectory: string
+}
+
+function frameworkIcon(iconUri: IconURI) {
+  return { iconUri, icon: ServiceIcons[iconUri].icon }
 }
 
 export const STATIC_FRONTEND_FRAMEWORKS: StaticFrontendFramework[] = [
   {
     id: 'vite',
     name: 'Vite',
-    icon: Vite,
+    ...frameworkIcon('app://qovery-console/vite'),
     outputDirectory: 'dist',
   },
   {
     id: 'create-react-app',
     name: 'Create React App',
-    icon: React,
+    ...frameworkIcon('app://qovery-console/react'),
     outputDirectory: 'build',
   },
   {
     id: 'nextjs',
     name: 'Next.js (static export)',
-    icon: NextJS,
+    ...frameworkIcon('app://qovery-console/nextjs'),
     outputDirectory: 'out',
   },
   {
     id: 'astro',
     name: 'Astro',
-    icon: Astro,
+    ...frameworkIcon('app://qovery-console/astro'),
     outputDirectory: 'dist',
   },
   {
     id: 'angular',
     name: 'Angular',
-    icon: Angular,
+    ...frameworkIcon('app://qovery-console/angular'),
     outputDirectory: 'dist',
   },
   {
     id: 'vue',
     name: 'Vue',
-    icon: Vue,
+    ...frameworkIcon('app://qovery-console/vue'),
     outputDirectory: 'dist',
   },
   {
     id: 'nuxt',
     name: 'Nuxt (static)',
-    icon: NuxtJS,
+    ...frameworkIcon('app://qovery-console/nuxtjs'),
     outputDirectory: '.output/public',
   },
   {
     id: 'sveltekit',
     name: 'SvelteKit (static)',
-    icon: Svelte,
+    ...frameworkIcon('app://qovery-console/svelte'),
     outputDirectory: 'build',
   },
   {
     id: 'gatsby',
     name: 'Gatsby',
-    icon: Gatsby,
+    ...frameworkIcon('app://qovery-console/gatsby'),
     outputDirectory: 'public',
   },
   {
@@ -100,15 +97,39 @@ const packages: Record<string, StaticFrontendFrameworkId> = {
   vite: 'vite',
 }
 
-export function detectFramework(manifest: { dependencies?: object; devDependencies?: object }) {
+interface PackageManifest {
+  dependencies?: object
+  devDependencies?: object
+}
+
+export function detectFramework(manifest: PackageManifest) {
   const deps = { ...manifest.dependencies, ...manifest.devDependencies }
   return Object.entries(packages).find(([key]) => Object.prototype.hasOwnProperty.call(deps, key))?.[1] ?? null
 }
 
-export function publicManifestUrl(repository: string, branch: string, root: string) {
+export function detectFrontend(manifest: PackageManifest) {
+  const framework = detectFramework(manifest)
+  // React identifies the UI, but it doesn't imply a Create React App build or a /build output folder.
+  const isReact =
+    (framework === 'vite' || !framework) &&
+    (Object.prototype.hasOwnProperty.call(manifest.dependencies ?? {}, 'react') ||
+      Object.prototype.hasOwnProperty.call(manifest.devDependencies ?? {}, 'react'))
+  const iconUri: IconURI | undefined = isReact
+    ? 'app://qovery-console/react'
+    : STATIC_FRONTEND_FRAMEWORKS.find(({ id }) => id === framework)?.iconUri
+  return { framework, iconUri }
+}
+
+export function githubRepositoryPath(repository: string) {
   const repo = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i.exec(repository)
+  if (!repo || repo.slice(1).some((part) => part === '.' || part === '..')) return
+  return repo[1] + '/' + repo[2]
+}
+
+export function publicManifestUrl(repository: string, branch: string, root: string) {
+  const repo = githubRepositoryPath(repository)
   if (!repo || !branch) return
-  const parts = [repo[1], repo[2], ...branch.split('/'), ...root.split('/').filter(Boolean)]
+  const parts = [...repo.split('/'), ...branch.split('/'), ...root.split('/').filter(Boolean)]
   if (parts.some((part) => !part || part === '.' || part === '..')) return
   return 'https://raw.githubusercontent.com/' + parts.map(encodeURIComponent).join('/') + '/package.json'
 }

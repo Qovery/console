@@ -6,6 +6,7 @@ import {
 import { getBlueprint, mutations } from '@qovery/domains/services/data-access'
 import { listVariables, mutations as variableMutations } from '@qovery/domains/variables/data-access'
 import { type VariableData } from '@qovery/shared/interfaces'
+import { type IconURI } from '../../service-icon/service-icon'
 
 // Only retain metadata. Secret values can be redacted in list responses.
 function versionOf({ id, key, updated_at, is_secret }: VariableResponse) {
@@ -40,6 +41,7 @@ interface StaticFrontendDeployRequest {
   clusterId: string
   name: string
   bucketName?: string
+  iconUri?: IconURI
   git: ContainerGitRepositorySourceRequest
   siteFolder: string
   variables: VariableData[]
@@ -58,7 +60,11 @@ async function addBuildVariable(buildId: string, variable: VariableData) {
   })
 }
 
-function createHosting(environmentId: string, name: string, bucketName: string, siteFolder: string, buildId: string) {
+function createHosting(
+  { environmentId, name, siteFolder, iconUri }: StaticFrontendDeployRequest,
+  bucketName: string,
+  buildId: string
+) {
   return mutations.createBlueprintDeployment({
     environmentId,
     deploy: true,
@@ -66,7 +72,7 @@ function createHosting(environmentId: string, name: string, bucketName: string, 
       kind: 'StackBlueprint',
       name,
       tag: 'AWS/static-frontend/default/1.0.0',
-      icon: 'app://qovery-console/cloudfront',
+      icon: iconUri ?? 'app://qovery-console/application',
       variables: [
         { name: 'bucket_name', value: bucketName },
         { name: 'site_folder', value: siteFolder },
@@ -264,7 +270,7 @@ async function retryFrontend(target: FrontendRetry, bucketName: string, request:
       await removeFailedHosting(created, { onCleanup, onRemovalRequested })
       onHostingRemoved?.()
     }
-    const replacement = await createHosting(created.environment_id, name, bucketName, target.siteFolder, buildId)
+    const replacement = await createHosting(request, bucketName, buildId)
     return { ...replacement, buildId, versions }
   }
   const deployment = await mutations.deployBlueprint({ blueprintId: created.id })
@@ -298,7 +304,7 @@ export async function deployStaticFrontend(request: StaticFrontendDeployRequest)
       versions.push(versionOf(await addBuildVariable(build.id, variable)))
     }
     submittingStack = true
-    const created = await createHosting(environmentId, name, bucketName, siteFolder, build.id)
+    const created = await createHosting(request, bucketName, build.id)
     return { ...created, buildId: build.id, versions }
   } catch (error) {
     // A lost response can mean the stack already owns this Build.

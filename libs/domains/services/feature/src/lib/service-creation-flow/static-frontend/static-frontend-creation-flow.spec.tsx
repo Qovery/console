@@ -318,7 +318,10 @@ describe('StaticFrontendCreationFlow', () => {
     mockVisibility.mockReturnValue(false)
     globalThis.fetch = jest
       .fn()
-      .mockResolvedValueOnce({ ok: true, text: async () => JSON.stringify({ devDependencies: { vite: '6' } }) })
+      .mockResolvedValueOnce({
+        ok: true,
+        text: async () => JSON.stringify({ dependencies: { react: '19' }, devDependencies: { vite: '6' } }),
+      })
       .mockResolvedValueOnce({ ok: true, text: async () => 'FROM nginx:alpine\nCOPY dist /usr/share/nginx/html' })
     const { user, folder, deploy } = await setup(false)
     expect(await screen.findByText('Vite')).toBeInTheDocument()
@@ -342,9 +345,24 @@ describe('StaticFrontendCreationFlow', () => {
       expect(mutations.createBlueprintDeployment).toHaveBeenCalledWith(
         expect.objectContaining({
           payload: expect.objectContaining({
+            icon: 'app://qovery-console/react',
             variables: expect.arrayContaining([{ name: 'site_folder', value: '/custom' }]),
           }),
         })
+      )
+    )
+  })
+
+  it('uses the selected framework icon even when the repository cannot be inspected', async () => {
+    mockVisibility.mockReturnValue(true)
+    const { user, deploy } = await setup(false)
+    await user.click(screen.getByText('Choose a framework'))
+    await user.click(await screen.findByText('Next.js (static export)'))
+    await user.click(deploy)
+
+    await waitFor(() =>
+      expect(mutations.createBlueprintDeployment).toHaveBeenCalledWith(
+        expect.objectContaining({ payload: expect.objectContaining({ icon: 'app://qovery-console/nextjs' }) })
       )
     )
   })

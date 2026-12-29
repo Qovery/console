@@ -3,6 +3,7 @@ import Angular from 'devicon/icons/angularjs/angularjs-original.svg'
 import Apache from 'devicon/icons/apache/apache-original.svg'
 import ApacheAirflow from 'devicon/icons/apacheairflow/apacheairflow-original.svg'
 import ApacheKafka from 'devicon/icons/apachekafka/apachekafka-original.svg'
+import Astro from 'devicon/icons/astro/astro-original.svg'
 import Azure from 'devicon/icons/azure/azure-original.svg'
 import Bash from 'devicon/icons/bash/bash-original.svg'
 import Cloudflare from 'devicon/icons/cloudflare/cloudflare-original.svg'
@@ -11,6 +12,7 @@ import Docker from 'devicon/icons/docker/docker-original.svg'
 import Elasticsearch from 'devicon/icons/elasticsearch/elasticsearch-original.svg'
 import FastAPI from 'devicon/icons/fastapi/fastapi-original.svg'
 import Flask from 'devicon/icons/flask/flask-original.svg'
+import Gatsby from 'devicon/icons/gatsby/gatsby-original.svg'
 import Golang from 'devicon/icons/go/go-original.svg'
 import GCP from 'devicon/icons/googlecloud/googlecloud-original.svg'
 import Grafana from 'devicon/icons/grafana/grafana-original.svg'
@@ -37,6 +39,7 @@ import Rust from 'devicon/icons/rust/rust-original.svg'
 import Spring from 'devicon/icons/spring/spring-original.svg'
 import Svelte from 'devicon/icons/svelte/svelte-original.svg'
 import Terraform from 'devicon/icons/terraform/terraform-original.svg'
+import Vite from 'devicon/icons/vitejs/vitejs-original.svg'
 import Vue from 'devicon/icons/vuejs/vuejs-original.svg'
 
 type ServiceIcon = {
@@ -93,6 +96,7 @@ const serviceIcons = {
   'app://qovery-console/apacheairflow': { icon: ApacheAirflow, title: 'Apache Airflow' },
   'app://qovery-console/apachekafka': { icon: ApacheKafka, title: 'Apache Kafka', className: 'dark:invert' },
   'app://qovery-console/angular': { icon: Angular, title: 'Angular' },
+  'app://qovery-console/astro': { icon: Astro, title: 'Astro' },
   'app://qovery-console/aws': { icon: AWS, title: 'AWS' },
   'app://qovery-console/azure': { icon: Azure, title: 'Azure' },
   'app://qovery-console/bash': { icon: Bash, title: 'Bash', className: 'dark:invert' },
@@ -102,6 +106,7 @@ const serviceIcons = {
   'app://qovery-console/elasticsearch': { icon: Elasticsearch, title: 'Elasticsearch' },
   'app://qovery-console/fastapi': { icon: FastAPI, title: 'FastAPI' },
   'app://qovery-console/flask': { icon: Flask, title: 'Flask', className: 'dark:invert' },
+  'app://qovery-console/gatsby': { icon: Gatsby, title: 'Gatsby' },
   'app://qovery-console/gcp': { icon: GCP, title: 'GCP' },
   'app://qovery-console/golang': { icon: Golang, title: 'Golang' },
   'app://qovery-console/grafana': { icon: Grafana, title: 'Grafana' },
@@ -128,6 +133,7 @@ const serviceIcons = {
   'app://qovery-console/spring': { icon: Spring, title: 'Spring' },
   'app://qovery-console/svelte': { icon: Svelte, title: 'Svelte' },
   'app://qovery-console/terraform': { icon: Terraform, title: 'Terraform' },
+  'app://qovery-console/vite': { icon: Vite, title: 'Vite' },
   'app://qovery-console/vue': { icon: Vue, title: 'Vue' },
 
   // Others

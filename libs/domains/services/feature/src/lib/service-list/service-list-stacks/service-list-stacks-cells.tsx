@@ -15,6 +15,7 @@ import {
 } from '@qovery/shared/ui'
 import { timeAgo } from '@qovery/shared/util-dates'
 import { buildGitProviderUrl } from '@qovery/shared/util-git'
+import { useLegacyFrontendIcon } from '../../hooks/use-detect-frontend-settings/use-detect-frontend-settings'
 import { type IconURI, ServiceIcons } from '../../service-icon/service-icon'
 import { type StackGroup, getStackVersion } from './service-list-stacks-utils'
 
@@ -28,8 +29,23 @@ export function getHost(url: string) {
   }
 }
 
-export function StackAvatar({ iconUri }: { iconUri: string }) {
-  const icon: { icon: string; className?: string } | undefined = ServiceIcons[iconUri as IconURI]
+function StackAvatar({ stack }: { stack: StackGroup<unknown>['stack'] }) {
+  // Older frontends used the CDN icon for the entire stack.
+  const legacyIcon = useLegacyFrontendIcon(
+    stack.icon_uri === 'app://qovery-console/cloudfront' ? stack.site?.source : null
+  )
+  const iconUri = legacyIcon ?? stack.icon_uri
+  const icon = ServiceIcons[iconUri as IconURI]
+  if (
+    stack.site &&
+    (!icon || iconUri === 'app://qovery-console/cloudfront' || iconUri === 'app://qovery-console/application')
+  ) {
+    return (
+      <span role="img" aria-label="Static frontend" className="flex size-5 shrink-0 items-center justify-center">
+        <Icon iconName="browser" iconStyle="regular" className="text-base text-neutral" />
+      </span>
+    )
+  }
 
   return (
     <Avatar
@@ -40,8 +56,12 @@ export function StackAvatar({ iconUri }: { iconUri: string }) {
         icon ? (
           <img
             src={icon.icon}
-            alt=""
-            className={clsx('max-h-full max-w-full rounded-sm object-contain', icon.className)}
+            alt={icon.title}
+            className={clsx(
+              'max-h-full max-w-full rounded-sm object-contain',
+              icon.className,
+              iconUri === 'app://qovery-console/nextjs' && 'dark:invert'
+            )}
           />
         ) : (
           <Icon iconName="layer-group" iconStyle="regular" className="text-neutral-subtle" />
@@ -88,10 +108,10 @@ export function StackNameCell({ group }: { group: StackGroup<unknown> }) {
 
   return (
     <div className="flex h-full min-w-0 items-center gap-2.5 text-sm">
-      <StackAvatar iconUri={stack.icon_uri} />
+      <StackAvatar stack={stack} />
       <span className="flex min-w-0 flex-col">
         <Tooltip content={stack.name}>
-          <span className="block min-w-0 truncate font-medium">{stack.name}</span>
+          <span className="max-w-full self-start truncate font-medium">{stack.name}</span>
         </Tooltip>
         {siteUrl && (
           <ExternalLink href={siteUrl} color="subtle" size="ssm" className="min-w-0 font-normal" onClick={stopRowClick}>
@@ -104,7 +124,7 @@ export function StackNameCell({ group }: { group: StackGroup<unknown> }) {
 }
 
 export function StackLastOperationCell({ group }: { group: StackGroup<unknown> }) {
-  const { operationStatus, lastOperationAt, failedMemberLabel } = group
+  const { operationStatus, lastOperationAt } = group
 
   if (!operationStatus || !lastOperationAt) {
     return <span className="text-sm font-normal text-neutral-subtle">No operations yet</span>
@@ -114,14 +134,9 @@ export function StackLastOperationCell({ group }: { group: StackGroup<unknown> }
 
   return (
     <div className="flex w-full min-w-0 items-center justify-between gap-4 text-sm">
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <div className="flex items-center gap-2">
-          <DeploymentAction status={operationStatus} iconClassName="text-neutral-subtle" />
-          <span className="text-neutral-subtle">{timeAgo(new Date(lastOperationAt))} ago</span>
-        </div>
-        {hasError && failedMemberLabel && (
-          <span className="truncate text-ssm text-neutral-subtle">{failedMemberLabel} failed</span>
-        )}
+      <div className="flex items-center gap-2">
+        <DeploymentAction status={operationStatus} iconClassName="text-neutral-subtle" />
+        <span className="text-neutral-subtle">{timeAgo(new Date(lastOperationAt))} ago</span>
       </div>
       <StatusChip status={operationStatus} variant={hasError ? 'default' : 'monochrome'} />
     </div>
@@ -133,7 +148,7 @@ export function CommitChip({ commitId }: { commitId: string }) {
     <Tooltip content="Copy commit ID">
       <span onClick={stopRowClick}>
         <CopyToClipboard text={commitId}>
-          <Button type="button" variant="outline" color="neutral" size="xs" className="pl-1">
+          <Button type="button" variant="outline" color="neutral" size="xs" className="w-[84px] justify-center pl-1">
             <Icon iconName="code-commit" className="w-4" />
             {commitId.substring(0, 7)}
           </Button>

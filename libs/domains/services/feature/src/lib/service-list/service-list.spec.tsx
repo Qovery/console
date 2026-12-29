@@ -14,6 +14,12 @@ const mockDeleteStack = jest.fn()
 const mockBlueprintReads: boolean[] = []
 let mockBlueprintReadFails = false
 const mockBlueprintRefetch = jest.fn()
+const mockCopyToClipboard = jest.fn()
+
+jest.mock('@qovery/shared/util-hooks', () => ({
+  ...jest.requireActual('@qovery/shared/util-hooks'),
+  useCopyToClipboard: () => [undefined, mockCopyToClipboard],
+}))
 
 jest.mock('posthog-js/react', () => ({
   ...jest.requireActual('posthog-js/react'),
@@ -765,9 +771,15 @@ describe('ServiceList', () => {
   })
 
   describe('with stacks', () => {
+    const originalFetch = globalThis.fetch
     beforeEach(() => {
+      globalThis.fetch = jest.fn().mockResolvedValue({ ok: false })
       mockStaticFrontendFlag = true
       mockServicesData = [api, bucket, cdn, invoicesQueue]
+    })
+
+    afterEach(() => {
+      globalThis.fetch = originalFetch
     })
 
     it('shows a frontend once, with its address, and counts it once', () => {
@@ -804,11 +816,82 @@ describe('ServiceList', () => {
       expect(within(stackRow).getByRole('button', { name: 'a41f9c2' })).toBeInTheDocument()
     })
 
+    it('identifies React at the exact public commit for a legacy frontend without loading the Dockerfile', async () => {
+      const stack = websiteStack()
+      mockStacksData = [stack]
+      const read = jest
+        .fn()
+        .mockResolvedValueOnce({ ok: true, text: async () => '{"private":false}' })
+        .mockResolvedValueOnce({
+          ok: true,
+          text: async () => '{"dependencies":{"react":"19"},"devDependencies":{"vite":"8"}}',
+        })
+      globalThis.fetch = read
+      renderWithProviders(<ServiceList {...serviceListProps} />)
+
+      expect(await screen.findByRole('img', { name: 'React' })).toBeVisible()
+      const anonymous = expect.objectContaining({
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        redirect: 'error',
+      })
+      expect(read).toHaveBeenNthCalledWith(1, 'https://api.github.com/repos/qovery/website', anonymous)
+      expect(read).toHaveBeenNthCalledWith(
+        2,
+        'https://raw.githubusercontent.com/qovery/website/' + stack.site?.source?.commit_id + '/package.json',
+        anonymous
+      )
+      expect(read).toHaveBeenCalledTimes(2)
+    })
+
+    it('never sends the commit or reads a manifest if a legacy repository is private', async () => {
+      const read = jest.fn().mockResolvedValue({ ok: true, text: async () => '{"private":true}' })
+      globalThis.fetch = read
+      mockStacksData = [websiteStack()]
+      renderWithProviders(<ServiceList {...serviceListProps} />)
+      expect(await screen.findByRole('img', { name: 'Static frontend' })).toBeVisible()
+      expect(read).toHaveBeenCalledWith('https://api.github.com/repos/qovery/website', expect.anything())
+      expect(read).toHaveBeenCalledTimes(1)
+    })
+
+    it('copies the full commit from either chip without toggling the stack', async () => {
+      const stack = websiteStack()
+      mockStacksData = [stack]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      const expand = screen.getByRole('button', { name: 'Expand Qovery Website' })
+      await userEvent.click(screen.getByRole('button', { name: 'a41f9c2' }))
+      expect(mockCopyToClipboard).toHaveBeenNthCalledWith(1, stack.site?.source?.commit_id)
+      expect(expand).toHaveAttribute('aria-expanded', 'false')
+      await userEvent.click(expand)
+      const details = screen.getByRole('row', { name: /Last commit/ })
+      await userEvent.click(within(details).getByRole('button', { name: 'a41f9c2' }))
+      expect(mockCopyToClipboard).toHaveBeenNthCalledWith(2, stack.site?.source?.commit_id)
+      expect(within(details).getByRole('button', { name: 'Copied' })).toBeVisible()
+    })
+
+    it('shows the framework icon on the frontend and the hosting icons on its parts', async () => {
+      mockStacksData = [websiteStack({ icon_uri: 'app://qovery-console/nextjs' })]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+
+      expect(screen.getByRole('img', { name: 'NextJS' })).toBeVisible()
+      expect(globalThis.fetch).not.toHaveBeenCalled()
+      await userEvent.click(screen.getByRole('button', { name: 'Expand Qovery Website' }))
+      expect(screen.getByText('qovery-website-bucket').closest('li')?.querySelector('img')).toHaveAttribute(
+        'src',
+        '/assets/devicon/s3.svg'
+      )
+      expect(screen.getByText('qovery-website-cdn').closest('li')?.querySelector('img')).toHaveAttribute(
+        'src',
+        '/assets/devicon/cloudfront.svg'
+      )
+    })
+
     it('expands a running frontend to its last commit, domain and parts', async () => {
       mockStacksData = [websiteStack()]
       const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
 
       const expandButton = screen.getByRole('button', { name: 'Expand Qovery Website' })
+      expect(screen.getByRole('img', { name: 'Static frontend' })).toBeVisible()
       expect(expandButton).toHaveAttribute('aria-expanded', 'false')
       expect(screen.queryByText('Runs on')).not.toBeInTheDocument()
 
@@ -877,11 +960,11 @@ describe('ServiceList', () => {
       ]
       const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
 
-      expect(screen.getByText('Site publication failed')).toBeInTheDocument()
+      expect(screen.queryByText('Site publication failed')).not.toBeInTheDocument()
       expect(screen.getByText('2 in error')).toBeInTheDocument()
 
       await userEvent.click(screen.getByRole('button', { name: 'Expand Qovery Website' }))
-      expect(screen.getAllByText('Site publication failed')).toHaveLength(2)
+      expect(screen.getByText('Site publication failed')).toBeInTheDocument()
       expect(mockBlueprintReads).not.toContain(true)
 
       await userEvent.click(screen.getByRole('button', { name: 'See why' }))
@@ -913,9 +996,12 @@ describe('ServiceList', () => {
       mockStacksData = [failed]
       const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
 
-      expect(screen.getByText('qovery-website-cdn failed')).toBeInTheDocument()
+      expect(screen.queryByText('qovery-website-cdn failed')).not.toBeInTheDocument()
       await userEvent.click(screen.getByRole('button', { name: 'Expand Qovery Website' }))
 
+      expect(
+        screen.getByText('qovery-website-cdn').closest('li')?.querySelector('svg.text-negative')
+      ).toBeInTheDocument()
       expect(screen.queryByText('Site publication failed')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'See why' })).not.toBeInTheDocument()
     })

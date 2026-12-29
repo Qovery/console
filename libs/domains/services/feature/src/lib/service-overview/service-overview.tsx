@@ -19,6 +19,7 @@ import { OutputVariables } from '@qovery/domains/variables/feature'
 import { Callout, CopyToClipboardButtonIcon, Heading, Icon, InputText, Link, Navbar, Section } from '@qovery/shared/ui'
 import { formatCronExpression } from '@qovery/shared/util-js'
 import { AgenticWorkflowLastRun } from '../agentic-workflow-runs/agentic-workflow-runs'
+import { getFrontendHostingIcon } from '../blueprint-utils/blueprint-utils'
 import { useRunningStatus } from '../hooks/use-running-status/use-running-status'
 import { useServiceStack } from '../hooks/use-service-stack/use-service-stack'
 import { useService } from '../hooks/use-service/use-service'
@@ -277,13 +278,20 @@ function ServiceOverviewContent({ environment, terraformResourcesSection, jobSta
     return null
   }
 
+  const hostingIcon = stack?.site
+    ? getFrontendHostingIcon(stack.members.find((member) => member.service_id === service.id)?.tag)
+    : undefined
+
   return (
     <>
       {isEditableService(service) && !mayBeStackPart && <NeedRedeployFlag />}
       <div className="flex min-h-0 flex-1 grow flex-col gap-6 pb-24">
         <div className="flex shrink-0 flex-col gap-5 pb-8 pt-6 text-sm">
           <Section className="gap-8">
-            <ServiceHeader environment={environment} service={service} />
+            <ServiceHeader
+              environment={environment}
+              service={hostingIcon ? { ...service, icon_uri: hostingIcon } : service}
+            />
             {stack ? (
               <StackPartCallout environment={environment} stack={stack} />
             ) : (
