@@ -60,6 +60,12 @@ export interface ServiceListProps extends ComponentProps<typeof Table.Root> {
 export const tableGridLayoutClassName =
   'grid w-full grid-cols-[44px_minmax(250px,1.5fr)_48px_minmax(250px,1fr)_minmax(320px,1.24fr)_130px]'
 
+const focusableRowClassName = clsx(
+  tableGridLayoutClassName,
+  'outline-none focus-visible:isolate focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-text'
+)
+const serviceRowClassName = `${focusableRowClassName} h-[60px] cursor-pointer hover:bg-surface-neutral-subtle`
+
 export const ServiceListSkeleton = () => {
   return (
     <div>
@@ -492,7 +498,7 @@ export function ServiceList({ className, containerClassName, environment, ...pro
     return (
       <Fragment key={row.id}>
         <Table.Row
-          className={`h-[60px] w-full cursor-pointer hover:bg-surface-neutral-subtle ${tableGridLayoutClassName}`}
+          className={serviceRowClassName}
           tabIndex={0}
           onClick={() => toggleStack(group.stack.id)}
           onKeyDown={(e) => {
@@ -508,7 +514,7 @@ export function ServiceList({ className, containerClassName, environment, ...pro
             <StackMemberRows
               group={group}
               environment={environment}
-              rowClassName={tableGridLayoutClassName}
+              rowClassName={focusableRowClassName}
               onNavigateToService={handleNavigateToService}
             />
           ))}
@@ -596,7 +602,7 @@ export function ServiceList({ className, containerClassName, environment, ...pro
               ) : (
                 <Fragment key={row.id}>
                   <Table.Row
-                    className={`h-[60px] w-full cursor-pointer hover:bg-surface-neutral-subtle ${tableGridLayoutClassName}`}
+                    className={serviceRowClassName}
                     tabIndex={0}
                     onClick={() => handleNavigateToService(row.original.id)}
                     onKeyDown={(e) => {
