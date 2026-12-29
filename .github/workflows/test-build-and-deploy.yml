@@ -40,6 +40,9 @@ on:
         required: false
       NX_CLOUD_TRUSTED_TOKEN:
         required: false
+      # Configure only in the nx-cloud-release environment restricted to protected release tags.
+      NX_CLOUD_READ_ONLY_TOKEN:
+        required: false
       codecov-token:
         required: true
       e2e-auth-token:
@@ -58,18 +61,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  nx-main:
-    name: Nx Cloud - Main Job
+  build:
+    name: Format, lint and build
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    # Only protected branch pushes can use the nx-cloud environment. Releases run on tags.
-    environment:
-      name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/staging' && 'nx-cloud' || 'nx-local' }}
-      deployment: false
-    env:
+    env: &console-env
       NX_NO_CLOUD: true
-      USE_NX_AGENTS: ${{ github.event_name == 'push' && github.ref == 'refs/heads/staging' && secrets.NX_CLOUD_TRUSTED_TOKEN != '' }}
       NX_PUBLIC_GIT_SHA: ${{ inputs.application-commit-id }}
       NX_PUBLIC_GTM: ${{ vars.NX_PUBLIC_GTM }}
       NX_PUBLIC_OAUTH_AUDIENCE: ${{ vars.NX_PUBLIC_OAUTH_AUDIENCE }}
@@ -128,47 +126,11 @@ jobs:
       - name: Check formatting
         run: yarn nx format:check
 
-      - name: Start Nx Agents
-        id: start-agents
-        if: env.USE_NX_AGENTS == 'true'
-        continue-on-error: true
-        env:
-          NX_NO_CLOUD: false
-          NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_TRUSTED_TOKEN }}
-          NX_CLOUD_CONTINUOUS_ASSIGNMENT: true
-        run: |
-          yarn nx start-ci-run \
-            --distribute-on="3 console-ci" \
-            --require-explicit-completion \
-            --stop-agents-on-failure=true \
-            --with-env-vars="NX_PUBLIC_GIT_SHA,NX_PUBLIC_GTM,NX_PUBLIC_OAUTH_AUDIENCE,NX_PUBLIC_OAUTH_DOMAIN,NX_PUBLIC_OAUTH_KEY,NX_PUBLIC_POSTHOG,NX_PUBLIC_POSTHOG_APIHOST,NX_PUBLIC_QOVERY_API,NX_PUBLIC_QOVERY_WS,NX_PUBLIC_INSTATUS_APP_ID,NX_PUBLIC_MINTLIFY_API_KEY,NX_PUBLIC_PYLON_APP_ID,NX_PUBLIC_DEVOPS_COPILOT_API_BASE_URL,NX_PUBLIC_SLACK_BOT_API_URL,NX_PUBLIC_PRICING_API_URL"
+      - name: Check test partitioning
+        run: node --test scripts/ci-test-shard.test.mjs
 
-      - name: Lint and test
-        shell: bash
-        env:
-          NX_NO_CLOUD: ${{ steps.start-agents.outcome != 'success' }}
-          NX_CLOUD_DISTRIBUTED_EXECUTION: ${{ steps.start-agents.outcome == 'success' }}
-          NX_CLOUD_ACCESS_TOKEN: ${{ steps.start-agents.outcome == 'success' && secrets.NX_CLOUD_TRUSTED_TOKEN || '' }}
-          NX_CLOUD_CONTINUOUS_ASSIGNMENT: ${{ steps.start-agents.outcome == 'success' }}
-        run: |
-          yarn nx affected --target=lint --parallel=3
-
-          # Keep full coverage for Codecov. On one runner, each parallel project gets one Jest worker.
-          yarn nx run-many \
-            --target=test \
-            --parallel=3 \
-            --configuration=${{ inputs.configuration }} \
-            --ci \
-            --coverage \
-            --maxWorkers=${{ steps.start-agents.outcome == 'success' && 2 || 1 }} \
-            --forceExit
-
-      - name: Complete Nx Cloud CI run
-        if: always() && steps.start-agents.outcome == 'success'
-        env:
-          NX_NO_CLOUD: false
-          NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_TRUSTED_TOKEN }}
-        run: yarn nx-cloud complete-ci-run
+      - name: Lint affected projects
+        run: yarn nx affected --target=lint --parallel=3
 
       - name: Build Console without Nx Cloud
         env:
@@ -176,35 +138,146 @@ jobs:
           BUILD_CONFIGURATION: ${{ inputs.flow == 'pull-request' && 'development' || 'production' }}
         run: yarn nx run console:build --parallel=3 --configuration="$BUILD_CONFIGURATION" --skip-nx-cache
 
-      - name: Upload build and coverage artifacts
+      - name: Upload Console build
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: dist-and-coverage-artifacts
-          path: |
-            dist/
-            coverage/
-            !coverage/**/*.js
-            !coverage/**/*.css
-            !coverage/**/*.html
-            !coverage/**/*.png
-          if-no-files-found: warn
+          name: console-build
+          path: dist/apps/console
+          if-no-files-found: error
+
+  tests:
+    name: Tests (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # Staging already distributes the full suite across three Nx Agents.
+        shard: ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/staging' && '[1]' || '[1,2,3]') }}
+    environment:
+      name: >-
+        ${{ github.event_name == 'push' && github.ref == 'refs/heads/staging' && 'nx-cloud'
+          || github.event_name == 'release' && github.ref_protected && startsWith(github.ref, 'refs/tags/v') && 'nx-cloud-release'
+          || 'nx-local' }}
+      deployment: false
+    env: *console-env
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Select test projects
+        id: projects
+        run: |
+          projects="$(node scripts/ci-test-shard.mjs ${{ strategy.job-index }} ${{ strategy.job-total }})"
+          echo "projects=$projects" >> "$GITHUB_OUTPUT"
+
+      - name: Start Nx Agents
+        id: start-agents
+        if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
+        continue-on-error: true
+        env:
+          NX_NO_CLOUD: false
+          NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_TRUSTED_TOKEN }}
+          NX_CLOUD_CONTINUOUS_ASSIGNMENT: true
+        run: |
+          if [[ -z "$NX_CLOUD_ACCESS_TOKEN" ]]; then
+            exit 0
+          fi
+          yarn nx start-ci-run \
+            --distribute-on="3 console-ci" \
+            --require-explicit-completion \
+            --stop-agents-on-failure=true \
+            --with-env-vars="NX_PUBLIC_GIT_SHA,NX_PUBLIC_GTM,NX_PUBLIC_OAUTH_AUDIENCE,NX_PUBLIC_OAUTH_DOMAIN,NX_PUBLIC_OAUTH_KEY,NX_PUBLIC_POSTHOG,NX_PUBLIC_POSTHOG_APIHOST,NX_PUBLIC_QOVERY_API,NX_PUBLIC_QOVERY_WS,NX_PUBLIC_INSTATUS_APP_ID,NX_PUBLIC_MINTLIFY_API_KEY,NX_PUBLIC_PYLON_APP_ID,NX_PUBLIC_DEVOPS_COPILOT_API_BASE_URL,NX_PUBLIC_SLACK_BOT_API_URL,NX_PUBLIC_PRICING_API_URL"
+          echo "started=true" >> "$GITHUB_OUTPUT"
+
+      - name: Run tests with coverage
+        env:
+          PROJECTS: ${{ steps.projects.outputs.projects }}
+          CONFIGURATION: ${{ inputs.configuration }}
+          NX_CLOUD_DISTRIBUTED_EXECUTION: ${{ steps.start-agents.outputs.started == 'true' }}
+          NX_CLOUD_CONTINUOUS_ASSIGNMENT: ${{ steps.start-agents.outputs.started == 'true' }}
+          NX_CLOUD_ACCESS_TOKEN: >-
+            ${{ steps.start-agents.outputs.started == 'true' && secrets.NX_CLOUD_TRUSTED_TOKEN
+              || github.event_name == 'release' && github.ref_protected && startsWith(github.ref, 'refs/tags/v') && secrets.NX_CLOUD_READ_ONLY_TOKEN
+              || '' }}
+        run: |
+          workers=1
+          if [[ -n "$NX_CLOUD_ACCESS_TOKEN" ]]; then
+            export NX_NO_CLOUD=false
+            # Keep Jest arguments identical for cache reads and writes.
+            workers=2
+          fi
+
+          yarn nx run-many \
+            --target=test \
+            --projects="$PROJECTS" \
+            --parallel=3 \
+            --configuration="$CONFIGURATION" \
+            --ci \
+            --coverage \
+            --maxWorkers="$workers" \
+            --forceExit
+
+      - name: Complete Nx Cloud CI run
+        if: always() && steps.start-agents.outputs.started == 'true'
+        env:
+          NX_NO_CLOUD: false
+          NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_TRUSTED_TOKEN }}
+        run: yarn nx-cloud complete-ci-run
+
+      - name: Upload project coverage
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: coverage-${{ matrix.shard }}
+          path: coverage/**/lcov.info
+          if-no-files-found: error
+
+  # Preserve the required check even when a dependency fails or is skipped.
+  nx-main:
+    name: Nx Cloud - Main Job
+    needs: [build, tests]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require build and every test shard
+        run: |
+          test "${{ needs.build.result }}" = success
+          test "${{ needs.tests.result }}" = success
 
   codecoverage:
     runs-on: ubuntu-latest
     name: Code Coverage
     needs: [nx-main]
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8.0.2
         with:
-          name: dist-and-coverage-artifacts
+          pattern: coverage-*
           path: coverage
           merge-multiple: true
-      - name: Display structure of downloaded files
-        run: ls -R
       - uses: codecov/codecov-action@v7.1.1
         with:
-          directory: ./coverage/coverage
+          directory: ./coverage
           flags: unittests # optional
           fail_ci_if_error: false # optional (default = false)
           token: ${{ secrets.codecov-token }}
@@ -223,15 +296,14 @@ jobs:
         uses: actions/checkout@v7.0.1
       - uses: actions/download-artifact@v8.0.2
         with:
-          name: dist-and-coverage-artifacts
-          path: dist/
-          merge-multiple: true
+          name: console-build
+          path: dist/apps/console
       - name: Copy assets to S3
         run: |
-          AWS_REGION=${{ secrets.aws-region }} AWS_ACCESS_KEY_ID=${{ secrets.aws-access-key-id }} AWS_SECRET_ACCESS_KEY=${{ secrets.aws-secret-access-key }} aws s3 cp ./dist/dist/apps/console/ s3://$S3_BUCKET_NAME/  --recursive --exclude "index.html"
+          AWS_REGION=${{ secrets.aws-region }} AWS_ACCESS_KEY_ID=${{ secrets.aws-access-key-id }} AWS_SECRET_ACCESS_KEY=${{ secrets.aws-secret-access-key }} aws s3 cp ./dist/apps/console/ s3://$S3_BUCKET_NAME/  --recursive --exclude "index.html"
       - name: Copy index.html to S3 last
         run: |
-          AWS_REGION=${{ secrets.aws-region }} AWS_ACCESS_KEY_ID=${{ secrets.aws-access-key-id }} AWS_SECRET_ACCESS_KEY=${{ secrets.aws-secret-access-key }} aws s3 cp ./dist/dist/apps/console/index.html s3://$S3_BUCKET_NAME/
+          AWS_REGION=${{ secrets.aws-region }} AWS_ACCESS_KEY_ID=${{ secrets.aws-access-key-id }} AWS_SECRET_ACCESS_KEY=${{ secrets.aws-secret-access-key }} aws s3 cp ./dist/apps/console/index.html s3://$S3_BUCKET_NAME/
       - name: Invalidate CloudFront cached index.html
         run: |
           AWS_REGION=${{ secrets.aws-region }} AWS_ACCESS_KEY_ID=${{ secrets.aws-access-key-id }} AWS_SECRET_ACCESS_KEY=${{ secrets.aws-secret-access-key }} aws cloudfront create-invalidation --distribution-id $CLOUDFRONT_DISTRIBUTION_ID --paths "/index.html" "/"
