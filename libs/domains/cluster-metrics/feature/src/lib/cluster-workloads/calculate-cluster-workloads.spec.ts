@@ -1,5 +1,5 @@
 import { type ClusterNodeDto, type NodePodInfoDto } from 'qovery-ws-typescript-axios'
-import { calculateClusterWorkloads, sortWorkloads } from './calculate-cluster-workloads'
+import { calculateClusterWorkloads, listNodepoolOptions, sortWorkloads } from './calculate-cluster-workloads'
 
 const createPod = (
   cpu: number,
@@ -187,6 +187,49 @@ describe('calculateClusterWorkloads', () => {
 
     expect(result.allocated).toEqual({ cpuMilli: 0, memoryMib: 0, pods: 1 })
     expect(result.services[0]).toMatchObject({ id: 'job', pods: 1 })
+  })
+})
+
+describe('listNodepoolOptions', () => {
+  const toNodePools = (...names: string[]) => names.map((name) => ({ name }))
+
+  it('lists the built-in nodepools first, then the others alphabetically', () => {
+    const nodePools = toNodePools(
+      'team-b',
+      'qovery-default-public',
+      'cronjob',
+      'qovery-default-private',
+      'batch',
+      'gpu',
+      'stable',
+      'default'
+    )
+
+    expect(listNodepoolOptions(nodePools, [])).toEqual([
+      'default',
+      'stable',
+      'gpu',
+      'cronjob',
+      'qovery-default-private',
+      'qovery-default-public',
+      'batch',
+      'team-b',
+    ])
+  })
+
+  it('merges the nodepools with the labels of the nodes, without duplicates', () => {
+    const nodes = [
+      createNode(1000, 1024, [], 'stable'),
+      createNode(1000, 1024, [], 'stable'),
+      createNode(1000, 1024, [], 'batch'),
+      createNode(1000, 1024, []),
+    ]
+
+    expect(listNodepoolOptions(toNodePools('stable', 'default'), nodes)).toEqual(['default', 'stable', 'batch'])
+  })
+
+  it('lists nothing without metrics', () => {
+    expect(listNodepoolOptions(undefined, undefined)).toEqual([])
   })
 })
 

@@ -1,7 +1,7 @@
 import { useQueries } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { type EnvironmentModeEnum, type ServiceLightResponse } from 'qovery-typescript-axios'
-import { Fragment, type KeyboardEvent, type SyntheticEvent, useMemo, useState } from 'react'
+import { Fragment, type KeyboardEvent, type SyntheticEvent, useEffect, useId, useMemo, useState } from 'react'
 import {
   NodepoolLink,
   getKarpenterFeatureValue,
@@ -12,9 +12,11 @@ import {
 } from '@qovery/domains/clusters/feature'
 import { ServiceAvatar } from '@qovery/domains/services/feature'
 import {
+  EmptyState,
   EnvironmentMode,
   Heading,
   Icon,
+  InputSelectSmall,
   Link,
   Popover,
   ProgressBar,
@@ -40,6 +42,7 @@ import {
   type WorkloadResources,
   type WorkloadSortKey,
   calculateClusterWorkloads,
+  listNodepoolOptions,
   sortWorkloads,
 } from './calculate-cluster-workloads'
 
@@ -47,6 +50,8 @@ const { Table } = TablePrimitives
 
 const TOP_CONSUMERS_COUNT = 5
 const SYSTEM_ROW_ID = 'cluster-system'
+// Kubernetes names are lowercase, so no nodepool can be called this
+const ALL_NODEPOOLS = 'ALL'
 
 // Categorical palette shared with the console charts, status colors excluded.
 // Ten entries: the CPU and memory top 5 can be different items, and each item keeps one color across both bars
@@ -115,6 +120,7 @@ function AllocationBar({
   segments,
   allocated,
   total,
+  scope,
   highlightedId,
   onHighlight,
   onSelect,
@@ -124,6 +130,7 @@ function AllocationBar({
   segments: Segment[]
   allocated: number
   total: number
+  scope: 'cluster' | 'nodepool'
   highlightedId?: string
   onHighlight: (id?: string) => void
   onSelect: (id: string) => void
@@ -157,7 +164,7 @@ function AllocationBar({
                       <span className="break-words text-neutralInvert-subtle">{segment.subtitle}</span>
                     )}
                     <span className="text-neutralInvert-subtle">
-                      {formatResource(segment.value, sortKey)} · {formatNumber(percentage, 1)}% of cluster
+                      {formatResource(segment.value, sortKey)} · {formatNumber(percentage, 1)}% of {scope}
                     </span>
                   </div>
                 }
@@ -170,7 +177,7 @@ function AllocationBar({
                     ? {
                         role: 'button',
                         tabIndex: 0,
-                        'aria-label': `${segment.name}: ${formatResource(segment.value, sortKey)}, ${formatNumber(percentage, 1)}% of cluster. Show in the table`,
+                        'aria-label': `${segment.name}: ${formatResource(segment.value, sortKey)}, ${formatNumber(percentage, 1)}% of ${scope}. Show in the table`,
                         onMouseEnter: () => onHighlight(segment.id),
                         onMouseLeave: () => onHighlight(undefined),
                         onFocus: () => onHighlight(segment.id),
@@ -185,7 +192,7 @@ function AllocationBar({
                       }
                     : {
                         role: 'img',
-                        'aria-label': `${segment.name}: ${formatResource(segment.value, sortKey)}, ${formatNumber(percentage, 1)}% of cluster`,
+                        'aria-label': `${segment.name}: ${formatResource(segment.value, sortKey)}, ${formatNumber(percentage, 1)}% of ${scope}`,
                       })}
                 />
               </Tooltip>
@@ -238,6 +245,7 @@ function NodepoolsCell({
   clusterId: string
   nodepools: NodepoolPods[]
 }) {
+  const othersHeadingId = useId()
   const [main, ...others] = nodepools
   if (!main) return null
 
@@ -259,11 +267,14 @@ function NodepoolsCell({
           </Popover.Trigger>
           {/* React events bubble through the portal to the table row */}
           <Popover.Content
+            aria-labelledby={othersHeadingId}
             className="flex max-w-xs flex-col gap-1 p-3 text-sm"
             onClick={stopPropagation}
             onKeyDown={stopPropagation}
           >
-            <span className="text-neutral-subtle">Also running on:</span>
+            <span id={othersHeadingId} className="text-neutral-subtle">
+              Also running on:
+            </span>
             <ul className="flex flex-col gap-1">
               {others.map(({ name, podCount }) => (
                 <li key={name} className="flex min-w-0 items-center justify-between gap-3">
@@ -574,9 +585,11 @@ function WorkloadsTable({
 export interface ClusterWorkloadsProps {
   organizationId: string
   clusterId: string
+  nodepool?: string
+  onNodepoolChange: (nodepool?: string) => void
 }
 
-export function ClusterWorkloads({ organizationId, clusterId }: ClusterWorkloadsProps) {
+export function ClusterWorkloads({ organizationId, clusterId, nodepool, onNodepoolChange }: ClusterWorkloadsProps) {
   const { data: cluster } = useCluster({ organizationId, clusterId })
   const { data: metrics } = useClusterMetrics({ organizationId, clusterId })
   const { data: services = [] } = useServicesCluster({ organizationId, clusterId })
@@ -587,9 +600,28 @@ export function ClusterWorkloads({ organizationId, clusterId }: ClusterWorkloads
   const isLoading = metrics === undefined
   const isUnavailable = typeof metrics === 'string'
 
-  const nodes = typeof metrics === 'object' && metrics !== null ? metrics.nodes : undefined
-  const workloads = useMemo(() => calculateClusterWorkloads(nodes), [nodes])
+  const clusterMetrics = typeof metrics === 'object' && metrics !== null ? metrics : undefined
+  const nodes = clusterMetrics?.nodes
+  const nodePools = clusterMetrics?.node_pools
   const hasNodepools = Boolean(getKarpenterFeatureValue(cluster) && nodes?.some(getNodepoolName))
+  const nodepoolOptions = useMemo(
+    () => (hasNodepools ? listNodepoolOptions(nodePools, nodes) : []),
+    [hasNodepools, nodePools, nodes]
+  )
+  const selectedNodepool = nodepoolOptions.find((name) => name === nodepool)
+  const visibleNodes = useMemo(
+    () => (selectedNodepool ? nodes?.filter((node) => getNodepoolName(node) === selectedNodepool) : nodes),
+    [nodes, selectedNodepool]
+  )
+  const workloads = useMemo(() => calculateClusterWorkloads(visibleNodes), [visibleNodes])
+  const isNodepoolWithoutNodes = selectedNodepool !== undefined && visibleNodes?.length === 0
+  const isNodepoolWithoutWorkloads = selectedNodepool !== undefined && workloads.allocated.pods === 0
+
+  const isUnknownNodepool = hasNodepools && nodepool !== undefined && selectedNodepool === undefined
+  useEffect(() => {
+    if (isUnknownNodepool) onNodepoolChange(undefined)
+  }, [isUnknownNodepool, onNodepoolChange])
+
   const servicesById = useMemo(() => new Map(services.map((service) => [service.id, service])), [services])
 
   // Environment modes (production, staging...) are not part of the pod data, so load them per project on the cluster
@@ -660,7 +692,8 @@ export function ClusterWorkloads({ organizationId, clusterId }: ClusterWorkloads
     }
   })
 
-  const highlightedId = hoveredId ?? selectedId
+  // The filter can hide the highlighted environment, which would leave every segment dimmed
+  const highlightedId = [hoveredId ?? selectedId].find((id) => id !== undefined && colorById.has(id))
 
   const selectRow = (id: string) => {
     setSelectedId((previous) => (previous === id ? undefined : id))
@@ -680,7 +713,23 @@ export function ClusterWorkloads({ organizationId, clusterId }: ClusterWorkloads
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-6">
-        <Heading>Workloads</Heading>
+        <div className="flex items-center justify-between gap-4">
+          <Heading>Workloads</Heading>
+          {hasNodepools && (
+            <InputSelectSmall
+              name="nodepool"
+              ariaLabel="Nodepool"
+              className="w-48 shrink-0"
+              inputClassName="h-8 truncate"
+              items={[
+                { value: ALL_NODEPOOLS, label: 'All nodepools' },
+                ...nodepoolOptions.map((name) => ({ value: name, label: name })),
+              ]}
+              defaultValue={selectedNodepool ?? ALL_NODEPOOLS}
+              onChange={(value) => onNodepoolChange(value === ALL_NODEPOOLS ? undefined : value)}
+            />
+          )}
+        </div>
         <hr className="w-full border-neutral" />
       </div>
       <div>
@@ -692,21 +741,31 @@ export function ClusterWorkloads({ organizationId, clusterId }: ClusterWorkloads
                   <Skeleton width="100%" height={20} />
                   <Skeleton width="100%" height={20} />
                 </div>
+              ) : isNodepoolWithoutNodes ? (
+                <p className="text-sm text-neutral-subtle">No nodes are running in this nodepool</p>
               ) : (
-                <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 md:grid-cols-[auto_auto_minmax(0,1fr)] md:gap-y-3">
-                  {bars.map((bar) => (
-                    <AllocationBar
-                      key={bar.sortKey}
-                      label={bar.label}
-                      sortKey={bar.sortKey}
-                      segments={bar.segments}
-                      allocated={bar.allocated}
-                      total={bar.total}
-                      highlightedId={highlightedId}
-                      onHighlight={setHoveredId}
-                      onSelect={selectRow}
-                    />
-                  ))}
+                <div className="flex flex-col gap-3">
+                  <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 md:grid-cols-[auto_auto_minmax(0,1fr)] md:gap-y-3">
+                    {bars.map((bar) => (
+                      <AllocationBar
+                        key={bar.sortKey}
+                        label={bar.label}
+                        sortKey={bar.sortKey}
+                        segments={bar.segments}
+                        allocated={bar.allocated}
+                        total={bar.total}
+                        scope={selectedNodepool ? 'nodepool' : 'cluster'}
+                        highlightedId={highlightedId}
+                        onHighlight={setHoveredId}
+                        onSelect={selectRow}
+                      />
+                    ))}
+                  </div>
+                  {selectedNodepool && (
+                    <p className="text-sm text-neutral-subtle">
+                      CPU and memory: pod requests on this nodepool, against the capacity of its current nodes.
+                    </p>
+                  )}
                 </div>
               )}
             </div>
@@ -716,6 +775,14 @@ export function ClusterWorkloads({ organizationId, clusterId }: ClusterWorkloads
                   <Skeleton key={index} width="100%" height={32} />
                 ))}
               </div>
+            ) : isNodepoolWithoutNodes ? null : isNodepoolWithoutWorkloads ? (
+              <EmptyState
+                size="sm"
+                icon="cube"
+                iconStyle="regular"
+                title="No workloads on this nodepool"
+                className="rounded-none border-x-0 border-b-0"
+              />
             ) : (
               <WorkloadsTable
                 organizationId={organizationId}

@@ -1,4 +1,4 @@
-import { type ClusterNodeDto, type NodePodInfoDto } from 'qovery-ws-typescript-axios'
+import { type ClusterNodeDto, type NodePodInfoDto, type NodePoolInfoDto } from 'qovery-ws-typescript-axios'
 import { getNodepoolName } from '@qovery/domains/clusters/feature'
 
 export interface WorkloadResources {
@@ -81,6 +81,20 @@ const namespacesByPods = (counts: PodCounts, id: string) => groupsByPods(counts,
 
 const nodepoolsByPods = (counts: PodCounts, id: string): NodepoolPods[] =>
   groupsByPods(counts, id).map(([name, podCount]) => ({ name, podCount }))
+
+const BUILT_IN_NODEPOOLS = ['default', 'stable', 'gpu', 'cronjob', 'qovery-default-private', 'qovery-default-public']
+
+export function listNodepoolOptions(
+  nodePools: Pick<NodePoolInfoDto, 'name'>[] = [],
+  nodes: Pick<ClusterNodeDto, 'labels'>[] = []
+): string[] {
+  const names = new Set([...nodePools.map(({ name }) => name), ...nodes.flatMap((node) => getNodepoolName(node) ?? [])])
+
+  return [
+    ...BUILT_IN_NODEPOOLS.filter((name) => names.has(name)),
+    ...[...names].filter((name) => !BUILT_IN_NODEPOOLS.includes(name)).sort(),
+  ]
+}
 
 export const sortWorkloads = <T extends WorkloadResources>(items: T[], sortKey: WorkloadSortKey): T[] =>
   [...items].sort((a, b) =>

@@ -1,3 +1,4 @@
+import { useCallback, useState } from 'react'
 import { useCluster, useClusterMetrics, useServicesCluster } from '@qovery/domains/clusters/feature'
 import { Section } from '@qovery/shared/ui'
 import { act, renderWithRouter, screen, within } from '@qovery/shared/util-tests'
@@ -76,20 +77,49 @@ const expandedRows = [
   { row: 'bootstrap', pods: '1', cpu: /^20 mCPU/, memory: /^10 MiB/, nodepool: '' },
 ]
 
+const stableRows = [
+  { row: 'prod', pods: '2', cpu: /^200 mCPU 5%/, memory: /^400 MiB 5%/, nodepool: 'stable' },
+  { row: 'api', pods: '2', cpu: /^200 mCPU 5%/, memory: /^400 MiB 5%/, nodepool: 'stable' },
+  { row: 'Cluster system', pods: '2', cpu: /^100 mCPU 3%/, memory: /^120 MiB 1%/, nodepool: 'stable' },
+  { row: 'kube-system', pods: '2', cpu: /^100 mCPU 3%/, memory: /^120 MiB 1%/, nodepool: 'stable' },
+]
+
+const headersWithNodepool = ['Environment', 'Namespace', 'Nodepool', 'Pods', 'CPU allocated', 'Memory allocated']
+
 const gridTemplate = (row: HTMLElement) => row.className.match(/grid-cols-\[(\S+)\]/)?.[1]
 
-const mockPage = (cluster: unknown, clusterNodes: unknown[]) => {
+const mockPage = (cluster: unknown, clusterNodes: unknown[], nodePools: string[] = []) => {
   ;(useCluster as jest.Mock).mockReturnValue({ data: cluster })
-  ;(useClusterMetrics as jest.Mock).mockReturnValue({ data: { node_pools: [], nodes: clusterNodes } })
+  ;(useClusterMetrics as jest.Mock).mockReturnValue({
+    data: { node_pools: nodePools.map((name) => ({ name })), nodes: clusterNodes },
+  })
   ;(useServicesCluster as jest.Mock).mockReturnValue({ data: [] })
 }
 
-const renderPage = async () => {
-  const page = await renderWithRouter(
+const onNodepoolChange = jest.fn()
+
+// Holds the nodepool like the URL does in the app
+function Page({ initialNodepool }: { initialNodepool?: string }) {
+  const [nodepool, setNodepool] = useState(initialNodepool)
+  const changeNodepool = useCallback((nextNodepool?: string) => {
+    onNodepoolChange(nextNodepool)
+    setNodepool(nextNodepool)
+  }, [])
+
+  return (
     <Section>
-      <ClusterWorkloads organizationId="org-1" clusterId="cluster-1" />
+      <ClusterWorkloads
+        organizationId="org-1"
+        clusterId="cluster-1"
+        nodepool={nodepool}
+        onNodepoolChange={changeNodepool}
+      />
     </Section>
   )
+}
+
+const renderPage = async (nodepool?: string) => {
+  const page = await renderWithRouter(<Page initialNodepool={nodepool} />)
   const settle = () =>
     act(async () => {
       await page.router.latestLoadPromise
@@ -97,23 +127,28 @@ const renderPage = async () => {
   return { ...page, settle }
 }
 
-const renderExpandedPage = async () => {
-  const page = await renderPage()
-  for (const name of ['Expand prod', 'Expand legacy', 'Expand cluster system']) {
-    await page.userEvent.click(screen.getByRole('button', { name }))
+const renderExpandedPage = async (nodepool?: string) => {
+  const page = await renderPage(nodepool)
+  for (const button of screen.getAllByRole('button', { name: /^Expand / })) {
+    await page.userEvent.click(button)
   }
   const [header, ...rows] = screen.getAllByRole('row')
   return { ...page, header, rows }
 }
 
-const expectRowsAlignedWithHeader = (header: HTMLElement, rows: HTMLElement[], expectedHeaders: string[]) => {
+const expectRowsAlignedWithHeader = (
+  header: HTMLElement,
+  rows: HTMLElement[],
+  expectedHeaders: string[],
+  expectedRows = expandedRows
+) => {
   const headers = within(header).getAllByRole('columnheader')
   expect(headers.map(({ textContent }) => textContent)).toEqual(expectedHeaders)
   expect(gridTemplate(header)?.split('_')).toHaveLength(expectedHeaders.length)
-  expect(rows).toHaveLength(expandedRows.length)
+  expect(rows).toHaveLength(expectedRows.length)
 
   rows.forEach((row, index) => {
-    const expected = expandedRows[index]
+    const expected = expectedRows[index]
     const cells = within(row).getAllByRole('cell')
     const cellUnder = (name: string) => cells[expectedHeaders.indexOf(name)]
 
@@ -132,14 +167,7 @@ describe('ClusterWorkloads', () => {
   it('shows the nodepools of every row type between Namespace and Pods', async () => {
     const { header, rows } = await renderExpandedPage()
 
-    expectRowsAlignedWithHeader(header, rows, [
-      'Environment',
-      'Namespace',
-      'Nodepool',
-      'Pods',
-      'CPU allocated',
-      'Memory allocated',
-    ])
+    expectRowsAlignedWithHeader(header, rows, headersWithNodepool)
     expect(rows.map((row) => within(row).getAllByRole('cell')[2].textContent)).toEqual(
       expandedRows.map(({ nodepool }) => nodepool)
     )
@@ -175,8 +203,7 @@ describe('ClusterWorkloads', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Show 3 more nodepools' }))
 
-    const popover = await screen.findByRole('dialog')
-    expect(popover).toHaveTextContent('Also running on:')
+    const popover = await screen.findByRole('dialog', { name: 'Also running on:' })
     expect(
       within(popover)
         .getAllByRole('link')
@@ -259,5 +286,127 @@ describe('ClusterWorkloads', () => {
       'text-sm',
       'font-normal'
     )
+  })
+
+  describe('nodepool filter', () => {
+    const nodepoolSelect = () => screen.getByRole('combobox', { name: 'Nodepool' })
+    const nodepoolUsageLine =
+      'CPU and memory: pod requests on this nodepool, against the capacity of its current nodes.'
+
+    it('lists the nodepools of the cluster, the ones without nodes included', async () => {
+      mockPage(karpenterCluster, nodes, ['team-a', 'qovery-default-public', 'stable'])
+      await renderPage()
+
+      expect(nodepoolSelect()).toHaveDisplayValue('All nodepools')
+      expect(
+        within(nodepoolSelect())
+          .getAllByRole('option')
+          .map(({ textContent }) => textContent)
+      ).toEqual(['All nodepools', 'default', 'stable', 'gpu', 'cronjob', 'qovery-default-public', 'team-a'])
+    })
+
+    it('computes the bars on the selected nodepool, and on the cluster again with "All nodepools"', async () => {
+      const { userEvent } = await renderPage()
+      expect(screen.getByRole('group', { name: 'CPU: 540 mCPU allocated out of 20 vCPU' })).toBeInTheDocument()
+      expect(screen.getByRole('group', { name: 'Memory: 890 MiB allocated out of 40 GiB' })).toBeInTheDocument()
+      expect(screen.getByRole('img', { name: 'Cluster system: 210 MiB, 0.5% of cluster' })).toBeInTheDocument()
+      expect(screen.queryByText(nodepoolUsageLine)).not.toBeInTheDocument()
+
+      await userEvent.selectOptions(nodepoolSelect(), 'stable')
+
+      expect(onNodepoolChange).toHaveBeenLastCalledWith('stable')
+      expect(screen.getByRole('group', { name: 'CPU: 300 mCPU allocated out of 4 vCPU' })).toBeInTheDocument()
+      expect(screen.getByRole('group', { name: 'Memory: 520 MiB allocated out of 8 GiB' })).toBeInTheDocument()
+      expect(screen.getByRole('img', { name: 'Cluster system: 100 mCPU, 2.5% of nodepool' })).toBeInTheDocument()
+      expect(screen.queryByRole('row', { name: /legacy/ })).not.toBeInTheDocument()
+      expect(screen.getByText(nodepoolUsageLine)).toBeInTheDocument()
+
+      await userEvent.selectOptions(nodepoolSelect(), 'All nodepools')
+
+      expect(onNodepoolChange).toHaveBeenLastCalledWith(undefined)
+      expect(screen.getByRole('group', { name: 'CPU: 540 mCPU allocated out of 20 vCPU' })).toBeInTheDocument()
+      expect(screen.queryByText(nodepoolUsageLine)).not.toBeInTheDocument()
+      expect(screen.getByRole('row', { name: /legacy/ })).toBeInTheDocument()
+    })
+
+    it('keeps the column and the grid, every row showing the selected nodepool alone', async () => {
+      const { header, rows } = await renderExpandedPage('stable')
+
+      expect(nodepoolSelect()).toHaveDisplayValue('stable')
+      expectRowsAlignedWithHeader(header, rows, headersWithNodepool, stableRows)
+      expect(gridTemplate(header)).toBe(
+        'minmax(260px,1.6fr)_minmax(180px,1fr)_minmax(180px,1fr)_72px_minmax(200px,1fr)_minmax(200px,1fr)'
+      )
+      expect(rows.map((row) => within(row).getAllByRole('cell')[2].textContent)).toEqual(
+        stableRows.map(({ nodepool }) => nodepool)
+      )
+    })
+
+    it('does not dim the bars for a highlighted environment the filter hides', async () => {
+      Element.prototype.scrollIntoView = jest.fn()
+      const { userEvent } = await renderPage()
+      await userEvent.click(screen.getByRole('button', { name: /^prod: 300 mCPU/ }))
+      await userEvent.unhover(screen.getByRole('button', { name: /^prod: 300 mCPU/ }))
+      expect(screen.getByRole('img', { name: /^Cluster system: 170 mCPU/ })).toHaveClass('opacity-30')
+
+      await userEvent.selectOptions(nodepoolSelect(), 'gpu')
+
+      expect(screen.getByRole('img', { name: /^Cluster system: 10 mCPU/ })).not.toHaveClass('opacity-30')
+    })
+
+    it('says that a nodepool scaled to zero has no nodes', async () => {
+      mockPage(karpenterCluster, nodes, ['team-a'])
+      const { container } = await renderPage('team-a')
+
+      expect(nodepoolSelect()).toHaveDisplayValue('team-a')
+      expect(screen.getByText('No nodes are running in this nodepool')).toBeInTheDocument()
+      expect(screen.queryByText('No workloads on this nodepool')).not.toBeInTheDocument()
+      expect(screen.queryByRole('group')).not.toBeInTheDocument()
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+      expect(container).not.toHaveTextContent(/NaN|\b0 \w+ \/ 0/)
+    })
+
+    it('shows an empty state for a nodepool whose nodes run no workloads', async () => {
+      mockPage(karpenterCluster, [...nodes, createNode('team-a', [])])
+      const { container } = await renderPage('team-a')
+
+      expect(screen.getByText('No workloads on this nodepool')).toBeInTheDocument()
+      expect(screen.getByRole('group', { name: 'CPU: 0 mCPU allocated out of 4 vCPU' })).toBeInTheDocument()
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+      expect(container).not.toHaveTextContent('NaN')
+    })
+
+    it('goes back to all nodepools when the requested one does not exist', async () => {
+      await renderPage('unknown')
+
+      expect(onNodepoolChange).toHaveBeenCalledTimes(1)
+      expect(onNodepoolChange).toHaveBeenCalledWith(undefined)
+      expect(nodepoolSelect()).toHaveDisplayValue('All nodepools')
+      expect(screen.getByRole('group', { name: 'CPU: 540 mCPU allocated out of 20 vCPU' })).toBeInTheDocument()
+    })
+
+    it.each([
+      { reason: 'without Karpenter', cluster: clusterWithoutKarpenter, clusterNodes: nodes },
+      { reason: 'when no node belongs to a nodepool', cluster: karpenterCluster, clusterNodes: unlabelledNodes },
+    ])('ignores the requested nodepool $reason', async ({ cluster, clusterNodes }) => {
+      mockPage(cluster, clusterNodes, ['stable'])
+      await renderPage('stable')
+
+      expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+      expect(onNodepoolChange).not.toHaveBeenCalled()
+      expect(screen.getByRole('group', { name: 'CPU: 540 mCPU allocated out of 20 vCPU' })).toBeInTheDocument()
+      expect(screen.queryByText(nodepoolUsageLine)).not.toBeInTheDocument()
+    })
+
+    it.each([
+      { state: 'loading', metrics: undefined },
+      { state: 'unavailable', metrics: 'NotFound' },
+    ])('keeps the requested nodepool and shows no select while the metrics are $state', async ({ metrics }) => {
+      ;(useClusterMetrics as jest.Mock).mockReturnValue({ data: metrics })
+      await renderPage('stable')
+
+      expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+      expect(onNodepoolChange).not.toHaveBeenCalled()
+    })
   })
 })
