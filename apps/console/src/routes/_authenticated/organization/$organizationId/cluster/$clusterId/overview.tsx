@@ -5,6 +5,7 @@ import {
   ClusterNodesStatusUnknown,
   ClusterTableNode,
   ClusterTableNodepool,
+  useClusterNodesState,
 } from '@qovery/domains/cluster-metrics/feature'
 import { ClusterCardResources } from '@qovery/domains/cluster-metrics/feature'
 import { ClusterCardSetup } from '@qovery/domains/cluster-metrics/feature'
@@ -118,6 +119,7 @@ function ClusterOverview({
   const { mutate: deployCluster } = useDeployCluster()
   const { data: runningStatus } = useClusterRunningStatus({ organizationId, clusterId })
   const { data: clusterMetrics } = useClusterMetrics({ organizationId, clusterId })
+  const { state: nodesState } = useClusterNodesState({ organizationId, clusterId })
   const { data: clusterStatus, isLoading: isClusterStatusLoading } = useClusterStatus({
     organizationId,
     clusterId,
@@ -273,10 +275,10 @@ function ClusterOverview({
                 <ClusterCardResources organizationId={organizationId} clusterId={clusterId} />
                 <ClusterCardSetup organizationId={organizationId} clusterId={clusterId} />
               </div>
-              {isLoading ? (
-                <TableSkeleton />
-              ) : typeof clusterMetrics === 'string' ? (
+              {nodesState === 'unknown' ? (
                 <ClusterNodesStatusUnknown organizationId={organizationId} clusterId={clusterId} />
+              ) : nodesState === 'loading' || isLoading ? (
+                <TableSkeleton />
               ) : isKarpenter ? (
                 <ClusterTableNodepool organizationId={organizationId} clusterId={clusterId} nodepool={nodepool} />
               ) : (

@@ -3,13 +3,13 @@ import { type Client } from 'mock-socket'
 import { type ClusterMetricsDto, type ClusterStatusDto } from 'qovery-ws-typescript-axios'
 import {
   useCluster,
-  useClusterMetrics,
   useClusterMetricsSocket,
   useClusterRunningStatus,
   useClusterRunningStatusSocket,
 } from '@qovery/domains/clusters/feature'
 import { act, renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { ClusterNodesStatusUnknown } from '../cluster-nodes-status-unknown/cluster-nodes-status-unknown'
+import { useClusterNodesState } from '../hooks/use-cluster-nodes-state/use-cluster-nodes-state'
 import { ClusterCardNodeUsage } from './cluster-card-node-usage'
 
 jest.mock('@qovery/domains/clusters/feature', () => ({
@@ -58,6 +58,8 @@ function skipReconnectDelays() {
   }
 }
 
+const NODE_STATUS_UNKNOWN = "Node status unknown: the cluster agent isn't reporting."
+
 const formatHoursMinutes = (time: number) => {
   const date = new Date(time)
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
@@ -71,12 +73,12 @@ describe('ClusterCardNodeUsage with the cluster sockets', () => {
   let clusterId: string
   let clusterIndex = 0
 
-  // Same branches as the cluster overview
+  // Same branches as the cluster overview, with a placeholder for its node tables
   function ClusterNodes({ clusterId }: { clusterId: string }) {
     useClusterRunningStatusSocket({ organizationId, clusterId })
     useClusterMetricsSocket({ organizationId, clusterId })
     const { data: runningStatus } = useClusterRunningStatus({ organizationId, clusterId })
-    const { data: metrics } = useClusterMetrics({ organizationId, clusterId })
+    const { state: nodesState } = useClusterNodesState({ organizationId, clusterId })
 
     if (typeof runningStatus === 'string') {
       return <ClusterNodesStatusUnknown organizationId={organizationId} clusterId={clusterId} />
@@ -84,8 +86,12 @@ describe('ClusterCardNodeUsage with the cluster sockets', () => {
     return (
       <>
         <ClusterCardNodeUsage organizationId={organizationId} clusterId={clusterId} />
-        {typeof metrics === 'string' && (
+        {nodesState === 'unknown' ? (
           <ClusterNodesStatusUnknown organizationId={organizationId} clusterId={clusterId} />
+        ) : nodesState === 'loading' ? (
+          <span>Loading node table</span>
+        ) : (
+          <span>Node table</span>
         )}
       </>
     )
@@ -101,6 +107,7 @@ describe('ClusterCardNodeUsage with the cluster sockets', () => {
     act(() => statusConnections[0].send(statusFrame))
     act(() => metricsConnections[0].send(metricsFrame))
     expect(await screen.findByText('3')).toBeInTheDocument()
+    expect(screen.getByText('Node table')).toBeInTheDocument()
   }
 
   beforeEach(() => {
@@ -122,15 +129,17 @@ describe('ClusterCardNodeUsage with the cluster sockets', () => {
     WS.clean()
   })
 
-  it('shows Unknown with the last update as soon as the metrics socket drops', async () => {
+  it('shows Unknown with the last update in the card and in place of the node table as soon as the metrics socket drops', async () => {
     const { unmount } = renderWithProviders(<ClusterPage />)
     await receiveFrames()
 
     act(() => metricsConnections[0].close(DROP))
 
     expect(await screen.findByText('Unknown')).toBeInTheDocument()
-    expect(screen.getByText(/^Last update \d{2}:\d{2} \(\d+ seconds? ago\)$/)).toBeInTheDocument()
+    expect(screen.getByText(NODE_STATUS_UNKNOWN)).toBeInTheDocument()
+    expect(screen.getAllByText(/^Last update \d{2}:\d{2} \(\d+ seconds? ago\)$/)).toHaveLength(2)
     expect(screen.queryByText('3')).not.toBeInTheDocument()
+    expect(screen.queryByText('Node table')).not.toBeInTheDocument()
     unmount()
   })
 
@@ -142,7 +151,7 @@ describe('ClusterCardNodeUsage with the cluster sockets', () => {
 
       act(() => metricsConnections[0].close(AGENT_NOT_FOUND))
       expect(await screen.findByText('Unknown')).toBeInTheDocument()
-      expect(screen.getByText("Node status unknown: the cluster agent isn't reporting.")).toBeInTheDocument()
+      expect(screen.getByText(NODE_STATUS_UNKNOWN)).toBeInTheDocument()
       const metricsRetries = metricsConnections
       for (let attempt = 1; attempt < 3; attempt++) {
         await waitFor(() => expect(metricsRetries).toHaveLength(attempt + 1))
@@ -160,7 +169,8 @@ describe('ClusterCardNodeUsage with the cluster sockets', () => {
       act(() => metricsConnections[3].send(metricsFrame))
       expect(await screen.findByText('3')).toBeInTheDocument()
       expect(screen.queryByText('Unknown')).not.toBeInTheDocument()
-      expect(screen.queryByText("Node status unknown: the cluster agent isn't reporting.")).not.toBeInTheDocument()
+      expect(screen.queryByText(NODE_STATUS_UNKNOWN)).not.toBeInTheDocument()
+      expect(screen.getByText('Node table')).toBeInTheDocument()
       unmount()
     } finally {
       restore()
@@ -177,12 +187,12 @@ describe('ClusterCardNodeUsage with the cluster sockets', () => {
     act(() => statusConnections[0].close(AGENT_NOT_FOUND))
     act(() => metricsConnections[0].close(AGENT_NOT_FOUND))
 
-    expect(await screen.findByText("Node status unknown: the cluster agent isn't reporting.")).toBeInTheDocument()
+    expect(await screen.findByText(NODE_STATUS_UNKNOWN)).toBeInTheDocument()
     expect(screen.getByText(`Last update ${formatHoursMinutes(frameAt)} (12 minutes ago)`)).toBeInTheDocument()
     unmount()
   })
 
-  it('shows Unknown when coming back to the page, never the cached counts, until the first frame of the new socket', async () => {
+  it('shows Unknown when coming back to the page, never the cached counts or rows, until the first frame of the new socket', async () => {
     const { rerender, unmount } = renderWithProviders(<ClusterPage />)
     await receiveFrames()
 
@@ -190,12 +200,15 @@ describe('ClusterCardNodeUsage with the cluster sockets', () => {
     rerender(<ClusterPage />)
 
     expect(screen.getByText('Unknown')).toBeInTheDocument()
-    expect(screen.getByText(/^Last update/)).toBeInTheDocument()
+    expect(screen.getByText(NODE_STATUS_UNKNOWN)).toBeInTheDocument()
+    expect(screen.getAllByText(/^Last update/)).toHaveLength(2)
     expect(screen.queryByText('3')).not.toBeInTheDocument()
+    expect(screen.queryByText('Node table')).not.toBeInTheDocument()
 
     await waitFor(() => expect(metricsConnections).toHaveLength(2))
     act(() => metricsConnections[1].send(metricsFrame))
     expect(await screen.findByText('3')).toBeInTheDocument()
+    expect(screen.getByText('Node table')).toBeInTheDocument()
     unmount()
   })
 })
