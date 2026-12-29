@@ -281,7 +281,7 @@ export function StackSitePanel({ group, environment, rowClassName }: StackSitePa
 
   return (
     <Table.Row id={rowId} className={twMerge(rowClassName, 'bg-surface-neutral-subtle')}>
-      <Table.Cell className="col-[2/-1] h-auto py-3 pl-0 pr-4">
+      <Table.Cell className="col-[2/-1] h-auto pb-3.5 pl-0 pr-4 pt-2.5">
         <div className="flex items-start justify-between gap-4 text-ssm">
           <div className="flex min-w-0 flex-1 flex-col gap-3">
             <dl className="flex flex-col gap-3">
