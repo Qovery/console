@@ -613,7 +613,7 @@ describe('AuditLogs empty and error states', () => {
     const onRetry = jest.fn()
     const { userEvent } = renderAuditLogs({ isError: true, onRetry })
 
-    expect(screen.getByTestId('error-result')).toHaveTextContent("Couldn't load the audit logs.")
+    expect(screen.getByTestId('error-result')).toHaveTextContent(/^Couldn't load the audit logs$/)
     expect(screen.queryByTestId('empty-result')).not.toBeInTheDocument()
     expect(screen.queryByText(/No events/)).not.toBeInTheDocument()
 

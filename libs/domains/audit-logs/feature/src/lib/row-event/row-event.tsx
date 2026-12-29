@@ -9,7 +9,16 @@ import {
 import { type MouseEvent, useState } from 'react'
 import { match } from 'ts-pattern'
 import { type ValidTargetIds } from '@qovery/domains/audit-logs/data-access'
-import { CodeDiffEditor, CodeEditor, type DiffStats, Icon, Skeleton, Tooltip, Truncate } from '@qovery/shared/ui'
+import {
+  CodeDiffEditor,
+  CodeEditor,
+  type DiffStats,
+  Icon,
+  Skeleton,
+  Tooltip,
+  Truncate,
+  Link as UiLink,
+} from '@qovery/shared/ui'
 import { dateFullFormat, dateUTCString } from '@qovery/shared/util-dates'
 import { EventOriginIcon } from '@qovery/shared/util-icons'
 import { twMerge, upperCaseFirstLetter } from '@qovery/shared/util-js'
@@ -181,37 +190,44 @@ export function RowEvent(props: RowEventProps) {
     if (!executionId || !targetExists || !project_id || !target_id) return null
 
     const linkProps = {
-      className: 'shrink-0 text-xs font-medium text-neutral-subtle transition hover:text-neutral',
+      color: 'subtle',
+      size: 'sm',
+      className: 'shrink-0',
+      'aria-label': 'Deployment logs',
       onClick: (clickEvent: MouseEvent<HTMLAnchorElement>) => clickEvent.stopPropagation(),
-    }
+    } as const
 
     if (SERVICE_TARGET_TYPES.has(target_type) && environment_id) {
       return (
-        <Link
-          to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId"
-          params={{
-            organizationId,
-            projectId: project_id,
-            environmentId: environment_id,
-            serviceId: target_id,
-            executionId,
-          }}
-          {...linkProps}
-        >
-          Deployment logs
-        </Link>
+        <Tooltip content="Deployment logs">
+          <UiLink
+            to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId"
+            params={{
+              organizationId,
+              projectId: project_id,
+              environmentId: environment_id,
+              serviceId: target_id,
+              executionId,
+            }}
+            {...linkProps}
+          >
+            <Icon iconName="scroll" />
+          </UiLink>
+        </Tooltip>
       )
     }
 
     if (target_type === OrganizationEventTargetType.ENVIRONMENT) {
       return (
-        <Link
-          to="/organization/$organizationId/project/$projectId/environment/$environmentId/deployment/$deploymentId"
-          params={{ organizationId, projectId: project_id, environmentId: target_id, deploymentId: executionId }}
-          {...linkProps}
-        >
-          Deployment logs
-        </Link>
+        <Tooltip content="Deployment logs">
+          <UiLink
+            to="/organization/$organizationId/project/$projectId/environment/$environmentId/deployment/$deploymentId"
+            params={{ organizationId, projectId: project_id, environmentId: target_id, deploymentId: executionId }}
+            {...linkProps}
+          >
+            <Icon iconName="scroll" />
+          </UiLink>
+        </Tooltip>
       )
     }
 

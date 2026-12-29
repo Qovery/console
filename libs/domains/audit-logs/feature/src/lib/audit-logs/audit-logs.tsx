@@ -421,11 +421,19 @@ export function AuditLogs({
               ))
             ) : isError ? (
               <div className="flex h-[30vh] items-center justify-center px-5 py-4 text-center">
-                <div className="flex flex-col items-center gap-3">
-                  <p className="text-xs font-medium text-neutral-subtle" data-testid="error-result">
-                    Couldn't load the audit logs.
+                <div className="flex flex-col items-center">
+                  <Icon iconName="circle-exclamation" className="text-negative" />
+                  <p className="mt-1 text-sm text-neutral-subtle" data-testid="error-result">
+                    Couldn't load the audit logs
                   </p>
-                  <Button type="button" variant="outline" color="neutral" size="sm" onClick={() => onRetry()}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    color="neutral"
+                    size="sm"
+                    className="mt-3"
+                    onClick={() => onRetry()}
+                  >
                     Try again
                   </Button>
                 </div>
@@ -434,7 +442,7 @@ export function AuditLogs({
               <div className="flex h-[30vh] items-center justify-center px-5 py-4 text-center">
                 <div>
                   <Icon iconName="wave-pulse" className="text-neutral-subtle" />
-                  <p className="mt-1 text-xs font-medium text-neutral-subtle" data-testid="empty-result">
+                  <p className="mt-1 text-sm text-neutral-subtle" data-testid="empty-result">
                     {hasFilters
                       ? 'No events match these filters'
                       : retentionDays === undefined

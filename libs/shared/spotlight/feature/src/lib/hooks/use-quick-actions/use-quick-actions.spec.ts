@@ -8,6 +8,11 @@ const SERVICE_ID = 'c4e6a8b0-2d4f-4a6c-8e0b-4f6a8c0e2b4d'
 const CLUSTER_ID = '8d0f2b4d-6f8b-4d0f-a2b4-0f2b4d6f8b0d'
 
 let mockMatches: Record<string, Record<string, string>> = {}
+let mockServiceType: string | undefined
+
+jest.mock('../use-service-type/use-service-type', () => ({
+  useServiceType: () => ({ data: mockServiceType }),
+}))
 
 jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
@@ -31,18 +36,34 @@ describe('useQuickActions audit logs', () => {
   const projectParams = { organizationId: ORGANIZATION_ID, projectId: PROJECT_ID }
   const environmentParams = { ...projectParams, environmentId: ENVIRONMENT_ID }
 
-  it('should open the Audit Logs tab of the service', () => {
-    mockMatches = {
-      [serviceRoute]: { ...environmentParams, serviceId: SERVICE_ID },
-      [environmentRoute]: environmentParams,
-      [projectRoute]: projectParams,
-    }
+  const serviceMatches = () => ({
+    [serviceRoute]: { ...environmentParams, serviceId: SERVICE_ID },
+    [environmentRoute]: environmentParams,
+    [projectRoute]: projectParams,
+  })
+
+  beforeEach(() => {
+    mockServiceType = undefined
+  })
+
+  it.each(['APPLICATION', 'DATABASE', 'AGENTIC_WORKFLOW'])('should open the Audit Logs tab of a %s service', (type) => {
+    mockServiceType = type
+    mockMatches = serviceMatches()
 
     expect(auditLogsAction()).toEqual({
       label: 'See audit logs',
       iconName: 'clock-rotate-left',
       link: `/organization/${ORGANIZATION_ID}/project/${PROJECT_ID}/environment/${ENVIRONMENT_ID}/service/${SERVICE_ID}/audit-logs`,
     })
+  })
+
+  it('should offer no audit logs on an ArgoCD app, which has no audit rows', () => {
+    mockServiceType = 'ARGOCD_APP'
+    mockMatches = serviceMatches()
+
+    const { result } = renderHook(() => useQuickActions())
+
+    expect(result.current.map(({ label }) => label)).toEqual(['See deployment logs', 'See live logs'])
   })
 
   it('should open the Audit Logs tab of the environment', () => {

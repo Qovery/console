@@ -10,6 +10,7 @@ import {
   SERVICE_AUDIT_LOGS_URL,
   SERVICE_LOGS_URL,
 } from '@qovery/shared/routes'
+import { useServiceType } from '../use-service-type/use-service-type'
 
 export type QuickAction = { label: string; iconName: IconName; link: string }
 
@@ -33,6 +34,11 @@ export function useQuickActions(): QuickAction[] {
     fuzzy: true,
   })
 
+  const { data: serviceType } = useServiceType({
+    serviceId: serviceMatch ? serviceMatch.serviceId : undefined,
+    environmentId: serviceMatch ? serviceMatch.environmentId : undefined,
+  })
+
   if (serviceMatch) {
     const { organizationId, projectId, environmentId, serviceId } = serviceMatch
     return [
@@ -46,11 +52,16 @@ export function useQuickActions(): QuickAction[] {
         iconName: 'scroll',
         link: ENVIRONMENT_LOGS_URL(organizationId, projectId, environmentId) + SERVICE_LOGS_URL(serviceId),
       },
-      {
-        label: 'See audit logs',
-        iconName: 'clock-rotate-left',
-        link: SERVICE_AUDIT_LOGS_URL(organizationId, projectId, environmentId, serviceId),
-      },
+      // q-core writes no audit rows for ArgoCD apps: their service has no Audit Logs tab.
+      ...(serviceType === 'ARGOCD_APP'
+        ? []
+        : [
+            {
+              label: 'See audit logs',
+              iconName: 'clock-rotate-left' as const,
+              link: SERVICE_AUDIT_LOGS_URL(organizationId, projectId, environmentId, serviceId),
+            },
+          ]),
     ]
   }
 

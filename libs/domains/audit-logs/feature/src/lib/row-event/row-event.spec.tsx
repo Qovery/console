@@ -393,6 +393,20 @@ describe('RowEvent deployment logs link', () => {
     expect(screen.queryByRole('link', { name: 'Deployment logs' })).not.toBeInTheDocument()
   })
 
+  it('should keep the event name beside an icon link named by its tooltip', async () => {
+    const { userEvent } = renderWithProviders(
+      <RowEvent {...props} event={deployEvent()} validTargetIds={validTargetIds} />
+    )
+
+    const link = screen.getByRole('link', { name: 'Deployment logs' })
+    expect(link).not.toHaveTextContent('Deployment logs')
+    expect(screen.getByText('Deployed')).toBeInTheDocument()
+
+    await userEvent.hover(link)
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Deployment logs')
+  })
+
   it('should open the logs without expanding the row', async () => {
     const setExpanded = jest.fn()
     const { userEvent } = renderWithProviders(
