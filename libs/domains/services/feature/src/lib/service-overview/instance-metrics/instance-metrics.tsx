@@ -1,3 +1,4 @@
+import { useParams } from '@tanstack/react-router'
 import {
   type SortingState,
   createColumnHelper,
@@ -8,10 +9,18 @@ import {
   useReactTable,
 } from '@tanstack/react-table'
 import clsx from 'clsx'
-import { ServiceDeploymentStatusEnum, StateEnum } from 'qovery-typescript-axios'
+import { useFeatureFlagEnabled } from 'posthog-js/react'
+import { DatabaseModeEnum, ServiceDeploymentStatusEnum, StateEnum } from 'qovery-typescript-axios'
 import { type ServiceStateDto } from 'qovery-ws-typescript-axios'
 import { Fragment, type PropsWithChildren, memo, useEffect, useMemo, useState } from 'react'
 import { P, match } from 'ts-pattern'
+import {
+  NodepoolLink,
+  getKarpenterFeatureValue,
+  useCluster,
+  useClusterMetrics,
+  useClusterMetricsSocket,
+} from '@qovery/domains/clusters/feature'
 import { type AnyService } from '@qovery/domains/services/data-access'
 import { ServiceTypeEnum, isJobContainerSource } from '@qovery/shared/enums'
 import {
@@ -28,6 +37,8 @@ import {
 import { dateFullFormat, dateUTCString, timeAgo } from '@qovery/shared/util-dates'
 import { formatMetric, pluralize, twMerge } from '@qovery/shared/util-js'
 import { useDeploymentStatus } from '../../hooks/use-deployment-status/use-deployment-status'
+import { useEnvironment } from '../../hooks/use-environment/use-environment'
+import { useInstanceNodepools } from '../../hooks/use-instance-nodepools/use-instance-nodepools'
 import { useMetrics } from '../../hooks/use-metrics/use-metrics'
 import { useRunningStatus } from '../../hooks/use-running-status/use-running-status'
 import { type Pod, PodDetails } from '../../pod-details/pod-details'
@@ -36,7 +47,9 @@ import { InstanceMetricsSkeleton } from './instance-metrics-skeleton'
 
 const { Table } = TablePrimitives
 
-const columnHelper = createColumnHelper<Pod>()
+type InstanceRow = Pod & { nodepool?: string }
+
+const columnHelper = createColumnHelper<InstanceRow>()
 const placeholder = <Icon iconStyle="regular" iconName="circle-question" className="text-sm text-neutral-subtle" />
 
 export interface InstanceMetricsMemoizedProps extends PropsWithChildren {
@@ -51,6 +64,9 @@ export interface InstanceMetricsMemoizedProps extends PropsWithChildren {
   isRunningStatusesLoading: boolean
   isRunningStatusesError: boolean
   showDeploymentEmptyState: boolean
+  organizationId: string
+  clusterId: string
+  nodepoolByPodName: Map<string, string>
 }
 
 // NOTE: Memoized component to avoid loop with re-rendering, because of the useReactTable hook and the WS subscription
@@ -70,6 +86,9 @@ function InstanceMetricsTable({
   isServiceError,
   isServiceLoading,
   showDeploymentEmptyState,
+  organizationId,
+  clusterId,
+  nodepoolByPodName,
 }: InstanceMetricsMemoizedProps) {
   const [sorting, setSorting] = useState<SortingState>([])
   const [hoveredRowId, setHoveredRowId] = useState<string | null>(null)
@@ -78,6 +97,12 @@ function InstanceMetricsTable({
     .with({ serviceType: ServiceTypeEnum.JOB, source: P.when(isJobContainerSource) }, () => true)
     .with({ serviceType: ServiceTypeEnum.CONTAINER }, () => true)
     .otherwise(() => false)
+
+  const rows: InstanceRow[] = useMemo(
+    () => pods.map((pod) => ({ ...pod, nodepool: nodepoolByPodName.get(pod.podName) })),
+    [pods, nodepoolByPodName]
+  )
+  const showNodepoolColumn = rows.some(({ nodepool }) => Boolean(nodepool))
 
   const columns = useMemo(() => {
     const podsColumn = columnHelper.accessor('podName', {
@@ -153,6 +178,21 @@ function InstanceMetricsTable({
       },
     })
 
+    const nodepoolColumn = columnHelper.accessor('nodepool', {
+      header: 'Nodepool',
+      cell: (info) => {
+        const nodepool = info.getValue()
+        return nodepool ? (
+          <div className="max-w-40">
+            <NodepoolLink organizationId={organizationId} clusterId={clusterId} nodepool={nodepool} size="xs" />
+          </div>
+        ) : (
+          placeholder
+        )
+      },
+    })
+    const nodepoolColumns = showNodepoolColumn ? [nodepoolColumn] : []
+
     const memoryColumn = columnHelper.accessor('memory.current', {
       header: 'Memory',
       minSize: 120,
@@ -216,6 +256,7 @@ function InstanceMetricsTable({
             startedAtColumn(`Job executions`, 'absolute'),
             statusColumn,
             versionColumn,
+            ...nodepoolColumns,
             memoryColumn,
             cpuColumn,
             restartColumns,
@@ -225,6 +266,7 @@ function InstanceMetricsTable({
             startedAtColumn('Job executions', 'absolute'),
             statusColumn,
             versionColumn,
+            ...nodepoolColumns,
             memoryColumn,
             cpuColumn,
             restartColumns,
@@ -235,6 +277,7 @@ function InstanceMetricsTable({
       .with({ serviceType: ServiceTypeEnum.DATABASE }, () => [
         podsColumn,
         statusColumn,
+        ...nodepoolColumns,
         memoryColumn,
         cpuColumn,
         storageColumn,
@@ -244,16 +287,17 @@ function InstanceMetricsTable({
         podsColumn,
         statusColumn,
         versionColumn,
+        ...nodepoolColumns,
         memoryColumn,
         cpuColumn,
         storageColumn,
         restartColumns,
         startedAtColumn(),
       ])
-  }, [service, pods.length])
+  }, [service, pods.length, organizationId, clusterId, showNodepoolColumn])
 
   const table = useReactTable({
-    data: pods,
+    data: rows,
     columns,
     state: {
       sorting,
@@ -417,6 +461,9 @@ interface InstanceMetricsContentProps extends InstanceMetricsProps {
   isRunningStatusesLoading: boolean
   isRunningStatusesError: boolean
   showDeploymentEmptyState: boolean
+  organizationId: string
+  clusterId: string
+  nodepoolByPodName: Map<string, string>
 }
 
 function InstanceMetricsContent({
@@ -429,6 +476,9 @@ function InstanceMetricsContent({
   isRunningStatusesLoading,
   isRunningStatusesError,
   showDeploymentEmptyState,
+  organizationId,
+  clusterId,
+  nodepoolByPodName,
   children,
 }: InstanceMetricsContentProps) {
   return (
@@ -444,6 +494,9 @@ function InstanceMetricsContent({
       isRunningStatusesLoading={isRunningStatusesLoading}
       isRunningStatusesError={isRunningStatusesError}
       showDeploymentEmptyState={showDeploymentEmptyState}
+      organizationId={organizationId}
+      clusterId={clusterId}
+      nodepoolByPodName={nodepoolByPodName}
     >
       {children}
     </InstanceMetricsMemoized>
@@ -452,6 +505,7 @@ function InstanceMetricsContent({
 
 export function InstanceMetrics(props: InstanceMetricsProps) {
   const { environmentId, serviceId, service } = props
+  const { organizationId = '' } = useParams({ strict: false })
 
   const { data: deploymentStatus } = useDeploymentStatus({ environmentId, serviceId })
   const {
@@ -483,6 +537,22 @@ export function InstanceMetrics(props: InstanceMetricsProps) {
     }))
   }, [metrics, runningStatuses])
 
+  const isNodepoolFlagEnabled = Boolean(useFeatureFlagEnabled('service-overview-nodepool'))
+  const isManagedDatabase = match(service)
+    .with({ serviceType: ServiceTypeEnum.DATABASE, mode: DatabaseModeEnum.MANAGED }, () => true)
+    .otherwise(() => false)
+  const canShowNodepools = isNodepoolFlagEnabled && !isManagedDatabase
+  const { data: environment } = useEnvironment({ environmentId, enabled: canShowNodepools })
+  const clusterId = environment?.cluster_id ?? ''
+  const { data: cluster } = useCluster({ organizationId, clusterId, enabled: canShowNodepools })
+  const isNodepoolSocketEnabled = canShowNodepools && Boolean(clusterId) && Boolean(getKarpenterFeatureValue(cluster))
+  useClusterMetricsSocket({ organizationId, clusterId, enabled: isNodepoolSocketEnabled })
+  const { data: clusterMetrics } = useClusterMetrics({ organizationId, clusterId, enabled: isNodepoolSocketEnabled })
+  const nodepoolByPodName = useInstanceNodepools({
+    clusterMetrics: isNodepoolSocketEnabled ? clusterMetrics : undefined,
+    serviceId,
+  })
+
   return (
     <InstanceMetricsContent
       environmentId={environmentId}
@@ -494,6 +564,9 @@ export function InstanceMetrics(props: InstanceMetricsProps) {
       isRunningStatusesLoading={isRunningStatusesLoading}
       isRunningStatusesError={isRunningStatusesError}
       showDeploymentEmptyState={showDeploymentEmptyState}
+      organizationId={organizationId}
+      clusterId={clusterId}
+      nodepoolByPodName={nodepoolByPodName}
     >
       {props.children}
     </InstanceMetricsContent>
