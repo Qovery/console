@@ -91,7 +91,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version-file: '.nvmrc'
           # Only PRs reuse Yarn archives. Deployment builds always install from scratch.
@@ -169,7 +169,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version-file: '.nvmrc'
           cache: ${{ github.event_name == 'pull_request' && 'yarn' || '' }}
@@ -340,7 +340,7 @@ jobs:
       - name: Git clone the repository
         uses: actions/checkout@v7.0.1
       - name: Setup Node.js
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version-file: '.nvmrc'
       - name: Enable Corepack
