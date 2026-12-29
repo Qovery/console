@@ -85,7 +85,19 @@ export interface AuditLogsViewProps {
   navigate: (options: { search: AuditLogsParams }) => void
 }
 
-export function AuditLogsView({ scope, search: urlParams, navigate }: AuditLogsViewProps) {
+function getScopeKey(scope: AuditLogsScope): string {
+  return [scope.type, ...Object.values(getAuditLogsScopeQueryParams(scope)).filter(Boolean)].join(':')
+}
+
+/**
+ * The filter state belongs to one resource: a new scope remounts the view, so a route that stays mounted
+ * between resources never shows the previous one's selection.
+ */
+export function AuditLogsView(props: AuditLogsViewProps) {
+  return <ScopedAuditLogsView key={getScopeKey(props.scope)} {...props} />
+}
+
+function ScopedAuditLogsView({ scope, search: urlParams, navigate }: AuditLogsViewProps) {
   useDocumentTitle('Audit Logs - Qovery')
   const { organizationId = '' } = useParams({ strict: false })
 
@@ -111,8 +123,12 @@ export function AuditLogsView({ scope, search: urlParams, navigate }: AuditLogsV
       return
     }
 
+    let ignore = false
     initializeSelectedItemsFromQueryParams(organizationId, getScopeTargetTypes(scope), 'target_type', urlParams, scope)
       .then((initData) => {
+        if (ignore) {
+          return
+        }
         setTargetTypeSelectedItems(initData.selectedItems)
         setTargetTypeNavigationStack(initData.navigationStack)
         setTargetTypeLevel(initData.level)
@@ -120,6 +136,10 @@ export function AuditLogsView({ scope, search: urlParams, navigate }: AuditLogsV
       .catch((error) => {
         console.error('[PageGeneralFeature] Error initializing targetTypeSelectedItems:', error)
       })
+
+    return () => {
+      ignore = true
+    }
   }, [])
 
   // Sync queryParams -> table filters

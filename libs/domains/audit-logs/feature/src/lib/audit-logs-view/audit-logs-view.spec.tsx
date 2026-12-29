@@ -5,6 +5,7 @@ import {
   OrganizationEventTargetType,
   OrganizationEventType,
 } from 'qovery-typescript-axios'
+import { useState } from 'react'
 import { type AuditLogsScope } from '@qovery/domains/audit-logs/data-access'
 import { eventsFactoryMock } from '@qovery/shared/factories'
 import { type AuditLogsParams } from '@qovery/shared/router'
@@ -264,5 +265,75 @@ describe('AuditLogsView scope', () => {
     expect(navigate).toHaveBeenCalledWith({ search: { pageSize: 30 } })
     rerender(<AuditLogsView scope={scope} search={{ pageSize: 30 }} navigate={navigate} />)
     expect(lastFetchParams()).toEqual({ pageSize: 30, projectId: PROJECT_ID, environmentId: ENVIRONMENT_ID })
+  })
+})
+
+describe('AuditLogsView on another resource', () => {
+  const PROJECT_ID = '3f8c5e2a-1b4d-4c6e-9a7f-0d2e4b6c8a1f'
+  const FIRST_ENVIRONMENT_ID = '7a1d9c3e-5f2b-4e8a-b6c4-2e9f1a3d5b7c'
+  const SECOND_ENVIRONMENT_ID = '5b3d1f9a-7c5e-4a3b-91d8-6f4b2d0e8c6a'
+  const SERVICE_ID = 'c4e6a8b0-2d4f-4a6c-8e0b-4f6a8c0e2b4d'
+  const search: AuditLogsParams = {
+    pageSize: 30,
+    targetType: OrganizationEventTargetType.APPLICATION,
+    targetId: SERVICE_ID,
+  }
+  const environmentScope = (environmentId: string): AuditLogsScope => ({
+    type: 'environment',
+    projectId: PROJECT_ID,
+    environmentId,
+  })
+  const lastFetchParams = () => mockUseFetchEvents.mock.lastCall?.[1]
+
+  beforeEach(() => {
+    mockUseFetchEvents.mockReset()
+    mockUseFetchEvents.mockReturnValue(mockUseQueryResult<OrganizationEventResponseList>({ events: [], links: {} }))
+  })
+
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  it('should drop the previous selection and restore the filter in the new scope', async () => {
+    const getTargets = jest
+      .spyOn(OrganizationEventApi.prototype, 'getOrganizationEventTargets')
+      .mockImplementation((...args: unknown[]) => {
+        const environmentId = args[8]
+        const targets = environmentId === FIRST_ENVIRONMENT_ID ? [{ id: SERVICE_ID, name: 'first-env-service' }] : []
+        return Promise.resolve({ data: { targets } } as never)
+      })
+    // The route stays mounted between resources: only the scope prop changes.
+    function SwitchEnvironment() {
+      const [environmentId, setEnvironmentId] = useState(FIRST_ENVIRONMENT_ID)
+      return (
+        <>
+          <button type="button" onClick={() => setEnvironmentId(SECOND_ENVIRONMENT_ID)}>
+            Open the second environment
+          </button>
+          <AuditLogsView scope={environmentScope(environmentId)} search={search} navigate={jest.fn()} />
+        </>
+      )
+    }
+    const { userEvent } = renderWithProviders(<SwitchEnvironment />)
+    expect(await screen.findByText('first-env-service')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Open the second environment' }))
+
+    await waitFor(() =>
+      expect(getTargets).toHaveBeenLastCalledWith(
+        '0',
+        undefined,
+        undefined,
+        undefined,
+        OrganizationEventTargetType.APPLICATION,
+        undefined,
+        undefined,
+        PROJECT_ID,
+        SECOND_ENVIRONMENT_ID,
+        undefined
+      )
+    )
+    expect(screen.queryByText('first-env-service')).not.toBeInTheDocument()
+    expect(lastFetchParams()).toEqual({ ...search, projectId: PROJECT_ID, environmentId: SECOND_ENVIRONMENT_ID })
   })
 })
