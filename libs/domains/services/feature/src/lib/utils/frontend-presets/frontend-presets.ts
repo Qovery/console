@@ -120,16 +120,10 @@ export function detectFrontend(manifest: PackageManifest) {
   return { framework, iconUri }
 }
 
-export function githubRepositoryPath(repository: string) {
-  const repo = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i.exec(repository)
-  if (!repo || repo.slice(1).some((part) => part === '.' || part === '..')) return
-  return repo[1] + '/' + repo[2]
-}
-
 export function publicManifestUrl(repository: string, branch: string, root: string) {
-  const repo = githubRepositoryPath(repository)
+  const repo = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i.exec(repository)
   if (!repo || !branch) return
-  const parts = [...repo.split('/'), ...branch.split('/'), ...root.split('/').filter(Boolean)]
+  const parts = [repo[1], repo[2], ...branch.split('/'), ...root.split('/').filter(Boolean)]
   if (parts.some((part) => !part || part === '.' || part === '..')) return
   return 'https://raw.githubusercontent.com/' + parts.map(encodeURIComponent).join('/') + '/package.json'
 }

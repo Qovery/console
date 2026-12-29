@@ -22,17 +22,19 @@ function StackMenuItem({ isBusy, children, ...props }: ComponentProps<typeof Dro
 }
 
 export function getStackDeleteWarning(group: StackGroup<{ name: string }>) {
+  if (group.stack.site) {
+    return group.stack.site.url
+      ? 'This will take your site offline and permanently delete its services and data.'
+      : 'This will permanently delete your site, its services and their data.'
+  }
+
   const parts = group.members.map((entry) =>
     getStackMemberLabel(entry.member, entry.kind === 'service' ? entry.service : undefined)
   )
 
-  return [
-    parts.length > 0 && `This deletes ${parts.join(', ')} and their data.`,
-    group.stack.site && 'The site goes offline.',
-    "This can't be undone.",
-  ]
-    .filter(Boolean)
-    .join(' ')
+  return parts.length > 0
+    ? `This deletes ${parts.join(', ')} and their data. This can't be undone.`
+    : "This can't be undone."
 }
 
 export interface StackActionsProps {
@@ -54,7 +56,8 @@ export function StackActions({ group, environment }: StackActionsProps) {
   const openDeleteConfirmation = () =>
     openModalConfirmation({
       title: `Delete ${stack.name}`,
-      description: `${getStackDeleteWarning(group)} To confirm, type "delete":`,
+      description: getStackDeleteWarning(group),
+      placeholder: 'Type "delete" to confirm',
       name: stack.name,
       confirmationMethod: 'action',
       action: () => deleteStack({ blueprintId: stack.id }),

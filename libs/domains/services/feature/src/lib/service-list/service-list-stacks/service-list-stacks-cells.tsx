@@ -15,7 +15,6 @@ import {
 } from '@qovery/shared/ui'
 import { timeAgo } from '@qovery/shared/util-dates'
 import { buildGitProviderUrl } from '@qovery/shared/util-git'
-import { useLegacyFrontendIcon } from '../../hooks/use-detect-frontend-settings/use-detect-frontend-settings'
 import { type IconURI, ServiceIcons } from '../../service-icon/service-icon'
 import { type StackGroup, getStackVersion } from './service-list-stacks-utils'
 
@@ -30,11 +29,7 @@ export function getHost(url: string) {
 }
 
 function StackAvatar({ stack }: { stack: StackGroup<unknown>['stack'] }) {
-  // Older frontends used the CDN icon for the entire stack.
-  const legacyIcon = useLegacyFrontendIcon(
-    stack.icon_uri === 'app://qovery-console/cloudfront' ? stack.site?.source : null
-  )
-  const iconUri = legacyIcon ?? stack.icon_uri
+  const iconUri = stack.icon_uri
   const icon = ServiceIcons[iconUri as IconURI]
   if (
     stack.site &&
@@ -233,7 +228,11 @@ export function StackVersionCell({ group }: { group: StackGroup<unknown> }) {
   const { stack } = group
 
   if (stack.site) {
-    return stack.site.source ? <SiteSourceVersion source={stack.site.source} /> : null
+    return stack.site.source ? (
+      <SiteSourceVersion source={stack.site.source} />
+    ) : (
+      <span className="text-ssm font-normal text-neutral-subtle">No Git source available</span>
+    )
   }
 
   return <CatalogVersion tag={stack.tag} />

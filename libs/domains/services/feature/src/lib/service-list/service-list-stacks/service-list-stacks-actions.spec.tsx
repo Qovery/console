@@ -204,14 +204,13 @@ describe('StackActions', () => {
 
     expect(screen.getByText('Delete Qovery Website')).toBeInTheDocument()
     expect(
-      screen.getByText(
-        'This deletes qovery-website-bucket, cdn and their data. The site goes offline. This can\'t be undone. To confirm, type "delete":'
-      )
-    ).toBeInTheDocument()
+      screen.getByText('This will take your site offline and permanently delete its services and data.')
+    ).toBeVisible()
+    expect(screen.queryByText(/qovery-website-bucket/)).not.toBeInTheDocument()
     const confirm = screen.getByRole('button', { name: 'Confirm' })
     expect(confirm).toHaveClass('bg-surface-negative-solid')
 
-    const input = screen.getByPlaceholderText('Enter "delete"')
+    const input = screen.getByPlaceholderText('Type "delete" to confirm')
     await userEvent.type(input, 'Qovery Website')
     await userEvent.click(confirm)
     expect(await screen.findByText('Please confirm by entering "delete".')).toBeInTheDocument()
@@ -226,10 +225,11 @@ describe('StackActions', () => {
 
 describe('getStackDeleteWarning', () => {
   it.each([
+    ['a site', website(), 'This will take your site offline and permanently delete its services and data.'],
     [
-      'a site',
-      website(),
-      "This deletes qovery-website-bucket, cdn and their data. The site goes offline. This can't be undone.",
+      'a site without a URL',
+      website({ site: { url: null, source: null } }),
+      'This will permanently delete your site, its services and their data.',
     ],
     [
       'no site',
@@ -237,7 +237,7 @@ describe('getStackDeleteWarning', () => {
       "This deletes qovery-website-bucket, cdn and their data. This can't be undone.",
     ],
     ['no part', website({ members: [], site: null }), "This can't be undone."],
-  ])('names what goes for a stack with %s', (_, stack, warning) => {
+  ])('describes the impact of deleting a stack with %s', (_, stack, warning) => {
     expect(getStackDeleteWarning(groupOf(stack))).toBe(warning)
   })
 })

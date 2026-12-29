@@ -816,42 +816,40 @@ describe('ServiceList', () => {
       expect(within(stackRow).getByRole('button', { name: 'a41f9c2' })).toBeInTheDocument()
     })
 
-    it('identifies React at the exact public commit for a legacy frontend without loading the Dockerfile', async () => {
-      const stack = websiteStack()
-      mockStacksData = [stack]
-      const read = jest
-        .fn()
-        .mockResolvedValueOnce({ ok: true, text: async () => '{"private":false}' })
-        .mockResolvedValueOnce({
-          ok: true,
-          text: async () => '{"dependencies":{"react":"19"},"devDependencies":{"vite":"8"}}',
-        })
-      globalThis.fetch = read
-      renderWithProviders(<ServiceList {...serviceListProps} />)
+    it('does not fetch repository metadata when a legacy frontend has no framework icon', async () => {
+      mockStacksData = [websiteStack()]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
 
-      expect(await screen.findByRole('img', { name: 'React' })).toBeVisible()
-      const anonymous = expect.objectContaining({
-        credentials: 'omit',
-        referrerPolicy: 'no-referrer',
-        redirect: 'error',
-      })
-      expect(read).toHaveBeenNthCalledWith(1, 'https://api.github.com/repos/qovery/website', anonymous)
-      expect(read).toHaveBeenNthCalledWith(
-        2,
-        'https://raw.githubusercontent.com/qovery/website/' + stack.site?.source?.commit_id + '/package.json',
-        anonymous
-      )
-      expect(read).toHaveBeenCalledTimes(2)
+      expect(screen.getByRole('img', { name: 'Static frontend' })).toBeVisible()
+      await userEvent.click(screen.getByRole('button', { name: 'Expand Qovery Website' }))
+      expect(globalThis.fetch).not.toHaveBeenCalled()
     })
 
-    it('never sends the commit or reads a manifest if a legacy repository is private', async () => {
-      const read = jest.fn().mockResolvedValue({ ok: true, text: async () => '{"private":true}' })
-      globalThis.fetch = read
-      mockStacksData = [websiteStack()]
+    it('explains why there is no target version when the site has no Git source', () => {
+      mockStacksData = [
+        websiteStack({
+          site: { source: null },
+          latest_deployment: stackDeployment({ phase: 'DELETING', status: 'FAILED' }),
+        }),
+      ]
       renderWithProviders(<ServiceList {...serviceListProps} />)
-      expect(await screen.findByRole('img', { name: 'Static frontend' })).toBeVisible()
-      expect(read).toHaveBeenCalledWith('https://api.github.com/repos/qovery/website', expect.anything())
-      expect(read).toHaveBeenCalledTimes(1)
+
+      expect(screen.getByRole('cell', { name: 'No Git source available' })).toBeVisible()
+      expect(screen.queryByText('qovery/website')).not.toBeInTheDocument()
+    })
+
+    it('keeps the repository and branch visible before the first commit is built', () => {
+      const stack = websiteStack()
+      if (!stack.site?.source) throw new Error('Expected a site source')
+      stack.site.source.commit_id = null
+      mockStacksData = [stack]
+      renderWithProviders(<ServiceList {...serviceListProps} />)
+
+      const row = within(screen.getByRole('row', { name: /Qovery Website/ }))
+      expect(row.getByRole('link', { name: 'qovery/website' })).toBeVisible()
+      expect(row.getByRole('link', { name: 'main' })).toBeVisible()
+      expect(row.queryByRole('button', { name: 'a41f9c2' })).not.toBeInTheDocument()
+      expect(screen.queryByText('No Git source available')).not.toBeInTheDocument()
     })
 
     it('copies the full commit from either chip without toggling the stack', async () => {
