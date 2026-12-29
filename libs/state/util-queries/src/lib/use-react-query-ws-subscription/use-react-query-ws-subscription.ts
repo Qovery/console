@@ -99,7 +99,7 @@ export function useReactQueryWsSubscription({
       return
     }
 
-    // A socket opening no longer resets the backoff, so a new url must not inherit the previous one's
+    // With this option an opening socket keeps the backoff, so each new subscription starts it at 0
     if (resetBackoffOnFirstMessage) {
       backoffAttempt.current = 0
     }
