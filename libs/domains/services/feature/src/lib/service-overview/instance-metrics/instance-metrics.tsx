@@ -47,7 +47,9 @@ import { InstanceMetricsSkeleton } from './instance-metrics-skeleton'
 
 const { Table } = TablePrimitives
 
-const columnHelper = createColumnHelper<Pod>()
+type InstanceRow = Pod & { nodepool?: string }
+
+const columnHelper = createColumnHelper<InstanceRow>()
 const placeholder = <Icon iconStyle="regular" iconName="circle-question" className="text-sm text-neutral-subtle" />
 
 export interface InstanceMetricsMemoizedProps extends PropsWithChildren {
@@ -96,7 +98,11 @@ function InstanceMetricsTable({
     .with({ serviceType: ServiceTypeEnum.CONTAINER }, () => true)
     .otherwise(() => false)
 
-  const showNodepoolColumn = pods.some(({ podName }) => nodepoolByPodName.has(podName))
+  const rows: InstanceRow[] = useMemo(
+    () => pods.map((pod) => ({ ...pod, nodepool: nodepoolByPodName.get(pod.podName) })),
+    [pods, nodepoolByPodName]
+  )
+  const showNodepoolColumn = rows.some(({ nodepool }) => Boolean(nodepool))
 
   const columns = useMemo(() => {
     const podsColumn = columnHelper.accessor('podName', {
@@ -172,8 +178,7 @@ function InstanceMetricsTable({
       },
     })
 
-    const nodepoolColumn = columnHelper.accessor((pod) => nodepoolByPodName.get(pod.podName), {
-      id: 'nodepool',
+    const nodepoolColumn = columnHelper.accessor('nodepool', {
       header: 'Nodepool',
       cell: (info) => {
         const nodepool = info.getValue()
@@ -289,10 +294,10 @@ function InstanceMetricsTable({
         restartColumns,
         startedAtColumn(),
       ])
-  }, [service, pods.length, organizationId, clusterId, nodepoolByPodName, showNodepoolColumn])
+  }, [service, pods.length, organizationId, clusterId, showNodepoolColumn])
 
   const table = useReactTable({
-    data: pods,
+    data: rows,
     columns,
     state: {
       sorting,

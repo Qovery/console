@@ -1,5 +1,6 @@
 import { type Cluster, DatabaseModeEnum, ServiceDeploymentStatusEnum, StateEnum } from 'qovery-typescript-axios'
 import { type ClusterMetricsDto, ResourceStatusDto, UnitDto } from 'qovery-ws-typescript-axios'
+import { useState } from 'react'
 import { type AnyService } from '@qovery/domains/services/data-access'
 import { ServiceTypeEnum } from '@qovery/shared/enums'
 import { renderWithProviders, screen, within } from '@qovery/shared/util-tests'
@@ -285,6 +286,46 @@ describe('InstanceMetrics', () => {
       const link = within(rowOf('app-1')).getByRole('link', { name: 'stable' })
       expect(link).toHaveAttribute('href', '/organization/org-1/cluster/cluster-1/overview?nodepool=stable')
       expect(link).toHaveClass('text-xs')
+    })
+
+    it('shows the nodepool of an instance once the cluster metrics place it, after the service metrics', async () => {
+      // rerender() remounts the tree (renderWithProviders' wrapper), so a parent state change stands for the socket update
+      function ClusterMetricsUpdates() {
+        const [, setUpdates] = useState(0)
+        return (
+          <>
+            <button type="button" onClick={() => setUpdates((updates) => updates + 1)}>
+              Cluster metrics update
+            </button>
+            <InstanceMetrics environmentId="1" serviceId="1" service={application} />
+          </>
+        )
+      }
+      const receiveClusterMetrics = async (clusterMetrics: ClusterMetricsDto) => {
+        mockClusterMetrics = clusterMetrics
+        await userEvent.click(screen.getByRole('button', { name: 'Cluster metrics update' }))
+      }
+      mockPods(['app-1', 'app-2'])
+      mockClusterMetrics = undefined
+      const { userEvent } = renderWithProviders(<ClusterMetricsUpdates />)
+      expect(headers()).not.toContain('Nodepool')
+
+      await receiveClusterMetrics(clusterMetricsWith([{ name: 'app-1', serviceId: '1' }], 'stable'))
+      expect(within(rowOf('app-1')).getByRole('link', { name: 'stable' })).toBeInTheDocument()
+      expect(within(rowOf('app-2')).queryByRole('link')).not.toBeInTheDocument()
+
+      await receiveClusterMetrics(
+        clusterMetricsWith(
+          [
+            { name: 'app-1', serviceId: '1' },
+            { name: 'app-2', serviceId: '1' },
+          ],
+          'stable'
+        )
+      )
+
+      expect(within(rowOf('app-1')).getByRole('link', { name: 'stable' })).toBeInTheDocument()
+      expect(within(rowOf('app-2')).getByRole('link', { name: 'stable' })).toBeInTheDocument()
     })
 
     it.each(['CRON', 'KEDA', 'LIFECYCLE'])(
