@@ -94,6 +94,9 @@ jobs:
         uses: actions/setup-node@v7.1.0
         with:
           node-version-file: '.nvmrc'
+          # Only PRs reuse Yarn archives. Deployment builds always install from scratch.
+          cache: ${{ github.event_name == 'pull_request' && 'yarn' || '' }}
+          cache-dependency-path: yarn.lock
 
       - name: Enable Corepack
         run: corepack enable
@@ -125,9 +128,6 @@ jobs:
 
       - name: Check formatting
         run: yarn nx format:check
-
-      - name: Check test partitioning
-        run: node --test scripts/ci-test-shard.test.mjs
 
       - name: Lint affected projects
         run: yarn nx affected --target=lint --parallel=3
@@ -166,13 +166,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v7.1.0
         with:
           node-version-file: '.nvmrc'
+          cache: ${{ github.event_name == 'pull_request' && 'yarn' || '' }}
+          cache-dependency-path: yarn.lock
 
       - name: Enable Corepack
         run: corepack enable
@@ -182,9 +183,28 @@ jobs:
 
       - name: Select test projects
         id: projects
+        shell: bash
         run: |
-          projects="$(node scripts/ci-test-shard.mjs ${{ strategy.job-index }} ${{ strategy.job-total }})"
-          echo "projects=$projects" >> "$GITHUB_OUTPUT"
+          node --input-type=module <<'JS' >> "$GITHUB_OUTPUT"
+          import { createProjectGraphAsync } from '@nx/devkit'
+          import { globSync } from 'node:fs'
+
+          // Keep each project's coverage together. Balance specs and workspace dependencies.
+          const { nodes, dependencies } = await createProjectGraphAsync()
+          const groups = Array.from({ length: ${{ strategy.job-total }} }, () => ({ weight: 0, projects: [] }))
+          const projects = Object.values(nodes).filter(({ data }) => data.targets?.test).map(({ name, data }) => {
+            const specs = globSync('**/*.{spec,test}.{js,jsx,ts,tsx}', { cwd: data.root, exclude: ['**/node_modules/**'] })
+            return { name, weight: 1 + specs.length + dependencies[name].filter(({ target }) => nodes[target]).length }
+          })
+          for (const { name, weight } of projects.sort((a, b) => b.weight - a.weight || a.name.localeCompare(b.name, 'en'))) {
+            const group = groups.reduce((a, b) => a.weight <= b.weight ? a : b)
+            group.projects.push(name)
+            group.weight += weight
+          }
+          const selected = groups[${{ strategy.job-index }}].projects
+          if (!selected.length) throw new Error('Empty test group')
+          console.log('projects=' + selected.join(','))
+          JS
 
       - name: Start Nx Agents
         id: start-agents
@@ -226,7 +246,7 @@ jobs:
           yarn nx run-many \
             --target=test \
             --projects="$PROJECTS" \
-            --parallel=3 \
+            --parallel=${{ github.event_name == 'pull_request' && 4 || 3 }} \
             --configuration="$CONFIGURATION" \
             --ci \
             --coverage \
