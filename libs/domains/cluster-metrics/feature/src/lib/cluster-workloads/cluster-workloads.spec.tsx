@@ -188,6 +188,25 @@ describe('ClusterWorkloads', () => {
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
   })
 
+  it('shows the pod count of each other nodepool', async () => {
+    mockPage(karpenterCluster, [
+      createNode('stable', [
+        systemPod('kube-system', 10, 20),
+        systemPod('kube-system', 10, 20),
+        systemPod('kube-system', 10, 20),
+      ]),
+      createNode('default', [systemPod('kube-system', 10, 20), systemPod('kube-system', 10, 20)]),
+      createNode('gpu', [systemPod('kube-system', 10, 20)]),
+    ])
+    const { userEvent } = await renderPage()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show 2 more nodepools' }))
+
+    const items = within(await screen.findByRole('dialog')).getAllByRole('listitem')
+    expect(items.map(({ textContent }) => textContent)).toEqual(['default2 pods', 'gpu1 pod'])
+    expect(within(items[0]).getByText('2 pods')).toHaveClass('text-neutral-subtle')
+  })
+
   it('opens the other nodepools without expanding the environment row', async () => {
     const { userEvent } = await renderPage()
     const row = screen.getByRole('row', { name: /prod/ })
@@ -234,6 +253,11 @@ describe('ClusterWorkloads', () => {
     const link = screen.getByRole('link', { name: longName })
     expect(link).toHaveClass('truncate', 'min-w-0')
     expect(link.closest('td')).toHaveClass('min-w-0')
-    expect(screen.getByRole('button', { name: 'Show 1 more nodepool' })).toHaveClass('shrink-0')
+    expect(screen.getByRole('button', { name: 'Show 1 more nodepool' })).toHaveClass(
+      'shrink-0',
+      'h-5',
+      'text-sm',
+      'font-normal'
+    )
   })
 })

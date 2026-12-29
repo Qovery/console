@@ -250,7 +250,7 @@ function NodepoolsCell({
             <button
               type="button"
               aria-label={`Show ${others.length} more ${pluralize(others.length, 'nodepool', 'nodepools')}`}
-              className="shrink-0 rounded bg-surface-neutral-component px-1 text-neutral hover:bg-surface-neutral-componentHover"
+              className="inline-flex h-5 shrink-0 items-center rounded bg-surface-neutral-component px-1 text-sm font-normal text-neutral hover:bg-surface-neutral-componentHover"
               onClick={stopPropagation}
               onKeyDown={stopPropagation}
             >
@@ -264,9 +264,14 @@ function NodepoolsCell({
             onKeyDown={stopPropagation}
           >
             <span className="text-neutral-subtle">Also running on:</span>
-            {others.map(({ name }) => (
-              <NodepoolLink key={name} organizationId={organizationId} clusterId={clusterId} nodepool={name} />
-            ))}
+            <ul className="flex flex-col gap-1">
+              {others.map(({ name, podCount }) => (
+                <li key={name} className="flex min-w-0 items-center justify-between gap-3">
+                  <NodepoolLink organizationId={organizationId} clusterId={clusterId} nodepool={name} />
+                  <span className="shrink-0 text-neutral-subtle">{countLabel(podCount, 'pod', 'pods')}</span>
+                </li>
+              ))}
+            </ul>
           </Popover.Content>
         </Popover.Root>
       )}
