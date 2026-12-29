@@ -11,9 +11,9 @@ export function ClusterNodesLastUpdate({ lastFrameAt }: ClusterNodesLastUpdatePr
   useIntervalTick(true, REFRESH_INTERVAL_MS)
 
   return (
-    <p className="text-sm text-neutral-subtle">
+    <>
       Last update {dateFullFormat(lastFrameAt, undefined, 'HH:mm')} ({timeAgo(new Date(lastFrameAt))} ago)
-    </p>
+    </>
   )
 }
 

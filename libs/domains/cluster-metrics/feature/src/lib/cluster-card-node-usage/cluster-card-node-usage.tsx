@@ -111,7 +111,9 @@ export function ClusterCardNodeUsage({ organizationId, clusterId }: ClusterCardN
             </span>
           </Skeleton>
           {cluster && nodesState === 'unknown' && lastFrameAt !== undefined && (
-            <ClusterNodesLastUpdate lastFrameAt={lastFrameAt} />
+            <p className="text-sm text-neutral-subtle">
+              <ClusterNodesLastUpdate lastFrameAt={lastFrameAt} />
+            </p>
           )}
         </div>
         {match(cluster?.cloud_provider)
