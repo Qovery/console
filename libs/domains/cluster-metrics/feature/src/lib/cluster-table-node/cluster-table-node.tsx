@@ -5,7 +5,9 @@ import { getNodepoolName, useClusterMetrics, useClusterRunningStatus } from '@qo
 import { Badge, Icon, Tooltip } from '@qovery/shared/ui'
 import { timeAgo } from '@qovery/shared/util-dates'
 import { formatNumber, mibToGib, milliCoreToVCPU, twMerge } from '@qovery/shared/util-js'
+import { useClusterNodeReadiness } from '../hooks/use-cluster-node-readiness/use-cluster-node-readiness'
 import { MetricProgressBar } from '../metric-progress-bar/metric-progress-bar'
+import { type NodeNotReadyState, type NodeReadinessOfNode } from '../utils/node-readiness'
 
 export interface ClusterTableNodeProps {
   organizationId: string
@@ -16,6 +18,20 @@ export interface ClusterTableNodeProps {
 }
 
 const KEY_KARPENTER_CAPACITY_TYPE = 'karpenter.sh/capacity-type'
+
+const NOT_READY_STATE_LABELS: Record<Exclude<NodeNotReadyState, 'NOT_READY'>, string> = {
+  STARTING: 'Starting',
+  MAINTENANCE: 'In maintenance',
+  REMOVING: 'Removing',
+}
+
+function notReadyStatus({ state, notReadySince }: NodeReadinessOfNode) {
+  if (state === 'READY' || state === 'NOT_READY') {
+    return notReadySince === undefined ? 'Not ready' : `Not ready for ${timeAgo(new Date(notReadySince))}`
+  }
+  const label = NOT_READY_STATE_LABELS[state]
+  return notReadySince === undefined ? label : `${label}, not ready for ${timeAgo(new Date(notReadySince))}`
+}
 
 export function ClusterTableNode({
   nodePool,
@@ -32,6 +48,7 @@ export function ClusterTableNode({
     organizationId: organizationId,
     clusterId: clusterId,
   })
+  const nodeReadiness = useClusterNodeReadiness({ organizationId, clusterId })
 
   const nodes = useMemo(
     () =>
@@ -71,8 +88,9 @@ export function ClusterTableNode({
       {nodes?.map((node) => {
         const nodeWarning = nodeWarnings[node.name]
 
-        const hasReadyCondition = node.conditions?.some((condition) => condition.type === 'Ready')
-        const isReady = node.conditions?.some((condition) => condition.type === 'Ready' && condition.status === 'True')
+        const readiness = nodeReadiness?.stateOf(node)
+        const isNotReady = readiness?.isReady === false
+        const isRemoving = readiness?.state === 'REMOVING'
         const isDiskPressure = node.conditions?.some(
           (condition) => condition.type === 'DiskPressure' && condition.status === 'True'
         )
@@ -83,26 +101,17 @@ export function ClusterTableNode({
           (condition) => condition.type === 'PIDPressure' && condition.status === 'True'
         )
 
-        const isRemoving = node.unschedulable
-        // The kubelet hasn't reported any status yet: the node is still joining the cluster.
-        const isDeploying = !hasReadyCondition && !isRemoving
-        // The kubelet has reported a status, but the node isn't healthy (distinct from still bootstrapping).
-        const isNotReady = hasReadyCondition && !isReady && !isRemoving
-
         const isWarning = isDiskPressure || isMemoryPressure || isPIDPressure || isNotReady || nodeWarning
 
         const status = () => {
+          if (readiness?.isReady === false) {
+            return notReadyStatus(readiness)
+          }
           if (isRemoving) {
             return 'Removing'
           }
-          if (isDeploying) {
-            return 'Deploying'
-          }
           if (!isWarning) {
             return 'Ready'
-          }
-          if (isNotReady) {
-            return 'NotReady'
           }
           if (isDiskPressure) {
             return 'DiskPressure - Update the size or your instance type'
@@ -125,20 +134,17 @@ export function ClusterTableNode({
             className={twMerge(
               clsx(
                 'flex divide-x divide-neutral bg-surface-neutral-subtle transition-colors hover:bg-surface-neutral-componentHover max-md:min-w-[760px]',
-                isWarning && 'bg-surface-warning-subtle hover:bg-surface-warning-subtle',
-                isDeploying && 'bg-surface-brand-subtle hover:bg-surface-brand-subtle'
+                isWarning && 'bg-surface-warning-subtle hover:bg-surface-warning-subtle'
               )
             )}
           >
             <div className="flex h-12 w-1/4 min-w-0 items-center gap-2.5 px-5 font-medium text-neutral">
               <Tooltip content={status()}>
                 <span className="flex items-center gap-1">
-                  {isDeploying ? (
-                    <Icon iconName="circle-half-stroke" iconStyle="regular" className="text-base text-brand" />
+                  {isNotReady || (isWarning && !isRemoving) ? (
+                    <Icon iconName="circle-exclamation" iconStyle="regular" className="text-base text-warning" />
                   ) : isRemoving ? (
                     <Icon iconName="circle-minus" iconStyle="regular" className="text-base text-neutral-subtle" />
-                  ) : isWarning ? (
-                    <Icon iconName="circle-exclamation" iconStyle="regular" className="text-base text-warning" />
                   ) : (
                     <Icon iconName="circle-check" iconStyle="regular" className="text-base text-positive" />
                   )}
@@ -171,9 +177,11 @@ export function ClusterTableNode({
             </div>
             <div className="flex h-12 w-[calc(35%/3)] items-center gap-2 overflow-hidden px-3 text-neutral-subtle">
               <div className="flex items-center gap-1.5">
-                <Badge variant="surface" radius="full" className="lowercase">
-                  {node.instance_type?.replace('_', ' ')}
-                </Badge>
+                {node.instance_type && (
+                  <Badge variant="surface" radius="full" className="lowercase">
+                    {node.instance_type.replace('_', ' ')}
+                  </Badge>
+                )}
                 {node.architecture && (
                   <Badge variant="surface" radius="full" className="lowercase">
                     {node.architecture}

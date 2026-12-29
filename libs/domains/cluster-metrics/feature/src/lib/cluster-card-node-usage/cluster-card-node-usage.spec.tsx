@@ -16,6 +16,15 @@ jest.mock('@qovery/domains/clusters/feature', () => ({
 }))
 
 const LIVE = { isLive: true, lastFrameAt: Date.now() }
+const minutesAgo = (minutes: number) => Date.now() - minutes * 60_000
+
+function readyCondition(status: 'True' | 'False' | 'Unknown', since = minutesAgo(600)) {
+  return [{ type: 'Ready', status, last_transition_time: since }]
+}
+
+function metricsOf(nodes: Record<string, unknown>[]) {
+  return { nodes: nodes.map((node) => ({ created_at: minutesAgo(600), taints: [], labels: {}, ...node })) }
+}
 
 describe('ClusterCardNodeUsage', () => {
   const MAX_INT_32 = 2 ** 31 - 1
@@ -34,7 +43,7 @@ describe('ClusterCardNodeUsage', () => {
   const setupMocks = (
     clusterProvider = 'AWS',
     instanceType = 'KARPENTER',
-    runningStatus = null,
+    runningStatus: unknown = null,
     metrics: unknown = null,
     clusterOverrides = {},
     metricsSocketState: { isLive: boolean; lastFrameAt?: number } = LIVE
@@ -55,9 +64,9 @@ describe('ClusterCardNodeUsage', () => {
 
     const defaultMetrics = {
       nodes: [
-        { conditions: [{ type: 'Ready', status: 'True' }] },
-        { conditions: [{ type: 'Ready', status: 'True' }] },
-        { conditions: [{ type: 'Ready', status: 'False' }] },
+        { name: 'node-1', conditions: [{ type: 'Ready', status: 'True' }] },
+        { name: 'node-2', conditions: [{ type: 'Ready', status: 'True' }] },
+        { name: 'node-3', conditions: [{ type: 'Ready', status: 'False' }] },
       ],
     }
 
@@ -79,8 +88,155 @@ describe('ClusterCardNodeUsage', () => {
   it('should render the component with correct structure', () => {
     setupMocks()
     renderWithProviders(<ClusterCardNodeUsage organizationId={mockOrganizationId} clusterId={mockClusterId} />)
-    expect(screen.getByText('Nodes usage')).toBeInTheDocument()
-    expect(screen.getByText('3')).toBeInTheDocument()
+    expect(screen.getByText('Nodes')).toBeInTheDocument()
+    expect(screen.getByText('2 of 3')).toBeInTheDocument()
+    expect(screen.getByText('nodes ready')).toBeInTheDocument()
+  })
+
+  describe('node readiness', () => {
+    const renderCard = () =>
+      renderWithProviders(<ClusterCardNodeUsage organizationId={mockOrganizationId} clusterId={mockClusterId} />)
+
+    it('should show every node ready with a green bar only', () => {
+      setupMocks(
+        'AWS',
+        'EC2',
+        null,
+        metricsOf([
+          { name: 'node-a', conditions: readyCondition('True') },
+          { name: 'node-b', conditions: readyCondition('True'), unschedulable: true },
+        ])
+      )
+      const { container } = renderCard()
+
+      expect(screen.getByText('2 of 2')).toBeInTheDocument()
+      expect(container.querySelector('[style*="--positive-9"]')).toHaveStyle({ width: '100%' })
+      expect(container.querySelector('[style*="--warning-9"]')).not.toBeInTheDocument()
+    })
+
+    it('should count Ready=False and Ready=Unknown nodes as not ready, never as deploying', () => {
+      setupMocks(
+        'AWS',
+        'EC2',
+        null,
+        metricsOf([
+          { name: 'node-a', conditions: readyCondition('True') },
+          { name: 'node-b', conditions: readyCondition('False', minutesAgo(12)) },
+          { name: 'node-c', conditions: readyCondition('Unknown', minutesAgo(40)) },
+        ])
+      )
+      const { container } = renderCard()
+
+      expect(screen.getByText('1 of 3')).toBeInTheDocument()
+      expect(container.querySelector('[style*="--positive-9"]')).toHaveStyle({ width: '33.33%' })
+      expect(container.querySelector('[style*="--warning-9"]')).toHaveStyle({ width: '66.67%' })
+      expect(container.querySelector('[style*="--brand-9"]')).not.toBeInTheDocument()
+    })
+
+    it('should leave a node being removed out of the total and name the starting and in-maintenance nodes in the tooltip', async () => {
+      setupMocks(
+        'AWS',
+        'EC2',
+        null,
+        metricsOf([
+          { name: 'node-a', conditions: readyCondition('True') },
+          {
+            name: 'node-b',
+            conditions: readyCondition('False', minutesAgo(1)),
+            taints: [{ key: 'ToBeDeletedByClusterAutoscaler' }],
+          },
+          { name: 'node-c', conditions: [] },
+          { name: 'node-d', conditions: readyCondition('Unknown', minutesAgo(4)), unschedulable: true },
+        ])
+      )
+      const { userEvent, container } = renderCard()
+
+      expect(screen.getByText('1 of 3')).toBeInTheDocument()
+      expect(screen.getByText('1 node being removed')).toBeInTheDocument()
+      expect(screen.getByText('1 node starting')).toBeInTheDocument()
+      expect(screen.getByText('1 node in maintenance')).toBeInTheDocument()
+
+      await userEvent.hover(container.querySelector('[style*="--positive-9"]') as HTMLElement)
+      const tooltip = await screen.findByRole('tooltip')
+      expect(tooltip).toHaveTextContent('Ready node1')
+      expect(tooltip).toHaveTextContent('Starting node1node-c')
+      expect(tooltip).toHaveTextContent('In maintenance node1node-d')
+      expect(tooltip).not.toHaveTextContent('node-b')
+    })
+
+    it('should say no nodes are reported, with no bar, when a frame lists none', () => {
+      setupMocks('AWS', 'EC2', null, { nodes: [] })
+      const { container } = renderCard()
+
+      expect(screen.getByText('No nodes reported')).toBeInTheDocument()
+      expect(screen.queryByText(/of 0/)).not.toBeInTheDocument()
+      expect(container.querySelector('[style*="--positive-9"]')).not.toBeInTheDocument()
+    })
+
+    it('should count nodes without an instance type', () => {
+      setupMocks('AWS', 'EC2', null, metricsOf([{ name: 'node-a', conditions: readyCondition('True') }]))
+      renderCard()
+
+      expect(screen.getByText('1 of 1')).toBeInTheDocument()
+      expect(screen.getByText('node ready')).toBeInTheDocument()
+    })
+
+    it('should never take the total from the maximum number of nodes', () => {
+      setupMocks('AWS', 'EC2', null, metricsOf([{ name: 'node-a', conditions: readyCondition('True') }]), {
+        max_running_nodes: 5,
+      })
+      const { container } = renderCard()
+
+      expect(screen.getByText('1 of 1')).toBeInTheDocument()
+      expect(container.querySelector('[style*="--positive-9"]')).toHaveStyle({ width: '100%' })
+    })
+
+    it('should take the counts from the node summary of the cluster status when it is present', () => {
+      const runningStatus = {
+        computed_status: {
+          node_warnings: {},
+          node_summary: {
+            ready: 4,
+            total: 5,
+            starting: 0,
+            maintenance: 0,
+            removing: 0,
+            not_ready: [
+              {
+                name: 'node-z',
+                state: 'NOT_READY',
+                ready_status: 'FALSE',
+                not_ready_since: null,
+                node_pool_name: null,
+              },
+            ],
+          },
+        },
+      }
+      setupMocks('AWS', 'EC2', runningStatus, metricsOf([{ name: 'node-a', conditions: readyCondition('True') }]))
+      renderCard()
+
+      expect(screen.getByText('4 of 5')).toBeInTheDocument()
+    })
+
+    it('should not show the maximum node usage warning while the node status is unknown', () => {
+      const runningStatus = { computed_status: { node_warnings: {}, is_max_nodes_size_reached: true } }
+      setupMocks('AWS', 'EC2', runningStatus, null, {}, { isLive: false, lastFrameAt: minutesAgo(12) })
+      renderCard()
+
+      expect(screen.getByText('Unknown')).toBeInTheDocument()
+      expect(screen.queryByText('Maximum node usage detected. Review affected services below')).not.toBeInTheDocument()
+    })
+
+    it('should show the maximum node usage warning while the node status is live', async () => {
+      const runningStatus = { computed_status: { node_warnings: {}, is_max_nodes_size_reached: true } }
+      setupMocks('AWS', 'EC2', runningStatus)
+      renderCard()
+
+      expect(
+        (await screen.findAllByText('Maximum node usage detected. Review affected services below')).length
+      ).toBeGreaterThan(0)
+    })
   })
 
   it('should not display min/max for GCP cloud provider', () => {
@@ -130,7 +286,7 @@ describe('ClusterCardNodeUsage', () => {
 
       expect(screen.getByText('Unknown')).toBeInTheDocument()
       expect(screen.getByText(`Last update ${formatHoursMinutes(lastFrameAt)} (12 minutes ago)`)).toBeInTheDocument()
-      expect(screen.queryByText('3')).not.toBeInTheDocument()
+      expect(screen.queryByText(/of 3/)).not.toBeInTheDocument()
       expect(container.querySelector('[style*="--positive-9"]')).not.toBeInTheDocument()
       expect(screen.getByText('min: 2')).toBeInTheDocument()
     })

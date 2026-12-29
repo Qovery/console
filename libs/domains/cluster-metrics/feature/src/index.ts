@@ -1,6 +1,7 @@
 export * from './lib/cluster-card-node-usage/cluster-card-node-usage'
 export * from './lib/cluster-card-resources/cluster-card-resources'
 export * from './lib/cluster-card-setup/cluster-card-setup'
+export * from './lib/cluster-nodes-not-ready-callout/cluster-nodes-not-ready-callout'
 export * from './lib/cluster-nodes-status-unknown/cluster-nodes-status-unknown'
 export * from './lib/cluster-table-nodepool/cluster-table-nodepool'
 export * from './lib/cluster-table-node/cluster-table-node'

@@ -28,6 +28,23 @@ const DROP = { code: 1006, reason: '', wasClean: false }
 const statusFrame = JSON.stringify({
   computed_status: { global_status: 'RUNNING', node_warnings: {}, qovery_components_in_failure: [] },
 } as unknown as ClusterStatusDto)
+const statusFrameWithNodeSummary = JSON.stringify({
+  computed_status: {
+    global_status: 'WARNING',
+    node_warnings: {},
+    qovery_components_in_failure: [],
+    node_summary: {
+      ready: 2,
+      total: 3,
+      starting: 0,
+      maintenance: 0,
+      removing: 0,
+      not_ready: [
+        { name: 'node-3', state: 'NOT_READY', ready_status: 'UNKNOWN', not_ready_since: null, node_pool_name: null },
+      ],
+    },
+  },
+})
 const metricsFrame = JSON.stringify({
   nodes: ['node-1', 'node-2', 'node-3'].map((name) => ({
     name,
@@ -78,7 +95,7 @@ describe('ClusterCardNodeUsage with the cluster sockets', () => {
     useClusterRunningStatusSocket({ organizationId, clusterId })
     useClusterMetricsSocket({ organizationId, clusterId })
     const { data: runningStatus } = useClusterRunningStatus({ organizationId, clusterId })
-    const { state: nodesState } = useClusterNodesState({ organizationId, clusterId })
+    const { tableState: nodesTableState } = useClusterNodesState({ organizationId, clusterId })
 
     if (typeof runningStatus === 'string') {
       return <ClusterNodesStatusUnknown organizationId={organizationId} clusterId={clusterId} />
@@ -86,9 +103,9 @@ describe('ClusterCardNodeUsage with the cluster sockets', () => {
     return (
       <>
         <ClusterCardNodeUsage organizationId={organizationId} clusterId={clusterId} />
-        {nodesState === 'unknown' ? (
+        {nodesTableState === 'unknown' ? (
           <ClusterNodesStatusUnknown organizationId={organizationId} clusterId={clusterId} />
-        ) : nodesState === 'loading' ? (
+        ) : nodesTableState === 'loading' ? (
           <span>Loading node table</span>
         ) : (
           <span>Node table</span>
@@ -106,7 +123,7 @@ describe('ClusterCardNodeUsage with the cluster sockets', () => {
     await waitFor(() => expect(metricsConnections).toHaveLength(1))
     act(() => statusConnections[0].send(statusFrame))
     act(() => metricsConnections[0].send(metricsFrame))
-    expect(await screen.findByText('3')).toBeInTheDocument()
+    expect(await screen.findByText('3 of 3')).toBeInTheDocument()
     expect(screen.getByText('Node table')).toBeInTheDocument()
   }
 
@@ -138,7 +155,7 @@ describe('ClusterCardNodeUsage with the cluster sockets', () => {
     expect(await screen.findByText('Unknown')).toBeInTheDocument()
     expect(screen.getByText(NODE_STATUS_UNKNOWN)).toBeInTheDocument()
     expect(screen.getAllByText(/^Last update \d{2}:\d{2} \(\d+ seconds? ago\)$/)).toHaveLength(2)
-    expect(screen.queryByText('3')).not.toBeInTheDocument()
+    expect(screen.queryByText('3 of 3')).not.toBeInTheDocument()
     expect(screen.queryByText('Node table')).not.toBeInTheDocument()
     unmount()
   })
@@ -177,10 +194,10 @@ describe('ClusterCardNodeUsage with the cluster sockets', () => {
       // A status frame without the node summary doesn't bring back the counts of the metrics socket
       act(() => statusConnections[0].send(statusFrame))
       expect(screen.getByText('Unknown')).toBeInTheDocument()
-      expect(screen.queryByText('3')).not.toBeInTheDocument()
+      expect(screen.queryByText('3 of 3')).not.toBeInTheDocument()
 
       act(() => metricsConnections[3].send(metricsFrame))
-      expect(await screen.findByText('3')).toBeInTheDocument()
+      expect(await screen.findByText('3 of 3')).toBeInTheDocument()
       expect(screen.queryByText('Unknown')).not.toBeInTheDocument()
       expect(screen.queryByText(NODE_STATUS_UNKNOWN)).not.toBeInTheDocument()
       expect(screen.getByText('Node table')).toBeInTheDocument()
@@ -205,6 +222,54 @@ describe('ClusterCardNodeUsage with the cluster sockets', () => {
     unmount()
   })
 
+  describe('with the node summary in the status frames', () => {
+    it('shows the counts of the status socket while the metrics socket is down, and Unknown in place of the node table', async () => {
+      const { unmount } = renderWithProviders(<ClusterPage />)
+      await waitFor(() => expect(statusConnections).toHaveLength(1))
+      await waitFor(() => expect(metricsConnections).toHaveLength(1))
+      act(() => statusConnections[0].send(statusFrameWithNodeSummary))
+      act(() => metricsConnections[0].send(metricsFrame))
+      expect(await screen.findByText('2 of 3')).toBeInTheDocument()
+
+      act(() => metricsConnections[0].close(DROP))
+
+      expect(await screen.findByText(NODE_STATUS_UNKNOWN)).toBeInTheDocument()
+      expect(screen.getByText('2 of 3')).toBeInTheDocument()
+      expect(screen.queryByText('Unknown')).not.toBeInTheDocument()
+      unmount()
+    })
+
+    it('shows Unknown while the status socket is down, even with live metrics, until a new status frame', async () => {
+      const { restore } = skipReconnectDelays()
+      try {
+        const { unmount } = renderWithProviders(<ClusterPage />)
+        await waitFor(() => expect(statusConnections).toHaveLength(1))
+        await waitFor(() => expect(metricsConnections).toHaveLength(1))
+        act(() => statusConnections[0].send(statusFrameWithNodeSummary))
+        act(() => metricsConnections[0].send(metricsFrame))
+        expect(await screen.findByText('2 of 3')).toBeInTheDocument()
+        expect(screen.getByText('Node table')).toBeInTheDocument()
+
+        act(() => statusConnections[0].close(DROP))
+
+        expect(await screen.findByText('Unknown')).toBeInTheDocument()
+        expect(screen.queryByText('2 of 3')).not.toBeInTheDocument()
+        expect(screen.queryByText('Node table')).not.toBeInTheDocument()
+
+        act(() => metricsConnections[0].send(metricsFrame))
+        expect(screen.getByText('Unknown')).toBeInTheDocument()
+
+        await waitFor(() => expect(statusConnections).toHaveLength(2))
+        act(() => statusConnections[1].send(statusFrameWithNodeSummary))
+        expect(await screen.findByText('2 of 3')).toBeInTheDocument()
+        expect(screen.getByText('Node table')).toBeInTheDocument()
+        unmount()
+      } finally {
+        restore()
+      }
+    })
+  })
+
   it('shows Unknown when coming back to the page, never the cached counts or rows, until the first frame of the new socket', async () => {
     const { rerender, unmount } = renderWithProviders(<ClusterPage />)
     await receiveFrames()
@@ -215,12 +280,12 @@ describe('ClusterCardNodeUsage with the cluster sockets', () => {
     expect(screen.getByText('Unknown')).toBeInTheDocument()
     expect(screen.getByText(NODE_STATUS_UNKNOWN)).toBeInTheDocument()
     expect(screen.getAllByText(/^Last update/)).toHaveLength(2)
-    expect(screen.queryByText('3')).not.toBeInTheDocument()
+    expect(screen.queryByText('3 of 3')).not.toBeInTheDocument()
     expect(screen.queryByText('Node table')).not.toBeInTheDocument()
 
     await waitFor(() => expect(metricsConnections).toHaveLength(2))
     act(() => metricsConnections[1].send(metricsFrame))
-    expect(await screen.findByText('3')).toBeInTheDocument()
+    expect(await screen.findByText('3 of 3')).toBeInTheDocument()
     expect(screen.getByText('Node table')).toBeInTheDocument()
     unmount()
   })

@@ -3,6 +3,8 @@ import { QOVERY_WS } from '@qovery/shared/util-node-env'
 import { queries, useReactQueryWsSubscription } from '@qovery/state/util-queries'
 import { useClusterSocketConnection } from '../use-cluster-socket-connection/use-cluster-socket-connection'
 
+const KEY_COMPUTE_TYPE = 'eks.amazonaws.com/compute-type'
+
 interface UseClusterMetricsSocketProps {
   organizationId: string
   clusterId: string
@@ -22,10 +24,10 @@ export function useClusterMetricsSocket({ organizationId, clusterId, enabled = t
     shouldReconnect: true,
     resetBackoffOnFirstMessage: true,
     onMessage(queryClient, message: ClusterMetricsDto) {
-      // XXX: Filter out Fargate nodes (nodes without instance_type)
+      // Fargate nodes are left out, as in the node summary of the cluster status
       const filteredMessage = {
         ...message,
-        nodes: message.nodes?.filter((node) => node.instance_type),
+        nodes: message.nodes?.filter((node) => node.labels?.[KEY_COMPUTE_TYPE] !== 'fargate'),
       }
       queryClient.setQueryData(queries.clusters.metrics({ organizationId, clusterId }).queryKey, filteredMessage)
       connectionRef.current?.receiveFrame()

@@ -13,6 +13,8 @@ import {
 import { Icon, Link, ProgressBar, Tooltip } from '@qovery/shared/ui'
 import { calculatePercentage, pluralize, upperCaseFirstLetter } from '@qovery/shared/util-js'
 import { ClusterTableNode } from '../cluster-table-node/cluster-table-node'
+import { useClusterNodeReadiness } from '../hooks/use-cluster-node-readiness/use-cluster-node-readiness'
+import { type NodeReadiness } from '../utils/node-readiness'
 import { calculateNodePoolMetrics, calculateUntrackedNodesMetrics } from './calculate-nodepool-metrics'
 
 export interface ClusterTableNodepoolProps {
@@ -26,32 +28,68 @@ interface SystemNodepoolProps {
   clusterId: string
   untrackedNodes: ClusterNodeDto[]
   nodeWarnings: Record<string, unknown>
+  readiness: NodeReadiness | undefined
 }
 
-function SystemNodepool({ organizationId, clusterId, untrackedNodes, nodeWarnings }: SystemNodepoolProps) {
+interface NodesReadinessProps {
+  nodesCount: number
+  nodesNotReadyCount: number
+}
+
+function NodesNotReadyCount({ nodesNotReadyCount }: Pick<NodesReadinessProps, 'nodesNotReadyCount'>) {
+  if (nodesNotReadyCount === 0) return null
+
+  return (
+    <>
+      <span className="block h-[3px] w-[3px] rounded-full bg-surface-neutral-solid" />
+      <span className="text-warning">{nodesNotReadyCount} not ready</span>
+    </>
+  )
+}
+
+function NodesReadinessBar({ nodesCount, nodesNotReadyCount }: NodesReadinessProps) {
+  const nodesReadyCount = nodesCount - nodesNotReadyCount
+
+  return (
+    <Tooltip
+      content={
+        <div className="flex flex-col gap-1">
+          {nodesReadyCount > 0 && (
+            <div className="flex w-full items-center gap-1.5">
+              <Icon iconName="check-circle" iconStyle="regular" className="text-positiveInvert" />
+              <span>Ready {pluralize(nodesReadyCount, 'node', 'nodes')}</span>
+              <span className="ml-auto block font-semibold">{nodesReadyCount}</span>
+            </div>
+          )}
+          {nodesNotReadyCount > 0 && (
+            <div className="flex w-full items-center gap-1.5">
+              <Icon iconName="exclamation-circle" iconStyle="regular" className="text-warningInvert" />
+              <span>Not ready {pluralize(nodesNotReadyCount, 'node', 'nodes')}</span>
+              <span className="ml-auto block font-semibold">{nodesNotReadyCount}</span>
+            </div>
+          )}
+        </div>
+      }
+      classNameContent="w-[157px] px-2.5 py-1.5"
+    >
+      <ProgressBar.Root>
+        {nodesReadyCount > 0 && (
+          <ProgressBar.Cell value={calculatePercentage(nodesReadyCount, nodesCount)} color="var(--positive-9)" />
+        )}
+        {nodesNotReadyCount > 0 && (
+          <ProgressBar.Cell value={calculatePercentage(nodesNotReadyCount, nodesCount)} color="var(--warning-9)" />
+        )}
+      </ProgressBar.Root>
+    </Tooltip>
+  )
+}
+
+function SystemNodepool({ organizationId, clusterId, untrackedNodes, nodeWarnings, readiness }: SystemNodepoolProps) {
   const untrackedMetrics = useMemo(
-    () => calculateUntrackedNodesMetrics(untrackedNodes, nodeWarnings),
-    [untrackedNodes, nodeWarnings]
+    () => calculateUntrackedNodesMetrics(untrackedNodes, nodeWarnings, readiness),
+    [untrackedNodes, nodeWarnings, readiness]
   )
-
-  const nodesHealthyPercentage = useMemo(
-    () =>
-      calculatePercentage(
-        untrackedMetrics.nodesCount - untrackedMetrics.nodesWarningCount,
-        untrackedMetrics.nodesCount
-      ),
-    [untrackedMetrics.nodesCount, untrackedMetrics.nodesWarningCount]
-  )
-
-  const nodesWarningPercentage = useMemo(
-    () => calculatePercentage(untrackedMetrics.nodesWarningCount, untrackedMetrics.nodesCount),
-    [untrackedMetrics.nodesWarningCount, untrackedMetrics.nodesCount]
-  )
-
-  const deployingPercentage = useMemo(
-    () => calculatePercentage(untrackedMetrics.nodesDeployingCount, untrackedMetrics.nodesCount),
-    [untrackedMetrics.nodesDeployingCount, untrackedMetrics.nodesCount]
-  )
+  const hasWarning = untrackedMetrics.nodesWarningCount > 0 || untrackedMetrics.nodesNotReadyCount > 0
 
   return (
     <div className="flex flex-col gap-3">
@@ -69,9 +107,9 @@ function SystemNodepool({ organizationId, clusterId, untrackedNodes, nodeWarning
         <Accordion.Trigger className="group flex min-h-[86px] w-full items-start justify-between py-5 max-md:flex-col max-md:gap-4">
           <div className="flex h-full w-full items-start justify-between border-neutral px-4 md:w-1/4 md:border-r md:px-6">
             <div className="flex items-start gap-[18px]">
-              <Tooltip content={untrackedMetrics.nodesWarningCount > 0 ? 'Warning' : 'Ready'}>
+              <Tooltip content={hasWarning ? 'Warning' : 'Ready'}>
                 <span className="flex h-5 w-4 items-center justify-center">
-                  {untrackedMetrics.nodesWarningCount > 0 ? (
+                  {hasWarning ? (
                     <Icon iconName="circle-exclamation" iconStyle="regular" className="text-base text-warning" />
                   ) : (
                     <Icon iconName="circle-check" iconStyle="regular" className="text-base text-positive" />
@@ -143,55 +181,12 @@ function SystemNodepool({ organizationId, clusterId, untrackedNodes, nodeWarning
                 <span className="font-medium text-neutral">{untrackedMetrics.nodesCount}</span>{' '}
                 {pluralize(untrackedMetrics.nodesCount, 'node', 'nodes')}
               </span>
+              <NodesNotReadyCount nodesNotReadyCount={untrackedMetrics.nodesNotReadyCount} />
             </span>
-            <Tooltip
-              content={
-                <div className="flex flex-col gap-1">
-                  {untrackedMetrics.nodesCount -
-                    untrackedMetrics.nodesWarningCount -
-                    untrackedMetrics.nodesDeployingCount >
-                    0 && (
-                    <div className="flex items-center">
-                      <div className="flex w-full items-center gap-1.5">
-                        <Icon iconName="check-circle" iconStyle="regular" className="text-positive" />
-                        <span>
-                          Healthy{' '}
-                          {pluralize(untrackedMetrics.nodesCount - untrackedMetrics.nodesWarningCount, 'node', 'nodes')}
-                        </span>
-                        <span className="ml-auto block font-semibold">
-                          {untrackedMetrics.nodesCount - untrackedMetrics.nodesWarningCount}
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                  {untrackedMetrics.nodesWarningCount > 0 && (
-                    <div className="flex w-full items-center gap-1.5">
-                      <Icon iconName="exclamation-circle" iconStyle="regular" className="text-warning" />
-                      <span>Warning {pluralize(untrackedMetrics.nodesWarningCount, 'node', 'nodes')}</span>
-                      <span className="ml-auto block font-semibold">{untrackedMetrics.nodesWarningCount}</span>
-                    </div>
-                  )}
-                  {untrackedMetrics.nodesDeployingCount > 0 && (
-                    <div className="flex w-full items-center gap-1.5">
-                      <Icon iconName="exclamation-circle" iconStyle="regular" className="text-brand" />
-                      <span>Deploying {pluralize(untrackedMetrics.nodesDeployingCount, 'node', 'nodes')}</span>
-                      <span className="ml-auto block font-semibold">{untrackedMetrics.nodesWarningCount}</span>
-                    </div>
-                  )}
-                </div>
-              }
-              classNameContent="w-[157px] px-2.5 py-1.5"
-            >
-              <ProgressBar.Root>
-                {deployingPercentage > 0 && <ProgressBar.Cell value={deployingPercentage} color="var(--brand-9)" />}
-                {nodesHealthyPercentage - nodesWarningPercentage > 0 && (
-                  <ProgressBar.Cell value={nodesHealthyPercentage} color="var(--positive-9)" />
-                )}
-                {nodesWarningPercentage > 0 && (
-                  <ProgressBar.Cell value={nodesWarningPercentage} color="var(--warning-9)" />
-                )}
-              </ProgressBar.Root>
-            </Tooltip>
+            <NodesReadinessBar
+              nodesCount={untrackedMetrics.nodesCount}
+              nodesNotReadyCount={untrackedMetrics.nodesNotReadyCount}
+            />
           </div>
         </Accordion.Trigger>
         <Accordion.Content className="overflow-hidden data-[state=open]:animate-slidein-down-sm-faded">
@@ -300,6 +295,7 @@ export function ClusterTableNodepool({ organizationId, clusterId, nodepool }: Cl
   const nodePools = metrics?.node_pools
   const nodes = metrics?.nodes || []
   const nodeWarnings = runningStatus?.computed_status?.node_warnings || {}
+  const readiness = useClusterNodeReadiness({ organizationId, clusterId })
 
   // Find nodes that don't belong to any Karpenter nodepool (untracked nodes)
   const untrackedNodes = useMemo(() => {
@@ -342,14 +338,8 @@ export function ClusterTableNodepool({ organizationId, clusterId, nodepool }: Cl
             </div>
           </div>
           {nodePools.map((nodePool) => {
-            const metrics = calculateNodePoolMetrics(nodePool, nodes, nodeWarnings)
-
-            const nodesHealthyPercentage = calculatePercentage(
-              metrics.nodesCount - metrics.nodesWarningCount,
-              metrics.nodesCount
-            )
-            const nodesWarningPercentage = calculatePercentage(metrics.nodesWarningCount, metrics.nodesCount)
-            const deployingPercentage = calculatePercentage(metrics.nodesDeployingCount, metrics.nodesCount)
+            const metrics = calculateNodePoolMetrics(nodePool, nodes, nodeWarnings, readiness)
+            const hasWarning = metrics.nodesWarningCount > 0 || metrics.nodesNotReadyCount > 0
 
             return (
               <Accordion.Item
@@ -361,9 +351,9 @@ export function ClusterTableNodepool({ organizationId, clusterId, nodepool }: Cl
                 <Accordion.Trigger className="group flex min-h-[86px] w-full items-start justify-between py-5 max-md:flex-col max-md:gap-4">
                   <div className="flex h-full w-full items-start justify-between border-neutral px-4 md:w-1/4 md:border-r md:px-6">
                     <div className="flex items-start gap-[18px]">
-                      <Tooltip content={metrics.nodesWarningCount > 0 ? 'Warning' : 'Ready'}>
+                      <Tooltip content={hasWarning ? 'Warning' : 'Ready'}>
                         <span className="flex h-5 w-4 items-center justify-center">
-                          {metrics.nodesWarningCount > 0 ? (
+                          {hasWarning ? (
                             <Icon
                               iconName="circle-exclamation"
                               iconStyle="regular"
@@ -516,53 +506,12 @@ export function ClusterTableNodepool({ organizationId, clusterId, nodepool }: Cl
                         <span className="font-medium text-neutral">{metrics.nodesCount}</span>{' '}
                         {pluralize(metrics.nodesCount, 'node', 'nodes')}
                       </span>
+                      <NodesNotReadyCount nodesNotReadyCount={metrics.nodesNotReadyCount} />
                     </span>
-                    <Tooltip
-                      content={
-                        <div className="flex flex-col gap-1">
-                          {metrics.nodesCount - metrics.nodesWarningCount - metrics.nodesDeployingCount > 0 && (
-                            <div className="flex items-center">
-                              <div className="flex w-full items-center gap-1.5">
-                                <Icon iconName="check-circle" iconStyle="regular" className="text-positive" />
-                                <span>
-                                  Healthy {pluralize(metrics.nodesCount - metrics.nodesWarningCount, 'node', 'nodes')}
-                                </span>
-                                <span className="ml-auto block font-semibold">
-                                  {metrics.nodesCount - metrics.nodesWarningCount}
-                                </span>
-                              </div>
-                            </div>
-                          )}
-                          {metrics.nodesWarningCount > 0 && (
-                            <div className="flex w-full items-center gap-1.5">
-                              <Icon iconName="exclamation-circle" iconStyle="regular" className="text-warning" />
-                              <span>Warning {pluralize(metrics.nodesWarningCount, 'node', 'nodes')}</span>
-                              <span className="ml-auto block font-semibold">{metrics.nodesWarningCount}</span>
-                            </div>
-                          )}
-                          {metrics.nodesDeployingCount > 0 && (
-                            <div className="flex w-full items-center gap-1.5">
-                              <Icon iconName="exclamation-circle" iconStyle="regular" className="text-brand" />
-                              <span>Deploying {pluralize(metrics.nodesDeployingCount, 'node', 'nodes')}</span>
-                              <span className="ml-auto block font-semibold">{metrics.nodesWarningCount}</span>
-                            </div>
-                          )}
-                        </div>
-                      }
-                      classNameContent="w-[157px] px-2.5 py-1.5"
-                    >
-                      <ProgressBar.Root>
-                        {deployingPercentage > 0 && (
-                          <ProgressBar.Cell value={deployingPercentage} color="var(--brand-9)" />
-                        )}
-                        {nodesHealthyPercentage - nodesWarningPercentage > 0 && (
-                          <ProgressBar.Cell value={nodesHealthyPercentage} color="var(--positive-9)" />
-                        )}
-                        {nodesWarningPercentage > 0 && (
-                          <ProgressBar.Cell value={nodesWarningPercentage} color="var(--warning-9)" />
-                        )}
-                      </ProgressBar.Root>
-                    </Tooltip>
+                    <NodesReadinessBar
+                      nodesCount={metrics.nodesCount}
+                      nodesNotReadyCount={metrics.nodesNotReadyCount}
+                    />
                   </div>
                 </Accordion.Trigger>
                 <Accordion.Content className="overflow-hidden data-[state=open]:animate-slidein-down-sm-faded">
@@ -579,6 +528,7 @@ export function ClusterTableNodepool({ organizationId, clusterId, nodepool }: Cl
           clusterId={clusterId}
           untrackedNodes={untrackedNodes}
           nodeWarnings={nodeWarnings}
+          readiness={readiness}
         />
       )}
     </Accordion.Root>

@@ -290,4 +290,91 @@ describe('ClusterTableNodepool', () => {
       expect(scrollIntoView).not.toHaveBeenCalled()
     })
   })
+
+  describe('node readiness', () => {
+    const karpenterCluster = {
+      cloud_provider: 'AWS',
+      features: [{ id: 'KARPENTER', value_object: { type: 'KARPENTER', value: { qovery_node_pools: {} } } }],
+    }
+    const [defaultPool] = mockMetrics.node_pools
+    const [node] = mockMetrics.nodes
+    const since = Date.now() - 40 * 60_000
+    const nodeIn = (name: string, nodepool: string | undefined, conditions: unknown[] = node.conditions) => ({
+      ...node,
+      name,
+      labels: nodepool ? { 'karpenter.sh/nodepool': nodepool } : {},
+      conditions,
+    })
+    const nodes = [
+      nodeIn('node-a', 'default'),
+      nodeIn('node-b', 'default', [{ type: 'Ready', status: 'Unknown', last_transition_time: since }]),
+      nodeIn('node-c', 'default', []),
+      nodeIn('node-d', 'stable'),
+      nodeIn('node-e', undefined, [{ type: 'Ready', status: 'False', last_transition_time: since }]),
+    ]
+    const row = (name: RegExp) => screen.getByRole('button', { name })
+    const isMarkedNotReady = (name: string) =>
+      screen.getByText(name).closest('div.divide-x')?.querySelector('.fa-circle-exclamation.text-warning') != null
+
+    beforeEach(() => {
+      ;(useCluster as jest.Mock).mockReturnValue({ data: karpenterCluster })
+      ;(useClusterMetrics as jest.Mock).mockReturnValue({
+        data: { node_pools: ['default', 'stable'].map((name) => ({ ...defaultPool, name })), nodes },
+      })
+    })
+
+    it('shows how many nodes of each pool are not ready, and marks them inside', async () => {
+      const { userEvent } = renderWithProviders(
+        <ClusterTableNodepool organizationId="org-123" clusterId="cluster-456" />
+      )
+
+      expect(row(/Default nodepool/)).toHaveTextContent('3 nodes2 not ready')
+      expect(row(/Stable nodepool/)).not.toHaveTextContent('not ready')
+      expect(row(/Karpenter node group/)).toHaveTextContent('1 node1 not ready')
+
+      await userEvent.click(row(/Default nodepool/))
+      await userEvent.click(row(/Karpenter node group/))
+
+      expect(isMarkedNotReady('node-a')).toBe(false)
+      expect(isMarkedNotReady('node-b')).toBe(true)
+      expect(isMarkedNotReady('node-c')).toBe(true)
+      expect(isMarkedNotReady('node-e')).toBe(true)
+    })
+
+    it('takes the nodes that are not ready from the node summary when it is present', async () => {
+      ;(useClusterRunningStatus as jest.Mock).mockReturnValue({
+        data: {
+          computed_status: {
+            node_warnings: {},
+            node_summary: {
+              ready: 4,
+              total: 5,
+              starting: 0,
+              maintenance: 0,
+              removing: 0,
+              not_ready: [
+                {
+                  name: 'node-d',
+                  state: 'NOT_READY',
+                  ready_status: 'FALSE',
+                  not_ready_since: since,
+                  node_pool_name: 'stable',
+                },
+              ],
+            },
+          },
+        },
+      })
+      const { userEvent } = renderWithProviders(
+        <ClusterTableNodepool organizationId="org-123" clusterId="cluster-456" />
+      )
+
+      expect(row(/Default nodepool/)).not.toHaveTextContent('not ready')
+      expect(row(/Stable nodepool/)).toHaveTextContent('1 node1 not ready')
+
+      await userEvent.click(row(/Stable nodepool/))
+
+      expect(isMarkedNotReady('node-d')).toBe(true)
+    })
+  })
 })
