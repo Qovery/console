@@ -19,13 +19,22 @@ export const AUDIT_LOG_EVENT_TYPES: OrganizationEventType[] = [
   'SKILL_PRESET_REJECTED' as OrganizationEventType,
 ]
 
+/**
+ * Every target type the audit logs can be filtered on: the generated enum, plus the Build target q-core records
+ * that the SDK does not list yet.
+ */
+export const AUDIT_LOG_TARGET_TYPES: OrganizationEventTargetType[] = [
+  ...Object.values(OrganizationEventTargetType),
+  'BUILD' as OrganizationEventTargetType,
+]
+
 export const auditLogsParamsSchema = z.object({
   pageSize: z.number().optional().catch(DEFAULT_PAGE_SIZE),
   origin: z.enum(Object.values(OrganizationEventOrigin)).optional(),
   subTargetType: z.enum(Object.values(OrganizationEventSubTargetType)).optional(),
   triggeredBy: z.string().optional(),
   targetId: z.string().optional(),
-  targetType: z.enum(Object.values(OrganizationEventTargetType)).optional(),
+  targetType: z.enum(AUDIT_LOG_TARGET_TYPES).optional(),
   eventType: z.enum(AUDIT_LOG_EVENT_TYPES).optional(),
   toTimestamp: z.string().optional(),
   fromTimestamp: z.string().optional(),
@@ -36,3 +45,14 @@ export const auditLogsParamsSchema = z.object({
 })
 
 export type AuditLogsParams = z.infer<typeof auditLogsParamsSchema>
+
+export const projectAuditLogsParamsSchema = auditLogsParamsSchema.omit({ projectId: true })
+
+export const environmentAuditLogsParamsSchema = auditLogsParamsSchema.omit({ projectId: true, environmentId: true })
+
+export const serviceAuditLogsParamsSchema = auditLogsParamsSchema.omit({
+  projectId: true,
+  environmentId: true,
+  targetId: true,
+  targetType: true,
+})

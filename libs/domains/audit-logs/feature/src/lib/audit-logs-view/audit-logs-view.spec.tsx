@@ -1,8 +1,38 @@
 import { mockUseQueryResult } from '__tests__/utils/mock-use-query-result'
-import { type OrganizationEventResponseList } from 'qovery-typescript-axios'
+import {
+  OrganizationEventApi,
+  type OrganizationEventResponseList,
+  OrganizationEventTargetType,
+  OrganizationEventType,
+} from 'qovery-typescript-axios'
+import { type AuditLogsScope } from '@qovery/domains/audit-logs/data-access'
 import { eventsFactoryMock } from '@qovery/shared/factories'
+import { type AuditLogsParams } from '@qovery/shared/router'
 import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
-import { AuditLogsView } from './audit-logs-view'
+import { AuditLogsView, type AuditLogsViewProps } from './audit-logs-view'
+
+const mockUseFetchEvents = jest.fn()
+jest.mock('@qovery/domains/audit-logs/data-access', () => ({
+  ...jest.requireActual('@qovery/domains/audit-logs/data-access'),
+  useFetchEvents: (...args: unknown[]) => mockUseFetchEvents(...args),
+  useFetchValidTargetIds: () => ({ data: undefined }),
+}))
+
+jest.mock('@qovery/domains/organizations/feature', () => ({
+  ...jest.requireActual('@qovery/domains/organizations/feature'),
+  useOrganization: () => ({ data: undefined }),
+}))
+
+jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
+  useParams: () => ({ organizationId: '0' }),
+}))
+
+const organizationProps: AuditLogsViewProps = {
+  scope: { type: 'organization' },
+  search: { pageSize: 30 },
+  navigate: jest.fn(),
+}
 
 describe.skip('AuditLogsView', () => {
   beforeEach(() => {
@@ -18,17 +48,17 @@ describe.skip('AuditLogsView', () => {
   })
 
   it('should render successfully', () => {
-    const { baseElement } = renderWithProviders(<AuditLogsView />)
+    const { baseElement } = renderWithProviders(<AuditLogsView {...organizationProps} />)
     expect(baseElement).toBeTruthy()
   })
 
   it('should fetch the event with correct payload', () => {
-    renderWithProviders(<AuditLogsView />)
+    renderWithProviders(<AuditLogsView {...organizationProps} />)
     expect(mockUseFetchEvents).toHaveBeenCalledWith('0', { pageSize: 30 })
   })
 
   it('should change query params on click on next', async () => {
-    const { userEvent } = renderWithProviders(<AuditLogsView />)
+    const { userEvent } = renderWithProviders(<AuditLogsView {...organizationProps} />)
 
     waitFor(async () => {
       const button = screen.getByTestId('button-next-page')
@@ -42,7 +72,7 @@ describe.skip('AuditLogsView', () => {
   })
 
   it('should change query params on click on previous', async () => {
-    const { userEvent } = renderWithProviders(<AuditLogsView />)
+    const { userEvent } = renderWithProviders(<AuditLogsView {...organizationProps} />)
 
     waitFor(async () => {
       const button = screen.getByTestId('button-previous-page')
@@ -56,7 +86,7 @@ describe.skip('AuditLogsView', () => {
   })
 
   it('should change query params on click on pageSize', async () => {
-    const { userEvent } = renderWithProviders(<AuditLogsView />)
+    const { userEvent } = renderWithProviders(<AuditLogsView {...organizationProps} />)
 
     waitFor(async () => {
       const select = screen.getByTestId('select-page-size')
@@ -69,7 +99,7 @@ describe.skip('AuditLogsView', () => {
   })
 
   it('should handle clear filter action', async () => {
-    const { userEvent } = renderWithProviders(<AuditLogsView />)
+    const { userEvent } = renderWithProviders(<AuditLogsView {...organizationProps} />)
 
     waitFor(async () => {
       // First set a filter by clicking on Event filter
@@ -95,7 +125,7 @@ describe.skip('AuditLogsView', () => {
       })
     )
 
-    renderWithProviders(<AuditLogsView />)
+    renderWithProviders(<AuditLogsView {...organizationProps} />)
 
     waitFor(() => {
       screen.getByText(/days limit reached/i)
@@ -103,7 +133,7 @@ describe.skip('AuditLogsView', () => {
   })
 
   it('should fetch with default pageSize when not specified', () => {
-    renderWithProviders(<AuditLogsView />)
+    renderWithProviders(<AuditLogsView {...organizationProps} />)
 
     expect(mockUseFetchEvents).toHaveBeenCalledWith('0', expect.objectContaining({ pageSize: 30 }))
   })
@@ -116,7 +146,7 @@ describe.skip('AuditLogsView', () => {
       })
     )
 
-    renderWithProviders(<AuditLogsView />)
+    renderWithProviders(<AuditLogsView {...organizationProps} />)
 
     waitFor(() => {
       screen.getByTestId('empty-result')
@@ -133,7 +163,7 @@ describe.skip('AuditLogsView', () => {
       })
     )
 
-    renderWithProviders(<AuditLogsView />)
+    renderWithProviders(<AuditLogsView {...organizationProps} />)
 
     waitFor(() => {
       const nextButton = screen.getByTestId('button-next-page')
@@ -151,11 +181,88 @@ describe.skip('AuditLogsView', () => {
       })
     )
 
-    renderWithProviders(<AuditLogsView />)
+    renderWithProviders(<AuditLogsView {...organizationProps} />)
 
     waitFor(() => {
       const prevButton = screen.getByTestId('button-previous-page')
       expect(prevButton).toBeDisabled()
     })
+  })
+})
+
+describe('AuditLogsView scope', () => {
+  const PROJECT_ID = '3f8c5e2a-1b4d-4c6e-9a7f-0d2e4b6c8a1f'
+  const ENVIRONMENT_ID = '7a1d9c3e-5f2b-4e8a-b6c4-2e9f1a3d5b7c'
+  const SERVICE_ID = 'c4e6a8b0-2d4f-4a6c-8e0b-4f6a8c0e2b4d'
+  const OTHER_PROJECT_ID = '9e7c5a3f-1d8b-4f6e-a2c0-8b6d4f2a0e9c'
+  const OTHER_ENVIRONMENT_ID = '5b3d1f9a-7c5e-4a3b-91d8-6f4b2d0e8c6a'
+  const OTHER_SERVICE_ID = '1a9c7e5b-3f1d-4b9e-87a6-2d0f8b6e4c2a'
+
+  // Every scoped key set to another resource's id, as a crafted URL would.
+  const craftedSearch: AuditLogsParams = {
+    pageSize: 30,
+    eventType: OrganizationEventType.DEPLOYED,
+    projectId: OTHER_PROJECT_ID,
+    environmentId: OTHER_ENVIRONMENT_ID,
+    targetId: OTHER_SERVICE_ID,
+    targetType: OrganizationEventTargetType.APPLICATION,
+  }
+
+  const lastFetchParams = () => mockUseFetchEvents.mock.lastCall?.[1]
+
+  beforeEach(() => {
+    mockUseFetchEvents.mockReset()
+    mockUseFetchEvents.mockReturnValue(mockUseQueryResult<OrganizationEventResponseList>({ events: [], links: {} }))
+    jest
+      .spyOn(OrganizationEventApi.prototype, 'getOrganizationEventTargets')
+      .mockResolvedValue({ data: { targets: [] } } as never)
+  })
+
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  it.each<[string, AuditLogsScope, AuditLogsParams]>([
+    ['the organization', { type: 'organization' }, craftedSearch],
+    ['a project', { type: 'project', projectId: PROJECT_ID }, { ...craftedSearch, projectId: PROJECT_ID }],
+    [
+      'an environment',
+      { type: 'environment', projectId: PROJECT_ID, environmentId: ENVIRONMENT_ID },
+      { ...craftedSearch, projectId: PROJECT_ID, environmentId: ENVIRONMENT_ID },
+    ],
+    [
+      'a service',
+      { type: 'service', projectId: PROJECT_ID, environmentId: ENVIRONMENT_ID, serviceId: SERVICE_ID },
+      {
+        ...craftedSearch,
+        projectId: PROJECT_ID,
+        environmentId: ENVIRONMENT_ID,
+        targetId: SERVICE_ID,
+        targetType: undefined,
+      },
+    ],
+  ])('should fetch the events of %s, whatever the search says', (_, scope, expected) => {
+    renderWithProviders(<AuditLogsView scope={scope} search={craftedSearch} navigate={jest.fn()} />)
+
+    expect(mockUseFetchEvents).toHaveBeenCalledWith('0', expect.anything())
+    expect(lastFetchParams()).toEqual(expected)
+  })
+
+  it('should keep the scope when every filter is cleared', async () => {
+    const navigate = jest.fn()
+    const scope: AuditLogsScope = { type: 'environment', projectId: PROJECT_ID, environmentId: ENVIRONMENT_ID }
+    const { userEvent, rerender } = renderWithProviders(
+      <AuditLogsView
+        scope={scope}
+        search={{ pageSize: 30, eventType: OrganizationEventType.DEPLOYED }}
+        navigate={navigate}
+      />
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: /Clear all filters/ }))
+
+    expect(navigate).toHaveBeenCalledWith({ search: { pageSize: 30 } })
+    rerender(<AuditLogsView scope={scope} search={{ pageSize: 30 }} navigate={navigate} />)
+    expect(lastFetchParams()).toEqual({ pageSize: 30, projectId: PROJECT_ID, environmentId: ENVIRONMENT_ID })
   })
 })

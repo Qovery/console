@@ -2,6 +2,7 @@ import { differenceInCalendarDays } from 'date-fns'
 import { BillingApi, type Gate } from 'qovery-pricing-typescript-axios'
 import {
   type Organization,
+  OrganizationEventApi,
   OrganizationEventOrigin,
   type OrganizationEventResponse,
   OrganizationEventType,
@@ -9,7 +10,7 @@ import {
 } from 'qovery-typescript-axios'
 import { eventsFactoryMock } from '@qovery/shared/factories'
 import { type TableHeadProps } from '@qovery/shared/ui'
-import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
+import { renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
 import { AuditLogs, type AuditLogsProps } from './audit-logs'
 
 // Renders the real table and keeps the columns the page gives it.
@@ -46,6 +47,7 @@ function organizationWithRetention(days: number): Organization {
 }
 
 const props: AuditLogsProps = {
+  scope: { type: 'organization' },
   placeholderEvents: eventsFactoryMock(5),
   queryParams: {
     pageSize: 10,
@@ -482,5 +484,83 @@ describe('AuditLogs retention limit banner', () => {
     expect(await screen.findByTestId('empty-result')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Extend retention|Talk to us/ })).not.toBeInTheDocument()
     expect(gates).not.toHaveBeenCalled()
+  })
+})
+
+describe('AuditLogs scope', () => {
+  const PROJECT_ID = '3f8c5e2a-1b4d-4c6e-9a7f-0d2e4b6c8a1f'
+  const ENVIRONMENT_ID = '7a1d9c3e-5f2b-4e8a-b6c4-2e9f1a3d5b7c'
+  const SERVICE_ID = 'c4e6a8b0-2d4f-4a6c-8e0b-4f6a8c0e2b4d'
+
+  // Event rows read the router: these cases render none.
+  const renderScope = (scope: AuditLogsProps['scope']) =>
+    renderWithProviders(<AuditLogs {...props} scope={scope} events={[]} isLoading={false} />)
+
+  const headTitles = () => lastDataHead().map(({ title }) => title)
+  const targetTypeFilter = () => lastDataHead().find(({ title }) => title === 'Target type')?.hierarchicalFilter
+
+  beforeEach(() => {
+    mockTableProps.mockClear()
+  })
+
+  it('should keep every column of the organization page', () => {
+    renderScope({ type: 'organization' })
+
+    expect(headTitles()).toEqual(['Timestamp', 'Event', 'Target', 'Target type', 'User', 'Source'])
+    expect(mockTableProps.mock.lastCall[0].columnsWidth.split(' ')).toHaveLength(6)
+  })
+
+  it('should drop the Target and Target type columns on a service', () => {
+    renderScope({ type: 'service', projectId: PROJECT_ID, environmentId: ENVIRONMENT_ID, serviceId: SERVICE_ID })
+
+    expect(headTitles()).toEqual(['Timestamp', 'Event', 'User', 'Source'])
+    expect(mockTableProps.mock.lastCall[0].columnsWidth.split(' ')).toHaveLength(4)
+  })
+
+  it('should offer only the types of an environment in the target type filter', async () => {
+    const { userEvent } = renderScope({ type: 'environment', projectId: PROJECT_ID, environmentId: ENVIRONMENT_ID })
+
+    await userEvent.click(screen.getByRole('button', { name: /Target type/ }))
+
+    const menu = screen.getByText('Filter by Target type').parentElement as HTMLElement
+    expect(
+      within(menu)
+        .getAllByTestId('menuItem')
+        .map((item) => item.textContent)
+    ).toEqual(['All', 'Agent task', 'Application', 'Container', 'Database', 'Environment', 'Job', 'Helm', 'Terraform'])
+  })
+
+  it('should offer the project and its builds in the target type filter of a project', () => {
+    renderScope({ type: 'project', projectId: PROJECT_ID })
+
+    const values = targetTypeFilter()?.initialData.map(({ value }) => value)
+    expect(values).toEqual(expect.arrayContaining(['PROJECT', 'BUILD', 'ENVIRONMENT', 'APPLICATION']))
+    expect(values).not.toContain('CLUSTER')
+  })
+
+  it('should load the services of the environment when a service type is picked', async () => {
+    const getTargets = jest
+      .spyOn(OrganizationEventApi.prototype, 'getOrganizationEventTargets')
+      .mockResolvedValue({ data: { targets: [] } } as never)
+    renderScope({ type: 'environment', projectId: PROJECT_ID, environmentId: ENVIRONMENT_ID })
+
+    const menu = await targetTypeFilter()?.onLoadMenusToDisplay([
+      { filterKey: 'target_type', item: { value: 'APPLICATION', name: 'Application' } },
+    ])
+
+    expect(menu?.filterKey).toBe('target_id')
+    expect(getTargets).toHaveBeenCalledWith(
+      'test-org-id',
+      undefined,
+      undefined,
+      undefined,
+      'APPLICATION',
+      undefined,
+      undefined,
+      PROJECT_ID,
+      ENVIRONMENT_ID,
+      undefined
+    )
+    getTargets.mockRestore()
   })
 })

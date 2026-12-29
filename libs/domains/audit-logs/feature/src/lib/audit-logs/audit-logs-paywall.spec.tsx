@@ -16,6 +16,7 @@ jest.mock('@qovery/shared/billing/feature', () => ({
 }))
 
 const props: AuditLogsProps = {
+  scope: { type: 'organization' },
   queryParams: { pageSize: 10 },
   handleClearFilter: jest.fn(),
   isLoading: false,

@@ -1,14 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { subDays } from 'date-fns'
 import { useFeatureFlagEnabled } from 'posthog-js/react'
-import {
-  type Organization,
-  OrganizationEventOrigin,
-  type OrganizationEventResponse,
-  OrganizationEventTargetType,
-} from 'qovery-typescript-axios'
+import { type Organization, OrganizationEventOrigin, type OrganizationEventResponse } from 'qovery-typescript-axios'
 import { type Dispatch, type RefObject, type SetStateAction, useEffect, useMemo, useRef, useState } from 'react'
-import { type ValidTargetIds } from '@qovery/domains/audit-logs/data-access'
+import { type AuditLogsScope, type ValidTargetIds } from '@qovery/domains/audit-logs/data-access'
 import { useBillingPaywall } from '@qovery/shared/billing/feature'
 import { AUDIT_LOG_EVENT_TYPES, type AuditLogsParams } from '@qovery/shared/router'
 import {
@@ -32,10 +27,11 @@ import {
   computeDisplayByLabel,
   computeMenusToDisplay,
   computeSelectedItemsFromFilter,
-  getTargetTypeLabel,
+  getScopeTargetTypes,
 } from '../utils/target-type-selection-utils'
 
 export interface AuditLogsProps {
+  scope: AuditLogsScope
   isLoading: boolean
   showChat: () => void
   handleClearFilter: () => void
@@ -110,9 +106,10 @@ function createTableDataHead(
   targetTypeSelectedItems: SelectedItem[],
   retentionDays: number | undefined,
   retentionDaysRef: RefObject<number | undefined>,
-  targetTypeNavigationStack?: NavigationLevel[],
-  targetTypeLevel?: number,
-  organizationId?: string
+  targetTypeNavigationStack: NavigationLevel[] | undefined,
+  targetTypeLevel: number | undefined,
+  organizationId: string,
+  scope: AuditLogsScope
 ): TableHeadProps<OrganizationEventResponse>[] {
   const dataHead: TableHeadProps<OrganizationEventResponse>[] = [
     {
@@ -147,18 +144,13 @@ function createTableDataHead(
       title: 'Target type',
       hierarchicalFilter: {
         key: 'target_type',
-        initialData: Object.keys(OrganizationEventTargetType).map((item) => {
-          return {
-            value: item,
-            name: getTargetTypeLabel(item),
-          }
-        }),
+        initialData: getScopeTargetTypes(scope),
         initialSelectedItems: targetTypeSelectedItems,
         initialNavigationStack: targetTypeNavigationStack,
         initialLevel: targetTypeLevel,
         onLoadMenusToDisplay: (selectedItems: SelectedItem[]) => {
           const queryParamsValue = queryParams.current ?? undefined
-          return computeMenusToDisplay(organizationId ?? '', selectedItems, queryParamsValue)
+          return computeMenusToDisplay(organizationId, selectedItems, queryParamsValue, scope)
         },
         onSelectionChange: (selectedItems: SelectedItem[]) => {
           setTargetTypeSelectedItems(selectedItems)
@@ -209,12 +201,19 @@ function createTableDataHead(
       classNameTitle: 'justify-end',
     },
   ]
+
+  // A service's own tab: every row has the same target.
+  if (scope.type === 'service') {
+    return dataHead.filter(({ title }) => title !== 'Target' && title !== 'Target type')
+  }
   return dataHead
 }
 
-const columnsWidth = '18% 15% 25% 15% 15% 12%'
+const COLUMNS_WIDTH = '18% 15% 25% 15% 15% 12%'
+const SERVICE_SCOPE_COLUMNS_WIDTH = '25% 35% 25% 15%'
 
 export function AuditLogs({
+  scope,
   isLoading,
   events,
   onNext,
@@ -239,6 +238,8 @@ export function AuditLogs({
   validTargetIds,
 }: AuditLogsProps) {
   const retentionDays = organization?.organization_plan?.audit_logs_retention_in_days
+  const hideTargetColumns = scope.type === 'service'
+  const columnsWidth = hideTargetColumns ? SERVICE_SCOPE_COLUMNS_WIDTH : COLUMNS_WIDTH
   const [expandedEventTimestamp, setExpandedEventTimestamp] = useState<string | null>(null)
   const queryClient = useQueryClient()
 
@@ -291,7 +292,8 @@ export function AuditLogs({
         retentionDaysRef,
         targetTypeNavigationStack,
         targetTypeLevel,
-        organizationId
+        organizationId,
+        scope
       ),
     [
       timestamps,
@@ -303,6 +305,7 @@ export function AuditLogs({
       targetTypeNavigationStack,
       targetTypeLevel,
       organizationId,
+      scope,
     ]
   )
 
@@ -342,6 +345,7 @@ export function AuditLogs({
                   expandedEventTimestamp={expandedEventTimestamp}
                   setExpandedEventTimestamp={setExpandedEventTimestamp}
                   validTargetIds={validTargetIds}
+                  hideTargetColumns={hideTargetColumns}
                 />
               ))
             ) : !organizationMaxLimitReached && events?.length === 0 ? (
@@ -370,6 +374,7 @@ export function AuditLogs({
                     expandedEventTimestamp={expandedEventTimestamp}
                     setExpandedEventTimestamp={setExpandedEventTimestamp}
                     validTargetIds={validTargetIds}
+                    hideTargetColumns={hideTargetColumns}
                   />
                 ))}
                 <div className="flex h-14 items-center justify-center border-b border-neutral">
@@ -389,7 +394,7 @@ export function AuditLogs({
                     key={index}
                     className="flex h-14 items-center justify-between border-b border-neutral px-5 last:border-0"
                   >
-                    {[...Array(6)].map((_, index) => (
+                    {[...Array(hideTargetColumns ? 4 : 6)].map((_, index) => (
                       <div key={index} className="flex items-center gap-4">
                         {index === 0 ? (
                           <Icon iconName="lock-keyhole" iconStyle="regular" className="text-sm text-neutral-subtle" />
@@ -409,6 +414,7 @@ export function AuditLogs({
                   expandedEventTimestamp={expandedEventTimestamp}
                   setExpandedEventTimestamp={setExpandedEventTimestamp}
                   validTargetIds={validTargetIds}
+                  hideTargetColumns={hideTargetColumns}
                 />
               ))
             )}
