@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, renderHook, waitFor } from '@testing-library/react'
 import { type BlueprintStackListItem } from 'qovery-typescript-axios'
-import { type PropsWithChildren } from 'react'
+import { type PropsWithChildren, Suspense } from 'react'
+import { ErrorBoundary } from 'react-error-boundary'
+import { act, render, renderHook, screen, waitFor } from '@qovery/shared/util-tests'
 import { getStacksRefetchInterval, useStacks } from './use-stacks'
 
 const mockListStacks = jest.fn()
@@ -25,12 +26,19 @@ const stack = (status?: 'DEPLOYING' | 'RUNNING' | 'FAILED'): BlueprintStackListI
   site: null,
 })
 
+const notFound = { code: '404', message: 'Not Found', response: { status: 404 } }
+
 function renderUseStacks(props: Parameters<typeof useStacks>[0]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const wrapper = ({ children }: PropsWithChildren) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   )
   return renderHook(() => useStacks(props), { wrapper })
+}
+
+function StackCount() {
+  const { data } = useStacks({ environmentId: 'env', suspense: true })
+  return <p>{data.length} stacks</p>
 }
 
 describe('useStacks', () => {
@@ -51,11 +59,28 @@ describe('useStacks', () => {
   })
 
   it('gives no stack when the API has no such route', async () => {
-    mockListStacks.mockRejectedValue({ code: '404', message: 'Not Found' })
+    mockListStacks.mockRejectedValue(notFound)
     const { result } = renderUseStacks({ environmentId: 'env' })
 
     await waitFor(() => expect(mockListStacks).toHaveBeenCalledTimes(1))
     expect(result.current.data).toEqual([])
+  })
+
+  it('renders under suspense when the API has no such route, without reaching the error boundary', async () => {
+    mockListStacks.mockRejectedValue(notFound)
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <ErrorBoundary fallback={<p>Error boundary</p>}>
+          <Suspense fallback={<p>Loading</p>}>
+            <StackCount />
+          </Suspense>
+        </ErrorBoundary>
+      </QueryClientProvider>
+    )
+
+    expect(await screen.findByText('0 stacks')).toBeInTheDocument()
+    expect(screen.queryByText('Error boundary')).not.toBeInTheDocument()
   })
 
   it('reads the stacks again every 5 seconds only while one deploys', async () => {

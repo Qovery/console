@@ -55,11 +55,13 @@ export function useDeploymentStatusWebSocket({
           () => message.environment
         )
         queryClient.setQueryData(queries.environments.deploymentStages(environmentId).queryKey, () => message.stages)
-        // A stack's status isn't in the message: read it again, without restarting a read in flight
-        queryClient.invalidateQueries(
-          { queryKey: queries.services.stacks(environmentId).queryKey },
-          { cancelRefetch: false }
-        )
+        const stacksKey = queries.services.stacks(environmentId).queryKey
+        const stacksError = queryClient.getQueryState(stacksKey)?.error as { response?: { status?: number } } | null
+        // A stack's status isn't in the message: read it again, without restarting a read in flight.
+        // An API older than stacks answers 404, so asking it again on every message can't help.
+        if (stacksError?.response?.status !== 404) {
+          queryClient.invalidateQueries({ queryKey: stacksKey }, { cancelRefetch: false })
+        }
         for (const stage of message.stages ?? []) {
           const services = [
             ...(stage.applications ?? []),
