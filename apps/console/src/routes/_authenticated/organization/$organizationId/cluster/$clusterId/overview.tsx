@@ -1,4 +1,5 @@
 import { createFileRoute, useParams } from '@tanstack/react-router'
+import { z } from 'zod'
 import { ClusterCardNodeUsage, ClusterTableNode, ClusterTableNodepool } from '@qovery/domains/cluster-metrics/feature'
 import { ClusterCardResources } from '@qovery/domains/cluster-metrics/feature'
 import { ClusterCardSetup } from '@qovery/domains/cluster-metrics/feature'
@@ -36,6 +37,11 @@ import { useDocumentTitle } from '@qovery/shared/util-hooks'
 
 export const Route = createFileRoute('/_authenticated/organization/$organizationId/cluster/$clusterId/overview')({
   component: RouteComponent,
+  validateSearch: z.object({
+    nodepool: z.string().optional(),
+    // `ClusterActions` only reads its presence
+    'show-self-managed-guide': z.unknown().optional(),
+  }),
 })
 
 function TableSkeleton() {
@@ -94,7 +100,15 @@ function TableLegend() {
   )
 }
 
-function ClusterOverview({ organizationId, clusterId }: { organizationId: string; clusterId: string }) {
+function ClusterOverview({
+  organizationId,
+  clusterId,
+  nodepool,
+}: {
+  organizationId: string
+  clusterId: string
+  nodepool?: string
+}) {
   const { data: cluster, isLoading: isClusterLoading } = useCluster({ organizationId, clusterId })
   const { mutate: deployCluster } = useDeployCluster()
   const { data: runningStatus } = useClusterRunningStatus({ organizationId, clusterId })
@@ -262,7 +276,7 @@ function ClusterOverview({ organizationId, clusterId }: { organizationId: string
               {isLoading ? (
                 <TableSkeleton />
               ) : isKarpenter ? (
-                <ClusterTableNodepool organizationId={organizationId} clusterId={clusterId} />
+                <ClusterTableNodepool organizationId={organizationId} clusterId={clusterId} nodepool={nodepool} />
               ) : (
                 <div className="overflow-hidden rounded border border-neutral bg-surface-neutral">
                   <ClusterTableNode organizationId={organizationId} clusterId={clusterId} className="border-0" />
@@ -279,6 +293,7 @@ function ClusterOverview({ organizationId, clusterId }: { organizationId: string
 function RouteComponent() {
   useDocumentTitle('Cluster - Overview')
   const { organizationId = '', clusterId = '' } = useParams({ strict: false })
+  const { nodepool } = Route.useSearch()
 
   useClusterRunningStatusSocket({ organizationId, clusterId })
   useClusterMetricsSocket({ organizationId, clusterId })
@@ -289,7 +304,7 @@ function RouteComponent() {
 
   return (
     <ErrorBoundary>
-      <ClusterOverview organizationId={organizationId} clusterId={clusterId} />
+      <ClusterOverview organizationId={organizationId} clusterId={clusterId} nodepool={nodepool} />
     </ErrorBoundary>
   )
 }

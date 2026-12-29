@@ -1,8 +1,10 @@
+import { Provider as TooltipProvider } from '@radix-ui/react-tooltip'
 import { useCluster, useClusterMetrics, useClusterRunningStatus } from '@qovery/domains/clusters/feature'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { ClusterTableNodepool } from './cluster-table-nodepool'
 
 jest.mock('@qovery/domains/clusters/feature', () => ({
+  ...jest.requireActual('@qovery/domains/clusters/feature'),
   useCluster: jest.fn(),
   useClusterMetrics: jest.fn(),
   useClusterRunningStatus: jest.fn(),
@@ -151,5 +153,141 @@ describe('ClusterTableNodepool', () => {
     expect(screen.getByText(/vCPU/)).toBeInTheDocument()
     expect(screen.getByText(/GB/)).toBeInTheDocument()
     expect(screen.getByText('nodes')).toBeInTheDocument()
+  })
+
+  describe('nodepool link', () => {
+    const karpenterCluster = {
+      cloud_provider: 'AWS',
+      features: [{ id: 'KARPENTER', value_object: { type: 'KARPENTER', value: { qovery_node_pools: {} } } }],
+    }
+    const [defaultPool] = mockMetrics.node_pools
+    const [node] = mockMetrics.nodes
+    const defaultNode = { ...node, name: 'node-default' }
+    const stableNode = { ...node, name: 'node-stable', labels: { 'karpenter.sh/nodepool': 'stable' } }
+    const systemNode = { ...node, name: 'node-system', labels: {} }
+
+    const mockMetricsMessage = (pools: string[], nodes: unknown[]) =>
+      (useClusterMetrics as jest.Mock).mockReturnValue({
+        data: { node_pools: pools.map((name) => ({ ...defaultPool, name })), nodes },
+      })
+    const table = (nodepool?: string, clusterId = 'cluster-456') => (
+      <ClusterTableNodepool organizationId="org-123" clusterId={clusterId} nodepool={nodepool} />
+    )
+    // Unlike the default wrapper of `renderWithProviders`, this one keeps the table mounted across renders
+    const renderTable = (nodepool?: string) => renderWithProviders(table(nodepool), { wrapper: TooltipProvider })
+    const row = (name: RegExp) => screen.getByRole('button', { name })
+
+    const scrollIntoView = jest.fn()
+    const elementScrollIntoView = Element.prototype.scrollIntoView
+
+    beforeEach(() => {
+      Element.prototype.scrollIntoView = scrollIntoView
+      ;(useCluster as jest.Mock).mockReturnValue({ data: karpenterCluster })
+      mockMetricsMessage(['default', 'stable'], [defaultNode, stableNode, systemNode])
+    })
+
+    afterEach(() => {
+      Element.prototype.scrollIntoView = elementScrollIntoView
+    })
+
+    it('opens the linked nodepool only and scrolls to it once', () => {
+      renderTable('stable')
+
+      expect(row(/Stable nodepool/)).toHaveAttribute('aria-expanded', 'true')
+      expect(row(/Default nodepool/)).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.getByText('node-stable')).toBeInTheDocument()
+      expect(scrollIntoView).toHaveBeenCalledTimes(1)
+      expect(scrollIntoView.mock.contexts[0]).toContainElement(row(/Stable nodepool/))
+      expect(scrollIntoView.mock.contexts[0]).not.toContainElement(row(/Default nodepool/))
+    })
+
+    it('opens the linked nodepool once a later metrics message brings its row', () => {
+      mockMetricsMessage(['default'], [defaultNode])
+      const { rerender } = renderTable('stable')
+      expect(scrollIntoView).not.toHaveBeenCalled()
+
+      mockMetricsMessage(['default', 'stable'], [defaultNode, stableNode])
+      rerender(table('stable'))
+
+      expect(row(/Stable nodepool/)).toHaveAttribute('aria-expanded', 'true')
+      expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    })
+
+    it('opens a linked nodepool scaled to zero', () => {
+      mockMetricsMessage(['default', 'stable'], [defaultNode])
+      renderTable('stable')
+
+      expect(row(/Stable nodepool/)).toHaveAttribute('aria-expanded', 'true')
+      expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves the rows to the user afterwards, whatever metrics come next', async () => {
+      const { userEvent, rerender } = renderTable('stable')
+
+      await userEvent.click(row(/Stable nodepool/))
+      await userEvent.click(row(/Default nodepool/))
+      mockMetricsMessage(['default', 'stable'], [defaultNode, stableNode])
+      rerender(table('stable'))
+
+      expect(row(/Stable nodepool/)).toHaveAttribute('aria-expanded', 'false')
+      expect(row(/Default nodepool/)).toHaveAttribute('aria-expanded', 'true')
+      expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    })
+
+    it('follows a second link and keeps the first row open', () => {
+      const { rerender } = renderTable('stable')
+
+      rerender(table('default'))
+
+      expect(row(/Stable nodepool/)).toHaveAttribute('aria-expanded', 'true')
+      expect(row(/Default nodepool/)).toHaveAttribute('aria-expanded', 'true')
+      expect(scrollIntoView).toHaveBeenCalledTimes(2)
+    })
+
+    it('follows the link again on another cluster, without the open rows of the first', async () => {
+      const { userEvent, rerender } = renderTable('stable')
+      await userEvent.click(row(/Default nodepool/))
+
+      rerender(table('stable', 'cluster-789'))
+
+      expect(row(/Stable nodepool/)).toHaveAttribute('aria-expanded', 'true')
+      expect(row(/Default nodepool/)).toHaveAttribute('aria-expanded', 'false')
+      expect(scrollIntoView).toHaveBeenCalledTimes(2)
+      expect(scrollIntoView.mock.contexts[1]).toContainElement(row(/Stable nodepool/))
+    })
+
+    it('opens no row on another cluster without a link', async () => {
+      const { userEvent, rerender } = renderTable('stable')
+      await userEvent.click(row(/Default nodepool/))
+
+      rerender(table(undefined, 'cluster-789'))
+
+      expect(screen.queryByRole('button', { expanded: true })).not.toBeInTheDocument()
+      expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([undefined, 'unknown', 'untracked-nodes'])('opens nothing for the nodepool %s', (nodepool) => {
+      renderTable(nodepool)
+
+      expect(screen.getAllByRole('button', { expanded: false })).toHaveLength(3)
+      expect(screen.queryByRole('button', { expanded: true })).not.toBeInTheDocument()
+      expect(scrollIntoView).not.toHaveBeenCalled()
+    })
+
+    it('ignores the link on a cluster without Karpenter', () => {
+      ;(useCluster as jest.Mock).mockReturnValue({ data: { cloud_provider: 'AWS', features: [] } })
+      renderTable('stable')
+
+      expect(row(/Stable nodepool/)).toHaveAttribute('aria-expanded', 'false')
+      expect(scrollIntoView).not.toHaveBeenCalled()
+    })
+
+    it('ignores the link when no node belongs to a nodepool', () => {
+      mockMetricsMessage(['default', 'stable'], [systemNode])
+      renderTable('stable')
+
+      expect(row(/Stable nodepool/)).toHaveAttribute('aria-expanded', 'false')
+      expect(scrollIntoView).not.toHaveBeenCalled()
+    })
   })
 })

@@ -4,6 +4,7 @@ import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { ClusterTableNode } from './cluster-table-node'
 
 jest.mock('@qovery/domains/clusters/feature', () => ({
+  ...jest.requireActual('@qovery/domains/clusters/feature'),
   useClusterMetrics: jest.fn(),
   useClusterRunningStatus: jest.fn(),
 }))
