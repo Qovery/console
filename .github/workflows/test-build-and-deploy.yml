@@ -187,6 +187,7 @@ jobs:
         run: |
           node --input-type=module <<'JS' >> "$GITHUB_OUTPUT"
           import { createProjectGraphAsync } from '@nx/devkit'
+          import assert from 'node:assert/strict'
           import { globSync } from 'node:fs'
 
           // Keep each project's coverage together. Balance specs and workspace dependencies.
@@ -201,6 +202,8 @@ jobs:
             group.projects.push(name)
             group.weight += weight
           }
+          const assigned = groups.flatMap(group => group.projects)
+          assert.deepEqual(assigned.sort(), projects.map(project => project.name).sort(), 'Each test project must run exactly once')
           const selected = groups[${{ strategy.job-index }}].projects
           if (!selected.length) throw new Error('Empty test group')
           console.log('projects=' + selected.join(','))
