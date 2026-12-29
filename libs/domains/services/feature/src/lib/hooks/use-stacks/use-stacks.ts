@@ -1,0 +1,37 @@
+import { useQuery } from '@tanstack/react-query'
+import { type BlueprintStackListItem } from 'qovery-typescript-axios'
+import { queries } from '@qovery/state/util-queries'
+
+export interface UseStacksProps {
+  environmentId: string
+  enabled?: boolean
+  suspense?: boolean
+}
+
+const DEPLOYING_STACKS_REFETCH_INTERVAL = 5_000
+const NO_STACKS: BlueprintStackListItem[] = []
+
+// A stack's status isn't pushed over the websocket, so it is read again while one deploys
+export function getStacksRefetchInterval(stacks?: BlueprintStackListItem[]) {
+  return stacks?.some(({ latest_deployment }) => latest_deployment?.status === 'DEPLOYING')
+    ? DEPLOYING_STACKS_REFETCH_INTERVAL
+    : false
+}
+
+export function useStacks({ environmentId, enabled = true, suspense = false }: UseStacksProps) {
+  const isEnabled = enabled && Boolean(environmentId)
+  // An API older than stacks answers 404: any error leaves the service list ungrouped, without a toast
+  const { data = NO_STACKS } = useQuery({
+    ...queries.services.stacks(environmentId),
+    enabled: isEnabled,
+    suspense,
+    useErrorBoundary: false,
+    retry: false,
+    retryOnMount: false,
+    refetchInterval: getStacksRefetchInterval,
+  })
+
+  return { data: isEnabled ? data : NO_STACKS }
+}
+
+export default useStacks

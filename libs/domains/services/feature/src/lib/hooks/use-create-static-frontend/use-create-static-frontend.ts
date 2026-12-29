@@ -13,6 +13,7 @@ export function useCreateStaticFrontend() {
     onSuccess: (created, { environmentId }) => {
       void client.invalidateQueries({ queryKey: queries.services.blueprint({ blueprintId: created.id }).queryKey })
       void client.invalidateQueries({ queryKey: queries.services.list(environmentId).queryKey })
+      void client.invalidateQueries({ queryKey: queries.services.stacks(environmentId).queryKey })
     },
   })
 }

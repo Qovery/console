@@ -17,6 +17,7 @@ export function useStaticFrontendCreationStatus(
     onSuccess(data) {
       if (deploymentState(data, deploymentId) !== 'pending') {
         void client.invalidateQueries({ queryKey: queries.services.list(environmentId).queryKey })
+        void client.invalidateQueries({ queryKey: queries.services.stacks(environmentId).queryKey })
       }
     },
   })
