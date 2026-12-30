@@ -1,5 +1,6 @@
 import { createQueryKeys } from '@lukemorales/query-key-factory'
 import {
+  AdvancedSettingsApi,
   ArgoCDApi,
   type ArgoCdCredentialsRequest,
   CloudVendorEnum,
@@ -23,6 +24,7 @@ import { type ClusterMetricsDto, type ClusterStatusDto } from 'qovery-ws-typescr
 import { isHttpStatus } from '@qovery/shared/utils'
 
 const clusterApi = new ClustersApi()
+const advancedSettingsApi = new AdvancedSettingsApi()
 const clusterDeploymentHistoryApi = new ClusterDeploymentHistoryApi()
 const clusterOperatorApi = new ClusterOperatorApi()
 const argoCdApi = new ArgoCDApi()
@@ -117,6 +119,21 @@ export const clusters = createQueryKeys('clusters', {
       return response.data
     },
   },
+  advancedSettingsDefinitions: {
+    queryKey: null,
+    async queryFn() {
+      // No ifNoneMatch: axios rejects the 304 it would bring back.
+      const response = await advancedSettingsApi.getClusterAdvancedSettingsDefinitions()
+      return response.data
+    },
+  },
+  advancedSettingsContext: ({ organizationId, clusterId }: { organizationId: string; clusterId: string }) => ({
+    queryKey: [organizationId, clusterId],
+    async queryFn() {
+      const response = await clusterApi.getClusterAdvancedSettingsContext(organizationId, clusterId)
+      return response.data
+    },
+  }),
   logs: ({ organizationId, clusterId }: { organizationId: string; clusterId: string }) => ({
     queryKey: [organizationId, clusterId],
     async queryFn() {
