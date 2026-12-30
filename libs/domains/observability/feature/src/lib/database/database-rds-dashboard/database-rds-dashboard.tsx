@@ -84,7 +84,7 @@ function DatabaseRdsDashboardContent({ dbInstance, databaseEngine, storageResour
             <SelectTimeRange />
             <InputSelectSmall
               name="timezone"
-              className="w-[120px] [&>i]:top-2"
+              className="w-[120px]"
               inputClassName="h-8"
               items={[
                 { label: 'Local Time', value: 'local' },
