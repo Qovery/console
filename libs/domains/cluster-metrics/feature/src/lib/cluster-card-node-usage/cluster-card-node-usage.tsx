@@ -3,6 +3,8 @@ import { match } from 'ts-pattern'
 import { useCluster, useClusterMetrics, useClusterRunningStatus } from '@qovery/domains/clusters/feature'
 import { Icon, Link, ProgressBar, Skeleton, Tooltip } from '@qovery/shared/ui'
 import { calculatePercentage, pluralize } from '@qovery/shared/util-js'
+import { ClusterNodesLastUpdate } from '../cluster-nodes-last-update/cluster-nodes-last-update'
+import { useClusterNodesState } from '../hooks/use-cluster-nodes-state/use-cluster-nodes-state'
 
 const MAX_INT_32 = 2 ** 31 - 1
 
@@ -20,8 +22,9 @@ export function ClusterCardNodeUsage({ organizationId, clusterId }: ClusterCardN
     organizationId: organizationId,
     clusterId: clusterId,
   })
-  const isMaxNodesSizeReached = runningStatus?.computed_status.is_max_nodes_size_reached
-  const metricsNotAvailable = typeof metrics !== 'object'
+  const { state: nodesState, lastFrameAt } = useClusterNodesState({ organizationId, clusterId })
+  const isMaxNodesSizeReached = runningStatus?.computed_status?.is_max_nodes_size_reached
+  const isMetricsLoading = nodesState === 'loading'
 
   const { data: cluster } = useCluster({ organizationId, clusterId })
   const isEksAnywhereCluster = cluster?.cloud_provider === 'AWS' && cluster?.kubernetes === 'PARTIALLY_MANAGED'
@@ -99,12 +102,19 @@ export function ClusterCardNodeUsage({ organizationId, clusterId }: ClusterCardN
           <Skeleton
             width={32}
             height={32}
-            show={!cluster || metricsNotAvailable}
-            className={!cluster || metricsNotAvailable ? 'mt-1' : ''}
+            show={!cluster || isMetricsLoading}
+            className={!cluster || isMetricsLoading ? 'mt-1' : ''}
             rounded
           >
-            <span className="text-[28px] font-medium text-neutral">{metrics?.nodes?.length}</span>
+            <span className="text-[28px] font-medium text-neutral">
+              {nodesState === 'live' ? metrics?.nodes?.length : 'Unknown'}
+            </span>
           </Skeleton>
+          {cluster && nodesState === 'unknown' && lastFrameAt !== undefined && (
+            <p className="text-sm text-neutral-subtle">
+              <ClusterNodesLastUpdate lastFrameAt={lastFrameAt} />
+            </p>
+          )}
         </div>
         {match(cluster?.cloud_provider)
           .with('GCP', () => null)
@@ -138,7 +148,7 @@ export function ClusterCardNodeUsage({ organizationId, clusterId }: ClusterCardN
             </Tooltip>
           ))}
       </div>
-      <Skeleton width="100%" height={8} show={!cluster || metricsNotAvailable}>
+      <Skeleton width="100%" height={8} show={!cluster || isMetricsLoading}>
         <div className="flex w-full flex-col gap-2.5">
           {shouldDisplayNodeLimits && (
             <div className="flex items-center justify-between text-sm text-neutral-subtle">
@@ -146,13 +156,17 @@ export function ClusterCardNodeUsage({ organizationId, clusterId }: ClusterCardN
               {hasKnownMaxRunningNodes ? <span>max: {cluster?.max_running_nodes}</span> : null}
             </div>
           )}
-          <Tooltip content={tooltipContent} classNameContent="w-[157px] px-2.5 py-1.5">
-            <ProgressBar.Root>
-              {deployingPercentage > 0 && <ProgressBar.Cell value={deployingPercentage} color="var(--brand-9)" />}
-              {healthyPercentage > 0 && <ProgressBar.Cell value={healthyPercentage} color="var(--positive-9)" />}
-              {warningPercentage > 0 && <ProgressBar.Cell value={warningPercentage} color="var(--warning-9)" />}
-            </ProgressBar.Root>
-          </Tooltip>
+          {nodesState === 'live' ? (
+            <Tooltip content={tooltipContent} classNameContent="w-[157px] px-2.5 py-1.5">
+              <ProgressBar.Root>
+                {deployingPercentage > 0 && <ProgressBar.Cell value={deployingPercentage} color="var(--brand-9)" />}
+                {healthyPercentage > 0 && <ProgressBar.Cell value={healthyPercentage} color="var(--positive-9)" />}
+                {warningPercentage > 0 && <ProgressBar.Cell value={warningPercentage} color="var(--warning-9)" />}
+              </ProgressBar.Root>
+            </Tooltip>
+          ) : (
+            <ProgressBar.Root />
+          )}
         </div>
       </Skeleton>
     </div>

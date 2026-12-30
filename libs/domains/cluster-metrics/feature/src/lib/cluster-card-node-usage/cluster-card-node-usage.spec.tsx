@@ -1,13 +1,21 @@
 import { useRouter } from '@tanstack/react-router'
-import { useCluster, useClusterMetrics, useClusterRunningStatus } from '@qovery/domains/clusters/feature'
-import { renderWithProviders, screen } from '@qovery/shared/util-tests'
+import {
+  useCluster,
+  useClusterMetrics,
+  useClusterRunningStatus,
+  useClusterSocketState,
+} from '@qovery/domains/clusters/feature'
+import { act, renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { ClusterCardNodeUsage } from './cluster-card-node-usage'
 
 jest.mock('@qovery/domains/clusters/feature', () => ({
   useCluster: jest.fn(),
   useClusterMetrics: jest.fn(),
   useClusterRunningStatus: jest.fn(),
+  useClusterSocketState: jest.fn(),
 }))
+
+const LIVE = { isLive: true, lastFrameAt: Date.now() }
 
 describe('ClusterCardNodeUsage', () => {
   const MAX_INT_32 = 2 ** 31 - 1
@@ -27,8 +35,9 @@ describe('ClusterCardNodeUsage', () => {
     clusterProvider = 'AWS',
     instanceType = 'KARPENTER',
     runningStatus = null,
-    metrics = null,
-    clusterOverrides = {}
+    metrics: unknown = null,
+    clusterOverrides = {},
+    metricsSocketState: { isLive: boolean; lastFrameAt?: number } = LIVE
   ) => {
     const mockCluster = {
       cloud_provider: clusterProvider,
@@ -61,7 +70,11 @@ describe('ClusterCardNodeUsage', () => {
     ;(useClusterMetrics as jest.Mock).mockReturnValue({
       data: metrics || defaultMetrics,
     })
+    ;(useClusterSocketState as jest.Mock).mockReturnValue(metricsSocketState)
   }
+
+  const formatHoursMinutes = (date: Date) =>
+    `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 
   it('should render the component with correct structure', () => {
     setupMocks()
@@ -96,6 +109,68 @@ describe('ClusterCardNodeUsage', () => {
     renderWithProviders(<ClusterCardNodeUsage organizationId={mockOrganizationId} clusterId={mockClusterId} />)
     expect(screen.getByText('min: 2')).toBeInTheDocument()
     expect(screen.queryByText(`max: ${MAX_INT_32}`)).not.toBeInTheDocument()
+  })
+
+  describe('when Qovery cannot see the nodes', () => {
+    beforeEach(() => {
+      jest.useFakeTimers()
+      jest.setSystemTime(new Date('2026-12-29T14:14:00Z'))
+    })
+
+    afterEach(() => {
+      jest.useRealTimers()
+    })
+
+    it('should show Unknown with the time of the last frame instead of the cached counts after a drop', () => {
+      const lastFrameAt = new Date('2026-12-29T14:02:00Z')
+      setupMocks('AWS', 'EC2', null, null, {}, { isLive: false, lastFrameAt: lastFrameAt.getTime() })
+      const { container } = renderWithProviders(
+        <ClusterCardNodeUsage organizationId={mockOrganizationId} clusterId={mockClusterId} />
+      )
+
+      expect(screen.getByText('Unknown')).toBeInTheDocument()
+      expect(screen.getByText(`Last update ${formatHoursMinutes(lastFrameAt)} (12 minutes ago)`)).toBeInTheDocument()
+      expect(screen.queryByText('3')).not.toBeInTheDocument()
+      expect(container.querySelector('[style*="--positive-9"]')).not.toBeInTheDocument()
+      expect(screen.getByText('min: 2')).toBeInTheDocument()
+    })
+
+    it('should show Unknown when the metrics say the agent is not found', () => {
+      const lastFrameAt = new Date('2026-12-29T14:02:00Z')
+      setupMocks('AWS', 'EC2', null, 'NotFound', {}, { isLive: false, lastFrameAt: lastFrameAt.getTime() })
+      renderWithProviders(<ClusterCardNodeUsage organizationId={mockOrganizationId} clusterId={mockClusterId} />)
+
+      expect(screen.getByText('Unknown')).toBeInTheDocument()
+      expect(screen.getByText(`Last update ${formatHoursMinutes(lastFrameAt)} (12 minutes ago)`)).toBeInTheDocument()
+    })
+
+    it('should show Unknown at once, without waiting 3 seconds, when the agent is not found before any frame', () => {
+      setupMocks('AWS', 'EC2', null, 'NotFound', {}, { isLive: false })
+      renderWithProviders(<ClusterCardNodeUsage organizationId={mockOrganizationId} clusterId={mockClusterId} />)
+
+      expect(screen.getByText('Unknown')).toBeInTheDocument()
+      expect(screen.queryByText(/Last update/)).not.toBeInTheDocument()
+    })
+
+    it('should show Unknown when the socket is live again but the cached metrics say NotFound', () => {
+      setupMocks('AWS', 'EC2', null, 'NotFound', {}, LIVE)
+      renderWithProviders(<ClusterCardNodeUsage organizationId={mockOrganizationId} clusterId={mockClusterId} />)
+
+      expect(screen.getByText('Unknown')).toBeInTheDocument()
+    })
+
+    it('should wait for a first frame, then show Unknown without a last update once loading passes 3 seconds', () => {
+      setupMocks('AWS', 'EC2', null, null, {}, { isLive: false })
+      ;(useClusterMetrics as jest.Mock).mockReturnValue({ data: undefined })
+      renderWithProviders(<ClusterCardNodeUsage organizationId={mockOrganizationId} clusterId={mockClusterId} />)
+
+      act(() => jest.advanceTimersByTime(2_900))
+      expect(screen.queryByText('Unknown')).not.toBeInTheDocument()
+
+      act(() => jest.advanceTimersByTime(100))
+      expect(screen.getByText('Unknown')).toBeInTheDocument()
+      expect(screen.queryByText(/Last update/)).not.toBeInTheDocument()
+    })
   })
 
   it('should not display resources settings link for EKS Anywhere cluster', () => {

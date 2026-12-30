@@ -1,6 +1,12 @@
 import { createFileRoute, useParams } from '@tanstack/react-router'
 import { z } from 'zod'
-import { ClusterCardNodeUsage, ClusterTableNode, ClusterTableNodepool } from '@qovery/domains/cluster-metrics/feature'
+import {
+  ClusterCardNodeUsage,
+  ClusterNodesStatusUnknown,
+  ClusterTableNode,
+  ClusterTableNodepool,
+  useClusterNodesState,
+} from '@qovery/domains/cluster-metrics/feature'
 import { ClusterCardResources } from '@qovery/domains/cluster-metrics/feature'
 import { ClusterCardSetup } from '@qovery/domains/cluster-metrics/feature'
 import {
@@ -113,6 +119,7 @@ function ClusterOverview({
   const { mutate: deployCluster } = useDeployCluster()
   const { data: runningStatus } = useClusterRunningStatus({ organizationId, clusterId })
   const { data: clusterMetrics } = useClusterMetrics({ organizationId, clusterId })
+  const { state: nodesState } = useClusterNodesState({ organizationId, clusterId })
   const { data: clusterStatus, isLoading: isClusterStatusLoading } = useClusterStatus({
     organizationId,
     clusterId,
@@ -245,12 +252,7 @@ function ClusterOverview({
             {typeof runningStatus !== 'string' && <TableLegend />}
           </div>
           {typeof runningStatus === 'string' ? (
-            <div className="h-64">
-              <div className="flex h-full flex-col items-center justify-center gap-1 rounded border border-neutral bg-surface-neutral py-10 text-sm text-neutral">
-                <Icon className="text-xl text-neutral-subtle" iconName="circle-info" iconStyle="regular" />
-                <span className="font-medium">No metrics available because the running status is unavailable.</span>
-              </div>
-            </div>
+            <ClusterNodesStatusUnknown organizationId={organizationId} clusterId={clusterId} />
           ) : (
             <div className="flex flex-col gap-5">
               {clusterStatus?.status === 'DEPLOYING' && clusterStatus.reason === 'MAINTENANCE' && (
@@ -273,7 +275,9 @@ function ClusterOverview({
                 <ClusterCardResources organizationId={organizationId} clusterId={clusterId} />
                 <ClusterCardSetup organizationId={organizationId} clusterId={clusterId} />
               </div>
-              {isLoading ? (
+              {nodesState === 'unknown' ? (
+                <ClusterNodesStatusUnknown organizationId={organizationId} clusterId={clusterId} />
+              ) : nodesState === 'loading' || isLoading ? (
                 <TableSkeleton />
               ) : isKarpenter ? (
                 <ClusterTableNodepool organizationId={organizationId} clusterId={clusterId} nodepool={nodepool} />

@@ -17,9 +17,13 @@ export interface UseReactQueryWsSubscriptionProps {
   onOpen?: (queryClient: QueryClient, event: Event) => void
   onError?: (queryClient: QueryClient, event: Event) => void
   onClose?: (QueryClient: QueryClient, event: CloseEvent) => void
+  /** Called on every close not caused by unmount, including while automatic retries continue */
+  onDisconnect?: (queryClient: QueryClient, event: CloseEvent) => void
   enabled?: boolean
   /* `boolean` to enable or disable reconnection or `number` to set the maximum number of attempts */
   shouldReconnect?: boolean | number
+  /** Reset the reconnect backoff at the first message of a socket instead of when it opens */
+  resetBackoffOnFirstMessage?: boolean
 }
 
 interface InvalidateOperation {
@@ -53,8 +57,10 @@ export function useReactQueryWsSubscription({
   onOpen,
   onError,
   onClose,
+  onDisconnect,
   enabled = true,
   shouldReconnect = false,
+  resetBackoffOnFirstMessage = false,
 }: UseReactQueryWsSubscriptionProps) {
   const queryClient = useQueryClient()
   const { getAccessTokenSilently } = useAuth0()
@@ -78,19 +84,24 @@ export function useReactQueryWsSubscription({
   const searchParams = new URLSearchParams(_urlSearchParams)
   const searchParamsString = searchParams.toString()
   const reconnectCount = useRef<number>(0)
-  // Reset once a socket opens, unlike reconnectCount which enforces the maximum number of attempts
+  // Reset once a socket opens (or sends its first message), unlike reconnectCount which enforces the maximum number of attempts
   const backoffAttempt = useRef<number>(0)
   const queryClientRef = useRef(queryClient)
   const getAccessTokenSilentlyRef = useRef(getAccessTokenSilently)
-  const callbacksRef = useRef({ onClose, onError, onMessage, onOpen, onQueryInvalidated })
+  const callbacksRef = useRef({ onClose, onDisconnect, onError, onMessage, onOpen, onQueryInvalidated })
 
   queryClientRef.current = queryClient
   getAccessTokenSilentlyRef.current = getAccessTokenSilently
-  callbacksRef.current = { onClose, onError, onMessage, onOpen, onQueryInvalidated }
+  callbacksRef.current = { onClose, onDisconnect, onError, onMessage, onOpen, onQueryInvalidated }
 
   useEffect(() => {
     if (!enabled) {
       return
+    }
+
+    // With this option an opening socket keeps the backoff, so each new subscription starts it at 0
+    if (resetBackoffOnFirstMessage) {
+      backoffAttempt.current = 0
     }
 
     let timeout: ReturnType<typeof setTimeout> | undefined
@@ -106,12 +117,18 @@ export function useReactQueryWsSubscription({
       const websocket = new WebSocket(`${url}?${searchParamsString}`, ['v1', 'auth.bearer.' + token])
 
       websocket.onopen = async (event) => {
-        backoffAttempt.current = 0
+        if (!resetBackoffOnFirstMessage) {
+          backoffAttempt.current = 0
+        }
         callbacksRef.current.onOpen?.(queryClientRef.current, event)
       }
       websocket.onmessage = async (event) => {
         if (signal.aborted) {
           return
+        }
+
+        if (resetBackoffOnFirstMessage) {
+          backoffAttempt.current = 0
         }
 
         const data = parseWebSocketMessageData(event.data)
@@ -132,6 +149,8 @@ export function useReactQueryWsSubscription({
         if (signal.aborted) {
           return
         }
+
+        callbacksRef.current.onDisconnect?.(queryClientRef.current, event)
 
         if (canReconnect && reconnectCount.current < MAX_RECONNECT_ATTEMPTS) {
           timeout = setTimeout(
@@ -165,7 +184,7 @@ export function useReactQueryWsSubscription({
     return () => {
       controller.abort()
     }
-  }, [shouldReconnect, MAX_RECONNECT_ATTEMPTS, url, searchParamsString, enabled])
+  }, [shouldReconnect, MAX_RECONNECT_ATTEMPTS, url, searchParamsString, enabled, resetBackoffOnFirstMessage])
 }
 
 export default useReactQueryWsSubscription
