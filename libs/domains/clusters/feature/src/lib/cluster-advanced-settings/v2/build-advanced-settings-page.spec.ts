@@ -279,6 +279,28 @@ describe('buildAdvancedSettingsPage', () => {
       expect(
         rowKeys(build({ settings: listSettings, context, values: { 'aws.cloudwatch.eks_logs_types': ['api'] } }))
       ).toEqual(['aws.cloudwatch.eks_logs_types'])
+
+      const objectSettings = [
+        definition('nginx.controller.resources', { default: { cpu: '100m', limits: { memory: '256Mi' } } }),
+      ]
+      const objectContext = [{ key: 'nginx.controller.resources', supported: false }]
+
+      expect(
+        build({
+          settings: objectSettings,
+          context: objectContext,
+          values: { 'nginx.controller.resources': { cpu: '100m', limits: { memory: '256Mi' } } },
+        })
+      ).toEqual([])
+      expect(
+        rowKeys(
+          build({
+            settings: objectSettings,
+            context: objectContext,
+            values: { 'nginx.controller.resources': { cpu: '100m', limits: { memory: '512Mi' } } },
+          })
+        )
+      ).toEqual(['nginx.controller.resources'])
     })
 
     it('writes no reason of its own when the API gives none', () => {
