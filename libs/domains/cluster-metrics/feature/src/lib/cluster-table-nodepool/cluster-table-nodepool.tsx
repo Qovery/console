@@ -35,7 +35,10 @@ interface SystemNodepoolProps {
   readiness: NodeReadiness | undefined
 }
 
-type NodesReadinessProps = Pick<NodePoolMetrics, 'nodesReadyCount' | 'nodesNotReadyCount' | 'nodesBeingRemovedCount'>
+type NodesReadinessProps = Pick<
+  NodePoolMetrics,
+  'nodesReadyCount' | 'nodesNotReadyCount' | 'nodesBeingRemovedCount' | 'nodesReadyWithWarningCount'
+>
 
 function NodesNotReadyCount({ nodesNotReadyCount }: Pick<NodesReadinessProps, 'nodesNotReadyCount'>) {
   if (nodesNotReadyCount === 0) return null
@@ -48,7 +51,12 @@ function NodesNotReadyCount({ nodesNotReadyCount }: Pick<NodesReadinessProps, 'n
   )
 }
 
-function NodesReadinessBar({ nodesReadyCount, nodesNotReadyCount, nodesBeingRemovedCount }: NodesReadinessProps) {
+function NodesReadinessBar({
+  nodesReadyCount,
+  nodesNotReadyCount,
+  nodesBeingRemovedCount,
+  nodesReadyWithWarningCount,
+}: NodesReadinessProps) {
   // Ready nodes being removed are left out of the bar; a node being removed that isn't ready stays in it as not ready
   const nodesTotal = nodesReadyCount + nodesNotReadyCount
 
@@ -61,6 +69,13 @@ function NodesReadinessBar({ nodesReadyCount, nodesNotReadyCount, nodesBeingRemo
               <Icon iconName="check-circle" iconStyle="regular" className="text-positiveInvert" />
               <span>Ready {pluralize(nodesReadyCount, 'node', 'nodes')}</span>
               <span className="ml-auto block font-semibold">{nodesReadyCount}</span>
+            </div>
+          )}
+          {nodesReadyWithWarningCount > 0 && (
+            <div className="flex w-full items-center gap-1.5">
+              <Icon iconName="exclamation-circle" iconStyle="regular" className="text-warning" />
+              <span>Warning {pluralize(nodesReadyWithWarningCount, 'node', 'nodes')}</span>
+              <span className="ml-auto block font-semibold">{nodesReadyWithWarningCount}</span>
             </div>
           )}
           {nodesNotReadyCount > 0 && (
@@ -196,6 +211,7 @@ function SystemNodepool({ organizationId, clusterId, untrackedNodes, nodeWarning
               nodesReadyCount={untrackedMetrics.nodesReadyCount}
               nodesNotReadyCount={untrackedMetrics.nodesNotReadyCount}
               nodesBeingRemovedCount={untrackedMetrics.nodesBeingRemovedCount}
+              nodesReadyWithWarningCount={untrackedMetrics.nodesReadyWithWarningCount}
             />
           </div>
         </Accordion.Trigger>
@@ -522,6 +538,7 @@ export function ClusterTableNodepool({ organizationId, clusterId, nodepool }: Cl
                       nodesReadyCount={metrics.nodesReadyCount}
                       nodesNotReadyCount={metrics.nodesNotReadyCount}
                       nodesBeingRemovedCount={metrics.nodesBeingRemovedCount}
+                      nodesReadyWithWarningCount={metrics.nodesReadyWithWarningCount}
                     />
                   </div>
                 </Accordion.Trigger>

@@ -18,9 +18,19 @@ function namesOf(readiness: NodeReadiness, state: NodeNotReadyState) {
   return readiness.notReady.filter((node) => node.state === state).map(({ name }) => name)
 }
 
-function NodeReadinessTooltip({ readiness }: { readiness: NodeReadiness }) {
+function NodeReadinessTooltip({
+  readiness,
+  nodeWarnings,
+}: {
+  readiness: NodeReadiness
+  nodeWarnings: Record<string, unknown>
+}) {
   const notReadyCount = namesOf(readiness, 'NOT_READY').length
+  // `notReady` lists every node whose Ready condition isn't True: a node down isn't counted twice
+  const notReadyNames = new Set(readiness.notReady.map(({ name }) => name))
+  const warningCount = Object.keys(nodeWarnings).filter((name) => !notReadyNames.has(name)).length
   const rows = [
+    { label: 'Warning', count: warningCount, iconClassName: 'text-warning', names: [] },
     { label: 'Not ready', count: notReadyCount, iconClassName: 'text-warningInvert', names: [] },
     {
       label: 'Starting',
@@ -181,7 +191,12 @@ export function ClusterCardNodeUsage({ organizationId, clusterId }: ClusterCardN
           )}
           {liveReadiness && liveReadiness.total > 0 ? (
             <Tooltip
-              content={<NodeReadinessTooltip readiness={liveReadiness} />}
+              content={
+                <NodeReadinessTooltip
+                  readiness={liveReadiness}
+                  nodeWarnings={runningStatus?.computed_status?.node_warnings ?? {}}
+                />
+              }
               classNameContent="min-w-[157px] max-w-[280px] px-2.5 py-1.5"
             >
               <ProgressBar.Root>

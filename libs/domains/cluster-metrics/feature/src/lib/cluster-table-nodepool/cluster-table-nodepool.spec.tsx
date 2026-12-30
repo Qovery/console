@@ -1,6 +1,6 @@
 import { Provider as TooltipProvider } from '@radix-ui/react-tooltip'
 import { useCluster, useClusterMetrics, useClusterRunningStatus } from '@qovery/domains/clusters/feature'
-import { renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { ClusterTableNodepool } from './cluster-table-nodepool'
 
 jest.mock('@qovery/domains/clusters/feature', () => ({
@@ -368,6 +368,45 @@ describe('ClusterTableNodepool', () => {
       expect(tooltip).toHaveTextContent('Ready node1')
       expect(tooltip).toHaveTextContent('Being removed1')
       expect(tooltip).not.toHaveTextContent('Ready nodes2')
+    })
+
+    it('counts in the bar tooltip the ready nodes with a warning, never a node not ready', async () => {
+      ;(useClusterMetrics as jest.Mock).mockReturnValue({
+        data: {
+          node_pools: [{ ...defaultPool, name: 'default' }],
+          nodes: [
+            nodeIn('node-a', 'default'),
+            nodeIn('node-b', 'default', [{ type: 'Ready', status: 'False', last_transition_time: since }]),
+            nodeIn('node-c', 'default'),
+            nodeIn('node-e', undefined),
+            nodeIn('node-f', undefined, [{ type: 'Ready', status: 'False', last_transition_time: since }]),
+          ],
+        },
+      })
+      ;(useClusterRunningStatus as jest.Mock).mockReturnValue({
+        data: {
+          computed_status: {
+            node_warnings: { 'node-a': 'disk pressure', 'node-b': 'disk pressure', 'node-e': 'x', 'node-f': 'x' },
+          },
+        },
+      })
+      const { userEvent } = renderWithProviders(
+        <ClusterTableNodepool organizationId="org-123" clusterId="cluster-456" />
+      )
+
+      for (const [name, ready] of [
+        [/Default nodepool/, 'Ready nodes2'],
+        [/Karpenter node group/, 'Ready node1'],
+      ] as const) {
+        await userEvent.hover(row(name).querySelector('[style*="--positive-9"]') as HTMLElement)
+        const tooltip = await screen.findByRole('tooltip')
+        expect(tooltip).toHaveTextContent(ready)
+        expect(tooltip).toHaveTextContent('Warning node1')
+        expect(tooltip).toHaveTextContent('Not ready node1')
+        await userEvent.unhover(row(name).querySelector('[style*="--positive-9"]') as HTMLElement)
+        await userEvent.keyboard('{Escape}')
+        await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument())
+      }
     })
 
     it('takes the nodes that are not ready from the node summary when it is present', async () => {

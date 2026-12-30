@@ -164,6 +164,28 @@ describe('ClusterCardNodeUsage', () => {
       expect(tooltip).not.toHaveTextContent('node-b')
     })
 
+    it('should count in the tooltip the ready nodes with a warning, never a node not ready', async () => {
+      setupMocks(
+        'AWS',
+        'EC2',
+        { computed_status: { node_warnings: { 'node-a': 'disk pressure', 'node-b': 'disk pressure' } } },
+        metricsOf([
+          { name: 'node-a', conditions: readyCondition('True') },
+          { name: 'node-b', conditions: readyCondition('False', minutesAgo(40)) },
+          { name: 'node-c', conditions: readyCondition('True') },
+        ])
+      )
+      const { userEvent, container } = renderCard()
+
+      expect(screen.getByText('2 of 3')).toBeInTheDocument()
+
+      await userEvent.hover(container.querySelector('[style*="--positive-9"]') as HTMLElement)
+      const tooltip = await screen.findByRole('tooltip')
+      expect(tooltip).toHaveTextContent('Ready nodes2')
+      expect(tooltip).toHaveTextContent('Warning node1')
+      expect(tooltip).toHaveTextContent('Not ready node1')
+    })
+
     it('should say no nodes are reported, with no bar, when a frame lists none', () => {
       setupMocks('AWS', 'EC2', null, { nodes: [] })
       const { container } = renderCard()

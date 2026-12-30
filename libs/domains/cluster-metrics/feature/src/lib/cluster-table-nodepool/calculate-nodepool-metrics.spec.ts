@@ -207,6 +207,7 @@ describe('calculateNodePoolMetrics', () => {
       nodesReadyCount: 2,
       nodesNotReadyCount: 0,
       nodesBeingRemovedCount: 0,
+      nodesReadyWithWarningCount: 1,
     })
   })
 
@@ -231,6 +232,7 @@ describe('calculateNodePoolMetrics', () => {
       nodesReadyCount: 0,
       nodesNotReadyCount: 0,
       nodesBeingRemovedCount: 0,
+      nodesReadyWithWarningCount: 0,
     })
   })
 
@@ -295,6 +297,7 @@ describe('calculateNodePoolMetrics', () => {
       nodesReadyCount: 0,
       nodesNotReadyCount: 1,
       nodesBeingRemovedCount: 0,
+      nodesReadyWithWarningCount: 0,
     })
   })
 
@@ -319,6 +322,7 @@ describe('calculateNodePoolMetrics', () => {
       nodesReadyCount: 0,
       nodesNotReadyCount: 1,
       nodesBeingRemovedCount: 0,
+      nodesReadyWithWarningCount: 0,
     })
   })
 
@@ -357,6 +361,7 @@ describe('calculateNodePoolMetrics', () => {
       nodesReadyCount: 2,
       nodesNotReadyCount: 0,
       nodesBeingRemovedCount: 0,
+      nodesReadyWithWarningCount: 1,
     })
   })
 
@@ -503,6 +508,7 @@ describe('calculateUntrackedNodesMetrics', () => {
       nodesReadyCount: 2,
       nodesNotReadyCount: 0,
       nodesBeingRemovedCount: 0,
+      nodesReadyWithWarningCount: 0,
     })
   })
 
@@ -527,6 +533,7 @@ describe('calculateUntrackedNodesMetrics', () => {
       nodesReadyCount: 0,
       nodesNotReadyCount: 0,
       nodesBeingRemovedCount: 0,
+      nodesReadyWithWarningCount: 0,
     })
   })
 
@@ -647,6 +654,7 @@ describe('calculateUntrackedNodesMetrics', () => {
       nodesReadyCount: 0,
       nodesNotReadyCount: 1,
       nodesBeingRemovedCount: 0,
+      nodesReadyWithWarningCount: 0,
     })
   })
 })

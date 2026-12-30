@@ -23,14 +23,22 @@ export interface NodePoolMetrics {
   nodesNotReadyCount: number
   /** Ready nodes being removed: neither ready nor not ready */
   nodesBeingRemovedCount: number
+  /** Nodes with a warning whose Ready condition is True, so a node down isn't counted twice */
+  nodesReadyWithWarningCount: number
 }
 
-function countReadiness(nodes: ClusterNodeDto[], readiness: NodeReadiness | undefined) {
+function countReadiness(
+  nodes: ClusterNodeDto[],
+  nodeWarnings: Record<string, unknown>,
+  readiness: NodeReadiness | undefined
+) {
   const states = readiness ? nodes.map((node) => readiness.stateOf(node)) : []
   return {
     nodesReadyCount: states.filter(({ state }) => state === 'READY').length,
     nodesNotReadyCount: states.filter(({ isReady }) => !isReady).length,
     nodesBeingRemovedCount: states.filter(({ state, isReady }) => state === 'REMOVING' && isReady).length,
+    nodesReadyWithWarningCount: nodes.filter((node, index) => states[index]?.isReady && nodeWarnings?.[node.name])
+      .length,
   }
 }
 
@@ -92,7 +100,7 @@ export function calculateNodePoolMetrics(
     memoryTotalRaw,
     nodesCount: nodePoolNodes.length,
     nodesWarningCount,
-    ...countReadiness(nodePoolNodes, readiness),
+    ...countReadiness(nodePoolNodes, nodeWarnings, readiness),
   }
 }
 
@@ -132,6 +140,6 @@ export function calculateUntrackedNodesMetrics(
     memoryTotalRaw: null,
     nodesCount: untrackedNodes.length,
     nodesWarningCount,
-    ...countReadiness(untrackedNodes, readiness),
+    ...countReadiness(untrackedNodes, nodeWarnings, readiness),
   }
 }
