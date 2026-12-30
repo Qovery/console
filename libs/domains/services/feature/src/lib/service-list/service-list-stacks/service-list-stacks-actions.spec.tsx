@@ -150,8 +150,8 @@ describe('StackActions', () => {
     expect(screen.getByRole('menuitem', { name: 'Delete' })).not.toHaveAttribute('aria-disabled')
   })
 
-  it.each(['CREATING_MEMBERS', 'DEPLOYING_STAGES'] as const)(
-    'hides logs while %s only has a member or request ID',
+  it.each(['CREATING_MEMBERS', 'DEPLOYING_STAGES', 'DELETING'] as const)(
+    'keeps Logs disabled between the action menus while %s only has a member or request ID',
     (phase) => {
       renderStackActions(
         website({
@@ -165,23 +165,35 @@ describe('StackActions', () => {
       )
 
       expect(screen.queryByRole('link', { name: 'Logs' })).not.toBeInTheDocument()
+      const logs = screen.getByRole('button', { name: 'Logs' })
+      expect(logs).toBeDisabled()
+      expect(screen.getAllByRole('button')).toEqual([
+        screen.getByRole('button', { name: 'Manage deployment' }),
+        logs,
+        screen.getByRole('button', { name: 'Other actions' }),
+      ])
     }
   )
 
-  it.each(['DEPLOYING', 'RUNNING'] as const)('opens the environment logs when the stack is %s', (status) => {
-    const latestDeployment = status === 'DEPLOYING' ? deployment({ status, terminated_at: null }) : deployment()
+  it.each([
+    ['deploying', deployment({ status: 'DEPLOYING', terminated_at: null })],
+    ['deleting', deployment({ status: 'DEPLOYING', phase: 'DELETING', terminated_at: null })],
+    ['running', deployment()],
+  ] as const)('opens the environment logs when the stack is %s', (_, latestDeployment) => {
     renderStackActions(website({ latest_deployment: latestDeployment }))
 
+    expect(screen.queryByRole('button', { name: 'Logs' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Logs' })).toHaveAttribute(
       'href',
       '/organization/org/project/project/environment/env/deployment/env-42'
     )
   })
 
-  it('has no logs before its first deployment', () => {
+  it('keeps Logs disabled before the first deployment', () => {
     renderStackActions(website({ latest_deployment: null }))
 
     expect(screen.queryByRole('link', { name: 'Logs' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Logs' })).toBeDisabled()
   })
 
   it('copies the blueprint ID', async () => {

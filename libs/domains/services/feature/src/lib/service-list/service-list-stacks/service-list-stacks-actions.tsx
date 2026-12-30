@@ -92,7 +92,7 @@ export function StackActions({ group, environment }: StackActionsProps) {
         </DropdownMenu.Content>
       </DropdownMenu.Root>
 
-      {executionId?.startsWith(`${environment.id}-`) && (
+      {executionId?.startsWith(`${environment.id}-`) ? (
         <Tooltip content="Logs">
           <Link
             as="button"
@@ -111,6 +111,14 @@ export function StackActions({ group, environment }: StackActionsProps) {
           >
             <Icon iconName="scroll" />
           </Link>
+        </Tooltip>
+      ) : (
+        <Tooltip content="No logs available">
+          <span className="inline-flex">
+            <Button aria-label="Logs" color="neutral" variant="outline" size="sm" iconOnly disabled>
+              <Icon iconName="scroll" />
+            </Button>
+          </span>
         </Tooltip>
       )}
 
