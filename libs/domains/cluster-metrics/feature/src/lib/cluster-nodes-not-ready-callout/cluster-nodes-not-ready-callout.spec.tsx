@@ -85,6 +85,29 @@ describe('ClusterNodesNotReadyCallout', () => {
     expect(screen.queryByText(/node-starting|node-maintenance|node-removing/)).not.toBeInTheDocument()
   })
 
+  it('does not point to the node table while the metrics socket is down', () => {
+    mockCluster({
+      nodeSummary: nodeSummaryOf(
+        ['node-1', 'node-2', 'node-3', 'node-4', 'node-5', 'node-6', 'node-7'].map((name) =>
+          notReadyNode(name, 'NOT_READY')
+        )
+      ),
+    })
+    jest
+      .mocked(useClusterSocketState)
+      .mockImplementation(({ socket }) =>
+        socket === 'status'
+          ? { isLive: true, lastFrameAt: minutesAgo(1) }
+          : { isLive: false, lastFrameAt: minutesAgo(5) }
+      )
+
+    renderWithProviders(<ClusterNodesNotReadyCallout />)
+
+    expect(screen.getByText('7 nodes not ready')).toBeInTheDocument()
+    expect(screen.getByText(/^and 2 more nodes$/)).toBeInTheDocument()
+    expect(screen.queryByText(/see the node table/)).not.toBeInTheDocument()
+  })
+
   it('says "1 node" for a single node', () => {
     mockCluster({ nodeSummary: nodeSummaryOf([notReadyNode('node-b', 'NOT_READY')]) })
 

@@ -85,7 +85,7 @@ function byName(a: NotReadyNode, b: NotReadyNode) {
   return a.name < b.name ? -1 : a.name > b.name ? 1 : 0
 }
 
-function fromNodeSummary(summary: ClusterNodeSummary): NodeReadiness {
+function fromNodeSummary(summary: ClusterNodeSummary, now: number): NodeReadiness {
   const notReady = summary.not_ready.map(
     ({ name, state, not_ready_since }): NotReadyNode => ({ name, state, notReadySince: not_ready_since ?? undefined })
   )
@@ -103,8 +103,8 @@ function fromNodeSummary(summary: ClusterNodeSummary): NodeReadiness {
       if (notReadyNode) {
         return { state: notReadyNode.state, isReady: false, notReadySince: notReadyNode.notReadySince }
       }
-      // The summary lists only nodes that aren't ready: a ready node being removed is told by its taints
-      return { state: isBeingRemoved(node) ? 'REMOVING' : 'READY', isReady: true }
+      // The metrics can see a node down before the summary does: never show it Ready from the summary alone
+      return classifyNode(node, now)
     },
   }
 }
@@ -138,7 +138,7 @@ export function getNodeReadiness({
   nodes?: ClusterNodeDto[]
   now?: number
 }): NodeReadiness | undefined {
-  if (nodeSummary) return fromNodeSummary(nodeSummary)
+  if (nodeSummary) return fromNodeSummary(nodeSummary, now)
   if (nodes) return fromNodes(nodes, now)
   return undefined
 }

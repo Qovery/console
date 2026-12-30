@@ -180,10 +180,15 @@ describe('getNodeReadiness', () => {
       })
     })
 
-    it('reads a node the summary does not list as ready, or as removing when it has a removal taint', () => {
+    it('reads a node the summary does not list from its own conditions, ready, removing or not ready', () => {
       const readiness = getNodeReadiness({ nodeSummary, now: NOW })
 
-      expect(readiness?.stateOf(node({ name: 'node-a', ready: 'False' }))).toEqual({ state: 'READY', isReady: true })
+      expect(readiness?.stateOf(node({ name: 'node-a', ready: 'True' }))).toEqual({ state: 'READY', isReady: true })
+      expect(readiness?.stateOf(node({ name: 'node-a', ready: 'False', readySince: minutesAgo(12) }))).toEqual({
+        state: 'NOT_READY',
+        isReady: false,
+        notReadySince: minutesAgo(12),
+      })
       expect(readiness?.stateOf(node({ name: 'node-e', ready: 'True', taints: ['karpenter.sh/disrupted'] }))).toEqual({
         state: 'REMOVING',
         isReady: true,

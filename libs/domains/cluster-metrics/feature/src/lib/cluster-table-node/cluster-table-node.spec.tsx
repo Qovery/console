@@ -496,11 +496,28 @@ describe('ClusterTableNode', () => {
       expect(await statusOf(userEvent, 'node-1')).toBe('Not ready for 40 minutes')
     })
 
-    it('shows a node without an instance type with no empty badge', () => {
-      mockNodes([tableNode('node-1', { instance_type: undefined })])
+    it('marks a node down in the metrics as not ready when the node summary does not list it yet', async () => {
+      mockNodes([tableNode('node-1'), tableNode('node-down', { conditions: notReady('False', minutesAgo(3)) })], {
+        ready: 2,
+        total: 2,
+        starting: 0,
+        maintenance: 0,
+        removing: 0,
+        not_ready: [],
+      })
+      const { userEvent } = renderTable()
+
+      expect(isMarkedNotReady('node-1')).toBe(false)
+      expect(isMarkedNotReady('node-down')).toBe(true)
+      expect(await statusOf(userEvent, 'node-down')).toBe('Not ready for 3 minutes')
+    })
+
+    it.each([undefined, ''])('shows a node with instance type %p with no empty badge', (instanceType) => {
+      mockNodes([tableNode('node-1', { instance_type: instanceType })])
       renderTable()
 
-      expect(screen.getByText('node-1')).toBeInTheDocument()
+      const badges = [...rowOf('node-1').querySelectorAll('.inline-flex.rounded-full.border')]
+      expect(badges.filter((badge) => !badge.textContent?.trim())).toHaveLength(0)
       expect(screen.queryByText('t3 medium')).not.toBeInTheDocument()
     })
   })

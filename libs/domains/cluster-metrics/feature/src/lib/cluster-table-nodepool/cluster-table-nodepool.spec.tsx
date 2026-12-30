@@ -371,6 +371,12 @@ describe('ClusterTableNodepool', () => {
     })
 
     it('takes the nodes that are not ready from the node summary when it is present', async () => {
+      ;(useClusterMetrics as jest.Mock).mockReturnValue({
+        data: {
+          node_pools: ['default', 'stable'].map((name) => ({ ...defaultPool, name })),
+          nodes: [nodeIn('node-a', 'default'), nodeIn('node-d', 'stable')],
+        },
+      })
       ;(useClusterRunningStatus as jest.Mock).mockReturnValue({
         data: {
           computed_status: {
@@ -404,6 +410,36 @@ describe('ClusterTableNodepool', () => {
       await userEvent.click(row(/Stable nodepool/))
 
       expect(isMarkedNotReady('node-d')).toBe(true)
+    })
+
+    it('counts a node down in the metrics as not ready when the node summary does not list it yet', async () => {
+      ;(useClusterMetrics as jest.Mock).mockReturnValue({
+        data: {
+          node_pools: [{ ...defaultPool, name: 'default' }],
+          nodes: [
+            nodeIn('node-a', 'default'),
+            nodeIn('node-b', 'default', [{ type: 'Ready', status: 'False', last_transition_time: since }]),
+          ],
+        },
+      })
+      ;(useClusterRunningStatus as jest.Mock).mockReturnValue({
+        data: {
+          computed_status: {
+            node_warnings: {},
+            node_summary: { ready: 2, total: 2, starting: 0, maintenance: 0, removing: 0, not_ready: [] },
+          },
+        },
+      })
+      const { userEvent } = renderWithProviders(
+        <ClusterTableNodepool organizationId="org-123" clusterId="cluster-456" />
+      )
+
+      expect(row(/Default nodepool/)).toHaveTextContent('2 nodes1 not ready')
+
+      await userEvent.click(row(/Default nodepool/))
+
+      expect(isMarkedNotReady('node-a')).toBe(false)
+      expect(isMarkedNotReady('node-b')).toBe(true)
     })
   })
 })

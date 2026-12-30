@@ -11,7 +11,7 @@ const REFRESH_INTERVAL_MS = 30_000
 
 export function ClusterNodesNotReadyCallout() {
   const { organizationId = '', clusterId = '' } = useParams({ strict: false })
-  const { state: nodesState } = useClusterNodesState({ organizationId, clusterId })
+  const { state: nodesState, tableState } = useClusterNodesState({ organizationId, clusterId })
   const readiness = useClusterNodeReadiness({ organizationId, clusterId })
   const notReadyNodes = readiness?.notReady.filter((node) => node.state === 'NOT_READY') ?? []
   const isShown = nodesState === 'live' && notReadyNodes.length > 0
@@ -42,7 +42,8 @@ export function ClusterNodesNotReadyCallout() {
           ))}
           {hiddenCount > 0 && (
             <span>
-              and {hiddenCount} more {pluralize(hiddenCount, 'node', 'nodes')}: see the node table
+              and {hiddenCount} more {pluralize(hiddenCount, 'node', 'nodes')}
+              {tableState === 'live' && ': see the node table'}
             </span>
           )}
         </Callout.TextDescription>
