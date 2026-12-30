@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { type QueryClient, useQuery } from '@tanstack/react-query'
 import { type BlueprintStackListItem } from 'qovery-typescript-axios'
 import { type AnyService, isBlueprintService } from '@qovery/domains/services/data-access'
 import { queries } from '@qovery/state/util-queries'
@@ -11,6 +11,13 @@ export interface UseStacksProps {
 
 const DEPLOYING_STACKS_REFETCH_INTERVAL = 5_000
 const NO_STACKS: BlueprintStackListItem[] = []
+
+export function invalidateStackAndServiceLists(queryClient: QueryClient, environmentId: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: queries.services.list(environmentId).queryKey }),
+    queryClient.invalidateQueries({ queryKey: queries.services.stacks(environmentId).queryKey }),
+  ])
+}
 
 // A stack's status isn't pushed over the websocket, so it is read again while one deploys
 export function getStacksRefetchInterval(stacks?: BlueprintStackListItem[]) {

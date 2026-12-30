@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import {
   type BlueprintStackListDeployment,
   type BlueprintStackListItem,
@@ -7,6 +7,7 @@ import {
 import { type ReactNode } from 'react'
 import { mutations } from '@qovery/domains/services/data-access'
 import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
+import { queries } from '@qovery/state/util-queries'
 import { StackActions, getStackDeleteWarning } from './service-list-stacks-actions'
 import { groupServicesByStack } from './service-list-stacks-utils'
 
@@ -120,13 +121,27 @@ describe('StackActions', () => {
     expect(mutations.deployBlueprint).toHaveBeenCalledWith({ blueprintId: 'website-id' })
   })
 
-  it.each(['Redeploy', 'Delete'])('locks both actions until the stack list refreshes after %s', async (action) => {
+  it.each([
+    ['Redeploy', 'services'],
+    ['Redeploy', 'stacks'],
+    ['Delete', 'services'],
+    ['Delete', 'stacks'],
+  ])('locks both actions after %s while the %s list is still refreshing', async (action, slowList) => {
     let finishRefresh!: () => void
-    const refresh = new Promise<void>((resolve) => {
-      finishRefresh = resolve
+    const refresh = new Promise<never[]>((resolve) => {
+      finishRefresh = () => resolve([])
     })
-    const invalidate = jest.spyOn(QueryClient.prototype, 'invalidateQueries').mockReturnValue(refresh)
-    const { userEvent } = renderStackActions(website())
+    const readServices = jest.fn(async () => (slowList === 'services' ? refresh : []))
+    const readStacks = jest.fn(async () => (slowList === 'stacks' ? refresh : []))
+
+    function StackWithLists() {
+      const options = { initialData: [], staleTime: Infinity }
+      useQuery({ ...options, queryKey: queries.services.list(environment.id).queryKey, queryFn: readServices })
+      useQuery({ ...options, queryKey: queries.services.stacks(environment.id).queryKey, queryFn: readStacks })
+      return <StackActions group={groupOf(website())} environment={environment} />
+    }
+
+    const { userEvent } = renderWithProviders(<StackWithLists />)
 
     await userEvent.click(
       screen.getByRole('button', { name: action === 'Delete' ? 'Other actions' : 'Manage deployment' })
@@ -138,7 +153,10 @@ describe('StackActions', () => {
       await userEvent.keyboard('{Escape}')
     }
 
-    await waitFor(() => expect(invalidate).toHaveBeenCalled())
+    await waitFor(() => {
+      expect(readServices).toHaveBeenCalled()
+      expect(readStacks).toHaveBeenCalled()
+    })
     expect(screen.getByRole('link', { name: 'Logs' })).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: 'Manage deployment' }))
     expect(screen.getByRole('menuitem', { name: 'Redeploy' })).toHaveAttribute('aria-disabled', 'true')
