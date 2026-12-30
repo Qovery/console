@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { act, renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { act, render, renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { CLICK_SCROLL_TIMEOUT_MS, useSettingsScrollSpy } from './use-settings-scroll-spy'
 
 const IDS = ['networking', 'security', 'other']
@@ -55,6 +55,62 @@ function Harness() {
   )
 }
 
+class FakeResizeObserver {
+  static instances: FakeResizeObserver[] = []
+  readonly observed: Element[] = []
+
+  constructor(readonly callback: ResizeObserverCallback) {
+    FakeResizeObserver.instances.push(this)
+  }
+
+  observe(element: Element) {
+    this.observed.push(element)
+  }
+
+  disconnect() {
+    FakeResizeObserver.instances = FakeResizeObserver.instances.filter((instance) => instance !== this)
+  }
+
+  unobserve() {
+    return undefined
+  }
+}
+
+// The page draws the skeleton first: no categories and no header until the data loads.
+function LateHeaderHarness({ loaded }: { loaded: boolean }) {
+  const headerRef = useRef<HTMLDivElement>(null)
+  const ids = loaded ? IDS : []
+  useSettingsScrollSpy({ ids, headerRef })
+
+  return (
+    <div style={{ overflowY: 'auto' }}>
+      {loaded && <div ref={headerRef} style={{ top: `${HEADER_TOP}px` }} />}
+      {ids.map((id) => (
+        <section key={id} id={id} />
+      ))}
+    </div>
+  )
+}
+
+function DocumentScrollHarness() {
+  const headerRef = useRef<HTMLDivElement>(null)
+  const { currentId, setCurrentId } = useSettingsScrollSpy({ ids: IDS, headerRef })
+
+  return (
+    <div>
+      <div ref={headerRef} style={{ top: `${HEADER_TOP}px` }}>
+        <output aria-label="Current tab">{currentId}</output>
+        <button type="button" onClick={() => setCurrentId('other')}>
+          Go to other
+        </button>
+      </div>
+      {IDS.map((id) => (
+        <section key={id} id={id} />
+      ))}
+    </div>
+  )
+}
+
 function placeSections(tops: Record<string, number>, height = 300) {
   for (const id of IDS) {
     const top = tops[id]
@@ -96,6 +152,8 @@ describe('useSettingsScrollSpy', () => {
   afterEach(() => {
     window.IntersectionObserver = realIntersectionObserver
     jest.useRealTimers()
+    // `resetMocks` would leave a spied `addEventListener` as a no-op for the next tests.
+    jest.restoreAllMocks()
   })
 
   it('observes the sections against the viewport, on a line under the sticky header', () => {
@@ -256,5 +314,107 @@ describe('useSettingsScrollSpy', () => {
     renderWithProviders(<Harness />)
 
     expect(addEventListener.mock.calls.map(([type]) => type)).not.toContain('scroll')
+  })
+
+  describe('when the header mounts after a skeleton', () => {
+    let realResizeObserver: typeof ResizeObserver
+
+    beforeEach(() => {
+      realResizeObserver = window.ResizeObserver
+      FakeResizeObserver.instances = []
+      window.ResizeObserver = FakeResizeObserver as unknown as typeof ResizeObserver
+    })
+
+    afterEach(() => {
+      window.ResizeObserver = realResizeObserver
+    })
+
+    it('uses the new height of the header when it resizes', () => {
+      // Plain render: renderWithProviders remounts on rerender and replaces ResizeObserver.
+      const { rerender } = render(<LateHeaderHarness loaded={false} />)
+      rerender(<LateHeaderHarness loaded />)
+
+      const resizedHeight = 90
+      jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(resizedHeight)
+      act(() => {
+        FakeResizeObserver.instances.forEach((instance) => instance.callback([], instance as unknown as ResizeObserver))
+      })
+
+      const line = HEADER_TOP + resizedHeight + 24
+      const lineObserver = FakeIntersectionObserver.instances.find(
+        (instance) => instance.observed.length === IDS.length
+      )
+      expect(lineObserver?.options.rootMargin).toBe(`-${line}px 0px -${window.innerHeight - line - 1}px 0px`)
+    })
+  })
+
+  describe('when no container scrolls, the document does', () => {
+    const root = document.documentElement
+
+    function setDocumentScroll(scrollTop: number, { clientHeight = 600, scrollHeight = 3000 } = {}) {
+      for (const [property, value] of Object.entries({ scrollTop, clientHeight, scrollHeight })) {
+        Object.defineProperty(root, property, { configurable: true, value })
+      }
+    }
+
+    function dispatchDocumentScrollend() {
+      act(() => {
+        document.dispatchEvent(new Event('scrollend'))
+      })
+    }
+
+    beforeEach(() => {
+      // jsdom has no `document.scrollingElement`.
+      Object.defineProperty(document, 'scrollingElement', { configurable: true, value: root })
+    })
+
+    afterEach(() => {
+      for (const property of ['scrollTop', 'clientHeight', 'scrollHeight']) {
+        delete (root as unknown as Record<string, unknown>)[property]
+      }
+      delete (document as unknown as Record<string, unknown>)['scrollingElement']
+    })
+
+    it('listens to scroll and scrollend on the document, never on window', () => {
+      const documentAddEventListener = jest.spyOn(document, 'addEventListener')
+      const windowAddEventListener = jest.spyOn(window, 'addEventListener')
+
+      renderWithProviders(<DocumentScrollHarness />)
+
+      expect(documentAddEventListener.mock.calls.map(([type]) => type)).toEqual(
+        expect.arrayContaining(['scroll', 'scrollend'])
+      )
+      const windowEvents = windowAddEventListener.mock.calls.map(([type]) => type)
+      expect(windowEvents).not.toContain('scroll')
+      expect(windowEvents).not.toContain('scrollend')
+    })
+
+    it('makes the last tab current when a document scroll settles at the bottom', () => {
+      renderWithProviders(<DocumentScrollHarness />)
+      setDocumentScroll(2400)
+      placeSections({ networking: -900, security: -300, other: 400 }, 300)
+
+      dispatchDocumentScrollend()
+
+      expect(currentTab()).toHaveTextContent('other')
+    })
+
+    it('resumes on a document scrollend after a click scroll, then follows the scroll again', async () => {
+      const { userEvent } = renderWithProviders(<DocumentScrollHarness />)
+      setDocumentScroll(800)
+      placeSections({ networking: -700, security: LINE - 10, other: 500 }, 600)
+
+      await userEvent.click(screen.getByRole('button', { name: 'Go to other' }))
+      reportIntersections()
+      expect(currentTab()).toHaveTextContent('other')
+
+      dispatchDocumentScrollend()
+      expect(currentTab()).toHaveTextContent('security')
+
+      setDocumentScroll(0)
+      placeSections({ networking: 200, security: 600, other: 1000 })
+      reportIntersections()
+      expect(currentTab()).toHaveTextContent('networking')
+    })
   })
 })
