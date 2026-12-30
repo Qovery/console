@@ -61,7 +61,7 @@ it('writes build secrets only on the Build and binds it to the site stage', asyn
       kind: 'StackBlueprint',
       tag: 'AWS/static-frontend/default/1.0.0',
       name: 'portfolio',
-      icon: 'app://qovery-console/cloudfront',
+      icon: 'app://qovery-console/application',
       variables: [
         { name: 'bucket_name', value: 'portfolio' },
         { name: 'site_folder', value: '/app/dist' },

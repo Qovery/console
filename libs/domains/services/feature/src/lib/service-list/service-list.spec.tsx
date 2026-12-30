@@ -1,16 +1,27 @@
 import { type BlueprintStackListDeployment, type BlueprintStackListItem } from 'qovery-typescript-axios'
 import { type ReactNode, useState } from 'react'
 import { gitContainerFactoryMock, terraformFactoryMock } from '@qovery/shared/factories'
-import { renderWithProviders, screen, within } from '@qovery/shared/util-tests'
+import { renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
 import { ServiceList, type ServiceListProps } from './service-list'
 
 let mockDeploymentStagesData: unknown = undefined
 let mockServicesData: unknown = undefined
 let mockStaticFrontendFlag: boolean | undefined = undefined
 let mockStacksData: BlueprintStackListItem[] = []
+let mockStacksFailed = false
+const mockDeployStack = jest.fn()
+const mockDeployAllServices = jest.fn()
+const mockDeleteStack = jest.fn()
+const mockUseBlueprintCatalog = jest.fn()
 const mockBlueprintReads: boolean[] = []
 let mockBlueprintReadFails = false
 const mockBlueprintRefetch = jest.fn()
+const mockCopyToClipboard = jest.fn()
+
+jest.mock('@qovery/shared/util-hooks', () => ({
+  ...jest.requireActual('@qovery/shared/util-hooks'),
+  useCopyToClipboard: () => [undefined, mockCopyToClipboard],
+}))
 
 jest.mock('posthog-js/react', () => ({
   ...jest.requireActual('posthog-js/react'),
@@ -18,7 +29,27 @@ jest.mock('posthog-js/react', () => ({
 }))
 
 jest.mock('../hooks/use-stacks/use-stacks', () => ({
-  useStacks: ({ enabled }: { enabled: boolean }) => ({ data: enabled ? mockStacksData : [] }),
+  ...jest.requireActual('../hooks/use-stacks/use-stacks'),
+  useStacks: ({ enabled }: { enabled: boolean }) => ({
+    data: enabled ? mockStacksData : [],
+    isError: enabled && mockStacksFailed,
+  }),
+}))
+
+jest.mock('../hooks/use-deploy-stack/use-deploy-stack', () => ({
+  useDeployStack: () => ({ mutate: mockDeployStack, mutateAsync: mockDeployStack }),
+}))
+
+jest.mock('../hooks/use-deploy-all-services/use-deploy-all-services', () => ({
+  useDeployAllServices: () => ({ mutateAsync: mockDeployAllServices }),
+}))
+
+jest.mock('../hooks/use-delete-stack/use-delete-stack', () => ({
+  useDeleteStack: () => ({ mutateAsync: mockDeleteStack }),
+}))
+
+jest.mock('../hooks/use-blueprint-catalog/use-blueprint-catalog', () => ({
+  useBlueprintCatalog: (props: unknown) => mockUseBlueprintCatalog(props),
 }))
 
 jest.mock('../hooks/use-blueprint/use-blueprint', () => ({
@@ -430,7 +461,21 @@ jest.mock('@tanstack/react-router', () => ({
   useLocation: () => ({ pathname: '/', search: '' }),
   useRouter: () => ({ buildLocation: () => ({ href: '/' }) }),
   useParams: () => ({}),
-  Link: ({ children, ...props }: { children?: ReactNode; [key: string]: unknown }) => <a {...props}>{children}</a>,
+  Link: ({
+    children,
+    to,
+    params,
+    ...props
+  }: {
+    children?: ReactNode
+    to: string
+    params: Record<string, string>
+    [key: string]: unknown
+  }) => (
+    <a href={to.replace(/\$(\w+)/g, (_, name: string) => params[name])} {...props}>
+      {children}
+    </a>
+  ),
 }))
 
 const serviceListProps: ServiceListProps = {
@@ -457,7 +502,7 @@ const serviceListProps: ServiceListProps = {
 
 const stackDeployment = (overrides: Partial<BlueprintStackListDeployment> = {}): BlueprintStackListDeployment => ({
   id: 'stack-deployment',
-  execution_id: 'stack-execution',
+  execution_id: `${serviceListProps.environment.id}-42`,
   status: 'RUNNING',
   phase: 'DEPLOYING_STAGES',
   failed_member: null,
@@ -565,6 +610,11 @@ describe('ServiceList', () => {
     mockServicesData = undefined
     mockStaticFrontendFlag = undefined
     mockStacksData = []
+    mockStacksFailed = false
+    mockDeployStack.mockReset()
+    mockDeployAllServices.mockReset()
+    mockDeleteStack.mockClear()
+    mockUseBlueprintCatalog.mockReset().mockReturnValue({ data: undefined })
     mockBlueprintReads.length = 0
     mockBlueprintReadFails = false
   })
@@ -747,9 +797,15 @@ describe('ServiceList', () => {
   })
 
   describe('with stacks', () => {
+    const originalFetch = globalThis.fetch
     beforeEach(() => {
+      globalThis.fetch = jest.fn().mockResolvedValue({ ok: false })
       mockStaticFrontendFlag = true
       mockServicesData = [api, bucket, cdn, invoicesQueue]
+    })
+
+    afterEach(() => {
+      globalThis.fetch = originalFetch
     })
 
     it('shows a frontend once, with its address, and counts it once', () => {
@@ -786,11 +842,86 @@ describe('ServiceList', () => {
       expect(within(stackRow).getByRole('button', { name: 'a41f9c2' })).toBeInTheDocument()
     })
 
+    it.each([
+      '',
+      'app://qovery-console/unknown',
+      'app://qovery-console/cloudfront',
+      'app://qovery-console/application',
+    ])('uses the stack icon without a repository lookup for a frontend with icon_uri "%s"', async (icon_uri) => {
+      mockStacksData = [websiteStack({ icon_uri }), invoicesStack]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+
+      expect(screen.getByRole('img', { name: 'Static frontend' }).querySelector('.fa-layer-group')).toBeVisible()
+      expect(screen.getByRole('img', { name: 'Stack' }).querySelector('.fa-layer-group')).toBeVisible()
+      await userEvent.click(screen.getByRole('button', { name: 'Expand Qovery Website' }))
+      expect(globalThis.fetch).not.toHaveBeenCalled()
+    })
+
+    it('explains why there is no target version when the site has no Git source', () => {
+      mockStacksData = [
+        websiteStack({
+          site: { source: null },
+          latest_deployment: stackDeployment({ phase: 'DELETING', status: 'FAILED' }),
+        }),
+      ]
+      renderWithProviders(<ServiceList {...serviceListProps} />)
+
+      expect(screen.getByRole('cell', { name: 'No Git source available' })).toBeVisible()
+      expect(screen.queryByText('qovery/website')).not.toBeInTheDocument()
+    })
+
+    it('keeps the repository and branch visible before the first commit is built', () => {
+      const stack = websiteStack()
+      if (!stack.site?.source) throw new Error('Expected a site source')
+      stack.site.source.commit_id = null
+      mockStacksData = [stack]
+      renderWithProviders(<ServiceList {...serviceListProps} />)
+
+      const row = within(screen.getByRole('row', { name: /Qovery Website/ }))
+      expect(row.getByRole('link', { name: 'qovery/website' })).toBeVisible()
+      expect(row.getByRole('link', { name: 'main' })).toBeVisible()
+      expect(row.queryByRole('button', { name: 'a41f9c2' })).not.toBeInTheDocument()
+      expect(screen.queryByText('No Git source available')).not.toBeInTheDocument()
+    })
+
+    it('copies the full commit from either chip without toggling the stack', async () => {
+      const stack = websiteStack()
+      mockStacksData = [stack]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      const expand = screen.getByRole('button', { name: 'Expand Qovery Website' })
+      await userEvent.click(screen.getByRole('button', { name: 'a41f9c2' }))
+      expect(mockCopyToClipboard).toHaveBeenNthCalledWith(1, stack.site?.source?.commit_id)
+      expect(expand).toHaveAttribute('aria-expanded', 'false')
+      await userEvent.click(expand)
+      const details = screen.getByRole('row', { name: /Last commit/ })
+      await userEvent.click(within(details).getByRole('button', { name: 'a41f9c2' }))
+      expect(mockCopyToClipboard).toHaveBeenNthCalledWith(2, stack.site?.source?.commit_id)
+      expect(within(details).getByRole('button', { name: 'Copied' })).toBeVisible()
+    })
+
+    it('shows the framework icon on the frontend and the hosting icons on its parts', async () => {
+      mockStacksData = [websiteStack({ icon_uri: 'app://qovery-console/nextjs' })]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+
+      expect(screen.getByRole('img', { name: 'NextJS' })).toBeVisible()
+      expect(globalThis.fetch).not.toHaveBeenCalled()
+      await userEvent.click(screen.getByRole('button', { name: 'Expand Qovery Website' }))
+      expect(screen.getByText('qovery-website-bucket').closest('li')?.querySelector('img')).toHaveAttribute(
+        'src',
+        '/assets/devicon/s3.svg'
+      )
+      expect(screen.getByText('qovery-website-cdn').closest('li')?.querySelector('img')).toHaveAttribute(
+        'src',
+        '/assets/devicon/cloudfront.svg'
+      )
+    })
+
     it('expands a running frontend to its last commit, domain and parts', async () => {
       mockStacksData = [websiteStack()]
       const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
 
       const expandButton = screen.getByRole('button', { name: 'Expand Qovery Website' })
+      expect(screen.getByRole('img', { name: 'Static frontend' })).toBeVisible()
       expect(expandButton).toHaveAttribute('aria-expanded', 'false')
       expect(screen.queryByText('Runs on')).not.toBeInTheDocument()
 
@@ -810,6 +941,7 @@ describe('ServiceList', () => {
       )
       expect(screen.getByText('qovery-website-bucket')).toBeInTheDocument()
       expect(screen.getByText('qovery-website-cdn')).toBeInTheDocument()
+      expect(mockUseBlueprintCatalog).not.toHaveBeenCalled()
       expect(screen.queryByText(/publication/)).not.toBeInTheDocument()
       expect(mockNavigate).not.toHaveBeenCalled()
     })
@@ -859,11 +991,11 @@ describe('ServiceList', () => {
       ]
       const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
 
-      expect(screen.getByText('Site publication failed')).toBeInTheDocument()
+      expect(screen.queryByText('Site publication failed')).not.toBeInTheDocument()
       expect(screen.getByText('2 in error')).toBeInTheDocument()
 
       await userEvent.click(screen.getByRole('button', { name: 'Expand Qovery Website' }))
-      expect(screen.getAllByText('Site publication failed')).toHaveLength(2)
+      expect(screen.getByText('Site publication failed')).toBeInTheDocument()
       expect(mockBlueprintReads).not.toContain(true)
 
       await userEvent.click(screen.getByRole('button', { name: 'See why' }))
@@ -895,9 +1027,12 @@ describe('ServiceList', () => {
       mockStacksData = [failed]
       const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
 
-      expect(screen.getByText('qovery-website-cdn failed')).toBeInTheDocument()
+      expect(screen.queryByText('qovery-website-cdn failed')).not.toBeInTheDocument()
       await userEvent.click(screen.getByRole('button', { name: 'Expand Qovery Website' }))
 
+      expect(
+        screen.getByText('qovery-website-cdn').closest('li')?.querySelector('svg.text-negative')
+      ).toBeInTheDocument()
       expect(screen.queryByText('Site publication failed')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'See why' })).not.toBeInTheDocument()
     })
@@ -920,11 +1055,75 @@ describe('ServiceList', () => {
       expect(within(queueRow).getByText('2.1.0')).toBeInTheDocument()
       expect(within(workerRow).getByText('Not created yet')).toBeInTheDocument()
       expect(within(dbRow).getByText('Not available')).toBeInTheDocument()
+    })
 
-      await userEvent.click(queueRow)
-      expect(mockNavigate).toHaveBeenCalledWith(
-        expect.objectContaining({ params: expect.objectContaining({ serviceId: invoicesQueue.id }) })
+    it('shows a read-only badge only for existing members pinned to the latest full catalog tag', async () => {
+      const worker = { ...invoicesQueue, id: 'worker-id', name: 'invoices-worker' }
+      mockServicesData = [invoicesQueue, worker]
+      const [queueMember, workerMember, dbMember] = invoicesStack.members
+      mockStacksData = [
+        {
+          ...invoicesStack,
+          members: [
+            queueMember,
+            { ...workerMember, service_id: worker.id, tag: 'HELM/worker/default/2.1.0' },
+            { ...dbMember, tag: 'AWS/postgres/17/1.3.0' },
+          ],
+        },
+      ]
+      mockUseBlueprintCatalog.mockReturnValue({
+        data: {
+          blueprints: [invoicesStack.tag, queueMember.tag, 'HELM/worker/default/2.2.0', 'AWS/postgres/17/1.3.0'].map(
+            (latestTag) => ({ majorVersions: [{ latestTag }] })
+          ),
+        },
+      })
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+
+      expect(mockUseBlueprintCatalog).not.toHaveBeenCalled()
+      await userEvent.click(screen.getByRole('button', { name: 'Expand invoices' }))
+      expect(mockUseBlueprintCatalog).toHaveBeenCalledWith({
+        organizationId: serviceListProps.environment.organization.id,
+        enabled: true,
+      })
+      expect(screen.getByText('1.6.0')).toBeVisible()
+      const queue = within(screen.getByRole('row', { name: /invoices-queue/ }))
+      expect(queue.getByText('Blueprint is up to date')).toBeVisible()
+      expect(queue.queryByText('2.1.0')).not.toBeInTheDocument()
+      expect(screen.getAllByText('Blueprint is up to date')).toHaveLength(1)
+      expect(screen.queryByRole('button', { name: /blueprint/i })).not.toBeInTheDocument()
+      expect(within(screen.getByRole('row', { name: /invoices-worker/ })).getByText('2.1.0')).toBeVisible()
+      expect(screen.getByText('1.3.0')).toBeVisible()
+    })
+
+    it('keeps the pinned version when refreshing the catalog fails even with a cached match', async () => {
+      mockStacksData = [invoicesStack]
+      mockUseBlueprintCatalog.mockReturnValue({
+        data: { blueprints: [{ majorVersions: [{ latestTag: invoicesStack.members[0].tag }] }] },
+        isError: true,
+      })
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      await userEvent.click(screen.getByRole('button', { name: 'Expand invoices' }))
+
+      expect(screen.getByText('2.1.0')).toBeVisible()
+      expect(screen.queryByText('Blueprint is up to date')).not.toBeInTheDocument()
+    })
+
+    it('links the member name to its overview without making the whole row interactive', async () => {
+      mockStacksData = [invoicesStack]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      await userEvent.click(screen.getByRole('button', { name: 'Expand invoices' }))
+
+      const queueRow = screen.getByRole('row', { name: /invoices-queue/ })
+      expect(queueRow).not.toHaveAttribute('tabindex')
+      const { organization, project, id: environmentId } = serviceListProps.environment
+      expect(within(queueRow).getByRole('link', { name: 'invoices-queue' })).toHaveAttribute(
+        'href',
+        `/organization/${organization.id}/project/${project.id}/environment/${environmentId}/service/${invoicesQueue.id}/overview`
       )
+      await userEvent.click(queueRow)
+      expect(mockNavigate).not.toHaveBeenCalled()
+      expect(screen.getByRole('button', { name: 'Collapse invoices' })).toBeVisible()
     })
 
     it('marks a part that failed before its service existed', async () => {
@@ -973,12 +1172,14 @@ describe('ServiceList', () => {
         )
       }
       const { userEvent } = renderWithProviders(<RefetchedList />)
+      expect(screen.getByRole('checkbox', { name: 'Select all services' })).toBeVisible()
       const queueRow = () => screen.getAllByRole('row').find((row) => within(row).queryByText('invoices-queue'))
       const queueRowBefore = queueRow()
       if (!queueRowBefore) throw new Error('Expected the invoices-queue row')
       await userEvent.click(within(queueRowBefore).getByRole('checkbox'))
 
       await userEvent.click(screen.getByRole('button', { name: 'Read again' }))
+      expect(screen.getByRole('checkbox', { name: 'Select all services and stacks' })).toBePartiallyChecked()
 
       const queueRowAfter = queueRow()
       if (!queueRowAfter) throw new Error('Expected the invoices-queue row')
@@ -997,12 +1198,189 @@ describe('ServiceList', () => {
       expect(screen.getByText('invoices')).toBeInTheDocument()
     })
 
-    it('keeps the stack rows out of the bulk selection', () => {
-      mockStacksData = [websiteStack()]
-      renderWithProviders(<ServiceList {...serviceListProps} />)
-
-      // The header's select-all, then api and invoices-queue
+    it('selects all stacks in a stack-only environment without selecting or collapsing children', async () => {
+      mockServicesData = [bucket, cdn, invoicesQueue]
+      mockStacksData = [websiteStack(), invoicesStack]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      const all = screen.getByRole('checkbox', { name: 'Select all stacks' })
+      await userEvent.click(screen.getByRole('button', { name: 'Expand invoices' }))
+      await userEvent.click(all)
+      expect(screen.getByText('2 selected')).toBeVisible()
+      expect(screen.getByText('invoices-queue')).toBeVisible()
       expect(screen.getAllByRole('checkbox')).toHaveLength(3)
+      expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(3)
+      expect(screen.getByRole('button', { name: 'Expand Qovery Website' })).toBeVisible()
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Select invoices' }))
+      expect(all).toBePartiallyChecked()
+      expect(screen.getByText('invoices-queue')).toBeVisible()
+      await userEvent.click(all)
+      expect(all).toBeChecked()
+      await userEvent.click(all)
+      expect(screen.getAllByRole('checkbox', { checked: false })).toHaveLength(3)
+    })
+
+    it('keeps selection separate from expansion, keyboard navigation and sorting', async () => {
+      mockStacksData = [websiteStack()]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      const website = screen.getByRole('checkbox', { name: 'Select Qovery Website' })
+      await userEvent.click(website)
+      expect(screen.getByRole('checkbox', { name: 'Select all services and stacks' })).toBePartiallyChecked()
+      const expand = screen.getByRole('button', { name: 'Expand Qovery Website' })
+      expect(expand.closest('td')).toContainElement(screen.getByText('Qovery Website'))
+      expand.focus()
+      await userEvent.keyboard('{Enter}')
+      expect(expand).toHaveFocus()
+      await userEvent.click(screen.getByRole('button', { name: 'Service' }))
+      expect(screen.getByRole('button', { name: 'Collapse Qovery Website' })).toBeVisible()
+      expect(website).toBeChecked()
+      const apiCheckbox = screen.getByRole('checkbox', { name: 'Select api' })
+      apiCheckbox.focus()
+      await userEvent.keyboard('{Enter} ')
+      expect(mockNavigate).not.toHaveBeenCalled()
+      expect(apiCheckbox).toBeChecked()
+      expect(screen.getByText('2 selected')).toBeVisible()
+    })
+
+    it('explains why a busy stack cannot be deployed from the selection bar', async () => {
+      mockStacksData = [
+        websiteStack({ latest_deployment: stackDeployment({ status: 'DEPLOYING', phase: 'DELETING' }) }),
+      ]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Select Qovery Website' }))
+      expect(screen.getByRole('button', { name: 'Deploy selected' })).toBeDisabled()
+      const trigger = screen.getByRole('group', { name: 'Deploy selected' })
+      await userEvent.hover(trigger)
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Wait for the current stack operation to finish')
+    })
+
+    it('deploys each selected stack once and never submits its members or an empty service batch', async () => {
+      mockServicesData = [bucket, cdn, invoicesQueue]
+      mockStacksData = [websiteStack(), invoicesStack]
+      mockDeployStack.mockResolvedValue({
+        deployment_id: 'started',
+        execution_id: `${serviceListProps.environment.id}-42`,
+      })
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Select all stacks' }))
+      expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Deploy selected' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      expect(dialog.getByText(/deploy 2 stacks/)).toBeVisible()
+      await userEvent.click(dialog.getByRole('button', { name: 'Deploy' }))
+      await waitFor(() => expect(mockDeployStack).toHaveBeenCalledTimes(2))
+      expect(mockDeployStack).toHaveBeenCalledWith({ blueprintId: 'invoices-id' })
+      expect(mockDeployStack).toHaveBeenCalledWith({ blueprintId: 'website-id' })
+      expect(mockDeployAllServices).not.toHaveBeenCalled()
+      expect(screen.getByRole('checkbox', { name: 'Select all stacks' })).not.toBeChecked()
+    })
+
+    it('keeps only the unsubmitted selection after a partial failure', async () => {
+      mockServicesData = [bucket, cdn, invoicesQueue]
+      mockStacksData = [websiteStack(), invoicesStack]
+      mockDeployStack
+        .mockResolvedValueOnce({ deployment_id: 'started', execution_id: `${serviceListProps.environment.id}-42` })
+        .mockRejectedValueOnce(new Error('Deployment conflict'))
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Select all stacks' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Deploy selected' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      await userEvent.click(dialog.getByRole('button', { name: 'Deploy' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(screen.getByRole('checkbox', { name: 'Select invoices' })).not.toBeChecked()
+      expect(screen.getByRole('checkbox', { name: 'Select Qovery Website' })).toBeChecked()
+      expect(screen.getByRole('checkbox', { name: 'Select all stacks' })).toBePartiallyChecked()
+    })
+
+    it('separates mixed deploy requests and lists busy stacks as excluded', async () => {
+      mockServicesData = [{ ...api, deploymentStatus: { state: 'DEPLOYED' } }, bucket, cdn, invoicesQueue]
+      mockStacksData = [
+        websiteStack(),
+        { ...invoicesStack, latest_deployment: stackDeployment({ status: 'DEPLOYING', phase: 'DELETING' }) },
+      ]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Select all services and stacks' }))
+      expect(screen.getByText('3 selected')).toBeVisible()
+      await userEvent.click(screen.getByRole('button', { name: 'Deploy selected' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      expect(dialog.getByText(/deploy 1 service and 1 stack/)).toBeVisible()
+      expect(dialog.getByText('invoices')).toBeVisible()
+      await userEvent.click(dialog.getByRole('button', { name: 'Deploy' }))
+      await waitFor(() => expect(mockDeployAllServices).toHaveBeenCalledTimes(1))
+      expect(mockDeployStack.mock.calls).toEqual([[{ blueprintId: 'website-id' }]])
+      expect(mockDeployAllServices.mock.calls[0][0].payload).toEqual({
+        applications: [],
+        containers: [{ id: api.id }],
+        databases: [],
+        jobs: [],
+        helms: [],
+        terraforms: [],
+      })
+    })
+
+    it("gives a stack row the stack's own actions and keeps them from toggling the row", async () => {
+      mockStacksData = [websiteStack()]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      const stackRow = screen.getAllByRole('row').find((row) => within(row).queryByText('Qovery Website'))
+      if (!stackRow) throw new Error('Expected the stack row')
+
+      expect(within(stackRow).getByLabelText('Logs')).toBeInTheDocument()
+      expect(within(stackRow).queryByText(/^Actions for/)).not.toBeInTheDocument()
+      await userEvent.click(within(stackRow).getByRole('button', { name: 'Manage deployment' }))
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Redeploy' }))
+
+      expect(mockDeployStack).toHaveBeenCalledWith({ blueprintId: 'website-id' })
+      expect(screen.getByRole('button', { name: 'Expand Qovery Website' })).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.getByText(`Actions for ${api.id}`)).toBeInTheDocument()
+    })
+
+    it('gives the parts of a stack only their logs, IDs and settings', async () => {
+      mockStacksData = [invoicesStack]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      await userEvent.click(screen.getByRole('button', { name: 'Expand invoices' }))
+      const rows = screen.getAllByRole('row')
+      const queueRow = rows.find((row) => within(row).queryByText('invoices-queue'))
+      const workerRow = rows.find((row) => within(row).queryByText('worker'))
+      if (!queueRow || !workerRow) throw new Error('Expected the part rows')
+
+      const { organization, project, id: environmentId } = serviceListProps.environment
+      expect(within(queueRow).getByLabelText('Logs')).toHaveAttribute(
+        'href',
+        `/organization/${organization.id}/project/${project.id}/environment/${environmentId}/service/${invoicesQueue.id}/service-logs`
+      )
+      expect(within(queueRow).queryByRole('button', { name: /manage deployment/i })).not.toBeInTheDocument()
+      expect(within(queueRow).queryByText(/^Actions for/)).not.toBeInTheDocument()
+      await userEvent.click(within(queueRow).getByRole('button', { name: 'Other actions' }))
+      expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Service metadata', 'Settings'])
+      expect(mockNavigate).not.toHaveBeenCalled()
+
+      expect(within(workerRow).queryByRole('button')).not.toBeInTheDocument()
+    })
+
+    it('takes deploy and delete away from blueprint services while the stacks are unknown', () => {
+      mockStacksFailed = true
+      mockServicesData = [api, { ...bucket, blueprint_id: 'bucket-blueprint' }, invoicesQueue]
+      renderWithProviders(<ServiceList {...serviceListProps} />)
+      const bucketRow = screen.getAllByRole('row').find((row) => within(row).queryByText('qovery-website-bucket'))
+      if (!bucketRow) throw new Error('Expected the bucket row')
+
+      expect(screen.getByText(/Deploy and delete are off for some services/)).toBeInTheDocument()
+      expect(within(bucketRow).getByLabelText('Logs')).toBeInTheDocument()
+      expect(within(bucketRow).queryByText(/^Actions for/)).not.toBeInTheDocument()
+      expect(within(bucketRow).getByRole('checkbox')).toBeDisabled()
+      expect(screen.getByText(`Actions for ${invoicesQueue.id}`)).toBeInTheDocument()
+      expect(screen.getByText(`Actions for ${api.id}`)).toBeInTheDocument()
+    })
+
+    it('keeps every action of blueprint services once the stacks are known', () => {
+      mockServicesData = [api, { ...bucket, blueprint_id: 'bucket-blueprint' }, invoicesQueue]
+      renderWithProviders(<ServiceList {...serviceListProps} />)
+      const bucketRow = screen.getAllByRole('row').find((row) => within(row).queryByText('qovery-website-bucket'))
+      if (!bucketRow) throw new Error('Expected the bucket row')
+
+      expect(screen.queryByText(/Deploy and delete are off for some services/)).not.toBeInTheDocument()
+      expect(within(bucketRow).getByText('Actions for bucket-id')).toBeInTheDocument()
+      expect(within(bucketRow).getByRole('checkbox')).toBeEnabled()
     })
 
     it('shows the list as today while the flag is off', () => {

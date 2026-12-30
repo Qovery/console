@@ -5,6 +5,7 @@ import {
   isBlueprintService,
   isTerraform,
 } from '@qovery/domains/services/data-access'
+import { type IconURI } from '../service-icon/service-icon'
 
 const BLUEPRINT_NAME_PARTS: Record<string, string> = {
   aws: 'AWS',
@@ -21,6 +22,13 @@ const CLUSTER_AGNOSTIC_BLUEPRINT_PROVIDERS = new Set(['EXTERNAL', 'HELM'])
 // The static site needs a Git Build as a stage source, which the generic blueprint form cannot supply.
 export function isStaticFrontendBlueprint(provider: string, serviceFamily?: string): boolean {
   return provider.toUpperCase() === 'AWS' && serviceFamily === 'static-frontend'
+}
+
+// q-core copies the stack icon to its services. Use their catalog tags to identify the hosting resources.
+export function getFrontendHostingIcon(tag?: string | null): IconURI | undefined {
+  if (tag?.startsWith('AWS/s3/')) return 'app://qovery-console/s3'
+  if (tag?.startsWith('AWS/cloudfront/')) return 'app://qovery-console/cloudfront'
+  return undefined
 }
 
 export const OTHER_BLUEPRINT_CATEGORY = 'Other'

@@ -3,6 +3,7 @@ import posthog from 'posthog-js'
 import { type BlueprintUpdateResponse } from 'qovery-typescript-axios'
 import { type AnyService } from '@qovery/domains/services/data-access'
 import { Badge, Icon, useModal } from '@qovery/shared/ui'
+import { BlueprintUpToDateBadge } from './blueprint-up-to-date-badge'
 import { BlueprintUpdateNoInputConfirmationModal } from './blueprint-update-no-input-confirmation-modal'
 import { getBlueprintUpdateTitle, hasBlueprintUpdateReviewSections } from './blueprint-update-utils'
 
@@ -32,14 +33,7 @@ export function BlueprintUpdateBadge({
     })
   }
 
-  if (blueprintUpdate.is_up_to_date) {
-    return (
-      <Badge variant="surface" color="neutral" className="cursor-default gap-1 whitespace-nowrap font-medium">
-        <Icon className="h-3 w-3" iconName="circle-check" iconStyle="regular" />
-        Blueprint is up to date
-      </Badge>
-    )
-  }
+  if (blueprintUpdate.is_up_to_date) return <BlueprintUpToDateBadge />
 
   return (
     <button

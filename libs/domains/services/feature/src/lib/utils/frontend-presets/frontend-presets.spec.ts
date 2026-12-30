@@ -1,4 +1,19 @@
-import { detectFramework, detectNginxOutput, publicManifestUrl } from './frontend-presets'
+import { detectFramework, detectFrontend, detectNginxOutput, publicManifestUrl } from './frontend-presets'
+
+it('distinguishes the React logo from the build preset and keeps more specific frameworks', () => {
+  expect(detectFrontend({ dependencies: { react: '19' }, devDependencies: { vite: '8' } })).toEqual({
+    framework: 'vite',
+    iconUri: 'app://qovery-console/react',
+  })
+  expect(detectFrontend({ dependencies: { react: '19', next: '16' } })).toEqual({
+    framework: 'nextjs',
+    iconUri: 'app://qovery-console/nextjs',
+  })
+  expect(detectFrontend({ dependencies: { react: '19' } })).toEqual({
+    framework: null,
+    iconUri: 'app://qovery-console/react',
+  })
+})
 
 it('prefers framework-specific static output over the bundler', () => {
   expect(detectFramework({ dependencies: { astro: '5' }, devDependencies: { vite: '6' } })).toBe('astro')
