@@ -1,6 +1,10 @@
 import { act } from '@testing-library/react'
-import { type AlertReceiverResponse, type EmailAlertReceiverResponse } from 'qovery-typescript-axios'
-import { renderWithProviders, screen } from '@qovery/shared/util-tests'
+import {
+  type AlertReceiverResponse,
+  type EmailAlertReceiverResponse,
+  type WebhookAlertReceiverResponse,
+} from 'qovery-typescript-axios'
+import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import * as useCreateAlertReceiver from '../../hooks/use-create-alert-receiver/use-create-alert-receiver'
 import * as useEditAlertReceiver from '../../hooks/use-edit-alert-receiver/use-edit-alert-receiver'
 import * as useValidateAlertReceiver from '../../hooks/use-validate-alert-receiver/use-validate-alert-receiver'
@@ -96,28 +100,6 @@ describe('NotificationChannelModal', () => {
     )
 
     expect(screen.queryByText('Channel type')).not.toBeInTheDocument()
-  })
-
-  it('should not expose webhook as a channel type option label', async () => {
-    await renderNotificationChannelModal(<NotificationChannelModal onClose={mockOnClose} organizationId="org-123" />)
-
-    expect(await screen.findByText('Slack')).toBeInTheDocument()
-    expect(screen.queryByText(/^Webhook$/)).not.toBeInTheDocument()
-  })
-
-  it('should refuse to edit a webhook receiver', async () => {
-    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
-    const webhookReceiver = { ...defaultAlertReceiver, type: 'WEBHOOK' } as AlertReceiverResponse
-
-    try {
-      await expect(
-        renderNotificationChannelModal(
-          <NotificationChannelModal onClose={mockOnClose} organizationId="org-123" alertReceiver={webhookReceiver} />
-        )
-      ).rejects.toThrow('Webhook channels cannot be edited here')
-    } finally {
-      consoleErrorSpy.mockRestore()
-    }
   })
 
   it('should update display name default when switching from Slack to Email', async () => {
@@ -380,6 +362,11 @@ describe('NotificationChannelModal', () => {
           require_tls: true,
         } as AlertReceiverResponse,
       },
+      {
+        type: 'WEBHOOK' as const,
+        fields: { 'Webhook URL': secretUrl },
+        receiver: { ...defaultAlertReceiver, type: 'WEBHOOK' } as AlertReceiverResponse,
+      },
     ]
     let consoleSpies: jest.SpyInstance[]
 
@@ -434,4 +421,260 @@ describe('NotificationChannelModal', () => {
     })
   })
 
+  describe('WEBHOOK receiver type', () => {
+    const webhookAlertReceiver: WebhookAlertReceiverResponse = {
+      id: 'webhook-receiver-123',
+      created_at: '2026-01-01T00:00:00Z',
+      name: 'Incident webhook',
+      description: 'Existing description',
+      type: 'WEBHOOK',
+      send_resolved: false,
+    }
+
+    const renderCreate = async () => {
+      const mockCreateAlertReceiver = jest.fn().mockResolvedValue(undefined)
+      mockUseCreateAlertReceiver.mockReturnValue({ mutateAsync: mockCreateAlertReceiver, isLoading: false })
+      const result = await renderNotificationChannelModal(
+        <NotificationChannelModal onClose={mockOnClose} organizationId="org-123" type="WEBHOOK" />
+      )
+      return { ...result, mockCreateAlertReceiver }
+    }
+
+    const renderEdit = async (overrides: Partial<WebhookAlertReceiverResponse> = {}) => {
+      const mockEditAlertReceiver = jest.fn().mockResolvedValue(undefined)
+      mockUseEditAlertReceiver.mockReturnValue({ mutateAsync: mockEditAlertReceiver, isLoading: false })
+      const result = await renderNotificationChannelModal(
+        <NotificationChannelModal
+          onClose={mockOnClose}
+          organizationId="org-123"
+          alertReceiver={{ ...webhookAlertReceiver, ...overrides, type: 'WEBHOOK' }}
+        />
+      )
+      return { ...result, mockEditAlertReceiver }
+    }
+
+    it('should create a webhook channel with a trimmed URL', async () => {
+      const { userEvent, mockCreateAlertReceiver } = await renderCreate()
+
+      expect(screen.getByText('New webhook')).toBeInTheDocument()
+      expect(screen.getByText('HTTPS only. Qovery never shows it again.')).toBeInTheDocument()
+      expect(screen.getByRole('switch', { name: 'Notify when resolved' })).toBeChecked()
+
+      await userEvent.type(screen.getByLabelText('Webhook URL'), '  https://hooks.example.com/alerts ')
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm creation' }))
+
+      expect(mockCreateAlertReceiver).toHaveBeenCalledWith({
+        payload: {
+          type: 'WEBHOOK',
+          name: 'Webhook notifications',
+          description: 'Webhook notifications for Qovery alerts',
+          organization_id: 'org-123',
+          send_resolved: true,
+          webhook_url: 'https://hooks.example.com/alerts',
+        },
+      })
+      expect(mockOnClose).toHaveBeenCalledTimes(1)
+    })
+
+    it('should create a webhook channel that does not notify when resolved', async () => {
+      const { userEvent, mockCreateAlertReceiver } = await renderCreate()
+
+      await userEvent.type(screen.getByLabelText('Webhook URL'), 'https://hooks.example.com/alerts')
+      await userEvent.click(screen.getByRole('switch', { name: 'Notify when resolved' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm creation' }))
+
+      expect(mockCreateAlertReceiver).toHaveBeenCalledWith({
+        payload: expect.objectContaining({ send_resolved: false }),
+      })
+    })
+
+    it('should require a URL on create', async () => {
+      const { userEvent } = await renderCreate()
+      const urlInput = screen.getByLabelText('Webhook URL')
+
+      await userEvent.type(urlInput, 'h')
+      await userEvent.clear(urlInput)
+
+      expect(await screen.findByText('Please enter a webhook URL.')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Confirm creation' })).toBeDisabled()
+    })
+
+    it.each([
+      ['create', renderCreate, 'Confirm creation'],
+      ['edit', renderEdit, 'Save'],
+    ])('should refuse a URL that is not https on %s', async (_, renderModal, submitLabel) => {
+      const { userEvent } = await renderModal()
+
+      await userEvent.type(screen.getByLabelText('Webhook URL'), 'http://hooks.example.com/alerts')
+
+      expect(await screen.findByText('Please enter an https:// URL.')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: submitLabel })).toBeDisabled()
+    })
+
+    it.each([
+      ['create', renderCreate, 'Confirm creation'],
+      ['edit', renderEdit, 'Save'],
+    ])('should refuse a URL over 2048 characters on %s', async (_, renderModal, submitLabel) => {
+      const { userEvent } = await renderModal()
+
+      await userEvent.click(screen.getByLabelText('Webhook URL'))
+      await userEvent.paste('HTTPS://hooks.example.com/'.padEnd(2048, 'a'))
+      await waitFor(() => expect(screen.getByRole('button', { name: submitLabel })).toBeEnabled())
+
+      await userEvent.paste('a')
+      expect(await screen.findByText('The URL must be 2048 characters or fewer.')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: submitLabel })).toBeDisabled()
+    })
+
+    it('should start the edit form with an empty URL and the saved settings', async () => {
+      await renderEdit()
+
+      expect(screen.getByText('Edit webhook')).toBeInTheDocument()
+      expect(screen.getByLabelText('Display name')).toHaveValue('Incident webhook')
+      expect(screen.getByLabelText('Webhook URL')).toHaveValue('')
+      expect(screen.getByLabelText('Webhook URL')).not.toHaveAttribute('placeholder')
+      expect(screen.getByRole('switch', { name: 'Notify when resolved' })).not.toBeChecked()
+      expect(
+        screen.getByText("Leave empty to keep the saved URL. A new URL applies from each cluster's next deployment.")
+      ).toBeInTheDocument()
+    })
+
+    it.each([
+      ['empty', undefined],
+      ['blank', '   '],
+    ])('should keep the saved URL when the field is %s', async (_, url) => {
+      const { userEvent, mockEditAlertReceiver } = await renderEdit()
+
+      await userEvent.type(screen.getByLabelText('Display name'), ' 2')
+      await userEvent.click(screen.getByRole('switch', { name: 'Notify when resolved' }))
+      if (url) {
+        await userEvent.type(screen.getByLabelText('Webhook URL'), url)
+      }
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+      const { alertReceiverId, payload } = mockEditAlertReceiver.mock.calls[0][0]
+      expect(alertReceiverId).toBe('webhook-receiver-123')
+      expect(payload).not.toHaveProperty('webhook_url')
+      expect(payload).toStrictEqual({
+        type: 'WEBHOOK',
+        name: 'Incident webhook 2',
+        description: 'Existing description',
+        send_resolved: true,
+      })
+    })
+
+    it('should send a new URL and keep owner and severity on edit', async () => {
+      const { userEvent, mockEditAlertReceiver } = await renderEdit({ owner: 'platform', severity: 'critical' })
+
+      await userEvent.type(screen.getByLabelText('Webhook URL'), ' https://hooks.example.com/new ')
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+      expect(mockEditAlertReceiver).toHaveBeenCalledWith({
+        alertReceiverId: 'webhook-receiver-123',
+        payload: {
+          type: 'WEBHOOK',
+          name: 'Incident webhook',
+          description: 'Existing description',
+          send_resolved: false,
+          owner: 'platform',
+          severity: 'critical',
+          webhook_url: 'https://hooks.example.com/new',
+        },
+      })
+    })
+
+    it.each([
+      ['create', renderCreate],
+      ['edit', renderEdit],
+    ])('should link the docs and offer no test notification on %s', async (_, renderModal) => {
+      await renderModal()
+
+      expect(screen.getByText(/the first alert after that deployment shows it works/)).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /How to configure it/ })).toHaveAttribute(
+        'href',
+        'https://www.qovery.com/docs/configuration/integrations/webhook'
+      )
+      expect(screen.queryByText('Send test notification')).not.toBeInTheDocument()
+    })
+
+    it('should keep the URL field out of session replay and autocomplete', async () => {
+      await renderCreate()
+
+      const urlInput = screen.getByLabelText('Webhook URL')
+      expect(urlInput.closest('.ph-no-capture')).toBeInTheDocument()
+      expect(urlInput).toHaveAttribute('autocomplete', 'off')
+    })
+
+    it('should empty the URL when switching from Slack to Webhook', async () => {
+      const mockCreateAlertReceiver = jest.fn()
+      mockUseCreateAlertReceiver.mockReturnValue({ mutateAsync: mockCreateAlertReceiver, isLoading: false })
+      const { userEvent } = await renderNotificationChannelModal(
+        <NotificationChannelModal onClose={mockOnClose} organizationId="org-123" />
+      )
+
+      await userEvent.type(screen.getByLabelText('Webhook URL'), 'https://hooks.example.com/slack')
+      await userEvent.click(screen.getByLabelText('Channel type'))
+      await userEvent.click(await screen.findByText('Webhook'))
+
+      expect(screen.getByLabelText('Display name')).toHaveValue('Webhook notifications')
+      expect(screen.getByLabelText('Webhook URL')).toHaveValue('')
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm creation' })).toBeDisabled())
+
+      await userEvent.type(screen.getByLabelText('Webhook URL'), 'h{Backspace}')
+      expect(await screen.findByText('Please enter a webhook URL.')).toBeInTheDocument()
+      expect(mockCreateAlertReceiver).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['an http URL', 'http://hooks.example.com/slack-path'],
+      ['a URL over 2048 characters', 'https://hooks.example.com/'.padEnd(2049, 'a')],
+    ])('should still accept %s for Slack after switching back from Webhook', async (_, url) => {
+      const mockCreateAlertReceiver = jest.fn().mockResolvedValue(undefined)
+      mockUseCreateAlertReceiver.mockReturnValue({ mutateAsync: mockCreateAlertReceiver, isLoading: false })
+      const { userEvent } = await renderNotificationChannelModal(
+        <NotificationChannelModal onClose={mockOnClose} organizationId="org-123" />
+      )
+
+      await userEvent.click(screen.getByLabelText('Channel type'))
+      await userEvent.click(await screen.findByText('Webhook'))
+      await userEvent.click(screen.getByLabelText('Channel type'))
+      await userEvent.click(await screen.findByText('Slack'))
+      await userEvent.click(screen.getByLabelText('Webhook URL'))
+      await userEvent.paste(url)
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm creation' }))
+
+      expect(mockCreateAlertReceiver).toHaveBeenCalledWith({
+        payload: expect.objectContaining({ type: 'SLACK', webhook_url: url }),
+      })
+    })
+
+    it('should not carry the webhook URL, its error or the toggle over to Slack', async () => {
+      const mockCreateAlertReceiver = jest.fn().mockResolvedValue(undefined)
+      mockUseCreateAlertReceiver.mockReturnValue({ mutateAsync: mockCreateAlertReceiver, isLoading: false })
+      const { userEvent } = await renderNotificationChannelModal(
+        <NotificationChannelModal onClose={mockOnClose} organizationId="org-123" />
+      )
+
+      await userEvent.click(screen.getByLabelText('Channel type'))
+      await userEvent.click(await screen.findByText('Webhook'))
+      await userEvent.type(screen.getByLabelText('Webhook URL'), 'http://hooks.example.com/alerts')
+      await userEvent.click(screen.getByRole('switch', { name: 'Notify when resolved' }))
+      await userEvent.click(screen.getByLabelText('Channel type'))
+      await userEvent.click(await screen.findByText('Slack'))
+
+      expect(screen.getByLabelText('Webhook URL')).toHaveValue('')
+      expect(screen.queryByText('Please enter an https:// URL.')).not.toBeInTheDocument()
+
+      await userEvent.type(screen.getByLabelText('Webhook URL'), 'https://hooks.example.com/slack')
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm creation' }))
+
+      expect(mockCreateAlertReceiver).toHaveBeenCalledWith({
+        payload: expect.objectContaining({
+          type: 'SLACK',
+          send_resolved: true,
+          webhook_url: 'https://hooks.example.com/slack',
+        }),
+      })
+    })
+  })
 })

@@ -6,7 +6,12 @@ import { type AlertConfiguration } from '../alerting-creation-flow.types'
 import { MetricConfigurationStep } from './metric-configuration-step'
 
 jest.mock('../../../hooks/use-alert-receivers/use-alert-receivers', () => ({
-  useAlertReceivers: () => ({ data: [{ id: 'receiver-1', name: 'Slack', type: 'SLACK' }] }),
+  useAlertReceivers: () => ({
+    data: [
+      { id: 'receiver-1', name: 'Slack', type: 'SLACK' },
+      { id: 'receiver-2', name: 'Incident webhook', type: 'WEBHOOK' },
+    ],
+  }),
 }))
 
 const createAlert = (overrides: Partial<AlertConfiguration> = {}): AlertConfiguration => ({
@@ -173,6 +178,23 @@ describe('MetricConfigurationStep', () => {
       const thresholdInput = screen.getByDisplayValue('50')
       expect(thresholdInput).toBeInTheDocument()
     })
+  })
+
+  it('should offer webhook channels in the notification channels picker', async () => {
+    const { userEvent, mockSetAlerts } = await renderWithContext([createAlert()], ['cpu'], { isEdit: true })
+
+    await userEvent.click(screen.getByLabelText('Notification channels'))
+    const webhookOption = await screen.findByText('Incident webhook')
+    expect(webhookOption.querySelector('.fa-webhook')).toBeInTheDocument()
+
+    await userEvent.click(webhookOption)
+    await userEvent.click(screen.getByRole('button', { name: /save/i }))
+
+    await waitFor(() =>
+      expect(mockSetAlerts).toHaveBeenCalledWith([
+        expect.objectContaining({ alert_receiver_ids: ['receiver-1', 'receiver-2'] }),
+      ])
+    )
   })
 
   describe('RDS metrics', () => {
