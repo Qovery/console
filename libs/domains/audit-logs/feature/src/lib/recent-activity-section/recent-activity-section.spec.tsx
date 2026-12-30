@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query'
 import { type AxiosResponse } from 'axios'
 import {
   OrganizationEventApi,
@@ -11,7 +11,7 @@ import {
 import { type PropsWithChildren } from 'react'
 import { type FetchEventsOptions, useFetchEvents } from '@qovery/domains/audit-logs/data-access'
 import { toastError } from '@qovery/shared/ui'
-import { renderHook, renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
+import { act, renderHook, renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
 import { RecentActivitySection, type RecentActivitySectionProps } from './recent-activity-section'
 
 const ORGANIZATION_ID = '00000000-0000-4000-8000-000000000001'
@@ -195,13 +195,35 @@ describe('RecentActivitySection', () => {
         },
       },
     ],
-  ])('links %s to its Audit Logs tab', async (_, scope, expected) => {
-    mockEvents([deployEvent])
+  ])('links %s and each of its rows to its Audit Logs tab', async (_, scope, expected) => {
+    mockEvents([deployEvent, updateEvent])
 
     renderWithProviders(<RecentActivitySection scope={scope} />)
 
     await screen.findByText('Trigger Deploy')
     expect(linkTo(/See all audit logs/)).toEqual(expected)
+    expect(linkTo(/Trigger Deploy/)).toEqual(expected)
+    expect(linkTo(/Update: Variable/)).toEqual(expected)
+  })
+
+  it('reaches a row by keyboard', async () => {
+    mockEvents([deployEvent])
+
+    const { userEvent } = renderWithProviders(<RecentActivitySection scope={PROJECT_SCOPE} />)
+
+    await screen.findByText('Trigger Deploy')
+    await userEvent.tab()
+    await userEvent.tab()
+
+    expect(screen.getByRole('link', { name: /Trigger Deploy/ })).toHaveFocus()
+  })
+
+  it('shows a placeholder row per expected event while loading', () => {
+    jest.spyOn(OrganizationEventApi.prototype, 'getOrganizationEvents').mockReturnValue(new Promise(() => undefined))
+
+    renderWithProviders(<RecentActivitySection scope={PROJECT_SCOPE} />)
+
+    expect(screen.getAllByRole('listitem')).toHaveLength(5)
   })
 
   it.each<[string, RecentActivitySectionProps['scope']]>([
@@ -232,10 +254,15 @@ describe('RecentActivitySection', () => {
   })
 
   it('shows an error without a toast when the events fail to load, and retries', async () => {
+    let resolveRetry: (response: AxiosResponse<OrganizationEventResponseList>) => void = () => undefined
     const getEvents = jest
       .spyOn(OrganizationEventApi.prototype, 'getOrganizationEvents')
       .mockRejectedValueOnce(new Error('Request failed'))
-      .mockResolvedValue({ data: { events: [deployEvent] } } as AxiosResponse<OrganizationEventResponseList>)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveRetry = resolve
+        })
+      )
 
     const { userEvent } = renderWithProviders(<RecentActivitySection scope={ENVIRONMENT_SCOPE} />)
 
@@ -245,8 +272,34 @@ describe('RecentActivitySection', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
 
+    expect(screen.queryByText("Couldn't load recent activity")).not.toBeInTheDocument()
+    expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(5)
+    expect(screen.getByRole('list')).toHaveAttribute('aria-busy', 'true')
+    act(() => resolveRetry({ data: { events: [deployEvent] } } as AxiosResponse<OrganizationEventResponseList>))
     expect(await screen.findByText('Trigger Deploy')).toBeInTheDocument()
     expect(getEvents).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the loaded events when a refresh fails', async () => {
+    const getEvents = jest
+      .spyOn(OrganizationEventApi.prototype, 'getOrganizationEvents')
+      .mockResolvedValueOnce({ data: { events: [deployEvent] } } as AxiosResponse<OrganizationEventResponseList>)
+      .mockRejectedValue(new Error('Request failed'))
+
+    renderWithProviders(<RecentActivitySection scope={ENVIRONMENT_SCOPE} />)
+    await screen.findByText('Trigger Deploy')
+
+    act(() => {
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+    })
+
+    await waitFor(() => expect(getEvents).toHaveBeenCalledTimes(2))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(screen.getByText('Trigger Deploy')).toBeInTheDocument()
+    expect(screen.queryByText("Couldn't load recent activity")).not.toBeInTheDocument()
+    expect(toastError).not.toHaveBeenCalled()
+    focusManager.setFocused(undefined)
   })
 })
 
