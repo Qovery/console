@@ -560,6 +560,25 @@ describe('calculateUntrackedNodesMetrics', () => {
     expect(result.nodesCount).toEqual(1)
   })
 
+  it('should count a ready node being removed apart, neither ready nor not ready', () => {
+    const [readyNode] = mockUntrackedNodes
+    const removedNode = {
+      ...readyNode,
+      name: 'untracked-node-removed',
+      taints: [{ key: 'karpenter.sh/disrupted', value: '', effect: 'NoSchedule' }],
+    }
+    const nodes = [readyNode, removedNode]
+
+    const result = calculateUntrackedNodesMetrics(nodes, {}, readinessOf(nodes))
+
+    expect(result).toMatchObject({
+      nodesCount: 2,
+      nodesReadyCount: 1,
+      nodesNotReadyCount: 0,
+      nodesBeingRemovedCount: 1,
+    })
+  })
+
   it('should always return null for total limits', () => {
     const result = calculateUntrackedNodesMetrics(mockUntrackedNodes, {}, readinessOf(mockUntrackedNodes))
 

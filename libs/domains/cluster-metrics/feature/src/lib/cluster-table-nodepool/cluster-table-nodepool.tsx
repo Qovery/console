@@ -49,7 +49,7 @@ function NodesNotReadyCount({ nodesNotReadyCount }: Pick<NodesReadinessProps, 'n
 }
 
 function NodesReadinessBar({ nodesReadyCount, nodesNotReadyCount, nodesBeingRemovedCount }: NodesReadinessProps) {
-  // Ready nodes being removed are left out of the bar, as the node card leaves them out of its total
+  // Ready nodes being removed are left out of the bar; a node being removed that isn't ready stays in it as not ready
   const nodesTotal = nodesReadyCount + nodesNotReadyCount
 
   return (
