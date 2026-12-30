@@ -55,6 +55,10 @@ export function categoryHash(categoryId: string): string {
   return categoryId.replace(/_/g, '-')
 }
 
+function topicKey(categoryId: string | undefined, topicId: string | undefined): string {
+  return `${categoryId ?? ''}/${topicId ?? ''}`
+}
+
 function pushTo(rowsById: Map<string, PlacedRow[]>, id: string, placed: PlacedRow) {
   rowsById.set(id, [...(rowsById.get(id) ?? []), placed])
 }
@@ -151,7 +155,7 @@ export function buildAdvancedSettingsPage({
 
     const placed = { row, position: definition?.position }
     if (!category) otherRows.push(placed)
-    else if (topic?.id) pushTo(rowsByTopic, topic.id, placed)
+    else if (topic?.id) pushTo(rowsByTopic, topicKey(category.id, topic.id), placed)
     else pushTo(untitledRowsByCategory, category.id ?? '', placed)
   }
 
@@ -162,7 +166,7 @@ export function buildAdvancedSettingsPage({
         ...(category.topics ?? []).map((topic) =>
           toTopic(
             { id: topic.id, title: topic.title, description: topic.description || undefined },
-            rowsByTopic.get(topic.id ?? '') ?? []
+            rowsByTopic.get(topicKey(category.id, topic.id)) ?? []
           )
         ),
         toTopic({}, untitledRowsByCategory.get(category.id ?? '') ?? []),

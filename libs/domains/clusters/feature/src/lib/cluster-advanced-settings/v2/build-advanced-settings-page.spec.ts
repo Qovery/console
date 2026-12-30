@@ -143,6 +143,32 @@ describe('buildAdvancedSettingsPage', () => {
     ])
   })
 
+  it('keeps the rows of two categories that share a topic id in their own category', () => {
+    const page = buildAdvancedSettingsPage({
+      definitions: {
+        categories: [
+          { id: 'traffic', title: 'Traffic', topics: [{ id: 'general', title: 'General' }] },
+          { id: 'observability', title: 'Observability', topics: [{ id: 'general', title: 'General' }] },
+        ],
+        settings: [
+          definition('envoy.timeout', { category: 'traffic', topic: 'general', position: 1 }),
+          definition('envoy.retries', { category: 'traffic', topic: 'general', position: 2 }),
+          definition('loki.log_retention_in_week', { category: 'observability', topic: 'general' }),
+        ],
+      },
+      context: { settings: [] },
+      values: {} as ClusterAdvancedSettings,
+      cluster: EKS_CLUSTER,
+    })
+
+    expect(page.map(({ id, count }) => [id, count])).toEqual([
+      ['traffic', 2],
+      ['observability', 1],
+    ])
+    expect(rowKeys([page[0]])).toEqual(['envoy.timeout', 'envoy.retries'])
+    expect(rowKeys([page[1]])).toEqual(['loki.log_retention_in_week'])
+  })
+
   it('puts a definition of a known category and an unknown topic in an untitled last group', () => {
     const page = build({
       settings: [
@@ -187,6 +213,16 @@ describe('buildAdvancedSettingsPage', () => {
     })
 
     expect(row(page, 'loki.log_retention_in_week')?.valueText).toBe('Managed outside Qovery on this cluster')
+    expect(JSON.stringify(page)).not.toContain('12 weeks')
+  })
+
+  it('shows Not set, never the default, for a key with no value that cannot be edited and has no locked reason', () => {
+    const page = build({
+      settings: [definition('loki.log_retention_in_week', { default: 12, unit: 'weeks' })],
+      context: [{ key: 'loki.log_retention_in_week', editable: false, locked_reason: null }],
+    })
+
+    expect(row(page, 'loki.log_retention_in_week')?.valueText).toBe(NOT_SET)
     expect(JSON.stringify(page)).not.toContain('12 weeks')
   })
 
