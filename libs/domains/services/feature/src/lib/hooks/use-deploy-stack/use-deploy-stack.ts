@@ -8,7 +8,7 @@ export function useDeployStack({ environmentId }: { environmentId: string }) {
   return useMutation(mutations.deployBlueprint, {
     onSuccess() {
       queryClient.invalidateQueries({ queryKey: queries.services.list(environmentId).queryKey })
-      queryClient.invalidateQueries({ queryKey: queries.services.stacks(environmentId).queryKey })
+      return queryClient.invalidateQueries({ queryKey: queries.services.stacks(environmentId).queryKey })
     },
     meta: {
       notifyOnSuccess: {

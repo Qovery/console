@@ -201,6 +201,11 @@ export function ServiceList({ className, containerClassName, environment, ...pro
         header: ({ table }) => {
           const selectable = table.getFilteredRowModel().rows.filter((row) => row.getCanSelect())
           const selected = selectable.filter((row) => row.getIsSelected()).length
+          const stackCount = selectable.filter((row) => row.original.kind === 'stack').length
+          const selectAllLabel = match({ stacks: stackCount, services: selectable.length - stackCount })
+            .with({ stacks: 0 }, () => 'Select all services')
+            .with({ services: 0 }, () => 'Select all stacks')
+            .otherwise(() => 'Select all services and stacks')
 
           return (
             <div className="relative h-full w-full">
@@ -211,7 +216,7 @@ export function ServiceList({ className, containerClassName, environment, ...pro
                 }}
               >
                 <Checkbox
-                  aria-label="Select all services"
+                  aria-label={selectAllLabel}
                   disabled={selectable.length === 0}
                   checked={selected === 0 ? false : selected === selectable.length ? true : 'indeterminate'}
                   onClick={(e) => e.stopPropagation()}

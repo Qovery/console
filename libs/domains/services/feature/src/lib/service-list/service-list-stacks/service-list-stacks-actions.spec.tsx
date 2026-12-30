@@ -1,24 +1,16 @@
+import { QueryClient } from '@tanstack/react-query'
 import {
   type BlueprintStackListDeployment,
   type BlueprintStackListItem,
   type Environment,
 } from 'qovery-typescript-axios'
 import { type ReactNode } from 'react'
-import { renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { mutations } from '@qovery/domains/services/data-access'
+import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { StackActions, getStackDeleteWarning } from './service-list-stacks-actions'
 import { groupServicesByStack } from './service-list-stacks-utils'
 
-const mockDeployStack = jest.fn()
-const mockDeleteStack = jest.fn()
 const mockCopyToClipboard = jest.fn()
-
-jest.mock('../../hooks/use-deploy-stack/use-deploy-stack', () => ({
-  useDeployStack: () => ({ mutate: mockDeployStack }),
-}))
-
-jest.mock('../../hooks/use-delete-stack/use-delete-stack', () => ({
-  useDeleteStack: () => ({ mutateAsync: mockDeleteStack }),
-}))
 
 jest.mock('@qovery/shared/util-hooks', () => ({
   ...jest.requireActual('@qovery/shared/util-hooks'),
@@ -98,13 +90,22 @@ const renderStackActions = (stack: BlueprintStackListItem) =>
   renderWithProviders(<StackActions group={groupOf(stack)} environment={environment} />)
 
 describe('StackActions', () => {
+  beforeEach(() => {
+    jest.spyOn(mutations, 'deployBlueprint').mockResolvedValue({ deployment_id: 'next', execution_id: 'request-id' })
+    jest.spyOn(mutations, 'deleteBlueprint').mockResolvedValue(undefined)
+  })
+
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
   it('redeploys a running stack', async () => {
     const { userEvent } = renderStackActions(website())
 
     await userEvent.click(screen.getByRole('button', { name: 'Manage deployment' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'Redeploy' }))
 
-    expect(mockDeployStack).toHaveBeenCalledWith({ blueprintId: 'website-id' })
+    expect(mutations.deployBlueprint).toHaveBeenCalledWith({ blueprintId: 'website-id' })
   })
 
   it.each([
@@ -116,7 +117,37 @@ describe('StackActions', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Manage deployment' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'Deploy' }))
 
-    expect(mockDeployStack).toHaveBeenCalledWith({ blueprintId: 'website-id' })
+    expect(mutations.deployBlueprint).toHaveBeenCalledWith({ blueprintId: 'website-id' })
+  })
+
+  it.each(['Redeploy', 'Delete'])('locks both actions until the stack list refreshes after %s', async (action) => {
+    let finishRefresh!: () => void
+    const refresh = new Promise<void>((resolve) => {
+      finishRefresh = resolve
+    })
+    const invalidate = jest.spyOn(QueryClient.prototype, 'invalidateQueries').mockReturnValue(refresh)
+    const { userEvent } = renderStackActions(website())
+
+    await userEvent.click(
+      screen.getByRole('button', { name: action === 'Delete' ? 'Other actions' : 'Manage deployment' })
+    )
+    await userEvent.click(screen.getByRole('menuitem', { name: action }))
+    if (action === 'Delete') {
+      await userEvent.type(screen.getByPlaceholderText('Type "delete" to confirm'), 'delete')
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+      await userEvent.keyboard('{Escape}')
+    }
+
+    await waitFor(() => expect(invalidate).toHaveBeenCalled())
+    expect(screen.getByRole('link', { name: 'Logs' })).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Manage deployment' }))
+    expect(screen.getByRole('menuitem', { name: 'Redeploy' })).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(screen.getByRole('button', { name: 'Other actions' }))
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toHaveAttribute('aria-disabled', 'true')
+
+    finishRefresh()
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Delete' })).not.toHaveAttribute('aria-disabled'))
   })
 
   it.each(['CREATING_MEMBERS', 'DEPLOYING_STAGES', 'DELETING'] as const)(
@@ -132,7 +163,7 @@ describe('StackActions', () => {
       await userEvent.hover(screen.getByText('Deploy'))
       expect(await screen.findByRole('tooltip')).toHaveTextContent('Available once the current operation ends')
       await userEvent.click(deploy)
-      expect(mockDeployStack).not.toHaveBeenCalled()
+      expect(mutations.deployBlueprint).not.toHaveBeenCalled()
 
       await userEvent.keyboard('{Escape}')
       await userEvent.click(screen.getByRole('button', { name: 'Other actions' }))
@@ -243,12 +274,12 @@ describe('StackActions', () => {
     await userEvent.type(input, 'Qovery Website')
     await userEvent.click(confirm)
     expect(await screen.findByText('Please confirm by entering "delete".')).toBeInTheDocument()
-    expect(mockDeleteStack).not.toHaveBeenCalled()
+    expect(mutations.deleteBlueprint).not.toHaveBeenCalled()
 
     await userEvent.clear(input)
     await userEvent.type(input, 'delete')
     await userEvent.click(confirm)
-    expect(mockDeleteStack).toHaveBeenCalledWith({ blueprintId: 'website-id' })
+    expect(mutations.deleteBlueprint).toHaveBeenCalledWith({ blueprintId: 'website-id' })
   })
 })
 

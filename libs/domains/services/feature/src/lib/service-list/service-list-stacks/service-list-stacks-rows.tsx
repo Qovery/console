@@ -86,7 +86,7 @@ function StackMemberRow({ id, entry, isLast, isUpToDate, environment, className 
 
   return (
     <Table.Row id={id} className={className}>
-      <Table.Cell className="p-0" />
+      <Table.Cell className="h-full p-0" />
       <Table.Cell className={twMerge(cellClassName, 'p-0')}>
         <TreeConnector isLast={isLast} />
         <div className="flex min-w-0 items-center gap-2.5 text-sm">

@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { type BlueprintStackListItem, type Environment } from 'qovery-typescript-axios'
 import { useState } from 'react'
+import { match } from 'ts-pattern'
 import { isDatabase } from '@qovery/domains/services/data-access'
 import { Badge, Button, Callout, DropdownMenu, Icon, Tooltip, toast, useModal } from '@qovery/shared/ui'
 import {
@@ -147,6 +148,11 @@ export function ServiceListActionBar({
   )
   const deployableStacks = selectedStacks.filter((stack) => stack.latest_deployment?.status !== 'DEPLOYING')
   const deployableRows = [...deployableServices, ...deployableStacks]
+  const canDeploy = deployableRows.length > 0
+  const disabledDeployReason = match({ hasStacks, serviceCount: selectedRows.length })
+    .with({ hasStacks: false }, () => 'No deployable services')
+    .with({ serviceCount: 0 }, () => 'Wait for the current stack operation to finish')
+    .otherwise(() => 'No deployable services or stacks')
 
   const handleDeployAllServices = () => {
     openModal({
@@ -401,6 +407,12 @@ export function ServiceListActionBar({
     })
   }
 
+  const deployButton = (
+    <Button color="brand" size="md" className="items-center" onClick={handleDeployAllServices} disabled={!canDeploy}>
+      Deploy selected <Icon iconName="play" />
+    </Button>
+  )
+
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-4 z-overlay flex justify-center px-4">
       <div
@@ -428,17 +440,20 @@ export function ServiceListActionBar({
             Deselect
           </button>
           <div className="flex gap-3">
-            <Tooltip content="No deployable services" disabled={deployableRows.length !== 0}>
-              <Button
-                color="brand"
-                size="md"
-                className="items-center"
-                onClick={() => handleDeployAllServices()}
-                disabled={deployableRows.length === 0}
-              >
-                Deploy selected <Icon iconName="play" />
-              </Button>
-            </Tooltip>
+            {hasSelection && !canDeploy ? (
+              <Tooltip content={disabledDeployReason}>
+                <span
+                  role="group"
+                  aria-label="Deploy selected"
+                  tabIndex={0}
+                  className="inline-flex cursor-not-allowed rounded"
+                >
+                  {deployButton}
+                </span>
+              </Tooltip>
+            ) : (
+              deployButton
+            )}
             {!hasStacks && (
               <DropdownMenu.Root modal={false}>
                 <DropdownMenu.Trigger asChild>

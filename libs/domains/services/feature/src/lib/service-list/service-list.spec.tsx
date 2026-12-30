@@ -461,7 +461,21 @@ jest.mock('@tanstack/react-router', () => ({
   useLocation: () => ({ pathname: '/', search: '' }),
   useRouter: () => ({ buildLocation: () => ({ href: '/' }) }),
   useParams: () => ({}),
-  Link: ({ children, ...props }: { children?: ReactNode; [key: string]: unknown }) => <a {...props}>{children}</a>,
+  Link: ({
+    children,
+    to,
+    params,
+    ...props
+  }: {
+    children?: ReactNode
+    to: string
+    params: Record<string, string>
+    [key: string]: unknown
+  }) => (
+    <a href={to.replace(/\$(\w+)/g, (_, name: string) => params[name])} {...props}>
+      {children}
+    </a>
+  ),
 }))
 
 const serviceListProps: ServiceListProps = {
@@ -1102,9 +1116,10 @@ describe('ServiceList', () => {
 
       const queueRow = screen.getByRole('row', { name: /invoices-queue/ })
       expect(queueRow).not.toHaveAttribute('tabindex')
-      expect(within(queueRow).getByText('invoices-queue').closest('a')).toHaveAttribute(
-        'to',
-        '/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/overview'
+      const { organization, project, id: environmentId } = serviceListProps.environment
+      expect(within(queueRow).getByRole('link', { name: 'invoices-queue' })).toHaveAttribute(
+        'href',
+        `/organization/${organization.id}/project/${project.id}/environment/${environmentId}/service/${invoicesQueue.id}/overview`
       )
       await userEvent.click(queueRow)
       expect(mockNavigate).not.toHaveBeenCalled()
@@ -1157,12 +1172,14 @@ describe('ServiceList', () => {
         )
       }
       const { userEvent } = renderWithProviders(<RefetchedList />)
+      expect(screen.getByRole('checkbox', { name: 'Select all services' })).toBeVisible()
       const queueRow = () => screen.getAllByRole('row').find((row) => within(row).queryByText('invoices-queue'))
       const queueRowBefore = queueRow()
       if (!queueRowBefore) throw new Error('Expected the invoices-queue row')
       await userEvent.click(within(queueRowBefore).getByRole('checkbox'))
 
       await userEvent.click(screen.getByRole('button', { name: 'Read again' }))
+      expect(screen.getByRole('checkbox', { name: 'Select all services and stacks' })).toBePartiallyChecked()
 
       const queueRowAfter = queueRow()
       if (!queueRowAfter) throw new Error('Expected the invoices-queue row')
@@ -1185,7 +1202,7 @@ describe('ServiceList', () => {
       mockServicesData = [bucket, cdn, invoicesQueue]
       mockStacksData = [websiteStack(), invoicesStack]
       const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
-      const all = screen.getByRole('checkbox', { name: 'Select all services' })
+      const all = screen.getByRole('checkbox', { name: 'Select all stacks' })
       await userEvent.click(screen.getByRole('button', { name: 'Expand invoices' }))
       await userEvent.click(all)
       expect(screen.getByText('2 selected')).toBeVisible()
@@ -1207,7 +1224,7 @@ describe('ServiceList', () => {
       const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
       const website = screen.getByRole('checkbox', { name: 'Select Qovery Website' })
       await userEvent.click(website)
-      expect(screen.getByRole('checkbox', { name: 'Select all services' })).toBePartiallyChecked()
+      expect(screen.getByRole('checkbox', { name: 'Select all services and stacks' })).toBePartiallyChecked()
       const expand = screen.getByRole('button', { name: 'Expand Qovery Website' })
       expect(expand.closest('td')).toContainElement(screen.getByText('Qovery Website'))
       expand.focus()
@@ -1224,6 +1241,19 @@ describe('ServiceList', () => {
       expect(screen.getByText('2 selected')).toBeVisible()
     })
 
+    it('explains why a busy stack cannot be deployed from the selection bar', async () => {
+      mockStacksData = [
+        websiteStack({ latest_deployment: stackDeployment({ status: 'DEPLOYING', phase: 'DELETING' }) }),
+      ]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Select Qovery Website' }))
+      expect(screen.getByRole('button', { name: 'Deploy selected' })).toBeDisabled()
+      const trigger = screen.getByRole('group', { name: 'Deploy selected' })
+      await userEvent.hover(trigger)
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Wait for the current stack operation to finish')
+    })
+
     it('deploys each selected stack once and never submits its members or an empty service batch', async () => {
       mockServicesData = [bucket, cdn, invoicesQueue]
       mockStacksData = [websiteStack(), invoicesStack]
@@ -1232,7 +1262,7 @@ describe('ServiceList', () => {
         execution_id: `${serviceListProps.environment.id}-42`,
       })
       const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
-      await userEvent.click(screen.getByRole('checkbox', { name: 'Select all services' }))
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Select all stacks' }))
       expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument()
       await userEvent.click(screen.getByRole('button', { name: 'Deploy selected' }))
       const dialog = within(await screen.findByRole('dialog'))
@@ -1242,7 +1272,7 @@ describe('ServiceList', () => {
       expect(mockDeployStack).toHaveBeenCalledWith({ blueprintId: 'invoices-id' })
       expect(mockDeployStack).toHaveBeenCalledWith({ blueprintId: 'website-id' })
       expect(mockDeployAllServices).not.toHaveBeenCalled()
-      expect(screen.getByRole('checkbox', { name: 'Select all services' })).not.toBeChecked()
+      expect(screen.getByRole('checkbox', { name: 'Select all stacks' })).not.toBeChecked()
     })
 
     it('keeps only the unsubmitted selection after a partial failure', async () => {
@@ -1252,14 +1282,14 @@ describe('ServiceList', () => {
         .mockResolvedValueOnce({ deployment_id: 'started', execution_id: `${serviceListProps.environment.id}-42` })
         .mockRejectedValueOnce(new Error('Deployment conflict'))
       const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
-      await userEvent.click(screen.getByRole('checkbox', { name: 'Select all services' }))
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Select all stacks' }))
       await userEvent.click(screen.getByRole('button', { name: 'Deploy selected' }))
       const dialog = within(await screen.findByRole('dialog'))
       await userEvent.click(dialog.getByRole('button', { name: 'Deploy' }))
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
       expect(screen.getByRole('checkbox', { name: 'Select invoices' })).not.toBeChecked()
       expect(screen.getByRole('checkbox', { name: 'Select Qovery Website' })).toBeChecked()
-      expect(screen.getByRole('checkbox', { name: 'Select all services' })).toBePartiallyChecked()
+      expect(screen.getByRole('checkbox', { name: 'Select all stacks' })).toBePartiallyChecked()
     })
 
     it('separates mixed deploy requests and lists busy stacks as excluded', async () => {
@@ -1269,7 +1299,7 @@ describe('ServiceList', () => {
         { ...invoicesStack, latest_deployment: stackDeployment({ status: 'DEPLOYING', phase: 'DELETING' }) },
       ]
       const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
-      await userEvent.click(screen.getByRole('checkbox', { name: 'Select all services' }))
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Select all services and stacks' }))
       expect(screen.getByText('3 selected')).toBeVisible()
       await userEvent.click(screen.getByRole('button', { name: 'Deploy selected' }))
       const dialog = within(await screen.findByRole('dialog'))
@@ -1313,9 +1343,10 @@ describe('ServiceList', () => {
       const workerRow = rows.find((row) => within(row).queryByText('worker'))
       if (!queueRow || !workerRow) throw new Error('Expected the part rows')
 
+      const { organization, project, id: environmentId } = serviceListProps.environment
       expect(within(queueRow).getByLabelText('Logs')).toHaveAttribute(
-        'to',
-        '/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/service-logs'
+        'href',
+        `/organization/${organization.id}/project/${project.id}/environment/${environmentId}/service/${invoicesQueue.id}/service-logs`
       )
       expect(within(queueRow).queryByRole('button', { name: /manage deployment/i })).not.toBeInTheDocument()
       expect(within(queueRow).queryByText(/^Actions for/)).not.toBeInTheDocument()

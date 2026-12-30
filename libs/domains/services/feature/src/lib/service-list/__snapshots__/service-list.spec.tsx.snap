@@ -226,8 +226,7 @@ exports[`ServiceList should match snapshot 1`] = `
                       >
                         <a
                           class="group min-w-0"
-                          params="[object Object]"
-                          to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/overview"
+                          href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/037c9e87-e098-4970-8b1f-9a5ffe9e4b89/overview"
                         >
                           <span
                             class="block min-w-0 truncate group-hover:underline"
@@ -303,8 +302,7 @@ exports[`ServiceList should match snapshot 1`] = `
                 >
                   <a
                     class="cursor-pointer transition duration-100 gap-1 text-neutral text-sm flex h-full items-center justify-between py-1 font-normal hover:text-neutral"
-                    params="[object Object]"
-                    to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId"
+                    href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/037c9e87-e098-4970-8b1f-9a5ffe9e4b89/deployments/logs/"
                   >
                     <div
                       class="group flex items-center gap-2"
@@ -316,8 +314,7 @@ exports[`ServiceList should match snapshot 1`] = `
                     >
                       <a
                         class="cursor-pointer transition duration-100 gap-1 text-neutral text-sm flex h-full items-center justify-between py-1 font-normal hover:text-neutral"
-                        params="[object Object]"
-                        to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId"
+                        href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/037c9e87-e098-4970-8b1f-9a5ffe9e4b89/deployments/logs/"
                       >
                         <div
                           class="h-[14px] w-[14px]"
@@ -612,8 +609,7 @@ exports[`ServiceList should match snapshot 1`] = `
                       >
                         <a
                           class="group min-w-0"
-                          params="[object Object]"
-                          to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/overview"
+                          href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/04308de2-af27-405f-9e95-570fa94ed577/overview"
                         >
                           <span
                             class="block min-w-0 truncate group-hover:underline"
@@ -689,8 +685,7 @@ exports[`ServiceList should match snapshot 1`] = `
                 >
                   <a
                     class="cursor-pointer transition duration-100 gap-1 text-neutral text-sm flex h-full items-center justify-between py-1 font-normal hover:text-neutral"
-                    params="[object Object]"
-                    to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId"
+                    href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/04308de2-af27-405f-9e95-570fa94ed577/deployments/logs/"
                   >
                     <div
                       class="group flex items-center gap-2"
@@ -702,8 +697,7 @@ exports[`ServiceList should match snapshot 1`] = `
                     >
                       <a
                         class="cursor-pointer transition duration-100 gap-1 text-neutral text-sm flex h-full items-center justify-between py-1 font-normal hover:text-neutral"
-                        params="[object Object]"
-                        to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId"
+                        href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/04308de2-af27-405f-9e95-570fa94ed577/deployments/logs/"
                       >
                         <div
                           class="h-[14px] w-[14px]"
@@ -1279,8 +1273,7 @@ exports[`ServiceList should match snapshot 1`] = `
                         >
                           <a
                             class="group min-w-0"
-                            params="[object Object]"
-                            to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/overview"
+                            href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/ebd8be35-d7a2-4d4f-ad82-de4378a83ef4/overview"
                           >
                             <span
                               class="block min-w-0 truncate group-hover:underline"
@@ -1366,8 +1359,7 @@ exports[`ServiceList should match snapshot 1`] = `
                 >
                   <a
                     class="cursor-pointer transition duration-100 gap-1 text-neutral text-sm flex h-full items-center justify-between py-1 font-normal hover:text-neutral"
-                    params="[object Object]"
-                    to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId"
+                    href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/ebd8be35-d7a2-4d4f-ad82-de4378a83ef4/deployments/logs/"
                   >
                     <div
                       class="group flex items-center gap-2"
@@ -1379,8 +1371,7 @@ exports[`ServiceList should match snapshot 1`] = `
                     >
                       <a
                         class="cursor-pointer transition duration-100 gap-1 text-neutral text-sm flex h-full items-center justify-between py-1 font-normal hover:text-neutral"
-                        params="[object Object]"
-                        to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId"
+                        href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/ebd8be35-d7a2-4d4f-ad82-de4378a83ef4/deployments/logs/"
                       >
                         <div
                           class="h-[14px] w-[14px]"
@@ -1769,8 +1760,7 @@ exports[`ServiceList should match snapshot 1`] = `
                         >
                           <a
                             class="group min-w-0"
-                            params="[object Object]"
-                            to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/overview"
+                            href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/33962e52-7883-42fd-8613-85e04229a9b6/overview"
                           >
                             <span
                               class="block min-w-0 truncate group-hover:underline"
@@ -1856,8 +1846,7 @@ exports[`ServiceList should match snapshot 1`] = `
                 >
                   <a
                     class="cursor-pointer transition duration-100 gap-1 text-neutral text-sm flex h-full items-center justify-between py-1 font-normal hover:text-neutral"
-                    params="[object Object]"
-                    to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId"
+                    href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/33962e52-7883-42fd-8613-85e04229a9b6/deployments/logs/"
                   >
                     <div
                       class="group flex items-center gap-2"
@@ -1869,8 +1858,7 @@ exports[`ServiceList should match snapshot 1`] = `
                     >
                       <a
                         class="cursor-pointer transition duration-100 gap-1 text-neutral text-sm flex h-full items-center justify-between py-1 font-normal hover:text-neutral"
-                        params="[object Object]"
-                        to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId"
+                        href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/33962e52-7883-42fd-8613-85e04229a9b6/deployments/logs/"
                       >
                         <div
                           class="h-[14px] w-[14px]"
@@ -2066,7 +2054,6 @@ exports[`ServiceList should match snapshot 1`] = `
             >
               <button
                 class="inline-flex shrink-0 font-medium transition-[background-color,transform] active:scale-[0.97] disabled:scale-100 disabled:pointer-events-none disabled:border disabled:border-neutral disabled:text-neutral-disabled disabled:bg-surface-neutral-component focus-visible:[&:not(:active)]:outline-2 outline-0 select-none touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-y-2 [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:content-[''] outline-brand-strong text-sm h-8 px-2.5 gap-x-1.5 rounded-md bg-surface-brand-solid hover:bg-surface-brand-solidHover border border-brand-component text-neutralInvert items-center"
-                data-state="closed"
                 disabled=""
               >
                 Deploy selected 
@@ -2080,7 +2067,7 @@ exports[`ServiceList should match snapshot 1`] = `
                 aria-haspopup="menu"
                 class="inline-flex shrink-0 font-medium transition-[background-color,transform] active:scale-[0.97] disabled:scale-100 disabled:pointer-events-none disabled:border disabled:border-neutral disabled:text-neutral-disabled disabled:bg-surface-neutral-component focus-visible:[&:not(:active)]:outline-2 outline-0 select-none touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-y-2 [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:content-[''] outline-neutral-strong text-sm h-8 px-2.5 gap-x-1.5 rounded-md bg-surface-neutral-component hover:bg-surface-neutral-componentHover text-neutral items-center"
                 data-state="closed"
-                id="radix-_r_2g_"
+                id="radix-_r_2e_"
                 type="button"
               >
                 More 
