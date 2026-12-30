@@ -816,11 +816,17 @@ describe('ServiceList', () => {
       expect(within(stackRow).getByRole('button', { name: 'a41f9c2' })).toBeInTheDocument()
     })
 
-    it('does not fetch repository metadata when a legacy frontend has no framework icon', async () => {
-      mockStacksData = [websiteStack()]
+    it.each([
+      '',
+      'app://qovery-console/unknown',
+      'app://qovery-console/cloudfront',
+      'app://qovery-console/application',
+    ])('uses the stack icon without a repository lookup for a frontend with icon_uri "%s"', async (icon_uri) => {
+      mockStacksData = [websiteStack({ icon_uri }), invoicesStack]
       const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
 
-      expect(screen.getByRole('img', { name: 'Static frontend' })).toBeVisible()
+      expect(screen.getByRole('img', { name: 'Static frontend' }).querySelector('.fa-layer-group')).toBeVisible()
+      expect(screen.getByRole('img', { name: 'Stack' }).querySelector('.fa-layer-group')).toBeVisible()
       await userEvent.click(screen.getByRole('button', { name: 'Expand Qovery Website' }))
       expect(globalThis.fetch).not.toHaveBeenCalled()
     })

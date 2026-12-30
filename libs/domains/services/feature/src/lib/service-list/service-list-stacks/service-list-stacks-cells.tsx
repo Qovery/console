@@ -30,17 +30,9 @@ export function getHost(url: string) {
 
 function StackAvatar({ stack }: { stack: StackGroup<unknown>['stack'] }) {
   const iconUri = stack.icon_uri
-  const icon = ServiceIcons[iconUri as IconURI]
-  if (
-    stack.site &&
-    (!icon || iconUri === 'app://qovery-console/cloudfront' || iconUri === 'app://qovery-console/application')
-  ) {
-    return (
-      <span role="img" aria-label="Static frontend" className="flex size-5 shrink-0 items-center justify-center">
-        <Icon iconName="browser" iconStyle="regular" className="text-base text-neutral" />
-      </span>
-    )
-  }
+  const isGenericFrontendIcon =
+    stack.site && (iconUri === 'app://qovery-console/cloudfront' || iconUri === 'app://qovery-console/application')
+  const icon = isGenericFrontendIcon ? undefined : ServiceIcons[iconUri as IconURI]
 
   return (
     <Avatar
@@ -59,7 +51,9 @@ function StackAvatar({ stack }: { stack: StackGroup<unknown>['stack'] }) {
             )}
           />
         ) : (
-          <Icon iconName="layer-group" iconStyle="regular" className="text-neutral-subtle" />
+          <span role="img" aria-label={stack.site ? 'Static frontend' : 'Stack'} className="flex">
+            <Icon iconName="layer-group" iconStyle="regular" className="text-base text-neutral-subtle" />
+          </span>
         )
       }
     />
