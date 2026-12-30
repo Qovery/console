@@ -171,7 +171,7 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
     expect(tabs.map((tab) => [tab.textContent, tab.getAttribute('href')])).toEqual([
       ['Traffic, 2 settings', '#traffic'],
       ['Security and access, 2 settings', '#security-and-access'],
-      ['Other, 1 settings', '#other'],
+      ['Other, 1 setting', '#other'],
     ])
     expect(screen.getAllByRole('heading', { level: 2 }).map(({ textContent }) => textContent)).toEqual([
       'Traffic',
