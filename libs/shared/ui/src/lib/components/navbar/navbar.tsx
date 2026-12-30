@@ -313,7 +313,7 @@ const NavbarItem = forwardRef<ElementRef<'a'>, NavbarItemProps>(function NavbarI
       ref={setRefs}
       data-active={isActive}
       className={twMerge(navbarItemVariants({ active: isActive }), className)}
-      aria-current={isActive ? 'page' : undefined}
+      aria-current={isActive ? props['aria-current'] ?? 'page' : undefined}
       tabIndex={0}
     >
       <span ref={contentRef} className="flex items-center justify-center gap-1.5">

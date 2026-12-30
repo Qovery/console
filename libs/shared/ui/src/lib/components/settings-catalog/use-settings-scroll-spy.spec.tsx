@@ -1,0 +1,180 @@
+import { useRef } from 'react'
+import { act, renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { CLICK_SCROLL_TIMEOUT_MS, useSettingsScrollSpy } from './use-settings-scroll-spy'
+
+const IDS = ['networking', 'security', 'other']
+const HEADER_TOP = 45
+const HEADER_HEIGHT = 45
+// Sticky top + header height + the 1.5rem scroll gap (16px root font size in jsdom)
+const LINE = HEADER_TOP + HEADER_HEIGHT + 24
+
+class FakeIntersectionObserver {
+  static instances: FakeIntersectionObserver[] = []
+  readonly observed: Element[] = []
+
+  constructor(
+    readonly callback: IntersectionObserverCallback,
+    readonly options: IntersectionObserverInit = {}
+  ) {
+    FakeIntersectionObserver.instances.push(this)
+  }
+
+  observe(element: Element) {
+    this.observed.push(element)
+  }
+
+  disconnect() {
+    FakeIntersectionObserver.instances = FakeIntersectionObserver.instances.filter((instance) => instance !== this)
+  }
+
+  unobserve() {
+    return undefined
+  }
+
+  takeRecords() {
+    return []
+  }
+}
+
+function Harness() {
+  const headerRef = useRef<HTMLDivElement>(null)
+  const { currentId, setCurrentId } = useSettingsScrollSpy({ ids: IDS, headerRef })
+
+  return (
+    <div data-testid="scroller" style={{ overflowY: 'auto' }}>
+      <div ref={headerRef} style={{ top: `${HEADER_TOP}px` }}>
+        <output aria-label="Current tab">{currentId}</output>
+        <button type="button" onClick={() => setCurrentId('other')}>
+          Go to other
+        </button>
+      </div>
+      {IDS.map((id) => (
+        <section key={id} id={id} />
+      ))}
+    </div>
+  )
+}
+
+function placeSections(tops: Record<string, number>, height = 300) {
+  for (const id of IDS) {
+    const top = tops[id]
+    jest
+      .spyOn(document.getElementById(id) as HTMLElement, 'getBoundingClientRect')
+      .mockReturnValue({ top, bottom: top + height } as DOMRect)
+  }
+}
+
+function setScrollTop(value: number) {
+  Object.defineProperty(screen.getByTestId('scroller'), 'scrollTop', { configurable: true, value })
+}
+
+function reportIntersections() {
+  act(() => {
+    FakeIntersectionObserver.instances.forEach((instance) =>
+      instance.callback([], instance as unknown as IntersectionObserver)
+    )
+  })
+}
+
+function currentTab() {
+  return screen.getByLabelText('Current tab')
+}
+
+describe('useSettingsScrollSpy', () => {
+  const realIntersectionObserver = window.IntersectionObserver
+
+  beforeEach(() => {
+    FakeIntersectionObserver.instances = []
+    window.IntersectionObserver = FakeIntersectionObserver as unknown as typeof IntersectionObserver
+    jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(HEADER_HEIGHT)
+  })
+
+  afterEach(() => {
+    window.IntersectionObserver = realIntersectionObserver
+    jest.useRealTimers()
+  })
+
+  it('observes the sections against the viewport, on a line under the sticky header', () => {
+    renderWithProviders(<Harness />)
+
+    const lineObserver = FakeIntersectionObserver.instances.find((instance) => instance.observed.length === IDS.length)
+    expect(lineObserver?.options.root).toBeUndefined()
+    expect(lineObserver?.options.rootMargin).toBe(`-${LINE}px 0px -${window.innerHeight - LINE - 1}px 0px`)
+    expect(lineObserver?.observed.map(({ id }) => id)).toEqual(IDS)
+  })
+
+  it('makes the first tab current before the first category, even when the last one is in view', () => {
+    renderWithProviders(<Harness />)
+    setScrollTop(0)
+    placeSections({ networking: 200, security: 340, other: 480 }, 100)
+
+    reportIntersections()
+
+    expect(currentTab()).toHaveTextContent('networking')
+  })
+
+  it('makes current the last category whose top passed the header', () => {
+    renderWithProviders(<Harness />)
+    setScrollTop(800)
+    placeSections({ networking: -700, security: LINE - 10, other: 500 }, 600)
+
+    reportIntersections()
+
+    expect(currentTab()).toHaveTextContent('security')
+  })
+
+  it('makes the last tab current at the very bottom, even when its top has not reached the header', () => {
+    renderWithProviders(<Harness />)
+    setScrollTop(1200)
+    placeSections({ networking: -900, security: -300, other: 400 }, 300)
+
+    reportIntersections()
+
+    expect(currentTab()).toHaveTextContent('other')
+  })
+
+  it('pauses during a click scroll until the scroll container fires scrollend', async () => {
+    const { userEvent } = renderWithProviders(<Harness />)
+    setScrollTop(0)
+    placeSections({ networking: 200, security: 600, other: 1000 })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Go to other' }))
+    reportIntersections()
+    expect(currentTab()).toHaveTextContent('other')
+
+    // userEvent has no scroll API: the browser fires scrollend once a smooth scroll settles.
+    act(() => {
+      screen.getByTestId('scroller').dispatchEvent(new Event('scrollend'))
+    })
+    reportIntersections()
+    expect(currentTab()).toHaveTextContent('networking')
+  })
+
+  it('resumes after a timeout when no scrollend comes', async () => {
+    jest.useFakeTimers()
+    const { userEvent } = renderWithProviders(<Harness />)
+    setScrollTop(0)
+    placeSections({ networking: 200, security: 600, other: 1000 })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Go to other' }))
+    act(() => {
+      jest.advanceTimersByTime(CLICK_SCROLL_TIMEOUT_MS - 1)
+    })
+    reportIntersections()
+    expect(currentTab()).toHaveTextContent('other')
+
+    act(() => {
+      jest.advanceTimersByTime(1)
+    })
+    reportIntersections()
+    expect(currentTab()).toHaveTextContent('networking')
+  })
+
+  it('never listens to window scroll events', () => {
+    const addEventListener = jest.spyOn(window, 'addEventListener')
+
+    renderWithProviders(<Harness />)
+
+    expect(addEventListener.mock.calls.map(([type]) => type)).not.toContain('scroll')
+  })
+})
