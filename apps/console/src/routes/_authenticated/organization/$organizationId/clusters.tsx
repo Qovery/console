@@ -1,12 +1,13 @@
 import { createFileRoute, useParams } from '@tanstack/react-router'
-import { Suspense } from 'react'
-import { ClusterCard, useClusterStatuses, useClusters } from '@qovery/domains/clusters/feature'
-import { EmptyState, Heading, Icon, Link, LoaderSpinner, Section } from '@qovery/shared/ui'
+import { ClusterCard, ClusterCardSample, useClusterStatuses, useClusters } from '@qovery/domains/clusters/feature'
+import { EmptyState, Heading, Icon, Link, Section, SkeletonSuspense } from '@qovery/shared/ui'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
 
 export const Route = createFileRoute('/_authenticated/organization/$organizationId/clusters')({
   component: RouteComponent,
 })
+
+const clusterGridClassName = 'grid grid-cols-1 gap-5 lg:grid-cols-2 2xl:grid-cols-3'
 
 const Clusters = () => {
   const { organizationId = '' } = useParams({ strict: false })
@@ -40,7 +41,7 @@ const Clusters = () => {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 2xl:grid-cols-3">
+    <div className={clusterGridClassName}>
       {clusters.map((cluster) => (
         <ClusterCard
           key={cluster.id}
@@ -71,15 +72,18 @@ function RouteComponent() {
           <hr className="w-full border-neutral" />
         </div>
         <div>
-          <Suspense
-            fallback={
-              <div data-testid="clusters-loader" className="flex justify-center">
-                <LoaderSpinner className="w-6" />
+          <SkeletonSuspense
+            label="Loading clusters"
+            skeleton={
+              <div className={clusterGridClassName}>
+                {Array.from({ length: 3 }, (_, index) => (
+                  <ClusterCardSample key={index} />
+                ))}
               </div>
             }
           >
             <Clusters />
-          </Suspense>
+          </SkeletonSuspense>
         </div>
       </Section>
     </div>

@@ -29,6 +29,7 @@ import {
   CopyToClipboard,
   EmptyState,
   Icon,
+  MeasuredSkeleton,
   StatusChip,
   TablePrimitives,
   Tooltip,
@@ -43,7 +44,6 @@ import { useMetrics } from '../../hooks/use-metrics/use-metrics'
 import { useRunningStatus } from '../../hooks/use-running-status/use-running-status'
 import { type Pod, PodDetails } from '../../pod-details/pod-details'
 import { EmptyState as EmptyStatePodsMetrics } from './empty-state'
-import { InstanceMetricsSkeleton } from './instance-metrics-skeleton'
 
 const { Table } = TablePrimitives
 
@@ -56,7 +56,7 @@ export interface InstanceMetricsMemoizedProps extends PropsWithChildren {
   environmentId: string
   serviceId: string
   pods: Pod[]
-  service: AnyService
+  service?: AnyService
   isServiceLoading: boolean
   isServiceError: boolean
   isMetricsLoading: boolean
@@ -312,7 +312,7 @@ function InstanceMetricsTable({
   // Need useEffect because sort column is based on async data
   useEffect(() => {
     table.setSorting(
-      service.serviceType === 'JOB'
+      service?.serviceType === 'JOB'
         ? [{ id: 'started_at', desc: true }]
         : [
             {
@@ -321,7 +321,7 @@ function InstanceMetricsTable({
             },
           ]
     )
-  }, [service.serviceType, table.setSorting])
+  }, [service?.serviceType, table.setSorting])
 
   if (
     pods.length === 0 &&
@@ -349,7 +349,11 @@ function InstanceMetricsTable({
       />
     )
   } else if (isServiceLoading || pods.length === 0) {
-    return <InstanceMetricsSkeleton />
+    return (
+      <MeasuredSkeleton loading label="Loading instances">
+        <InstanceMetricsSample service={service} />
+      </MeasuredSkeleton>
+    )
   }
 
   return (
@@ -426,7 +430,7 @@ function InstanceMetricsTable({
                     </Table.Cell>
                   ))}
                 </Table.Row>
-                {row.getIsExpanded() && row.original.containers && service.serviceType && (
+                {row.getIsExpanded() && row.original.containers && service?.serviceType && (
                   <Table.Row
                     className={clsx('text-xs', hoveredRowId === row.id && 'bg-surface-neutral-subtle')}
                     onMouseEnter={() => setHoveredRowId(row.id)}
@@ -434,7 +438,7 @@ function InstanceMetricsTable({
                   >
                     {/* 2nd row is a custom 1 cell row */}
                     <Table.Cell colSpan={row.getVisibleCells().length} className="p-0">
-                      <PodDetails pod={row.original} serviceId={serviceId} serviceType={service.serviceType} />
+                      <PodDetails pod={row.original} serviceId={serviceId} serviceType={service?.serviceType} />
                     </Table.Cell>
                   </Table.Row>
                 )}
@@ -445,6 +449,31 @@ function InstanceMetricsTable({
       </div>
       {children}
     </>
+  )
+}
+
+const samplePods: Pod[] = ['api-6b74f-2n4qw', 'api-6b74f-fx9tp'].map((podName) => ({
+  podName,
+  state: 'RUNNING',
+  service_version: 'v1.2.0',
+  restart_count: 0,
+}))
+
+export function InstanceMetricsSample({ service }: { service?: AnyService }) {
+  return (
+    <InstanceMetricsTable
+      pods={samplePods}
+      service={service}
+      serviceId=""
+      environmentId=""
+      isServiceLoading={false}
+      isServiceError={false}
+      isMetricsLoading={false}
+      isMetricsError={false}
+      isRunningStatusesLoading={false}
+      isRunningStatusesError={false}
+      showDeploymentEmptyState={false}
+    />
   )
 }
 

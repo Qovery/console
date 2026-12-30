@@ -8,9 +8,15 @@ exports[`ServiceList should match snapshot 1`] = `
     >
       <div
         aria-busy="true"
-        class="block animate-pulse bg-gradient-to-r from-surface-neutral-componentHover to-surface-neutral-componentActive bg-[length:400%_100%] duration-[6s] rounded"
+        class="relative block rounded"
         style="width: 70px; height: 24px;"
-      />
+      >
+        <span
+          class="pointer-events-none absolute inset-0"
+          skullet-bar=""
+          style="height: 100%; width: 100%; border-radius: inherit;"
+        />
+      </div>
     </div>
     <div
       class="flex grow flex-col justify-between"

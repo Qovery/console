@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { Suspense } from 'react'
 import { useEnvironment } from '@qovery/domains/environments/feature'
-import { ServiceList, ServiceListSkeleton } from '@qovery/domains/services/feature'
+import { ServiceList, ServiceListSample } from '@qovery/domains/services/feature'
+import { SkeletonSuspense } from '@qovery/shared/ui'
 
 export const Route = createFileRoute(
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/overview/'
@@ -22,8 +22,8 @@ function Services() {
 
 function RouteComponent() {
   return (
-    <Suspense fallback={<ServiceListSkeleton />}>
+    <SkeletonSuspense label="Loading services" skeleton={<ServiceListSample />}>
       <Services />
-    </Suspense>
+    </SkeletonSuspense>
   )
 }

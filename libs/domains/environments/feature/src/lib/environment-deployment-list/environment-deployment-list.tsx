@@ -26,6 +26,8 @@ import {
   Button,
   CopyToClipboardButtonIcon,
   DeploymentAction,
+  DeploymentTable,
+  DeploymentTableRow,
   DropdownMenu,
   EmptyState,
   Icon,
@@ -47,6 +49,7 @@ import { useDeploymentQueue } from '../hooks/use-deployment-queue/use-deployment
 import { useEnvironment } from '../hooks/use-environment/use-environment'
 import { DropdownServices } from './dropdown-services/dropdown-services'
 import { EnvironmentDeploymentDurationCell } from './environment-deployment-duration-cell'
+import { environmentDeploymentColumns } from './environment-deployment-list-skeleton'
 import { TableFilterTriggerBy } from './table-filter-trigger-by/table-filter-trigger-by'
 
 const { Table } = TablePrimitives
@@ -114,10 +117,10 @@ export function EnvironmentDeploymentList() {
   const columns = useMemo(
     () => [
       columnHelper.accessor('auditing_data.created_at', {
-        header: 'Date',
+        header: environmentDeploymentColumns.date.header,
         enableColumnFilter: false,
         enableSorting: true,
-        size: 420,
+        size: environmentDeploymentColumns.date.size,
         cell: (info) => {
           const data = info.row.original
           const state = isDeploymentHistory(data) ? data.status : 'QUEUED'
@@ -257,11 +260,11 @@ export function EnvironmentDeploymentList() {
       }),
       columnHelper.accessor('action_status', {
         id: 'action_status',
-        header: 'Status',
+        header: environmentDeploymentColumns.status.header,
         enableColumnFilter: true,
         enableSorting: false,
         filterFn: 'arrIncludesSome',
-        size: 196,
+        size: environmentDeploymentColumns.status.size,
         meta: {
           customFacetEntry({ value, count }) {
             return (
@@ -305,10 +308,10 @@ export function EnvironmentDeploymentList() {
         },
       }),
       columnHelper.accessor('stages', {
-        header: 'Pipeline',
+        header: environmentDeploymentColumns.pipeline.header,
         enableColumnFilter: false,
         enableSorting: false,
-        size: 180,
+        size: environmentDeploymentColumns.pipeline.size,
         cell: (info) => {
           const data = info.row.original
 
@@ -328,10 +331,10 @@ export function EnvironmentDeploymentList() {
         },
       }),
       columnHelper.accessor('total_duration', {
-        header: 'Duration',
+        header: environmentDeploymentColumns.duration.header,
         enableColumnFilter: false,
         enableSorting: true,
-        size: 140,
+        size: environmentDeploymentColumns.duration.size,
         cell: (info) => {
           const data = info.row.original
 
@@ -349,10 +352,10 @@ export function EnvironmentDeploymentList() {
         },
       }),
       columnHelper.accessor('auditing_data.origin', {
-        header: 'Trigger by',
+        header: environmentDeploymentColumns.triggerBy.header,
         enableColumnFilter: true,
         enableSorting: false,
-        size: 280,
+        size: environmentDeploymentColumns.triggerBy.size,
         filterFn: (row, _, filterValue) => {
           if (!filterValue) return true
           const { origin, triggeredBy } = filterValue
@@ -465,89 +468,86 @@ export function EnvironmentDeploymentList() {
   }
 
   return (
-    <div className="flex grow flex-col justify-between">
-      <Table.Root className="w-full min-w-[1080px] table-fixed overflow-x-scroll text-ssm">
-        <Table.Header>
-          {table.getHeaderGroups().map((headerGroup) => (
-            <Table.Row key={headerGroup.id} className="divide-x divide-neutral">
-              {headerGroup.headers.map((header, i) => (
-                <Table.ColumnHeaderCell
-                  className="group font-medium"
-                  key={header.id}
-                  style={{
-                    width: `${header.getSize()}px`,
-                  }}
-                >
-                  <span className="block">
-                    {header.column.getCanFilter() ? (
-                      header.id === 'auditing_data_origin' ? (
-                        <TableFilterTriggerBy column={header.column} />
-                      ) : (
-                        <TableFilter column={header.column} />
-                      )
-                    ) : header.column.getCanSort() ? (
-                      <button
-                        type="button"
-                        className={twMerge(
-                          'flex items-center gap-1 truncate',
-                          header.column.getCanSort() ? 'cursor-pointer select-none' : ''
-                        )}
-                        onClick={header.column.getToggleSortingHandler()}
-                      >
-                        {flexRender(header.column.columnDef.header, header.getContext())}
-                        {match(header.column.getIsSorted())
-                          .with('asc', () => <Icon className="text-xs" iconName="arrow-down" />)
-                          .with('desc', () => <Icon className="text-xs" iconName="arrow-up" />)
-                          .with(false, () => (
-                            <Icon
-                              className="text-xs opacity-0 transition-opacity group-hover:opacity-100"
-                              iconName="arrow-down-arrow-up"
-                            />
-                          ))
-                          .exhaustive()}
-                      </button>
+    <DeploymentTable>
+      <Table.Header>
+        {table.getHeaderGroups().map((headerGroup) => (
+          <Table.Row key={headerGroup.id} className="divide-x divide-neutral">
+            {headerGroup.headers.map((header, i) => (
+              <Table.ColumnHeaderCell
+                className="group font-medium"
+                key={header.id}
+                style={{
+                  width: `${header.getSize()}px`,
+                }}
+              >
+                <span className="block">
+                  {header.column.getCanFilter() ? (
+                    header.id === 'auditing_data_origin' ? (
+                      <TableFilterTriggerBy column={header.column} />
                     ) : (
-                      flexRender(header.column.columnDef.header, header.getContext())
-                    )}
-                  </span>
-                </Table.ColumnHeaderCell>
-              ))}
-            </Table.Row>
-          ))}
-        </Table.Header>
-        <Table.Body>
-          {table.getRowModel().rows.map((row) => {
-            const executionId = getDeploymentExecutionId(row)
-
-            return (
-              <Fragment key={row.id}>
-                <Table.Row
-                  role={executionId ? 'link' : undefined}
-                  tabIndex={executionId ? 0 : undefined}
-                  className={twMerge(
-                    'h-[68px] divide-x divide-neutral',
-                    executionId ? 'cursor-pointer hover:bg-surface-neutral-subtle focus:bg-surface-neutral-subtle' : ''
-                  )}
-                  onClick={(event) => handleRowClick(event, row)}
-                  onKeyDown={(event) => handleRowKeyDown(event, row)}
-                >
-                  {row.getVisibleCells().map((cell) => (
-                    <Table.Cell
-                      key={cell.id}
-                      style={{
-                        width: `${cell.column.getSize()}px`,
-                      }}
+                      <TableFilter column={header.column} />
+                    )
+                  ) : header.column.getCanSort() ? (
+                    <button
+                      type="button"
+                      className={twMerge(
+                        'flex items-center gap-1 truncate',
+                        header.column.getCanSort() ? 'cursor-pointer select-none' : ''
+                      )}
+                      onClick={header.column.getToggleSortingHandler()}
                     >
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </Table.Cell>
-                  ))}
-                </Table.Row>
-              </Fragment>
-            )
-          })}
-        </Table.Body>
-      </Table.Root>
-    </div>
+                      {flexRender(header.column.columnDef.header, header.getContext())}
+                      {match(header.column.getIsSorted())
+                        .with('asc', () => <Icon className="text-xs" iconName="arrow-down" />)
+                        .with('desc', () => <Icon className="text-xs" iconName="arrow-up" />)
+                        .with(false, () => (
+                          <Icon
+                            className="text-xs opacity-0 transition-opacity group-hover:opacity-100"
+                            iconName="arrow-down-arrow-up"
+                          />
+                        ))
+                        .exhaustive()}
+                    </button>
+                  ) : (
+                    flexRender(header.column.columnDef.header, header.getContext())
+                  )}
+                </span>
+              </Table.ColumnHeaderCell>
+            ))}
+          </Table.Row>
+        ))}
+      </Table.Header>
+      <Table.Body>
+        {table.getRowModel().rows.map((row) => {
+          const executionId = getDeploymentExecutionId(row)
+
+          return (
+            <Fragment key={row.id}>
+              <DeploymentTableRow
+                role={executionId ? 'link' : undefined}
+                tabIndex={executionId ? 0 : undefined}
+                className={twMerge(
+                  executionId ? 'cursor-pointer hover:bg-surface-neutral-subtle focus:bg-surface-neutral-subtle' : ''
+                )}
+                onClick={(event) => handleRowClick(event, row)}
+                onKeyDown={(event) => handleRowKeyDown(event, row)}
+              >
+                {row.getVisibleCells().map((cell) => (
+                  <Table.Cell
+                    key={cell.id}
+                    style={{
+                      width: `${cell.column.getSize()}px`,
+                    }}
+                  >
+                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  </Table.Cell>
+                ))}
+              </DeploymentTableRow>
+            </Fragment>
+          )
+        })}
+      </Table.Body>
+    </DeploymentTable>
   )
 }
 

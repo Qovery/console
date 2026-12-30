@@ -1,7 +1,7 @@
 import { formatDistanceStrict } from 'date-fns'
 import { type OrganizationPolicyApiToken } from 'qovery-typescript-axios'
 import { useState } from 'react'
-import { Button, EmptyState, Icon, Skeleton, Tooltip, Truncate, useModal } from '@qovery/shared/ui'
+import { Button, EmptyState, Icon, Tooltip, Truncate, useModal } from '@qovery/shared/ui'
 import { dateMediumLocalFormat, dateUTCString } from '@qovery/shared/util-dates'
 import { upperCaseFirstLetter } from '@qovery/shared/util-js'
 import { usePolicyApiTokens } from '../../hooks/use-policy-api-tokens/use-policy-api-tokens'
@@ -116,18 +116,13 @@ export function PolicyApiTokenListContent({ organizationId, onDelete }: PolicyAp
   return <PolicyApiTokenList policyApiTokens={policyApiTokens} onDelete={onDelete} />
 }
 
-export function PolicyApiTokenListSkeleton() {
-  return (
-    <>
-      {[0, 1].map((index) => (
-        <div key={index} className="flex items-center justify-between border-b border-neutral p-4 last:border-0">
-          <div className="space-y-2">
-            <Skeleton width={200} height={12} show={true} />
-            <Skeleton width={260} height={12} show={true} />
-          </div>
-          <Skeleton width={32} height={32} show={true} />
-        </div>
-      ))}
-    </>
-  )
+const sampleTokens: OrganizationPolicyApiToken[] = ['Deployment agent', 'Build agent'].map((name) => ({
+  id: name,
+  name,
+  created_at: '2026-01-01T00:00:00Z',
+  role_name: 'Viewer',
+}))
+
+export function PolicyApiTokenListSample() {
+  return <PolicyApiTokenList policyApiTokens={sampleTokens} onDelete={() => undefined} />
 }

@@ -16,7 +16,7 @@ import type {
 import { Fragment, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import { type PricingClient, billing } from '@qovery/shared/billing/data-access'
-import { Badge, Button, Callout, Chart, Heading, Icon, Modal, TablePrimitives } from '@qovery/shared/ui'
+import { Badge, Button, Callout, Chart, Heading, Icon, Modal, Skeleton, TablePrimitives } from '@qovery/shared/ui'
 import { ChartTooltip } from './chart-tooltip'
 import { DisabledActionTooltip, errorText } from './parts'
 import { invoiceAmount, localDate, num, quantity } from './utils/format'
@@ -163,9 +163,7 @@ export function InvoiceDetailsModal({
               <Callout.Text>{error}</Callout.Text>
             </Callout.Root>
           )}
-          {!d && !error && (
-            <div className="h-48 animate-pulse rounded bg-surface-neutral-subtle" aria-label="Loading" />
-          )}
+          {!d && !error && <Skeleton className="h-48" aria-label="Loading" />}
           {d && (
             <>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">

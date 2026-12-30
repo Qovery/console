@@ -1,7 +1,7 @@
 import { useParams } from '@tanstack/react-router'
 import posthog from 'posthog-js'
 import { type ApplicationGitRepository } from 'qovery-typescript-axios'
-import { type MouseEvent, Suspense, useContext } from 'react'
+import { type MouseEvent, useContext } from 'react'
 import { P, match } from 'ts-pattern'
 import {
   type AnyService,
@@ -18,7 +18,7 @@ import {
   EmptyState,
   Icon,
   Link,
-  Skeleton,
+  SkeletonSuspense,
   StatusChip,
   Tooltip,
   getTriggerAction,
@@ -61,12 +61,17 @@ export interface ServiceLastDeploymentProps {
   serviceType: Parameters<typeof useDeploymentHistory>[0]['serviceType']
   service?: AnyService
 }
-export function ServiceLastDeploymentSkeleton() {
+const deploymentCardClassName = 'relative flex rounded-lg border border-neutral bg-surface-neutral p-4'
+const deploymentDetailsClassName = 'flex flex-wrap items-center gap-2.5 text-sm text-neutral'
+
+export function ServiceLastDeploymentSample() {
   return (
-    <div className="flex gap-2.5 rounded-lg border border-neutral bg-surface-neutral p-4">
-      <Skeleton width={100} height={16} />
-      <Skeleton width={100} height={16} />
-      <Skeleton width={150} height={16} />
+    <div className={deploymentCardClassName}>
+      <div className={deploymentDetailsClassName}>
+        <span className="font-medium">Deploy</span>
+        <StatusChip status="SUCCESS" />
+        <span>v1.2.0</span>
+      </div>
     </div>
   )
 }
@@ -243,9 +248,9 @@ function ServiceLastDeploymentContent({ serviceId, serviceType, service }: Servi
       <Link
         to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId"
         params={{ organizationId, environmentId, serviceId, executionId: lastDeployment.identifier.execution_id }}
-        className="relative flex rounded-lg border border-neutral bg-surface-neutral p-4 transition-colors hover:bg-surface-neutral-subtle"
+        className={`${deploymentCardClassName} transition-colors hover:bg-surface-neutral-subtle`}
       >
-        <div className="flex flex-wrap items-center gap-2.5 text-sm text-neutral">
+        <div className={deploymentDetailsClassName}>
           <span className="font-medium">
             <DeploymentAction status={triggerAction} />
           </span>
@@ -282,8 +287,8 @@ function ServiceLastDeploymentContent({ serviceId, serviceType, service }: Servi
 
 export function ServiceLastDeployment(props: ServiceLastDeploymentProps) {
   return (
-    <Suspense fallback={<ServiceLastDeploymentSkeleton />}>
+    <SkeletonSuspense label="Loading last deployment" skeleton={<ServiceLastDeploymentSample />}>
       <ServiceLastDeploymentContent {...props} />
-    </Suspense>
+    </SkeletonSuspense>
   )
 }

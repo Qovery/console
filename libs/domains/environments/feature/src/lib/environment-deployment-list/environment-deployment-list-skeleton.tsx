@@ -1,39 +1,13 @@
-import { Skeleton, TablePrimitives } from '@qovery/shared/ui'
+import { DeploymentTableSample } from '@qovery/shared/ui'
 
-const { Table } = TablePrimitives
+export const environmentDeploymentColumns = {
+  date: { header: 'Date', size: 420, sample: 'Dec 12, 2026 at 10:42 AM' },
+  status: { header: 'Status', size: 196, sample: 'Deployed' },
+  pipeline: { header: 'Pipeline', size: 180, sample: 'Production' },
+  duration: { header: 'Duration', size: 140, sample: '2 min 35 s' },
+  triggerBy: { header: 'Trigger by', size: 280, sample: 'Console user' },
+}
 
-export function EnvironmentDeploymentListSkeleton() {
-  const columnSizes = ['420px', '196px', '180px', '140px', '280px']
-
-  return (
-    <Table.Root className="w-full border-b">
-      <Table.Header>
-        <Table.Row>
-          {[...Array(5)].map((_, index) => (
-            <Table.ColumnHeaderCell key={index} className="first:border-r" style={{ width: columnSizes[index] }}>
-              <Skeleton height={16} width={100} />
-            </Table.ColumnHeaderCell>
-          ))}
-        </Table.Row>
-      </Table.Header>
-      <Table.Body>
-        {[...Array(20)].map((_, index) => (
-          <Table.Row key={index}>
-            {[...Array(5)].map((_, index) => (
-              <Table.Cell key={index} className="h-14 first:border-r" style={{ width: columnSizes[index] }}>
-                {index === 0 ? (
-                  <div className="flex flex-col gap-1">
-                    <Skeleton height={16} width={300} />
-                    <Skeleton height={16} width={200} />
-                  </div>
-                ) : (
-                  <Skeleton height={16} width={60} />
-                )}
-              </Table.Cell>
-            ))}
-          </Table.Row>
-        ))}
-      </Table.Body>
-    </Table.Root>
-  )
+export function EnvironmentDeploymentListSample() {
+  return <DeploymentTableSample columns={Object.values(environmentDeploymentColumns)} />
 }
