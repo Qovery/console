@@ -96,9 +96,16 @@ const buildCreationPayload = (
 const buildEditPayload = (
   type: ChannelType,
   formData: AlertReceiverFormData,
-  existingDescription: string,
+  alertReceiver: AlertReceiverResponse,
   secretValue?: string
 ): AlertReceiverEditRequest => {
+  const existingDescription = alertReceiver.description ?? 'Notifications for Qovery alerts'
+  // The API clears the labels missing from an edit request
+  const existingLabels = {
+    ...(alertReceiver.owner != null ? { owner: alertReceiver.owner } : {}),
+    ...(alertReceiver.severity != null ? { severity: alertReceiver.severity } : {}),
+  }
+
   return match(type)
     .with('SLACK', (): AlertReceiverEditRequest => {
       const data = formData as SlackFormData
@@ -107,6 +114,7 @@ const buildEditPayload = (
         name: data.name,
         description: existingDescription,
         send_resolved: data.send_resolved,
+        ...existingLabels,
         ...(secretValue && secretValue.trim() !== '' ? { webhook_url: secretValue } : {}),
       }
       return slackPayload as AlertReceiverEditRequest
@@ -123,6 +131,7 @@ const buildEditPayload = (
         smarthost: data.smarthost,
         auth_username: data.auth_username || null,
         require_tls: data.require_tls,
+        ...existingLabels,
         ...(secretValue && secretValue !== FAKE_PLACEHOLDER ? { auth_password: secretValue } : {}),
       }
       return emailPayload as AlertReceiverEditRequest
@@ -195,12 +204,7 @@ export function NotificationChannelModal({
           })
           .exhaustive()
 
-        const payload = buildEditPayload(
-          selectedReceiverType,
-          data,
-          alertReceiver.description ?? 'Notifications for Qovery alerts',
-          secretValue
-        )
+        const payload = buildEditPayload(selectedReceiverType, data, alertReceiver, secretValue)
 
         await editAlertReceiver({ alertReceiverId: alertReceiver.id, payload })
       } else {
@@ -209,8 +213,8 @@ export function NotificationChannelModal({
       }
 
       onClose()
-    } catch (error) {
-      console.error(error)
+    } catch {
+      // Never log or rethrow: the error holds the request body, with the webhook URL or SMTP password
     }
   })
 
