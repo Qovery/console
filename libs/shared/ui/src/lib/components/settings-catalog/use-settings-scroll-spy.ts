@@ -79,7 +79,9 @@ export function useSettingsScrollSpy({ ids, headerRef }: UseSettingsScrollSpyPro
     if (sections.length === 0 || typeof IntersectionObserver === 'undefined') return
 
     const line = headerBottomWhenStuck(headerRef.current) + SCROLL_GAP_REM * remInPx()
-    const scroller = scrollParentOf(sections[0]) ?? document.scrollingElement
+    const scrollParent = scrollParentOf(sections[0])
+    const scroller = scrollParent ?? document.scrollingElement
+    const scrollTarget: HTMLElement | Document = scrollParent ?? document
     const update = () => {
       if (!pausedRef.current) setSpiedId(findCurrentId(sections, line, scroller))
     }
@@ -88,13 +90,26 @@ export function useSettingsScrollSpy({ ids, headerRef }: UseSettingsScrollSpyPro
     const lineObserver = new IntersectionObserver(update, {
       rootMargin: `-${line}px 0px -${Math.max(0, viewportHeight - line - 1)}px 0px`,
     })
-    const bottomObserver = new IntersectionObserver(update, { threshold: [0, 1] })
     sections.forEach((section) => lineObserver.observe(section))
-    bottomObserver.observe(sections[sections.length - 1])
+
+    // The bottom crosses no observer threshold, so the end of a scroll is read from the container itself.
+    let frame: number | undefined
+    const onScroll = () => {
+      if (frame !== undefined) return
+      frame = requestAnimationFrame(() => {
+        frame = undefined
+        update()
+      })
+    }
+    scrollTarget.addEventListener('scrollend', update)
+    // Safari has no `scrollend`.
+    scrollTarget.addEventListener('scroll', onScroll, { passive: true })
 
     return () => {
       lineObserver.disconnect()
-      bottomObserver.disconnect()
+      scrollTarget.removeEventListener('scrollend', update)
+      scrollTarget.removeEventListener('scroll', onScroll)
+      if (frame !== undefined) cancelAnimationFrame(frame)
       if (updateRef.current === update) updateRef.current = undefined
     }
   }, [idsKey, headerRef, headerHeight, viewportHeight])

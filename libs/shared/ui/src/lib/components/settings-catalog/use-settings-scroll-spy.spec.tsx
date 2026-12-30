@@ -137,6 +137,57 @@ describe('useSettingsScrollSpy', () => {
     expect(currentTab()).toHaveTextContent('other')
   })
 
+  it('makes the last tab current when a scroll settles at the bottom of the scroll container', () => {
+    renderWithProviders(<Harness />)
+    setScroll(800)
+    placeSections({ networking: -700, security: LINE - 10, other: 500 }, 600)
+    reportIntersections()
+    expect(currentTab()).toHaveTextContent('security')
+
+    // The last 32px of a wheel scroll cross no observer threshold: only the container's scrollend reports them.
+    setScroll(2400)
+    placeSections({ networking: -900, security: -300, other: 400 }, 300)
+    act(() => {
+      screen.getByTestId('scroller').dispatchEvent(new Event('scrollend'))
+    })
+
+    expect(currentTab()).toHaveTextContent('other')
+  })
+
+  it('updates the current tab on the scroll container scroll events, once per frame, where scrollend is missing', () => {
+    jest.useFakeTimers()
+    renderWithProviders(<Harness />)
+    setScroll(800)
+    placeSections({ networking: -700, security: LINE - 10, other: 500 }, 600)
+    reportIntersections()
+    expect(currentTab()).toHaveTextContent('security')
+
+    setScroll(2400)
+    placeSections({ networking: -900, security: -300, other: 400 }, 300)
+    const scroller = screen.getByTestId('scroller')
+    act(() => {
+      scroller.dispatchEvent(new Event('scroll'))
+      scroller.dispatchEvent(new Event('scroll'))
+    })
+    expect(currentTab()).toHaveTextContent('security')
+
+    act(() => {
+      jest.advanceTimersByTime(16)
+    })
+    expect(currentTab()).toHaveTextContent('other')
+  })
+
+  it('stops listening to the scroll container on unmount', () => {
+    const { unmount } = renderWithProviders(<Harness />)
+    const removeEventListener = jest.spyOn(screen.getByTestId('scroller'), 'removeEventListener')
+
+    unmount()
+
+    expect(removeEventListener.mock.calls.map(([type]) => type)).toEqual(
+      expect.arrayContaining(['scroll', 'scrollend'])
+    )
+  })
+
   it('reads the bottom from the scroll container, not the viewport', () => {
     renderWithProviders(<Harness />)
     setScroll(800, { clientHeight: 400, scrollHeight: 2000 })
