@@ -1,0 +1,61 @@
+import { type ReactNode } from 'react'
+import { renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { Route } from './advanced-settings'
+
+const mockUseFeatureFlagEnabled = jest.fn()
+
+jest.mock('@tanstack/react-router', () => ({
+  ...jest.requireActual('@tanstack/react-router'),
+  createFileRoute: () => (options: { component: unknown }) => ({ options }),
+}))
+
+jest.mock('posthog-js/react', () => ({
+  useFeatureFlagEnabled: (flag: string) => mockUseFeatureFlagEnabled(flag),
+}))
+
+jest.mock('@qovery/shared/console-shared', () => ({
+  SettingsHeading: ({ title, description }: { title: string; description: string }) => (
+    <div>
+      <h1>{title}</h1>
+      <p>{description}</p>
+    </div>
+  ),
+}))
+
+jest.mock('@qovery/domains/clusters/feature', () => ({
+  ClusterAdvancedSettingsFeature: () => <div>Today's advanced settings</div>,
+  ClusterAdvancedSettingsV2Feature: () => <div>Advanced settings by category</div>,
+}))
+
+const RouteComponent = Route.options.component as () => ReactNode
+
+describe('Cluster advanced settings route', () => {
+  it.each([
+    ['off', false],
+    ['loading or blocked', undefined],
+  ])('renders today’s page when the flag is %s', (_, flag) => {
+    mockUseFeatureFlagEnabled.mockReturnValue(flag)
+
+    renderWithProviders(<RouteComponent />)
+
+    expect(mockUseFeatureFlagEnabled).toHaveBeenCalledWith('advanced-settings-v2')
+    expect(screen.getByRole('heading', { name: 'Advanced Settings' })).toBeInTheDocument()
+    expect(
+      screen.getByText('Any change to this section will be applied after triggering a cluster update.')
+    ).toBeInTheDocument()
+    expect(screen.getByText("Today's advanced settings")).toBeInTheDocument()
+    expect(screen.queryByText('Advanced settings by category')).not.toBeInTheDocument()
+    expect(screen.queryByText('Changes apply at the next cluster update.')).not.toBeInTheDocument()
+  })
+
+  it('renders the page by category when the flag is on', () => {
+    mockUseFeatureFlagEnabled.mockReturnValue(true)
+
+    renderWithProviders(<RouteComponent />)
+
+    expect(screen.getByRole('heading', { name: 'Advanced settings' })).toBeInTheDocument()
+    expect(screen.getByText('Changes apply at the next cluster update.')).toBeInTheDocument()
+    expect(screen.getByText('Advanced settings by category')).toBeInTheDocument()
+    expect(screen.queryByText("Today's advanced settings")).not.toBeInTheDocument()
+  })
+})
