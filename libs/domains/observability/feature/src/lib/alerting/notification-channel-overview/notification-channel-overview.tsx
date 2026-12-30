@@ -31,6 +31,7 @@ export function NotificationChannelOverview() {
 
   const slackReceivers = alertReceivers.filter((r) => r.type === 'SLACK')
   const emailReceivers = alertReceivers.filter((r) => r.type === 'EMAIL')
+  const webhookReceivers = alertReceivers.filter((r) => r.type === 'WEBHOOK')
 
   const createSlackChannelModal = () => {
     openModal({
@@ -41,6 +42,12 @@ export function NotificationChannelOverview() {
   const createEmailChannelModal = () => {
     openModal({
       content: <NotificationChannelModal type="EMAIL" onClose={closeModal} organizationId={organizationId} />,
+    })
+  }
+
+  const createWebhookChannelModal = () => {
+    openModal({
+      content: <NotificationChannelModal type="WEBHOOK" onClose={closeModal} organizationId={organizationId} />,
     })
   }
 
@@ -224,6 +231,80 @@ export function NotificationChannelOverview() {
                   </Table.Row>
                 )
               })}
+            </Table.Body>
+          </Table.Root>
+        )}
+      </div>
+
+      <div className="mt-8 flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <Heading level={2}>Webhooks</Heading>
+          <Button variant="plain" color="brand" size="md" onClick={createWebhookChannelModal}>
+            <Icon iconName="circle-plus" iconStyle="regular" />
+            Add webhook
+          </Button>
+        </div>
+        {webhookReceivers.length === 0 ? (
+          <div className="flex flex-col items-center justify-center overflow-hidden rounded border border-dashed border-neutral bg-surface-neutral p-10 text-center">
+            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg border border-dashed border-neutral">
+              <Icon iconName="webhook" iconStyle="regular" className="text-xl text-neutral-subtle" />
+            </div>
+            <p className="font-medium">No webhook added yet</p>
+            <p className="mb-3 text-sm text-neutral-subtle">
+              Add your first webhook to send alerts to any HTTPS endpoint
+            </p>
+            <Button size="md" variant="outline" color="neutral" onClick={createWebhookChannelModal}>
+              <Icon iconName="circle-plus" iconStyle="regular" />
+              Add webhook
+            </Button>
+          </div>
+        ) : (
+          <Table.Root className="divide-y divide-neutral">
+            <Table.Header>
+              <Table.Row className="font-code text-xs">
+                <Table.ColumnHeaderCell className="h-9 font-normal text-neutral-subtle">
+                  Display name
+                </Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell className="h-9 text-right font-normal text-neutral-subtle">
+                  Actions
+                </Table.ColumnHeaderCell>
+              </Table.Row>
+            </Table.Header>
+
+            <Table.Body className="divide-y divide-neutral">
+              {webhookReceivers.map((receiver) => (
+                <Table.Row key={receiver.id}>
+                  <Table.RowHeaderCell>{receiver.name}</Table.RowHeaderCell>
+                  <Table.Cell>
+                    <div className="flex items-center justify-end gap-2">
+                      <Tooltip content="Edit">
+                        <Button
+                          variant="outline"
+                          color="neutral"
+                          size="xs"
+                          className="w-6 justify-center"
+                          aria-label={`Edit ${receiver.name}`}
+                          onClick={() => editAlertReceiverModal(receiver)}
+                        >
+                          <Icon iconName="pen" iconStyle="regular" className="text-xs" />
+                        </Button>
+                      </Tooltip>
+                      <Tooltip content="Delete channel">
+                        <Button
+                          variant="outline"
+                          color="neutral"
+                          size="xs"
+                          className="w-6 justify-center"
+                          aria-label={`Delete ${receiver.name}`}
+                          onClick={() => deleteAlertReceiverModal(receiver)}
+                        >
+                          <Icon iconName="trash-can" iconStyle="regular" className="text-xs" />
+                        </Button>
+                      </Tooltip>
+                    </div>
+                  </Table.Cell>
+                </Table.Row>
+              ))}
             </Table.Body>
           </Table.Root>
         )}

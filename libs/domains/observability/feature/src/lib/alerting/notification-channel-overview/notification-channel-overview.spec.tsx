@@ -1,5 +1,5 @@
 import { type AlertReceiverResponse, type EmailAlertReceiverResponse } from 'qovery-typescript-axios'
-import { renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { renderWithProviders, screen, within } from '@qovery/shared/util-tests'
 import * as useAlertReceivers from '../../hooks/use-alert-receivers/use-alert-receivers'
 import * as useDeleteAlertReceiver from '../../hooks/use-delete-alert-receiver/use-delete-alert-receiver'
 import { NotificationChannelOverview } from './notification-channel-overview'
@@ -137,5 +137,75 @@ describe('NotificationChannelOverview', () => {
     expect(screen.getByText('Email')).toBeInTheDocument()
     expect(screen.getByText('Ops Team')).toBeInTheDocument()
     expect(screen.getByText('ops@example.com')).toBeInTheDocument()
+  })
+
+  describe('webhooks', () => {
+    const webhookReceiver = {
+      id: 'webhook-1',
+      name: 'Incident webhook',
+      description: 'Webhook notifications for Qovery alerts',
+      type: 'WEBHOOK',
+      send_resolved: true,
+    } as AlertReceiverResponse
+
+    it('should render the empty state', () => {
+      mockUseAlertReceivers.mockReturnValue({ data: [], isLoading: false })
+
+      const { container } = renderWithProviders(<NotificationChannelOverview />)
+
+      expect(screen.getByRole('heading', { name: 'Webhooks' })).toBeInTheDocument()
+      expect(container.querySelector('.fa-webhook')).toBeInTheDocument()
+      expect(screen.getByText('No webhook added yet')).toBeInTheDocument()
+      expect(screen.getByText('Add your first webhook to send alerts to any HTTPS endpoint')).toBeInTheDocument()
+      expect(screen.getAllByRole('button', { name: 'Add webhook' })).toHaveLength(2)
+    })
+
+    it('should list webhooks with their name and actions only', () => {
+      mockUseAlertReceivers.mockReturnValue({ data: [webhookReceiver], isLoading: false })
+
+      renderWithProviders(<NotificationChannelOverview />)
+
+      const table = within(screen.getByRole('table'))
+      expect(table.getAllByRole('row').map((row) => row.textContent)).toEqual([
+        'Display nameActions',
+        'Incident webhook',
+      ])
+      expect(table.getAllByRole('button')).toHaveLength(2)
+      expect(screen.queryByText('No webhook added yet')).not.toBeInTheDocument()
+    })
+
+    it('should open the webhook form from the add button', async () => {
+      mockUseAlertReceivers.mockReturnValue({ data: [webhookReceiver], isLoading: false })
+
+      const { userEvent } = renderWithProviders(<NotificationChannelOverview />)
+      await userEvent.click(screen.getByRole('button', { name: 'Add webhook' }))
+
+      expect(await screen.findByText('New webhook')).toBeInTheDocument()
+    })
+
+    it('should open the webhook in the edit form', async () => {
+      mockUseAlertReceivers.mockReturnValue({ data: [webhookReceiver], isLoading: false })
+
+      const { userEvent } = renderWithProviders(<NotificationChannelOverview />)
+      await userEvent.click(screen.getByRole('button', { name: 'Edit Incident webhook' }))
+
+      expect(await screen.findByText('Edit webhook')).toBeInTheDocument()
+      expect(screen.getByLabelText('Display name')).toHaveValue('Incident webhook')
+    })
+
+    it('should delete a webhook after confirmation', async () => {
+      mockUseAlertReceivers.mockReturnValue({ data: [webhookReceiver], isLoading: false })
+
+      const { userEvent } = renderWithProviders(<NotificationChannelOverview />)
+      await userEvent.click(screen.getByRole('button', { name: 'Delete Incident webhook' }))
+
+      expect(await screen.findByText('Confirm delete alert receiver')).toBeInTheDocument()
+      expect(mockDeleteAlertReceiver).not.toHaveBeenCalled()
+
+      await userEvent.type(screen.getByRole('textbox'), 'delete')
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+
+      expect(mockDeleteAlertReceiver).toHaveBeenCalledWith({ alertReceiverId: 'webhook-1' })
+    })
   })
 })
