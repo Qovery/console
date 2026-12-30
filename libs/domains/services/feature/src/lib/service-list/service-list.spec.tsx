@@ -11,6 +11,7 @@ let mockStacksData: BlueprintStackListItem[] = []
 let mockStacksFailed = false
 const mockDeployStack = jest.fn()
 const mockDeleteStack = jest.fn()
+const mockUseBlueprintCatalog = jest.fn()
 const mockBlueprintReads: boolean[] = []
 let mockBlueprintReadFails = false
 const mockBlueprintRefetch = jest.fn()
@@ -40,6 +41,10 @@ jest.mock('../hooks/use-deploy-stack/use-deploy-stack', () => ({
 
 jest.mock('../hooks/use-delete-stack/use-delete-stack', () => ({
   useDeleteStack: () => ({ mutateAsync: mockDeleteStack }),
+}))
+
+jest.mock('../hooks/use-blueprint-catalog/use-blueprint-catalog', () => ({
+  useBlueprintCatalog: (props: unknown) => mockUseBlueprintCatalog(props),
 }))
 
 jest.mock('../hooks/use-blueprint/use-blueprint', () => ({
@@ -589,6 +594,7 @@ describe('ServiceList', () => {
     mockStacksFailed = false
     mockDeployStack.mockClear()
     mockDeleteStack.mockClear()
+    mockUseBlueprintCatalog.mockReset().mockReturnValue({ data: undefined })
     mockBlueprintReads.length = 0
     mockBlueprintReadFails = false
   })
@@ -915,6 +921,7 @@ describe('ServiceList', () => {
       )
       expect(screen.getByText('qovery-website-bucket')).toBeInTheDocument()
       expect(screen.getByText('qovery-website-cdn')).toBeInTheDocument()
+      expect(mockUseBlueprintCatalog).not.toHaveBeenCalled()
       expect(screen.queryByText(/publication/)).not.toBeInTheDocument()
       expect(mockNavigate).not.toHaveBeenCalled()
     })
@@ -1028,6 +1035,58 @@ describe('ServiceList', () => {
       expect(within(queueRow).getByText('2.1.0')).toBeInTheDocument()
       expect(within(workerRow).getByText('Not created yet')).toBeInTheDocument()
       expect(within(dbRow).getByText('Not available')).toBeInTheDocument()
+    })
+
+    it('shows a read-only badge only for existing members pinned to the latest full catalog tag', async () => {
+      const worker = { ...invoicesQueue, id: 'worker-id', name: 'invoices-worker' }
+      mockServicesData = [invoicesQueue, worker]
+      const [queueMember, workerMember, dbMember] = invoicesStack.members
+      mockStacksData = [
+        {
+          ...invoicesStack,
+          members: [
+            queueMember,
+            { ...workerMember, service_id: worker.id, tag: 'HELM/worker/default/2.1.0' },
+            { ...dbMember, tag: 'AWS/postgres/17/1.3.0' },
+          ],
+        },
+      ]
+      mockUseBlueprintCatalog.mockReturnValue({
+        data: {
+          blueprints: [invoicesStack.tag, queueMember.tag, 'HELM/worker/default/2.2.0', 'AWS/postgres/17/1.3.0'].map(
+            (latestTag) => ({ majorVersions: [{ latestTag }] })
+          ),
+        },
+      })
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+
+      expect(mockUseBlueprintCatalog).not.toHaveBeenCalled()
+      await userEvent.click(screen.getByRole('button', { name: 'Expand invoices' }))
+      expect(mockUseBlueprintCatalog).toHaveBeenCalledWith({
+        organizationId: serviceListProps.environment.organization.id,
+        enabled: true,
+      })
+      expect(screen.getByText('1.6.0')).toBeVisible()
+      const queue = within(screen.getByRole('row', { name: /invoices-queue/ }))
+      expect(queue.getByText('Blueprint is up to date')).toBeVisible()
+      expect(queue.queryByText('2.1.0')).not.toBeInTheDocument()
+      expect(screen.getAllByText('Blueprint is up to date')).toHaveLength(1)
+      expect(screen.queryByRole('button', { name: /blueprint/i })).not.toBeInTheDocument()
+      expect(within(screen.getByRole('row', { name: /invoices-worker/ })).getByText('2.1.0')).toBeVisible()
+      expect(screen.getByText('1.3.0')).toBeVisible()
+    })
+
+    it('keeps the pinned version when refreshing the catalog fails even with a cached match', async () => {
+      mockStacksData = [invoicesStack]
+      mockUseBlueprintCatalog.mockReturnValue({
+        data: { blueprints: [{ majorVersions: [{ latestTag: invoicesStack.members[0].tag }] }] },
+        isError: true,
+      })
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      await userEvent.click(screen.getByRole('button', { name: 'Expand invoices' }))
+
+      expect(screen.getByText('2.1.0')).toBeVisible()
+      expect(screen.queryByText('Blueprint is up to date')).not.toBeInTheDocument()
     })
 
     it('links the member name to its overview without making the whole row interactive', async () => {

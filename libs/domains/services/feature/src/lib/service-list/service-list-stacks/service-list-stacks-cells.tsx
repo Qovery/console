@@ -15,6 +15,7 @@ import {
 } from '@qovery/shared/ui'
 import { timeAgo } from '@qovery/shared/util-dates'
 import { buildGitProviderUrl } from '@qovery/shared/util-git'
+import { BlueprintUpToDateBadge } from '../../service-blueprint-update-flow/blueprint-up-to-date-badge'
 import { type IconURI, ServiceIcons } from '../../service-icon/service-icon'
 import { type StackGroup, getStackVersion } from './service-list-stacks-utils'
 
@@ -189,7 +190,7 @@ function SiteSourceVersion({ source }: { source: BlueprintStackListSiteSource })
   )
 }
 
-export function CatalogVersion({ tag }: { tag: string | null }) {
+export function CatalogVersion({ tag, isUpToDate = false }: { tag: string | null; isUpToDate?: boolean }) {
   const version = getStackVersion(tag)
 
   return (
@@ -205,15 +206,19 @@ export function CatalogVersion({ tag }: { tag: string | null }) {
           className="min-w-0 font-normal"
           onClick={stopRowClick}
         >
-          <span className="min-w-0 truncate">{BLUEPRINT_CATALOG_GIT_REPOSITORY.name}</span>
+          <span className="min-w-0 truncate" title={BLUEPRINT_CATALOG_GIT_REPOSITORY.name}>
+            {BLUEPRINT_CATALOG_GIT_REPOSITORY.name}
+          </span>
         </ExternalLink>
       </div>
-      {version && (
+      {isUpToDate ? (
+        <BlueprintUpToDateBadge />
+      ) : version ? (
         <Badge variant="surface" className="gap-1 whitespace-nowrap font-medium">
           <Icon iconName="tag" className="w-3" />
           {version}
         </Badge>
-      )}
+      ) : null}
     </div>
   )
 }

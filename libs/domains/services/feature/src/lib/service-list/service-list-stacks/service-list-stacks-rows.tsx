@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { type Environment } from 'qovery-typescript-axios'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { type AnyService } from '@qovery/domains/services/data-access'
 import {
   Avatar,
@@ -16,6 +16,7 @@ import {
 } from '@qovery/shared/ui'
 import { twMerge } from '@qovery/shared/util-js'
 import { getFrontendHostingIcon } from '../../blueprint-utils/blueprint-utils'
+import { useBlueprintCatalog } from '../../hooks/use-blueprint-catalog/use-blueprint-catalog'
 import { useBlueprint } from '../../hooks/use-blueprint/use-blueprint'
 import { StackPartActions } from '../../service-actions/stack-part-actions'
 import { ServiceAvatar } from '../../service-avatar/service-avatar'
@@ -75,11 +76,12 @@ interface StackMemberRowProps {
   id: string
   entry: StackMemberEntry<AnyService>
   isLast: boolean
+  isUpToDate: boolean
   environment: Environment
   className: string
 }
 
-function StackMemberRow({ id, entry, isLast, environment, className }: StackMemberRowProps) {
+function StackMemberRow({ id, entry, isLast, isUpToDate, environment, className }: StackMemberRowProps) {
   const service = entry.kind === 'service' ? entry.service : undefined
 
   return (
@@ -120,7 +122,7 @@ function StackMemberRow({ id, entry, isLast, environment, className }: StackMemb
         )}
       </Table.Cell>
       <Table.Cell className={cellClassName}>
-        <CatalogVersion tag={entry.member.tag} />
+        <CatalogVersion tag={entry.member.tag} isUpToDate={isUpToDate} />
       </Table.Cell>
       <Table.Cell className={cellClassName}>
         {service && <StackPartActions environment={environment} serviceId={service.id} />}
@@ -138,6 +140,16 @@ interface StackMemberRowsProps {
 export function StackMemberRows({ group, environment, rowClassName }: StackMemberRowsProps) {
   const rowIds = getStackExpandedRowIds(group)
   const childRowClassName = twMerge(rowClassName, 'h-12 bg-surface-neutral-subtle')
+  // Members are pinned to full catalog tags and cannot be upgraded independently.
+  // Share one catalog read across expanded stacks instead of checking updates per service.
+  const { data: catalog, isError } = useBlueprintCatalog({
+    organizationId: environment.organization.id,
+    enabled: group.members.some(({ kind, member }) => kind === 'service' && Boolean(member.tag)),
+  })
+  const latestTags = useMemo(
+    () => new Set(catalog?.blueprints.flatMap(({ majorVersions }) => majorVersions.map(({ latestTag }) => latestTag))),
+    [catalog]
+  )
 
   if (group.members.length === 0) {
     return (
@@ -157,6 +169,7 @@ export function StackMemberRows({ group, environment, rowClassName }: StackMembe
           id={rowIds[index]}
           entry={entry}
           isLast={index === group.members.length - 1}
+          isUpToDate={!isError && entry.kind === 'service' && !!entry.member.tag && latestTags.has(entry.member.tag)}
           environment={environment}
           className={clsx(childRowClassName, index > 0 && 'border-none')}
         />
