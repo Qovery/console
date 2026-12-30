@@ -1,0 +1,183 @@
+import equal from 'fast-deep-equal'
+import {
+  type AdvancedSettingContext,
+  type AdvancedSettingsContextResponse,
+  type Cluster,
+  type ClusterAdvancedSettingDefinition,
+  type ClusterAdvancedSettings,
+  type ClusterAdvancedSettingsDefinitionsResponse,
+} from 'qovery-typescript-axios'
+import { clusterKind } from './cluster-kind'
+import { NOT_SET, settingValueText } from './setting-value-text'
+
+export const OTHER_CATEGORY_HASH = 'other'
+export const OTHER_CATEGORY_TITLE = 'Other'
+
+export interface AdvancedSettingsPageRow {
+  key: string
+  label: string
+  description?: string
+  valueText: string
+  unsupported: boolean
+  unsupportedReason?: string
+  docsUrl?: string
+}
+
+export interface AdvancedSettingsPageTopic {
+  id?: string
+  title?: string
+  description?: string
+  rows: AdvancedSettingsPageRow[]
+}
+
+export interface AdvancedSettingsPageCategory {
+  id?: string
+  title: string
+  hash: string
+  isOther: boolean
+  count: number
+  topics: AdvancedSettingsPageTopic[]
+}
+
+export interface BuildAdvancedSettingsPageInput {
+  definitions: ClusterAdvancedSettingsDefinitionsResponse
+  context: AdvancedSettingsContextResponse
+  values: ClusterAdvancedSettings
+  cluster: Pick<Cluster, 'cloud_provider' | 'kubernetes'>
+}
+
+interface PlacedRow {
+  row: AdvancedSettingsPageRow
+  position?: number
+}
+
+export function categoryHash(categoryId: string): string {
+  return categoryId.replace(/_/g, '-')
+}
+
+function topicKey(categoryId: string | undefined, topicId: string | undefined): string {
+  return `${categoryId ?? ''}/${topicId ?? ''}`
+}
+
+function pushTo(rowsById: Map<string, PlacedRow[]>, id: string, placed: PlacedRow) {
+  rowsById.set(id, [...(rowsById.get(id) ?? []), placed])
+}
+
+function byPosition(a: PlacedRow, b: PlacedRow): number {
+  return (a.position ?? Infinity) - (b.position ?? Infinity) || a.row.key.localeCompare(b.row.key)
+}
+
+function isExcludedByClusterKind(definition: ClusterAdvancedSettingDefinition | undefined, kind: string | undefined) {
+  const kinds = definition?.cluster_kinds ?? []
+  return kind !== undefined && kinds.length > 0 && !kinds.includes(kind)
+}
+
+function buildRow({
+  key,
+  definition,
+  context,
+  values,
+  kind,
+  inOther,
+}: {
+  key: string
+  definition?: ClusterAdvancedSettingDefinition
+  context?: AdvancedSettingContext
+  values: Record<string, unknown>
+  kind?: string
+  inOther: boolean
+}): AdvancedSettingsPageRow | undefined {
+  const defaultValue = context?.default ?? definition?.default ?? null
+  const hasValue = values[key] !== undefined
+  const value = hasValue ? values[key] : defaultValue
+  const unsupported = context?.supported === false || isExcludedByClusterKind(definition, kind)
+
+  if (unsupported && equal(value, defaultValue)) return undefined
+
+  const textOptions = { unit: definition?.unit, secretFields: definition?.secret_fields ?? [] }
+  const valueText =
+    !hasValue && context?.editable === false ? context.locked_reason || NOT_SET : settingValueText(value, textOptions)
+
+  return {
+    key,
+    label: inOther ? key : definition?.label || key,
+    description: definition?.summary || undefined,
+    valueText,
+    unsupported,
+    unsupportedReason: (unsupported && context?.unsupported_reason) || undefined,
+    docsUrl: definition?.docs_url ?? undefined,
+  }
+}
+
+function toTopic(topic: Omit<AdvancedSettingsPageTopic, 'rows'>, placed: PlacedRow[]): AdvancedSettingsPageTopic {
+  return { ...topic, rows: [...placed].sort(byPosition).map(({ row }) => row) }
+}
+
+function toCategory(
+  category: Omit<AdvancedSettingsPageCategory, 'count' | 'topics'>,
+  topics: AdvancedSettingsPageTopic[]
+): AdvancedSettingsPageCategory | undefined {
+  const shownTopics = topics.filter(({ rows }) => rows.length > 0)
+  const count = shownTopics.reduce((total, { rows }) => total + rows.length, 0)
+  return count > 0 ? { ...category, count, topics: shownTopics } : undefined
+}
+
+export function buildAdvancedSettingsPage({
+  definitions,
+  context,
+  values,
+  cluster,
+}: BuildAdvancedSettingsPageInput): AdvancedSettingsPageCategory[] {
+  const kind = clusterKind(cluster)
+  const valuesByKey: Record<string, unknown> = { ...values }
+  const categories = definitions.categories ?? []
+  const definitionsByKey = new Map((definitions.settings ?? []).map((definition) => [definition.key, definition]))
+  const contextByKey = new Map((context.settings ?? []).map((setting) => [setting.key, setting]))
+  const keys = new Set([...definitionsByKey.keys(), ...Object.keys(valuesByKey)])
+
+  const rowsByTopic = new Map<string, PlacedRow[]>()
+  const untitledRowsByCategory = new Map<string, PlacedRow[]>()
+  const otherRows: PlacedRow[] = []
+
+  for (const key of keys) {
+    const definition = definitionsByKey.get(key)
+    const category = categories.find(({ id }) => id !== undefined && id === definition?.category)
+    const topic = category?.topics?.find(({ id }) => id !== undefined && id === definition?.topic)
+    const row = buildRow({
+      key,
+      definition,
+      context: contextByKey.get(key),
+      values: valuesByKey,
+      kind,
+      inOther: !category,
+    })
+    if (!row) continue
+
+    const placed = { row, position: definition?.position }
+    if (!category) otherRows.push(placed)
+    else if (topic?.id) pushTo(rowsByTopic, topicKey(category.id, topic.id), placed)
+    else pushTo(untitledRowsByCategory, category.id ?? '', placed)
+  }
+
+  const apiCategories = categories.map((category) =>
+    toCategory(
+      { id: category.id, title: category.title ?? '', hash: categoryHash(category.id ?? ''), isOther: false },
+      [
+        ...(category.topics ?? []).map((topic) =>
+          toTopic(
+            { id: topic.id, title: topic.title, description: topic.description || undefined },
+            rowsByTopic.get(topicKey(category.id, topic.id)) ?? []
+          )
+        ),
+        toTopic({}, untitledRowsByCategory.get(category.id ?? '') ?? []),
+      ]
+    )
+  )
+  const otherCategory = toCategory({ title: OTHER_CATEGORY_TITLE, hash: OTHER_CATEGORY_HASH, isOther: true }, [
+    toTopic({}, otherRows),
+  ])
+
+  return [...apiCategories, otherCategory].filter(
+    (category): category is AdvancedSettingsPageCategory => category !== undefined
+  )
+}

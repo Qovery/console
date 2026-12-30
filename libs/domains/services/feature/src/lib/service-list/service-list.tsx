@@ -1,5 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
 import {
+  type Row,
   type RowSelectionState,
   type SortingState,
   createColumnHelper,
@@ -12,12 +13,15 @@ import {
   useReactTable,
 } from '@tanstack/react-table'
 import clsx from 'clsx'
+import { useFeatureFlagEnabled } from 'posthog-js/react'
 import { type Environment } from 'qovery-typescript-axios'
 import { type ComponentProps, Fragment, useCallback, useMemo, useState } from 'react'
 import { match } from 'ts-pattern'
-import { isEditableService } from '@qovery/domains/services/data-access'
+import { type AnyService, isEditableService } from '@qovery/domains/services/data-access'
 import {
   Badge,
+  Button,
+  Callout,
   Checkbox,
   EmptyState,
   Icon,
@@ -33,9 +37,19 @@ import { pluralize, twMerge } from '@qovery/shared/util-js'
 import { useListDeploymentStages } from '../hooks/use-list-deployment-stages/use-list-deployment-stages'
 import { getServiceListStatus } from '../hooks/use-service-deployment-and-running-statuses/service-status-utils'
 import { useServices } from '../hooks/use-services/use-services'
+import { mayBeInUnreadStack, useStacks } from '../hooks/use-stacks/use-stacks'
 import { ServiceActions } from '../service-actions/service-actions'
+import { StackPartActions } from '../service-actions/stack-part-actions'
 import { ServiceListActionBar } from './service-list-action-bar'
 import { ServiceLastDeploymentCell, ServiceNameCell, ServiceVersionCell } from './service-list-cells'
+import { StackActions } from './service-list-stacks/service-list-stacks-actions'
+import {
+  StackLastOperationCell,
+  StackNameCell,
+  StackVersionCell,
+} from './service-list-stacks/service-list-stacks-cells'
+import { StackMemberRows, StackSitePanel, getStackExpandedRowIds } from './service-list-stacks/service-list-stacks-rows'
+import { type StackGroup, groupServicesByStack } from './service-list-stacks/service-list-stacks-utils'
 
 const { Table } = TablePrimitives
 
@@ -45,6 +59,12 @@ export interface ServiceListProps extends ComponentProps<typeof Table.Root> {
 
 export const tableGridLayoutClassName =
   'grid w-full grid-cols-[44px_minmax(250px,1.5fr)_48px_minmax(250px,1fr)_minmax(320px,1.24fr)_130px]'
+
+const serviceRowClassName = clsx(
+  tableGridLayoutClassName,
+  'outline-none focus-visible:isolate focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-text',
+  'h-[60px] cursor-pointer hover:bg-surface-neutral-subtle'
+)
 
 export const ServiceListSkeleton = () => {
   return (
@@ -103,7 +123,13 @@ export function ServiceList({ className, containerClassName, environment, ...pro
   const organizationId = environment.organization.id || ''
   const projectId = environment.project.id || ''
 
+  const isStackListEnabled = Boolean(useFeatureFlagEnabled('static-frontend'))
   const { data: services } = useServices({ environmentId, suspense: true })
+  const { data: stacks, isError: isStackListFailed } = useStacks({
+    environmentId,
+    enabled: isStackListEnabled,
+    suspense: true,
+  })
   const { data: deploymentStages } = useListDeploymentStages({ environmentId, suspense: true })
 
   const [sorting, setSorting] = useState<SortingState>([])
@@ -124,18 +150,33 @@ export function ServiceList({ className, containerClassName, environment, ...pro
   }, [deploymentStages])
 
   const serviceList = useMemo(() => services.filter(isEditableService), [services])
+  const grouped = useMemo(() => groupServicesByStack(serviceList, stacks), [serviceList, stacks])
 
   const actualServices = useMemo(() => {
-    return serviceList.map((service) => {
+    const serviceRows = grouped.services.map((service) => {
       const isSkipped = skippedServicesMap.get(service.id) || false
 
       return {
         ...service,
+        kind: 'service' as const,
         isSkipped,
+        // Shown alone, a stack's part would offer its own deploy and delete
+        mayBeStackPart: mayBeInUnreadStack(service, isStackListFailed),
         status: getServiceListStatus(service),
       }
     })
-  }, [serviceList, skippedServicesMap])
+    const stackRows = grouped.stacks.map((group) => ({
+      kind: 'stack' as const,
+      id: group.stack.id,
+      name: group.stack.name,
+      status: group.status,
+      group,
+    }))
+
+    if (stackRows.length === 0) return serviceRows
+    // Services come sorted by name: stacks take their place among them
+    return [...serviceRows, ...stackRows].sort((a, b) => a.name.localeCompare(b.name))
+  }, [grouped, isStackListFailed, skippedServicesMap])
 
   const sortedServices = useMemo(() => {
     return [...actualServices].sort((a, b) => {
@@ -158,12 +199,13 @@ export function ServiceList({ className, containerClassName, environment, ...pro
         enableColumnFilter: false,
         enableSorting: false,
         header: ({ table }) => {
-          const isAllRowsSelected = table.getIsAllRowsSelected()
-          const checked = table.getIsSomeRowsSelected()
-            ? isAllRowsSelected
-              ? true
-              : 'indeterminate'
-            : isAllRowsSelected
+          const selectable = table.getFilteredRowModel().rows.filter((row) => row.getCanSelect())
+          const selected = selectable.filter((row) => row.getIsSelected()).length
+          const stackCount = selectable.filter((row) => row.original.kind === 'stack').length
+          const selectAllLabel = match({ stacks: stackCount, services: selectable.length - stackCount })
+            .with({ stacks: 0 }, () => 'Select all services')
+            .with({ services: 0 }, () => 'Select all stacks')
+            .otherwise(() => 'Select all services and stacks')
 
           return (
             <div className="relative h-full w-full">
@@ -174,7 +216,9 @@ export function ServiceList({ className, containerClassName, environment, ...pro
                 }}
               >
                 <Checkbox
-                  checked={checked}
+                  aria-label={selectAllLabel}
+                  disabled={selectable.length === 0}
+                  checked={selected === 0 ? false : selected === selectable.length ? true : 'indeterminate'}
                   onClick={(e) => e.stopPropagation()}
                   onCheckedChange={(checked) => {
                     if (checked === 'indeterminate') {
@@ -192,7 +236,8 @@ export function ServiceList({ className, containerClassName, environment, ...pro
           const checkbox = (
             <div className="h-4">
               <Checkbox
-                checked={row.getIsSelected()}
+                aria-label={`Select ${row.original.name}`}
+                checked={!isDisabled && row.getIsSelected()}
                 disabled={isDisabled}
                 onClick={(e) => e.stopPropagation()}
                 onCheckedChange={(checked) => {
@@ -206,7 +251,13 @@ export function ServiceList({ className, containerClassName, environment, ...pro
           )
 
           return isDisabled ? (
-            <Tooltip content="This service is skipped and cannot be selected for bulk deployment">
+            <Tooltip
+              content={
+                row.original.kind === 'service' && row.original.isSkipped
+                  ? 'This service is skipped and cannot be selected for bulk deployment'
+                  : 'Reload the page to select this service'
+              }
+            >
               <span className="absolute inset-0 flex items-center pl-4" onClick={(e) => e.stopPropagation()}>
                 {checkbox}
               </span>
@@ -223,26 +274,51 @@ export function ServiceList({ className, containerClassName, environment, ...pro
           )
         },
       }),
-      columnHelper.accessor('name', {
+      columnHelper.accessor((row) => row.name, {
+        id: 'name',
         header: 'Service',
         enableColumnFilter: false,
         enableSorting: true,
         size: 57,
         cell: (info) => {
-          return <ServiceNameCell service={info.row.original} environment={environment} />
+          const row = info.row.original
+          return row.kind === 'stack' ? (
+            <StackNameCell
+              group={row.group}
+              isExpanded={info.row.getIsExpanded()}
+              controls={getStackExpandedRowIds(row.group).join(' ')}
+              onToggle={info.row.getToggleExpandedHandler()}
+            />
+          ) : (
+            <ServiceNameCell service={row} environment={environment} />
+          )
         },
       }),
-      columnHelper.accessor('status', {
+      columnHelper.accessor((row) => row.status, {
+        id: 'status',
         header: () => null,
         enableColumnFilter: false,
         enableSorting: false,
         cell: (info) => {
-          return <StatusChip status={info.row.original.status} />
+          const row = info.row.original
+          return row.kind === 'stack' ? (
+            <StatusChip
+              status={row.status}
+              appendTooltipMessage={row.group.failedMemberLabel ? `${row.group.failedMemberLabel} failed` : undefined}
+            />
+          ) : (
+            <StatusChip status={row.status} />
+          )
         },
       }),
       columnHelper.accessor(
-        (service) => {
-          const lastDeploymentDate = service.isSkipped ? undefined : service.deploymentStatus?.last_deployment_date
+        (row) => {
+          const lastDeploymentDate =
+            row.kind === 'stack'
+              ? row.group.lastOperationAt
+              : row.isSkipped
+                ? undefined
+                : row.deploymentStatus?.last_deployment_date
           return lastDeploymentDate ? new Date(lastDeploymentDate).getTime() : 0
         },
         {
@@ -252,21 +328,24 @@ export function ServiceList({ className, containerClassName, environment, ...pro
           enableSorting: true,
           sortingFn: 'basic',
           sortDescFirst: false,
-          cell: (info) => (
-            <ServiceLastDeploymentCell
-              service={info.row.original}
-              environment={environment}
-              isSkipped={info.row.original.isSkipped}
-            />
-          ),
+          cell: (info) => {
+            const row = info.row.original
+            return row.kind === 'stack' ? (
+              <StackLastOperationCell group={row.group} />
+            ) : (
+              <ServiceLastDeploymentCell service={row} environment={environment} isSkipped={row.isSkipped} />
+            )
+          },
         }
       ),
-      columnHelper.accessor('version', {
+      columnHelper.display({
+        id: 'version',
         header: 'Target version',
         enableColumnFilter: false,
         enableSorting: false,
         cell: (info) => {
-          return <ServiceVersionCell service={info.row.original} />
+          const row = info.row.original
+          return row.kind === 'stack' ? <StackVersionCell group={row.group} /> : <ServiceVersionCell service={row} />
         },
       }),
       columnHelper.display({
@@ -275,15 +354,22 @@ export function ServiceList({ className, containerClassName, environment, ...pro
         enableColumnFilter: false,
         enableSorting: false,
         cell: (info) => {
+          const row = info.row.original
           return (
             <div className="flex h-full items-center" onClick={(e) => e.stopPropagation()}>
-              <ServiceActions serviceId={info.row.original.id} environment={environment} />
+              {row.kind === 'stack' ? (
+                <StackActions group={row.group} environment={environment} />
+              ) : row.mayBeStackPart ? (
+                <StackPartActions serviceId={row.id} environment={environment} />
+              ) : (
+                <ServiceActions serviceId={row.id} environment={environment} />
+              )}
             </div>
           )
         },
       }),
     ]
-  }, [environment, organizationId, projectId])
+  }, [environment])
 
   const table = useReactTable({
     data: sortedServices,
@@ -292,8 +378,11 @@ export function ServiceList({ className, containerClassName, environment, ...pro
       sorting,
       rowSelection,
     },
+    getRowId: (row) => row.id,
+    getRowCanExpand: (row) => row.original.kind === 'stack',
+    manualExpanding: true,
     enableRowSelection: (row) => {
-      return !row.original.isSkipped
+      return row.original.kind === 'stack' || (!row.original.isSkipped && !row.original.mayBeStackPart)
     },
     onSortingChange: setSorting,
     onRowSelectionChange: setRowSelection,
@@ -310,7 +399,11 @@ export function ServiceList({ className, containerClassName, environment, ...pro
     },
   })
 
-  const selectedRows = table.getSelectedRowModel().rows.map(({ original }) => original)
+  const selectedRows = table.getSelectedRowModel().rows.filter((row) => row.getCanSelect())
+  const selectedServices = selectedRows.flatMap(({ original }) => (original.kind === 'service' ? [original] : []))
+  const selectedStacks = selectedRows.flatMap(({ original }) =>
+    original.kind === 'stack' ? [original.group.stack] : []
+  )
 
   const statusFacetedUniqueValues = Array.from(table.getColumn('status')?.getFacetedUniqueValues().entries() ?? [])
 
@@ -349,7 +442,7 @@ export function ServiceList({ className, containerClassName, environment, ...pro
     )
   }, [statusFacetedUniqueValues])
 
-  if (serviceList.length === 0) {
+  if (serviceList.length === 0 && stacks.length === 0) {
     return (
       <EmptyState
         title="No service found"
@@ -378,11 +471,70 @@ export function ServiceList({ className, containerClassName, environment, ...pro
     })
   }
 
+  const renderCells = (row: Row<(typeof actualServices)[number]>) =>
+    row.getVisibleCells().map((cell, i) => (
+      <Table.Cell
+        key={cell.id}
+        className={clsx('relative flex h-full items-center border-r border-neutral last:border-r-0', {
+          'border-none p-0': i === 1 || i === 0,
+        })}
+      >
+        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+      </Table.Cell>
+    ))
+
+  const renderStackRows = (row: Row<(typeof actualServices)[number]>, group: StackGroup<AnyService>) => {
+    const isExpanded = row.getIsExpanded()
+    return (
+      <Fragment key={row.id}>
+        <Table.Row
+          className={serviceRowClassName}
+          tabIndex={0}
+          onClick={row.getToggleExpandedHandler()}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && e.target === e.currentTarget) row.toggleExpanded()
+          }}
+        >
+          {renderCells(row)}
+        </Table.Row>
+        {isExpanded &&
+          (group.stack.site ? (
+            <StackSitePanel group={group} environment={environment} rowClassName={tableGridLayoutClassName} />
+          ) : (
+            <StackMemberRows group={group} environment={environment} rowClassName={tableGridLayoutClassName} />
+          ))}
+      </Fragment>
+    )
+  }
+
   return (
     <div>
-      <div className="flex gap-1.5 bg-surface-neutral px-4 py-3">
+      <div className="flex flex-wrap items-center gap-1.5 bg-surface-neutral px-4 py-3">
         <ServicesBadges />
+        {grouped.stacks.length > 0 && selectedRows.length > 0 && (
+          <div className="ml-auto flex items-center gap-3 text-ssm">
+            <span className="text-neutral-subtle" role="status">
+              {selectedRows.length} selected
+            </span>
+            <Button type="button" size="xs" color="brand" variant="plain" onClick={() => table.resetRowSelection()}>
+              Deselect
+            </Button>
+          </div>
+        )}
       </div>
+      {isStackListFailed && (
+        <div className="bg-surface-neutral px-4 pb-3">
+          <Callout.Root color="yellow">
+            <Callout.Icon>
+              <Icon iconName="triangle-exclamation" iconStyle="regular" />
+            </Callout.Icon>
+            <Callout.Text>
+              Deploy and delete are off for some services: part of this list couldn't load. Reload the page to try
+              again.
+            </Callout.Text>
+          </Callout.Root>
+        </div>
+      )}
       <div className="flex grow flex-col justify-between">
         <Table.Root
           className={twMerge(
@@ -439,34 +591,37 @@ export function ServiceList({ className, containerClassName, environment, ...pro
             ))}
           </Table.Header>
           <Table.Body>
-            {table.getRowModel().rows.map((row) => (
-              <Fragment key={row.id}>
-                <Table.Row
-                  className={`h-[60px] w-full cursor-pointer hover:bg-surface-neutral-subtle ${tableGridLayoutClassName}`}
-                  tabIndex={0}
-                  onClick={() => handleNavigateToService(row.original.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleNavigateToService(row.original.id)
-                  }}
-                >
-                  {row.getVisibleCells().map((cell, i) => (
-                    <Table.Cell
-                      key={cell.id}
-                      className={clsx('relative flex h-full items-center border-r border-neutral last:border-r-0', {
-                        'border-none p-0': i === 1 || i === 0,
-                      })}
-                    >
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </Table.Cell>
-                  ))}
-                </Table.Row>
-              </Fragment>
-            ))}
+            {table.getRowModel().rows.map((row) =>
+              row.original.kind === 'stack' ? (
+                renderStackRows(row, row.original.group)
+              ) : (
+                <Fragment key={row.id}>
+                  <Table.Row
+                    className={serviceRowClassName}
+                    tabIndex={0}
+                    onClick={() => handleNavigateToService(row.original.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && e.target === e.currentTarget) handleNavigateToService(row.original.id)
+                    }}
+                  >
+                    {renderCells(row)}
+                  </Table.Row>
+                </Fragment>
+              )
+            )}
           </Table.Body>
         </Table.Root>
         <ServiceListActionBar
           environment={environment}
-          selectedRows={selectedRows}
+          selectedRows={selectedServices}
+          selectedStacks={selectedStacks}
+          onStackQueued={(id) =>
+            setRowSelection((current) => {
+              const next = { ...current }
+              delete next[id]
+              return next
+            })
+          }
           resetRowSelection={() => table.resetRowSelection()}
         />
       </div>

@@ -1,7 +1,6 @@
 import { type ClusterNodeDto, type NodePoolInfoDto } from 'qovery-ws-typescript-axios'
+import { getNodepoolName } from '@qovery/domains/clusters/feature'
 import { formatNumber, mibToGib, milliCoreToVCPU } from '@qovery/shared/util-js'
-
-const KEY_KARPENTER_NODE_POOL = 'karpenter.sh/nodepool'
 
 export interface NodePoolMetrics {
   cpuUsed: number
@@ -27,7 +26,7 @@ export function calculateNodePoolMetrics(
   nodeWarnings: Record<string, unknown>
 ): NodePoolMetrics {
   const nodePoolName = nodePool.name
-  const nodePoolNodes = nodes.filter((node) => node.labels[KEY_KARPENTER_NODE_POOL] === nodePoolName)
+  const nodePoolNodes = nodes.filter((node) => getNodepoolName(node) === nodePoolName)
 
   // If limits are set, use them, otherwise, set to null
   const hasCpuLimit = nodePool.cpu_milli_limit != null

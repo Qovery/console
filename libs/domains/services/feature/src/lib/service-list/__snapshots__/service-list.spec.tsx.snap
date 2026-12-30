@@ -4,7 +4,7 @@ exports[`ServiceList should match snapshot 1`] = `
 <div>
   <div>
     <div
-      class="flex gap-1.5 bg-surface-neutral px-4 py-3"
+      class="flex flex-wrap items-center gap-1.5 bg-surface-neutral px-4 py-3"
     >
       <div
         aria-busy="true"
@@ -38,6 +38,7 @@ exports[`ServiceList should match snapshot 1`] = `
                   >
                     <button
                       aria-checked="false"
+                      aria-label="Select all services"
                       class="group inline-flex shrink-0 items-center justify-center h-4 w-4 rounded touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-3 [@media(pointer:coarse)]:after:content-[''] border border-neutral bg-surface-neutral transition-colors disabled:cursor-not-allowed disabled:border-neutral disabled:bg-surface-neutral-subtle disabled:hover:border-neutral disabled:data-[state=checked]:bg-surface-neutral-subtle disabled:data-[state=checked]:border-neutral disabled:data-[state=indeterminate]:border-neutral hover:border-brand-strong data-[state=checked]:bg-surface-brand-solid hover:data-[state=checked]:bg-surface-brand-solidHover data-[state=checked]:border-0 data-[state=indeterminate]:border-brand-strong"
                       data-state="unchecked"
                       role="checkbox"
@@ -88,7 +89,7 @@ exports[`ServiceList should match snapshot 1`] = `
             class="divide-y divide-neutral"
           >
             <tr
-              class="h-[60px] w-full cursor-pointer hover:bg-surface-neutral-subtle grid w-full grid-cols-[44px_minmax(250px,1.5fr)_48px_minmax(250px,1fr)_minmax(320px,1.24fr)_130px]"
+              class="grid w-full grid-cols-[44px_minmax(250px,1.5fr)_48px_minmax(250px,1fr)_minmax(320px,1.24fr)_130px] outline-none focus-visible:isolate focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-text h-[60px] cursor-pointer hover:bg-surface-neutral-subtle"
               tabindex="0"
             >
               <td
@@ -102,6 +103,7 @@ exports[`ServiceList should match snapshot 1`] = `
                   >
                     <button
                       aria-checked="false"
+                      aria-label="Select FRONT-END"
                       class="group inline-flex shrink-0 items-center justify-center h-4 w-4 rounded touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-3 [@media(pointer:coarse)]:after:content-[''] border border-neutral bg-surface-neutral transition-colors disabled:cursor-not-allowed disabled:border-neutral disabled:bg-surface-neutral-subtle disabled:hover:border-neutral disabled:data-[state=checked]:bg-surface-neutral-subtle disabled:data-[state=checked]:border-neutral disabled:data-[state=indeterminate]:border-neutral hover:border-brand-strong data-[state=checked]:bg-surface-brand-solid hover:data-[state=checked]:bg-surface-brand-solidHover data-[state=checked]:border-0 data-[state=indeterminate]:border-brand-strong"
                       data-state="unchecked"
                       role="checkbox"
@@ -224,8 +226,7 @@ exports[`ServiceList should match snapshot 1`] = `
                       >
                         <a
                           class="group min-w-0"
-                          params="[object Object]"
-                          to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/overview"
+                          href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/037c9e87-e098-4970-8b1f-9a5ffe9e4b89/overview"
                         >
                           <span
                             class="block min-w-0 truncate group-hover:underline"
@@ -301,8 +302,7 @@ exports[`ServiceList should match snapshot 1`] = `
                 >
                   <a
                     class="cursor-pointer transition duration-100 gap-1 text-neutral text-sm flex h-full items-center justify-between py-1 font-normal hover:text-neutral"
-                    params="[object Object]"
-                    to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId"
+                    href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/037c9e87-e098-4970-8b1f-9a5ffe9e4b89/deployments/logs/"
                   >
                     <div
                       class="group flex items-center gap-2"
@@ -314,8 +314,7 @@ exports[`ServiceList should match snapshot 1`] = `
                     >
                       <a
                         class="cursor-pointer transition duration-100 gap-1 text-neutral text-sm flex h-full items-center justify-between py-1 font-normal hover:text-neutral"
-                        params="[object Object]"
-                        to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId"
+                        href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/037c9e87-e098-4970-8b1f-9a5ffe9e4b89/deployments/logs/"
                       >
                         <div
                           class="h-[14px] w-[14px]"
@@ -473,7 +472,7 @@ exports[`ServiceList should match snapshot 1`] = `
               </td>
             </tr>
             <tr
-              class="h-[60px] w-full cursor-pointer hover:bg-surface-neutral-subtle grid w-full grid-cols-[44px_minmax(250px,1.5fr)_48px_minmax(250px,1fr)_minmax(320px,1.24fr)_130px]"
+              class="grid w-full grid-cols-[44px_minmax(250px,1.5fr)_48px_minmax(250px,1fr)_minmax(320px,1.24fr)_130px] outline-none focus-visible:isolate focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-text h-[60px] cursor-pointer hover:bg-surface-neutral-subtle"
               tabindex="0"
             >
               <td
@@ -487,6 +486,7 @@ exports[`ServiceList should match snapshot 1`] = `
                   >
                     <button
                       aria-checked="false"
+                      aria-label="Select back-end-A"
                       class="group inline-flex shrink-0 items-center justify-center h-4 w-4 rounded touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-3 [@media(pointer:coarse)]:after:content-[''] border border-neutral bg-surface-neutral transition-colors disabled:cursor-not-allowed disabled:border-neutral disabled:bg-surface-neutral-subtle disabled:hover:border-neutral disabled:data-[state=checked]:bg-surface-neutral-subtle disabled:data-[state=checked]:border-neutral disabled:data-[state=indeterminate]:border-neutral hover:border-brand-strong data-[state=checked]:bg-surface-brand-solid hover:data-[state=checked]:bg-surface-brand-solidHover data-[state=checked]:border-0 data-[state=indeterminate]:border-brand-strong"
                       data-state="unchecked"
                       role="checkbox"
@@ -609,8 +609,7 @@ exports[`ServiceList should match snapshot 1`] = `
                       >
                         <a
                           class="group min-w-0"
-                          params="[object Object]"
-                          to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/overview"
+                          href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/04308de2-af27-405f-9e95-570fa94ed577/overview"
                         >
                           <span
                             class="block min-w-0 truncate group-hover:underline"
@@ -686,8 +685,7 @@ exports[`ServiceList should match snapshot 1`] = `
                 >
                   <a
                     class="cursor-pointer transition duration-100 gap-1 text-neutral text-sm flex h-full items-center justify-between py-1 font-normal hover:text-neutral"
-                    params="[object Object]"
-                    to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId"
+                    href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/04308de2-af27-405f-9e95-570fa94ed577/deployments/logs/"
                   >
                     <div
                       class="group flex items-center gap-2"
@@ -699,8 +697,7 @@ exports[`ServiceList should match snapshot 1`] = `
                     >
                       <a
                         class="cursor-pointer transition duration-100 gap-1 text-neutral text-sm flex h-full items-center justify-between py-1 font-normal hover:text-neutral"
-                        params="[object Object]"
-                        to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId"
+                        href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/04308de2-af27-405f-9e95-570fa94ed577/deployments/logs/"
                       >
                         <div
                           class="h-[14px] w-[14px]"
@@ -847,7 +844,7 @@ exports[`ServiceList should match snapshot 1`] = `
               </td>
             </tr>
             <tr
-              class="h-[60px] w-full cursor-pointer hover:bg-surface-neutral-subtle grid w-full grid-cols-[44px_minmax(250px,1.5fr)_48px_minmax(250px,1fr)_minmax(320px,1.24fr)_130px]"
+              class="grid w-full grid-cols-[44px_minmax(250px,1.5fr)_48px_minmax(250px,1fr)_minmax(320px,1.24fr)_130px] outline-none focus-visible:isolate focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-text h-[60px] cursor-pointer hover:bg-surface-neutral-subtle"
               tabindex="0"
             >
               <td
@@ -861,6 +858,7 @@ exports[`ServiceList should match snapshot 1`] = `
                   >
                     <button
                       aria-checked="false"
+                      aria-label="Select CRONJOB"
                       class="group inline-flex shrink-0 items-center justify-center h-4 w-4 rounded touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-3 [@media(pointer:coarse)]:after:content-[''] border border-neutral bg-surface-neutral transition-colors disabled:cursor-not-allowed disabled:border-neutral disabled:bg-surface-neutral-subtle disabled:hover:border-neutral disabled:data-[state=checked]:bg-surface-neutral-subtle disabled:data-[state=checked]:border-neutral disabled:data-[state=indeterminate]:border-neutral hover:border-brand-strong data-[state=checked]:bg-surface-brand-solid hover:data-[state=checked]:bg-surface-brand-solidHover data-[state=checked]:border-0 data-[state=indeterminate]:border-brand-strong"
                       data-state="unchecked"
                       role="checkbox"
@@ -1275,8 +1273,7 @@ exports[`ServiceList should match snapshot 1`] = `
                         >
                           <a
                             class="group min-w-0"
-                            params="[object Object]"
-                            to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/overview"
+                            href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/ebd8be35-d7a2-4d4f-ad82-de4378a83ef4/overview"
                           >
                             <span
                               class="block min-w-0 truncate group-hover:underline"
@@ -1362,8 +1359,7 @@ exports[`ServiceList should match snapshot 1`] = `
                 >
                   <a
                     class="cursor-pointer transition duration-100 gap-1 text-neutral text-sm flex h-full items-center justify-between py-1 font-normal hover:text-neutral"
-                    params="[object Object]"
-                    to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId"
+                    href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/ebd8be35-d7a2-4d4f-ad82-de4378a83ef4/deployments/logs/"
                   >
                     <div
                       class="group flex items-center gap-2"
@@ -1375,8 +1371,7 @@ exports[`ServiceList should match snapshot 1`] = `
                     >
                       <a
                         class="cursor-pointer transition duration-100 gap-1 text-neutral text-sm flex h-full items-center justify-between py-1 font-normal hover:text-neutral"
-                        params="[object Object]"
-                        to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId"
+                        href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/ebd8be35-d7a2-4d4f-ad82-de4378a83ef4/deployments/logs/"
                       >
                         <div
                           class="h-[14px] w-[14px]"
@@ -1543,7 +1538,7 @@ exports[`ServiceList should match snapshot 1`] = `
               </td>
             </tr>
             <tr
-              class="h-[60px] w-full cursor-pointer hover:bg-surface-neutral-subtle grid w-full grid-cols-[44px_minmax(250px,1.5fr)_48px_minmax(250px,1fr)_minmax(320px,1.24fr)_130px]"
+              class="grid w-full grid-cols-[44px_minmax(250px,1.5fr)_48px_minmax(250px,1fr)_minmax(320px,1.24fr)_130px] outline-none focus-visible:isolate focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-text h-[60px] cursor-pointer hover:bg-surface-neutral-subtle"
               tabindex="0"
             >
               <td
@@ -1557,6 +1552,7 @@ exports[`ServiceList should match snapshot 1`] = `
                   >
                     <button
                       aria-checked="false"
+                      aria-label="Select seed_script"
                       class="group inline-flex shrink-0 items-center justify-center h-4 w-4 rounded touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-3 [@media(pointer:coarse)]:after:content-[''] border border-neutral bg-surface-neutral transition-colors disabled:cursor-not-allowed disabled:border-neutral disabled:bg-surface-neutral-subtle disabled:hover:border-neutral disabled:data-[state=checked]:bg-surface-neutral-subtle disabled:data-[state=checked]:border-neutral disabled:data-[state=indeterminate]:border-neutral hover:border-brand-strong data-[state=checked]:bg-surface-brand-solid hover:data-[state=checked]:bg-surface-brand-solidHover data-[state=checked]:border-0 data-[state=indeterminate]:border-brand-strong"
                       data-state="unchecked"
                       role="checkbox"
@@ -1764,8 +1760,7 @@ exports[`ServiceList should match snapshot 1`] = `
                         >
                           <a
                             class="group min-w-0"
-                            params="[object Object]"
-                            to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/overview"
+                            href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/33962e52-7883-42fd-8613-85e04229a9b6/overview"
                           >
                             <span
                               class="block min-w-0 truncate group-hover:underline"
@@ -1851,8 +1846,7 @@ exports[`ServiceList should match snapshot 1`] = `
                 >
                   <a
                     class="cursor-pointer transition duration-100 gap-1 text-neutral text-sm flex h-full items-center justify-between py-1 font-normal hover:text-neutral"
-                    params="[object Object]"
-                    to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId"
+                    href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/33962e52-7883-42fd-8613-85e04229a9b6/deployments/logs/"
                   >
                     <div
                       class="group flex items-center gap-2"
@@ -1864,8 +1858,7 @@ exports[`ServiceList should match snapshot 1`] = `
                     >
                       <a
                         class="cursor-pointer transition duration-100 gap-1 text-neutral text-sm flex h-full items-center justify-between py-1 font-normal hover:text-neutral"
-                        params="[object Object]"
-                        to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId"
+                        href="/organization/1/project/cf021d82-2c5e-41de-96eb-eb69c022eddc/environment/55867c71-56f9-4b4f-ab22-5904c9dbafda/service/33962e52-7883-42fd-8613-85e04229a9b6/deployments/logs/"
                       >
                         <div
                           class="h-[14px] w-[14px]"
@@ -2061,7 +2054,6 @@ exports[`ServiceList should match snapshot 1`] = `
             >
               <button
                 class="inline-flex shrink-0 font-medium transition-[background-color,transform] active:scale-[0.97] disabled:scale-100 disabled:pointer-events-none disabled:border disabled:border-neutral disabled:text-neutral-disabled disabled:bg-surface-neutral-component focus-visible:[&:not(:active)]:outline-2 outline-0 select-none touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-y-2 [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:content-[''] outline-brand-strong text-sm h-8 px-2.5 gap-x-1.5 rounded-md bg-surface-brand-solid hover:bg-surface-brand-solidHover border border-brand-component text-neutralInvert items-center"
-                data-state="closed"
                 disabled=""
               >
                 Deploy selected 
@@ -2075,7 +2067,7 @@ exports[`ServiceList should match snapshot 1`] = `
                 aria-haspopup="menu"
                 class="inline-flex shrink-0 font-medium transition-[background-color,transform] active:scale-[0.97] disabled:scale-100 disabled:pointer-events-none disabled:border disabled:border-neutral disabled:text-neutral-disabled disabled:bg-surface-neutral-component focus-visible:[&:not(:active)]:outline-2 outline-0 select-none touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-y-2 [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:content-[''] outline-neutral-strong text-sm h-8 px-2.5 gap-x-1.5 rounded-md bg-surface-neutral-component hover:bg-surface-neutral-componentHover text-neutral items-center"
                 data-state="closed"
-                id="radix-_r_2g_"
+                id="radix-_r_2e_"
                 type="button"
               >
                 More 

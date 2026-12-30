@@ -1,18 +1,24 @@
 import * as Accordion from '@radix-ui/react-accordion'
 import clsx from 'clsx'
 import { type ClusterNodeDto } from 'qovery-ws-typescript-axios'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { match } from 'ts-pattern'
-import { useCluster, useClusterRunningStatus } from '@qovery/domains/clusters/feature'
+import {
+  getKarpenterFeatureValue,
+  getNodepoolName,
+  useCluster,
+  useClusterMetrics,
+  useClusterRunningStatus,
+} from '@qovery/domains/clusters/feature'
 import { Icon, Link, ProgressBar, Tooltip } from '@qovery/shared/ui'
 import { calculatePercentage, pluralize, upperCaseFirstLetter } from '@qovery/shared/util-js'
 import { ClusterTableNode } from '../cluster-table-node/cluster-table-node'
-import { useClusterMetrics } from '../hooks/use-cluster-metrics/use-cluster-metrics'
 import { calculateNodePoolMetrics, calculateUntrackedNodesMetrics } from './calculate-nodepool-metrics'
 
 export interface ClusterTableNodepoolProps {
   organizationId: string
   clusterId: string
+  nodepool?: string
 }
 
 interface SystemNodepoolProps {
@@ -275,7 +281,7 @@ function MetricProgressBar({ type, capacity, capacityRaw, limit, limitRaw, unit 
   )
 }
 
-export function ClusterTableNodepool({ organizationId, clusterId }: ClusterTableNodepoolProps) {
+export function ClusterTableNodepool({ organizationId, clusterId, nodepool }: ClusterTableNodepoolProps) {
   const { data: runningStatus } = useClusterRunningStatus({
     organizationId: organizationId,
     clusterId: clusterId,
@@ -286,6 +292,11 @@ export function ClusterTableNodepool({ organizationId, clusterId }: ClusterTable
   })
   const { data: cluster } = useCluster({ organizationId, clusterId })
 
+  const [rowsClusterId, setRowsClusterId] = useState(clusterId)
+  const [openRows, setOpenRows] = useState<string[]>([])
+  const [linkedRow, setLinkedRow] = useState<{ clusterId: string; nodepool: string }>()
+  const linkedRowRef = useRef<HTMLDivElement>(null)
+
   const nodePools = metrics?.node_pools
   const nodes = metrics?.nodes || []
   const nodeWarnings = runningStatus?.computed_status?.node_warnings || {}
@@ -294,16 +305,33 @@ export function ClusterTableNodepool({ organizationId, clusterId }: ClusterTable
   const untrackedNodes = useMemo(() => {
     const trackedNodeNames = new Set(
       nodePools?.flatMap((nodePool) =>
-        nodes.filter((node) => node.labels['karpenter.sh/nodepool'] === nodePool.name).map((node) => node.name)
+        nodes.filter((node) => getNodepoolName(node) === nodePool.name).map((node) => node.name)
       )
     )
     return nodes.filter((node) => !trackedNodeNames.has(node.name))
   }, [nodePools, nodes])
 
+  const hasNodepools = Boolean(getKarpenterFeatureValue(cluster)) && nodes.some(getNodepoolName)
+  const linkedNodepool = hasNodepools ? nodePools?.find(({ name }) => name === nodepool)?.name : undefined
+
+  // The route keeps this table mounted across clusters, so rows reset on another cluster.
+  // Each link is followed once per cluster: later metrics must not re-open a row the user closed
+  if (rowsClusterId !== clusterId) {
+    setRowsClusterId(clusterId)
+    setOpenRows([])
+  } else if (linkedNodepool && (linkedRow?.clusterId !== clusterId || linkedRow.nodepool !== linkedNodepool)) {
+    setLinkedRow({ clusterId, nodepool: linkedNodepool })
+    setOpenRows([...new Set([...openRows, linkedNodepool])])
+  }
+
+  useEffect(() => {
+    if (linkedRow) linkedRowRef.current?.scrollIntoView({ block: 'start' })
+  }, [linkedRow])
+
   if (nodes?.length === 0) return null
 
   return (
-    <Accordion.Root type="multiple" className="flex flex-col gap-5">
+    <Accordion.Root type="multiple" value={openRows} onValueChange={setOpenRows} className="flex flex-col gap-5">
       {nodePools && nodePools.length > 0 && (
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1">
@@ -326,8 +354,9 @@ export function ClusterTableNodepool({ organizationId, clusterId }: ClusterTable
             return (
               <Accordion.Item
                 key={nodePool.name}
+                ref={nodePool.name === linkedRow?.nodepool ? linkedRowRef : undefined}
                 value={nodePool.name}
-                className="rounded border border-neutral bg-surface-neutral [box-shadow:0px_1px_2px_0px_rgba(27,36,44,0.12)]"
+                className="scroll-mt-16 rounded border border-neutral bg-surface-neutral [box-shadow:0px_1px_2px_0px_rgba(27,36,44,0.12)]"
               >
                 <Accordion.Trigger className="group flex min-h-[86px] w-full items-start justify-between py-5 max-md:flex-col max-md:gap-4">
                   <div className="flex h-full w-full items-start justify-between border-neutral px-4 md:w-1/4 md:border-r md:px-6">

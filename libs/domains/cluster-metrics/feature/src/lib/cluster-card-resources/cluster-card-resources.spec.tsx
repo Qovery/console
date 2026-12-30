@@ -1,15 +1,11 @@
-import { useClusterRunningStatus } from '@qovery/domains/clusters/feature'
+import { useClusterMetrics, useClusterRunningStatus } from '@qovery/domains/clusters/feature'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
-import { useClusterMetrics } from '../hooks/use-cluster-metrics/use-cluster-metrics'
 import { calculateClusterResources } from './calculate-cluster-resources'
 import { ClusterCardResources } from './cluster-card-resources'
 
 jest.mock('@qovery/domains/clusters/feature', () => ({
-  useClusterRunningStatus: jest.fn(),
-}))
-
-jest.mock('../hooks/use-cluster-metrics/use-cluster-metrics', () => ({
   useClusterMetrics: jest.fn(),
+  useClusterRunningStatus: jest.fn(),
 }))
 
 jest.mock('./calculate-cluster-resources', () => ({

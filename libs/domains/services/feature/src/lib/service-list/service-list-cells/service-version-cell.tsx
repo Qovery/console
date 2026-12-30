@@ -28,8 +28,7 @@ import {
   isJobContainerSource,
   isJobGitSource,
 } from '@qovery/shared/enums'
-import { Badge, ExternalLink, Icon, Skeleton, Tooltip, Truncate } from '@qovery/shared/ui'
-import { buildGitProviderUrl } from '@qovery/shared/util-git'
+import { Badge, Icon, Skeleton, Tooltip, Truncate } from '@qovery/shared/ui'
 import { containerRegistryKindToIcon } from '@qovery/shared/util-js'
 import { useBlueprintUpdateState } from '../../hooks/use-blueprint-update-state/use-blueprint-update-state'
 import LastCommit from '../../last-commit/last-commit'
@@ -38,6 +37,7 @@ import { ServiceAvatar } from '../../service-avatar/service-avatar'
 import { BlueprintRcBadge } from '../../service-blueprint-update-flow/blueprint-rc-badge'
 import { BlueprintUpdateBadge } from '../../service-blueprint-update-flow/blueprint-update-badge'
 import { getBlueprintServiceVersion } from '../../service-blueprint-update-flow/blueprint-update-utils'
+import { GitSource } from './git-source'
 
 type ServiceVersionCellProps = {
   service: AnyService
@@ -61,22 +61,7 @@ function BlueprintVersionInfo({
   return (
     <div className="flex w-full min-w-0 items-center justify-between gap-6">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <div className="flex min-w-0 items-center gap-2 text-neutral">
-          <Icon className="h-3 w-3 shrink-0 text-inherit" name={gitRepository.provider} />
-          <ExternalLink
-            href={gitRepository.url}
-            underline
-            color="neutral"
-            size="ssm"
-            withIcon={false}
-            className="min-w-0 max-w-full font-normal"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <span className="min-w-0 truncate" title={gitRepository.name}>
-              {gitRepository.name}
-            </span>
-          </ExternalLink>
-        </div>
+        <GitSource repository={gitRepository} linkClassName="max-w-full" onClick={(event) => event.stopPropagation()} />
         {!isRc && version && version !== 'default' && (
           <div className="flex min-w-0 items-center gap-2 text-neutral">
             <ServiceAvatar
@@ -168,38 +153,11 @@ export function ServiceVersionCell({ service }: ServiceVersionCellProps) {
       <div className="flex w-full min-w-0 items-center justify-between gap-3" onClick={(e) => e.stopPropagation()}>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-col gap-0.5">
-            <div className="flex min-w-0 items-center gap-2 text-neutral">
-              <Icon className="h-3 w-3 shrink-0 text-inherit" name={gitRepository.provider} />
-              <ExternalLink
-                href={gitRepository.url}
-                underline
-                color="neutral"
-                size="ssm"
-                withIcon={false}
-                className="min-w-0 flex-1 font-normal"
-              >
-                <span className="min-w-0 truncate" title={gitRepository.name}>
-                  {gitRepository.name}
-                </span>
-              </ExternalLink>
-            </div>
-            {gitRepository.branch && gitRepository.url && (
-              <div className="flex min-w-0 items-center gap-2 text-neutral-subtle">
-                <Icon className="h-3 w-3 shrink-0 text-inherit" iconName="code-branch" iconStyle="regular" />
-                <ExternalLink
-                  href={buildGitProviderUrl(gitRepository.url, gitRepository.branch)}
-                  underline
-                  color="neutral"
-                  size="ssm"
-                  withIcon={false}
-                  className="min-w-0 flex-1 overflow-hidden font-normal"
-                >
-                  <span className="min-w-0 truncate" title={gitRepository.branch}>
-                    {gitRepository.branch}
-                  </span>
-                </ExternalLink>
-              </div>
-            )}
+            <GitSource
+              repository={gitRepository}
+              branch={gitRepository.url && gitRepository.branch ? gitRepository.branch : undefined}
+              linkClassName="flex-1"
+            />
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -290,21 +248,7 @@ export function ServiceVersionCell({ service }: ServiceVersionCellProps) {
       <div className="flex w-full min-w-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-ssm">
           {blueprintRepository ? (
-            <span className="flex min-w-0 items-center gap-2 text-neutral">
-              <Icon className="h-3 w-3 shrink-0 text-inherit" name={blueprintRepository.provider} />
-              <ExternalLink
-                href={blueprintRepository.url}
-                underline
-                color="neutral"
-                size="ssm"
-                withIcon={false}
-                className="min-w-0 max-w-full font-normal"
-              >
-                <span className="min-w-0 truncate" title={blueprintRepository.name}>
-                  {blueprintRepository.name}
-                </span>
-              </ExternalLink>
-            </span>
+            <GitSource as="span" repository={blueprintRepository} linkClassName="max-w-full" />
           ) : (
             <span className="flex min-w-0 items-center gap-2 text-neutral">
               <Icon className="shrink-0" width={12} name={IconEnum.HELM_OFFICIAL} />

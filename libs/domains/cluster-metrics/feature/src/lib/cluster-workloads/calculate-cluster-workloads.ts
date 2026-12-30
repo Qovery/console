@@ -1,9 +1,15 @@
-import { type ClusterNodeDto, type NodePodInfoDto } from 'qovery-ws-typescript-axios'
+import { type ClusterNodeDto, type NodePodInfoDto, type NodePoolInfoDto } from 'qovery-ws-typescript-axios'
+import { getNodepoolName } from '@qovery/domains/clusters/feature'
 
 export interface WorkloadResources {
   cpuMilli: number
   memoryMib: number
   pods: number
+}
+
+export interface NodepoolPods {
+  name: string
+  podCount: number
 }
 
 export interface ServiceWorkload extends WorkloadResources {
@@ -15,6 +21,8 @@ export interface ServiceWorkload extends WorkloadResources {
   projectName: string
   // Kubernetes namespaces the service's pods run in, the one with the most pods first
   namespaces: string[]
+  // Nodepools the service's pods run on, the one with the most pods first
+  nodepools: NodepoolPods[]
 }
 
 export interface EnvironmentWorkload extends WorkloadResources {
@@ -24,11 +32,14 @@ export interface EnvironmentWorkload extends WorkloadResources {
   projectName: string
   // Kubernetes namespaces the environment's pods run in, the one with the most pods first
   namespaces: string[]
+  // Nodepools the environment's pods run on, the one with the most pods first
+  nodepools: NodepoolPods[]
   services: ServiceWorkload[]
 }
 
 export interface NamespaceWorkload extends WorkloadResources {
   name: string
+  nodepools: NodepoolPods[]
 }
 
 export interface ClusterWorkloads {
@@ -37,7 +48,7 @@ export interface ClusterWorkloads {
   environments: EnvironmentWorkload[]
   services: ServiceWorkload[]
   // Pods not linked to a Qovery service (Kubernetes system, add-ons, Qovery agents...)
-  system: WorkloadResources & { namespaces: NamespaceWorkload[] }
+  system: WorkloadResources & { namespaces: NamespaceWorkload[]; nodepools: NodepoolPods[] }
 }
 
 export type WorkloadSortKey = 'cpu' | 'memory'
@@ -53,14 +64,37 @@ const addPod = (target: WorkloadResources, pod: NodePodInfoDto) => {
   target.pods += 1
 }
 
-const countNamespace = (counts: Map<string, Map<string, number>>, id: string, namespace: string) => {
-  const podsByNamespace = counts.get(id) ?? new Map<string, number>()
-  podsByNamespace.set(namespace, (podsByNamespace.get(namespace) ?? 0) + 1)
-  counts.set(id, podsByNamespace)
+type PodCounts = Map<string, Map<string, number>>
+
+const SYSTEM_ID = 'system'
+
+const countPod = (counts: PodCounts, id: string, group: string) => {
+  const podsByGroup = counts.get(id) ?? new Map<string, number>()
+  podsByGroup.set(group, (podsByGroup.get(group) ?? 0) + 1)
+  counts.set(id, podsByGroup)
 }
 
-const namespacesByPods = (counts: Map<string, Map<string, number>>, id: string) =>
-  [...(counts.get(id) ?? new Map<string, number>())].sort(([, a], [, b]) => b - a).map(([name]) => name)
+const groupsByPods = (counts: PodCounts, id: string) =>
+  [...(counts.get(id) ?? new Map<string, number>())].sort(([, a], [, b]) => b - a)
+
+const namespacesByPods = (counts: PodCounts, id: string) => groupsByPods(counts, id).map(([name]) => name)
+
+const nodepoolsByPods = (counts: PodCounts, id: string): NodepoolPods[] =>
+  groupsByPods(counts, id).map(([name, podCount]) => ({ name, podCount }))
+
+const BUILT_IN_NODEPOOLS = ['default', 'stable', 'gpu', 'cronjob', 'qovery-default-private', 'qovery-default-public']
+
+export function listNodepoolOptions(
+  nodePools: Pick<NodePoolInfoDto, 'name'>[] = [],
+  nodes: Pick<ClusterNodeDto, 'labels'>[] = []
+): string[] {
+  const names = new Set([...nodePools.map(({ name }) => name), ...nodes.flatMap((node) => getNodepoolName(node) ?? [])])
+
+  return [
+    ...BUILT_IN_NODEPOOLS.filter((name) => names.has(name)),
+    ...[...names].filter((name) => !BUILT_IN_NODEPOOLS.includes(name)).sort(),
+  ]
+}
 
 export const sortWorkloads = <T extends WorkloadResources>(items: T[], sortKey: WorkloadSortKey): T[] =>
   [...items].sort((a, b) =>
@@ -74,12 +108,17 @@ export function calculateClusterWorkloads(nodes: ClusterNodeDto[] = []): Cluster
   const allocated = emptyResources()
   const environments = new Map<string, EnvironmentWorkload>()
   const services = new Map<string, ServiceWorkload>()
-  const system = { ...emptyResources(), namespaces: [] as NamespaceWorkload[] }
+  const system = emptyResources()
   const namespaces = new Map<string, NamespaceWorkload>()
-  const environmentNamespaces = new Map<string, Map<string, number>>()
-  const serviceNamespaces = new Map<string, Map<string, number>>()
+  const environmentNamespaces: PodCounts = new Map()
+  const serviceNamespaces: PodCounts = new Map()
+  const environmentNodepools: PodCounts = new Map()
+  const serviceNodepools: PodCounts = new Map()
+  const systemNodepools: PodCounts = new Map()
+  const systemNamespaceNodepools: PodCounts = new Map()
 
   for (const node of nodes) {
+    const nodepool = getNodepoolName(node)
     capacity.cpuMilli += node.resources_capacity.cpu_milli
     capacity.memoryMib += node.resources_capacity.memory_mib
 
@@ -92,10 +131,14 @@ export function calculateClusterWorkloads(nodes: ClusterNodeDto[] = []): Cluster
         addPod(system, pod)
         let namespace = namespaces.get(pod.namespace)
         if (!namespace) {
-          namespace = { name: pod.namespace, ...emptyResources() }
+          namespace = { name: pod.namespace, nodepools: [], ...emptyResources() }
           namespaces.set(pod.namespace, namespace)
         }
         addPod(namespace, pod)
+        if (nodepool) {
+          countPod(systemNodepools, SYSTEM_ID, nodepool)
+          countPod(systemNamespaceNodepools, pod.namespace, nodepool)
+        }
         continue
       }
 
@@ -107,6 +150,7 @@ export function calculateClusterWorkloads(nodes: ClusterNodeDto[] = []): Cluster
           projectId: info.project_id,
           projectName: info.project_name,
           namespaces: [],
+          nodepools: [],
           services: [],
           ...emptyResources(),
         }
@@ -114,8 +158,12 @@ export function calculateClusterWorkloads(nodes: ClusterNodeDto[] = []): Cluster
       }
       addPod(environment, pod)
 
-      countNamespace(environmentNamespaces, info.environment_id, pod.namespace)
-      countNamespace(serviceNamespaces, info.service_id, pod.namespace)
+      countPod(environmentNamespaces, info.environment_id, pod.namespace)
+      countPod(serviceNamespaces, info.service_id, pod.namespace)
+      if (nodepool) {
+        countPod(environmentNodepools, info.environment_id, nodepool)
+        countPod(serviceNodepools, info.service_id, nodepool)
+      }
 
       let service = services.get(info.service_id)
       if (!service) {
@@ -127,6 +175,7 @@ export function calculateClusterWorkloads(nodes: ClusterNodeDto[] = []): Cluster
           projectId: info.project_id,
           projectName: info.project_name,
           namespaces: [],
+          nodepools: [],
           ...emptyResources(),
         }
         services.set(info.service_id, service)
@@ -136,10 +185,10 @@ export function calculateClusterWorkloads(nodes: ClusterNodeDto[] = []): Cluster
     }
   }
 
-  system.namespaces = sortWorkloads([...namespaces.values()], 'cpu')
   // Services are shared by reference between the environments and the flat list
   for (const service of services.values()) {
     service.namespaces = namespacesByPods(serviceNamespaces, service.id)
+    service.nodepools = nodepoolsByPods(serviceNodepools, service.id)
   }
 
   return {
@@ -148,9 +197,17 @@ export function calculateClusterWorkloads(nodes: ClusterNodeDto[] = []): Cluster
     environments: sortWorkloads([...environments.values()], 'cpu').map((environment) => ({
       ...environment,
       namespaces: namespacesByPods(environmentNamespaces, environment.id),
+      nodepools: nodepoolsByPods(environmentNodepools, environment.id),
       services: sortWorkloads(environment.services, 'cpu'),
     })),
     services: sortWorkloads([...services.values()], 'cpu'),
-    system,
+    system: {
+      ...system,
+      namespaces: sortWorkloads([...namespaces.values()], 'cpu').map((namespace) => ({
+        ...namespace,
+        nodepools: nodepoolsByPods(systemNamespaceNodepools, namespace.name),
+      })),
+      nodepools: nodepoolsByPods(systemNodepools, SYSTEM_ID),
+    },
   }
 }

@@ -1,11 +1,10 @@
 import clsx from 'clsx'
 import { type ClusterNodeDto, type NodePoolInfoDto } from 'qovery-ws-typescript-axios'
 import { useMemo } from 'react'
-import { useClusterRunningStatus } from '@qovery/domains/clusters/feature'
+import { getNodepoolName, useClusterMetrics, useClusterRunningStatus } from '@qovery/domains/clusters/feature'
 import { Badge, Icon, Tooltip } from '@qovery/shared/ui'
 import { timeAgo } from '@qovery/shared/util-dates'
 import { formatNumber, mibToGib, milliCoreToVCPU, twMerge } from '@qovery/shared/util-js'
-import { useClusterMetrics } from '../hooks/use-cluster-metrics/use-cluster-metrics'
 import { MetricProgressBar } from '../metric-progress-bar/metric-progress-bar'
 
 export interface ClusterTableNodeProps {
@@ -16,7 +15,6 @@ export interface ClusterTableNodeProps {
   className?: string
 }
 
-const KEY_KARPENTER_NODE_POOL = 'karpenter.sh/nodepool'
 const KEY_KARPENTER_CAPACITY_TYPE = 'karpenter.sh/capacity-type'
 
 export function ClusterTableNode({
@@ -39,10 +37,9 @@ export function ClusterTableNode({
     () =>
       nodesProp
         ? [...nodesProp].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-        : (nodePool
-            ? metrics?.nodes.filter((node) => node.labels[KEY_KARPENTER_NODE_POOL] === nodePool.name)
-            : metrics?.nodes
-          )?.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()),
+        : (nodePool ? metrics?.nodes.filter((node) => getNodepoolName(node) === nodePool.name) : metrics?.nodes)?.sort(
+            (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+          ),
     [nodePool, nodesProp, metrics?.nodes]
   )
   const nodeWarnings = useMemo(

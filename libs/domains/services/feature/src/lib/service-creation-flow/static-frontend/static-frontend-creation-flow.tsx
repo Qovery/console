@@ -160,6 +160,8 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
         clusterId: environment.cluster_id,
         bucketName,
         name,
+        iconUri:
+          !preset || preset === detected?.framework ? detected?.iconUri ?? framework?.iconUri : framework?.iconUri,
         git: {
           provider: values.provider,
           url: gitUrl,

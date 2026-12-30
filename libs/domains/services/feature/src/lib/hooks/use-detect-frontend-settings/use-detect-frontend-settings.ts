@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useDebounce } from '@qovery/shared/util-hooks'
-import { detectFramework, detectNginxOutput } from '../../utils/frontend-presets/frontend-presets'
+import { detectFrontend, detectNginxOutput } from '../../utils/frontend-presets/frontend-presets'
 
 export function useDetectFrontendSettings(manifestUrl?: string) {
   const debouncedUrl = useDebounce(manifestUrl, 300)
@@ -28,7 +28,8 @@ export function useDetectFrontendSettings(manifestUrl?: string) {
       const [pkg, file] = await Promise.all([read(manifest), read(manifest.replace(/package\.json$/, 'Dockerfile'))])
       const output = file ? detectNginxOutput(file) : undefined
       try {
-        return { framework: pkg ? detectFramework(JSON.parse(pkg)) : null, output }
+        const detected = pkg ? detectFrontend(JSON.parse(pkg)) : null
+        return { framework: detected?.framework ?? null, iconUri: detected?.iconUri, output }
       } catch {
         return { framework: null, output }
       }

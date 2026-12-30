@@ -1,5 +1,5 @@
 import { type ClusterNodeDto, type NodePodInfoDto } from 'qovery-ws-typescript-axios'
-import { calculateClusterWorkloads, sortWorkloads } from './calculate-cluster-workloads'
+import { calculateClusterWorkloads, listNodepoolOptions, sortWorkloads } from './calculate-cluster-workloads'
 
 const createPod = (
   cpu: number,
@@ -31,9 +31,15 @@ const createPod = (
     ...overrides,
   }) as NodePodInfoDto
 
-const createNode = (cpuCapacity: number, memoryCapacity: number, pods: NodePodInfoDto[]): ClusterNodeDto =>
+const createNode = (
+  cpuCapacity: number,
+  memoryCapacity: number,
+  pods: NodePodInfoDto[],
+  nodepool?: string
+): ClusterNodeDto =>
   ({
     name: 'node',
+    labels: nodepool ? { 'karpenter.sh/nodepool': nodepool } : {},
     resources_capacity: { cpu_milli: cpuCapacity, memory_mib: memoryCapacity, ephemeral_storage_mib: 0, pods: 0 },
     pods,
   }) as unknown as ClusterNodeDto
@@ -107,6 +113,68 @@ describe('calculateClusterWorkloads', () => {
     ])
   })
 
+  it('lists the nodepools of each environment and service, the most used first', () => {
+    const api = { serviceId: 'api', environmentId: 'prod' }
+    const worker = { serviceId: 'worker', environmentId: 'prod' }
+
+    const result = calculateClusterWorkloads([
+      createNode(4000, 8192, [createPod(100, 100, api)], 'default'),
+      createNode(4000, 8192, [createPod(100, 100, api), createPod(100, 100, worker)], 'stable'),
+      createNode(4000, 8192, [createPod(100, 100, api)], 'stable'),
+      createNode(4000, 8192, [createPod(100, 100, api), createPod(100, 100, api), createPod(100, 100, api)]),
+    ])
+
+    expect(result.environments[0].nodepools).toEqual([
+      { name: 'stable', podCount: 3 },
+      { name: 'default', podCount: 1 },
+    ])
+    expect(result.services.find(({ id }) => id === 'api')?.nodepools).toEqual([
+      { name: 'stable', podCount: 2 },
+      { name: 'default', podCount: 1 },
+    ])
+    expect(result.services.find(({ id }) => id === 'worker')?.nodepools).toEqual([{ name: 'stable', podCount: 1 }])
+  })
+
+  it('lists the nodepools of the system bucket and of each of its namespaces', () => {
+    const result = calculateClusterWorkloads([
+      createNode(4000, 8192, [createPod(100, 100)], 'default'),
+      createNode(
+        4000,
+        8192,
+        [createPod(100, 100), createPod(100, 100), createPod(300, 100, undefined, { namespace: 'qovery' })],
+        'stable'
+      ),
+    ])
+
+    expect(result.system.nodepools).toEqual([
+      { name: 'stable', podCount: 3 },
+      { name: 'default', podCount: 1 },
+    ])
+    expect(result.system.namespaces.map(({ name, nodepools }) => ({ name, nodepools }))).toEqual([
+      {
+        name: 'kube-system',
+        nodepools: [
+          { name: 'stable', podCount: 2 },
+          { name: 'default', podCount: 1 },
+        ],
+      },
+      { name: 'qovery', nodepools: [{ name: 'stable', podCount: 1 }] },
+    ])
+  })
+
+  it('lists no nodepool for pods on unlabelled nodes and for finished pods', () => {
+    const job = { serviceId: 'job', environmentId: 'prod' }
+    const result = calculateClusterWorkloads([
+      createNode(1000, 1024, [createPod(100, 100, job), createPod(100, 100)]),
+      createNode(1000, 1024, [createPod(100, 100, job, { status_phase: 'SUCCEEDED' })], 'cronjob'),
+    ])
+
+    expect(result.environments[0].nodepools).toEqual([])
+    expect(result.services[0].nodepools).toEqual([])
+    expect(result.system.nodepools).toEqual([])
+    expect(result.system.namespaces[0].nodepools).toEqual([])
+  })
+
   it('ignores finished pods and missing requests', () => {
     const job = { serviceId: 'job', environmentId: 'prod' }
     const result = calculateClusterWorkloads([
@@ -119,6 +187,49 @@ describe('calculateClusterWorkloads', () => {
 
     expect(result.allocated).toEqual({ cpuMilli: 0, memoryMib: 0, pods: 1 })
     expect(result.services[0]).toMatchObject({ id: 'job', pods: 1 })
+  })
+})
+
+describe('listNodepoolOptions', () => {
+  const toNodePools = (...names: string[]) => names.map((name) => ({ name }))
+
+  it('lists the built-in nodepools first, then the others alphabetically', () => {
+    const nodePools = toNodePools(
+      'team-b',
+      'qovery-default-public',
+      'cronjob',
+      'qovery-default-private',
+      'batch',
+      'gpu',
+      'stable',
+      'default'
+    )
+
+    expect(listNodepoolOptions(nodePools, [])).toEqual([
+      'default',
+      'stable',
+      'gpu',
+      'cronjob',
+      'qovery-default-private',
+      'qovery-default-public',
+      'batch',
+      'team-b',
+    ])
+  })
+
+  it('merges the nodepools with the labels of the nodes, without duplicates', () => {
+    const nodes = [
+      createNode(1000, 1024, [], 'stable'),
+      createNode(1000, 1024, [], 'stable'),
+      createNode(1000, 1024, [], 'batch'),
+      createNode(1000, 1024, []),
+    ]
+
+    expect(listNodepoolOptions(toNodePools('stable', 'default'), nodes)).toEqual(['default', 'stable', 'batch'])
+  })
+
+  it('lists nothing without metrics', () => {
+    expect(listNodepoolOptions(undefined, undefined)).toEqual([])
   })
 })
 
