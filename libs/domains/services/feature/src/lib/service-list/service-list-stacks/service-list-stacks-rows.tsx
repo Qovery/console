@@ -26,7 +26,7 @@ import { type StackGroup, type StackMemberEntry } from './service-list-stacks-ut
 
 const { Table } = TablePrimitives
 
-const cellClassName = 'relative flex h-full items-center border-r border-neutral last:border-r-0'
+const cellClassName = 'relative flex h-full items-center'
 const serviceOverviewRoute =
   '/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/overview'
 const stopRowClick = (event: MouseEvent) => event.stopPropagation()
@@ -99,10 +99,10 @@ function StackMemberRow({ id, entry, isLast, environment, className, onNavigateT
       className={twMerge(className, service && 'cursor-pointer hover:bg-surface-neutral-component')}
       {...navigationProps}
     >
-      <Table.Cell className={twMerge(cellClassName, 'border-none p-0')}>
+      <Table.Cell className={twMerge(cellClassName, 'p-0')}>
         <TreeConnector isLast={isLast} />
       </Table.Cell>
-      <Table.Cell className={twMerge(cellClassName, 'border-none p-0')}>
+      <Table.Cell className={twMerge(cellClassName, 'p-0')}>
         <div className="flex min-w-0 items-center gap-2.5 text-sm">
           {service ? (
             <>
@@ -179,7 +179,7 @@ export function StackMemberRows({ group, environment, rowClassName, onNavigateTo
           entry={entry}
           isLast={index === group.members.length - 1}
           environment={environment}
-          className={childRowClassName}
+          className={clsx(childRowClassName, index > 0 && 'border-none')}
           onNavigateToService={onNavigateToService}
         />
       ))}
