@@ -26,6 +26,19 @@ export const Route = createFileRoute(
   component: RouteComponent,
 })
 
+const toOptionalNumber = (value: unknown) =>
+  value === undefined || value === null || value === '' ? undefined : Number(value)
+
+const karpenterDiskPerformance = (karpenter: FieldValues) => {
+  const diskIops = toOptionalNumber(karpenter.disk_iops)
+  const diskThroughput = toOptionalNumber(karpenter.disk_throughput)
+
+  return {
+    ...(diskIops !== undefined && { disk_iops: diskIops }),
+    ...(diskThroughput !== undefined && { disk_throughput: diskThroughput }),
+  }
+}
+
 const handleSubmit = (data: FieldValues, cluster: Cluster): Cluster => {
   const payload = {
     ...cluster,
@@ -46,6 +59,7 @@ const handleSubmit = (data: FieldValues, cluster: Cluster): Cluster => {
         value: {
           spot_enabled: deriveGlobalSpotEnabled(qoveryNodePools),
           disk_size_in_gib: data['karpenter'].disk_size_in_gib,
+          ...karpenterDiskPerformance(data['karpenter']),
           default_service_architecture: data['karpenter'].default_service_architecture,
           qovery_node_pools: qoveryNodePools,
         },
@@ -59,6 +73,7 @@ const handleSubmit = (data: FieldValues, cluster: Cluster): Cluster => {
           value: {
             spot_enabled: deriveGlobalSpotEnabled(qoveryNodePools),
             disk_size_in_gib: data['karpenter'].disk_size_in_gib,
+            ...karpenterDiskPerformance(data['karpenter']),
             default_service_architecture: data['karpenter'].default_service_architecture,
             qovery_node_pools: qoveryNodePools,
           },
@@ -107,6 +122,8 @@ function ClusterResourcesSettingsForm({ cluster }: { cluster: Cluster }) {
             enabled: true,
             spot_enabled: karpenterFeature.value.spot_enabled,
             disk_size_in_gib: karpenterFeature.value.disk_size_in_gib,
+            disk_iops: karpenterFeature.value.disk_iops ?? undefined,
+            disk_throughput: karpenterFeature.value.disk_throughput ?? undefined,
             default_service_architecture: karpenterFeature.value.default_service_architecture,
             qovery_node_pools: normalizeKarpenterSpot(karpenterFeature.value),
           }
