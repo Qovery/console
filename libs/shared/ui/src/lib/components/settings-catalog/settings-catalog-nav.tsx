@@ -30,7 +30,7 @@ export function Nav({ ariaLabel, items, currentId, onItemClick }: NavProps) {
             <span className="sr-only">, </span>
             <span className="text-neutral-subtle">
               {count}
-              <span className="sr-only"> settings</span>
+              <span className="sr-only">{count === 1 ? ' setting' : ' settings'}</span>
             </span>
           </Navbar.Item>
         ))}

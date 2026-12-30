@@ -92,6 +92,21 @@ function LateHeaderHarness({ loaded }: { loaded: boolean }) {
   )
 }
 
+// The categories are drawn before the header, with the same ids.
+function HeaderToggleHarness({ showHeader }: { showHeader: boolean }) {
+  const headerRef = useRef<HTMLDivElement>(null)
+  useSettingsScrollSpy({ ids: IDS, headerRef })
+
+  return (
+    <div style={{ overflowY: 'auto' }}>
+      {showHeader && <div ref={headerRef} style={{ top: `${HEADER_TOP}px` }} />}
+      {IDS.map((id) => (
+        <section key={id} id={id} />
+      ))}
+    </div>
+  )
+}
+
 function DocumentScrollHarness() {
   const headerRef = useRef<HTMLDivElement>(null)
   const { currentId, setCurrentId } = useSettingsScrollSpy({ ids: IDS, headerRef })
@@ -215,24 +230,30 @@ describe('useSettingsScrollSpy', () => {
   it('updates the current tab on the scroll container scroll events, once per frame, where scrollend is missing', () => {
     jest.useFakeTimers()
     renderWithProviders(<Harness />)
+    setScroll(0)
+    placeSections({ networking: 200, security: 600, other: 1000 })
+    reportIntersections()
+    expect(currentTab()).toHaveTextContent('networking')
+
     setScroll(800)
     placeSections({ networking: -700, security: LINE - 10, other: 500 }, 600)
-    reportIntersections()
-    expect(currentTab()).toHaveTextContent('security')
-
-    setScroll(2400)
-    placeSections({ networking: -900, security: -300, other: 400 }, 300)
     const scroller = screen.getByTestId('scroller')
+    const requestAnimationFrame = jest.spyOn(window, 'requestAnimationFrame')
+    // An update reads every section's position once.
+    const readLastSection = jest.spyOn(document.getElementById('other') as HTMLElement, 'getBoundingClientRect')
+    readLastSection.mockClear()
     act(() => {
       scroller.dispatchEvent(new Event('scroll'))
       scroller.dispatchEvent(new Event('scroll'))
     })
-    expect(currentTab()).toHaveTextContent('security')
+    expect(requestAnimationFrame).toHaveBeenCalledTimes(1)
+    expect(currentTab()).toHaveTextContent('networking')
 
     act(() => {
       jest.advanceTimersByTime(16)
     })
-    expect(currentTab()).toHaveTextContent('other')
+    expect(currentTab()).toHaveTextContent('security')
+    expect(readLastSection).toHaveBeenCalledTimes(1)
   })
 
   it('stops listening to the scroll container on unmount', () => {
@@ -333,6 +354,23 @@ describe('useSettingsScrollSpy', () => {
       // Plain render: renderWithProviders remounts on rerender and replaces ResizeObserver.
       const { rerender } = render(<LateHeaderHarness loaded={false} />)
       rerender(<LateHeaderHarness loaded />)
+
+      const resizedHeight = 90
+      jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(resizedHeight)
+      act(() => {
+        FakeResizeObserver.instances.forEach((instance) => instance.callback([], instance as unknown as ResizeObserver))
+      })
+
+      const line = HEADER_TOP + resizedHeight + 24
+      const lineObserver = FakeIntersectionObserver.instances.find(
+        (instance) => instance.observed.length === IDS.length
+      )
+      expect(lineObserver?.options.rootMargin).toBe(`-${line}px 0px -${window.innerHeight - line - 1}px 0px`)
+    })
+
+    it('measures a header that mounts after the categories, with the same ids', () => {
+      const { rerender } = render(<HeaderToggleHarness showHeader={false} />)
+      rerender(<HeaderToggleHarness showHeader />)
 
       const resizedHeight = 90
       jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(resizedHeight)

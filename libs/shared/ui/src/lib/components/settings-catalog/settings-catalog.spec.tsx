@@ -1,3 +1,4 @@
+import { type CSSProperties } from 'react'
 import { renderWithProviders, screen, within } from '@qovery/shared/util-tests'
 import { Heading } from '../heading/heading'
 import { Section } from '../section/section'
@@ -9,6 +10,10 @@ const ITEMS = [
 ]
 
 describe('SettingsCatalog', () => {
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
   describe('Header', () => {
     it('sticks under the layout tab bar and writes its height to a variable on its parent', () => {
       jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(45)
@@ -42,6 +47,23 @@ describe('SettingsCatalog', () => {
 
       expect(page.style.getPropertyValue('--header-h')).toBe('')
     })
+
+    it('gives the parent back its own value of the variable when it unmounts', () => {
+      jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(45)
+      const { unmount } = renderWithProviders(
+        <div data-testid="page" style={{ '--header-h': '10px' } as CSSProperties}>
+          <SettingsCatalog.Header>
+            <span>Tabs</span>
+          </SettingsCatalog.Header>
+        </div>
+      )
+      const page = screen.getByTestId('page')
+      expect(page.style.getPropertyValue('--header-h')).toBe('45px')
+
+      unmount()
+
+      expect(page.style.getPropertyValue('--header-h')).toBe('10px')
+    })
   })
 
   describe('Nav', () => {
@@ -54,7 +76,8 @@ describe('SettingsCatalog', () => {
       expect(networking).toHaveTextContent('Networking, 3 settings', { normalizeWhitespace: false })
       expect(networking).toHaveAttribute('href', '#networking')
       const security = within(nav).getByRole('link', { name: /^Security and access/ })
-      expect(security).toHaveTextContent('Security and access, 1 settings', { normalizeWhitespace: false })
+      expect(security).toHaveTextContent('Security and access, 1 setting', { normalizeWhitespace: false })
+      expect(security).not.toHaveTextContent('settings')
       expect(security).toHaveAttribute('href', '#security-and-access')
     })
 
@@ -107,6 +130,22 @@ describe('SettingsCatalog', () => {
       expect(screen.getByRole('heading', { level: 3, name: 'Load balancer' })).toBeInTheDocument()
       expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(1)
       expect(screen.getAllByRole('list')).toHaveLength(2)
+    })
+
+    it('draws a numeric topic title and description, zero included', () => {
+      renderWithProviders(
+        <Section>
+          <Heading>Advanced settings</Heading>
+          <SettingsCatalog.Category id="networking" title="Networking">
+            <SettingsCatalog.Topic title={0} description={0}>
+              <SettingsCatalog.Row label="registry.mirroring_mode" value="Not set" />
+            </SettingsCatalog.Topic>
+          </SettingsCatalog.Category>
+        </Section>
+      )
+
+      expect(screen.getByRole('heading', { level: 3, name: '0' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { level: 3, name: '0' }).nextElementSibling).toHaveTextContent('0')
     })
   })
 

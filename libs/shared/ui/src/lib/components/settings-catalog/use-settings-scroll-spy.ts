@@ -55,16 +55,33 @@ export function useSettingsScrollSpy({ ids, headerRef }: UseSettingsScrollSpyPro
   const pausedRef = useRef(false)
   const resumeRef = useRef<(() => void) | undefined>(undefined)
   const updateRef = useRef<(() => void) | undefined>(undefined)
+  const observedHeaderRef = useRef<HTMLElement | null>(null)
+  const headerObserverRef = useRef<ResizeObserver | undefined>(undefined)
   const idsKey = ids.join('\n')
 
-  // `idsKey` re-runs it when the content replaces a skeleton and the header mounts late.
+  // A ref assignment re-runs no effect: each render checks whether the header element changed.
   useEffect(() => {
     const header = headerRef.current
-    if (!header || typeof ResizeObserver === 'undefined') return
+    if (header === observedHeaderRef.current) return
+    headerObserverRef.current?.disconnect()
+    headerObserverRef.current = undefined
+    observedHeaderRef.current = header
+    if (!header) return
+    setHeaderHeight(header.offsetHeight)
+    if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(() => setHeaderHeight(header.offsetHeight))
     observer.observe(header)
-    return () => observer.disconnect()
-  }, [headerRef, idsKey])
+    headerObserverRef.current = observer
+  })
+
+  useEffect(
+    () => () => {
+      headerObserverRef.current?.disconnect()
+      headerObserverRef.current = undefined
+      observedHeaderRef.current = null
+    },
+    []
+  )
 
   useEffect(() => {
     const onResize = () => setViewportHeight(window.innerHeight)

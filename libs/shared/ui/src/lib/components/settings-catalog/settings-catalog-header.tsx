@@ -27,6 +27,8 @@ export const Header = forwardRef<HTMLDivElement, HeaderProps>(function Header({ 
     const parent = header?.parentElement
     if (!header || !parent) return
 
+    const previousValue = parent.style.getPropertyValue(HEADER_HEIGHT_VARIABLE)
+    const previousPriority = parent.style.getPropertyPriority(HEADER_HEIGHT_VARIABLE)
     const writeHeight = () => parent.style.setProperty(HEADER_HEIGHT_VARIABLE, `${header.offsetHeight}px`)
     writeHeight()
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(writeHeight)
@@ -34,7 +36,11 @@ export const Header = forwardRef<HTMLDivElement, HeaderProps>(function Header({ 
 
     return () => {
       observer?.disconnect()
-      parent.style.removeProperty(HEADER_HEIGHT_VARIABLE)
+      if (previousValue) {
+        parent.style.setProperty(HEADER_HEIGHT_VARIABLE, previousValue, previousPriority)
+      } else {
+        parent.style.removeProperty(HEADER_HEIGHT_VARIABLE)
+      }
     }
   }, [])
 

@@ -11,10 +11,10 @@ export interface TopicProps {
 export function Topic({ title, description, children }: TopicProps) {
   return (
     <Section className="gap-3">
-      {(title || description) && (
+      {(title != null || description != null) && (
         <div className="flex flex-col gap-1">
-          {title && <Heading>{title}</Heading>}
-          {description && <p className="text-sm text-neutral-subtle">{description}</p>}
+          {title != null && <Heading>{title}</Heading>}
+          {description != null && <p className="text-sm text-neutral-subtle">{description}</p>}
         </div>
       )}
       <ul className="divide-y divide-neutral rounded-lg border border-neutral bg-surface-neutral">{children}</ul>

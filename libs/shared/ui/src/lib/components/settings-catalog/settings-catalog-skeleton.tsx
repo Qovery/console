@@ -46,9 +46,9 @@ export function Skeleton() {
       </span>
       <Header>
         <div className="border-b border-neutral">
-          <div className="flex h-11 items-center gap-6">
+          <div className="flex h-11 items-center gap-6 overflow-x-auto">
             {TAB_WIDTHS.map((width, index) => (
-              <SkeletonBlock key={index} width={width} height={16} />
+              <SkeletonBlock key={index} className="shrink-0" width={width} height={16} />
             ))}
           </div>
         </div>
