@@ -172,7 +172,13 @@ describe('StackActions', () => {
         logs,
         screen.getByRole('button', { name: 'Other actions' }),
       ])
-      await userEvent.hover(logs)
+      const trigger = screen.getByRole('group', { name: 'Logs' })
+      await userEvent.hover(trigger)
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Logs will be available when the operation starts')
+      await userEvent.unhover(trigger)
+      await userEvent.tab()
+      await userEvent.tab()
+      expect(trigger).toHaveFocus()
       expect(await screen.findByRole('tooltip')).toHaveTextContent('Logs will be available when the operation starts')
     }
   )
@@ -203,7 +209,7 @@ describe('StackActions', () => {
     expect(screen.queryByRole('link', { name: 'Logs' })).not.toBeInTheDocument()
     const logs = screen.getByRole('button', { name: 'Logs' })
     expect(logs).toBeDisabled()
-    await userEvent.hover(logs)
+    await userEvent.hover(screen.getByRole('group', { name: 'Logs' }))
     expect(await screen.findByRole('tooltip')).toHaveTextContent('No logs available')
   })
 

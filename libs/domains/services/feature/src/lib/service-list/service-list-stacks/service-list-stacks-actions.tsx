@@ -114,7 +114,7 @@ export function StackActions({ group, environment }: StackActionsProps) {
         </Tooltip>
       ) : (
         <Tooltip content={isBusy ? 'Logs will be available when the operation starts' : 'No logs available'}>
-          <span className="inline-flex">
+          <span role="group" aria-label="Logs" tabIndex={0} className="inline-flex cursor-not-allowed rounded">
             <Button aria-label="Logs" color="neutral" variant="outline" size="sm" iconOnly disabled>
               <Icon iconName="scroll" />
             </Button>
