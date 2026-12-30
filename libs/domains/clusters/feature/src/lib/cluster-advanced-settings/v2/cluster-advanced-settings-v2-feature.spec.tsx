@@ -97,9 +97,27 @@ const CLUSTER: Pick<Cluster, 'id' | 'cloud_provider' | 'kubernetes'> = {
   kubernetes: 'MANAGED',
 }
 
-function query({ data, error, isLoading = false }: { data?: unknown; error?: unknown; isLoading?: boolean } = {}) {
-  return { data, error, isLoading, isError: error !== undefined, isFetching: false, refetch: jest.fn() }
+function query({
+  data,
+  error,
+  isLoading = false,
+  isFetching = false,
+  errorUpdateCount = error === undefined ? 0 : 1,
+}: { data?: unknown; error?: unknown; isLoading?: boolean; isFetching?: boolean; errorUpdateCount?: number } = {}) {
+  return {
+    data,
+    error,
+    isLoading,
+    isError: error !== undefined,
+    isLoadingError: error !== undefined && data === undefined,
+    isFetching,
+    errorUpdateCount,
+    refetch: jest.fn(),
+  }
 }
+
+// Refetching a query that never had data: react-query sets it back to `loading` and clears its error.
+const retrying = () => query({ isLoading: true, isFetching: true, errorUpdateCount: 1 })
 
 const forbidden = { response: { status: 403 } }
 const serverError = { response: { status: 500 } }
@@ -114,9 +132,27 @@ function renderPage() {
   )
 }
 
+// `rerender` remounts the test providers: a state change re-renders the page without unmounting it.
+function PageWithRerender() {
+  const [, setRenderCount] = useState(0)
+  return (
+    <>
+      <button onClick={() => setRenderCount((count) => count + 1)}>Re-render</button>
+      <Section>
+        <ClusterAdvancedSettingsV2Feature />
+      </Section>
+    </>
+  )
+}
+
+function isLoadingButton(button: HTMLElement) {
+  return within(button).queryByTestId('spinner') !== null
+}
+
 describe('ClusterAdvancedSettingsV2Feature', () => {
   beforeEach(() => {
     mockHash = ''
+    window.location.hash = ''
     mockNavigate.mockReset()
     scrolls.length = 0
     Element.prototype.scrollIntoView = function (this: Element, options?: ScrollIntoViewOptions | boolean) {
@@ -202,6 +238,22 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
     })
     expect(screen.getByRole('heading', { level: 2, name: 'Security and access' })).toHaveFocus()
     expect(screen.getByRole('link', { name: /^Security and access/ })).toHaveAttribute('aria-current', 'location')
+    expect(window.location.hash).toBe('')
+  })
+
+  it.each([
+    ['values', mockUseClusterAdvancedSettings, VALUES],
+    ['definitions', mockUseClusterAdvancedSettingsDefinitions, DEFINITIONS],
+    ['context', mockUseClusterAdvancedSettingsContext, CONTEXT],
+    ['cluster', mockUseCluster, CLUSTER],
+  ])('keeps the page when a background refetch of the %s fails', (_, mockQuery: jest.Mock, data: unknown) => {
+    mockQuery.mockReturnValue(query({ data, error: serverError }))
+
+    renderPage()
+
+    expect(screen.getByRole('navigation', { name: 'Setting categories' })).toBeInTheDocument()
+    expect(screen.queryByText("Advanced settings couldn't load")).not.toBeInTheDocument()
+    expect(screen.queryByText(/new layout couldn't load/)).not.toBeInTheDocument()
   })
 
   describe('deep link', () => {
@@ -209,17 +261,6 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       mockHash = 'security-and-access'
       // New values on each render rebuild the categories, as a refetch does.
       mockUseClusterAdvancedSettings.mockImplementation(() => query({ data: { ...VALUES } }))
-      function PageWithRerender() {
-        const [, setRenderCount] = useState(0)
-        return (
-          <>
-            <button onClick={() => setRenderCount((count) => count + 1)}>Re-render</button>
-            <Section>
-              <ClusterAdvancedSettingsV2Feature />
-            </Section>
-          </>
-        )
-      }
       const { userEvent } = renderWithProviders(<PageWithRerender />)
 
       await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
@@ -292,6 +333,21 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       expect(definitions.refetch).not.toHaveBeenCalled()
     })
 
+    it('keeps the error state, its button loading, while the values are fetched again', async () => {
+      const values = query({ error: serverError })
+      values.refetch.mockImplementation(() => mockUseClusterAdvancedSettings.mockReturnValue(retrying()))
+      mockUseClusterAdvancedSettings.mockReturnValue(values)
+      const { userEvent } = renderWithProviders(<PageWithRerender />)
+      expect(isLoadingButton(screen.getByRole('button', { name: 'Try again' }))).toBe(false)
+
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+
+      expect(screen.getByText("Advanced settings couldn't load")).toBeInTheDocument()
+      expect(screen.queryByTestId('settings-catalog-skeleton')).not.toBeInTheDocument()
+      expect(isLoadingButton(screen.getByRole('button', { name: 'Try again' }))).toBe(true)
+    })
+
     it.each([
       ['definitions', mockUseClusterAdvancedSettingsDefinitions, serverError],
       ['definitions', mockUseClusterAdvancedSettingsDefinitions, forbidden],
@@ -316,6 +372,37 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
       expect(failed.refetch).toHaveBeenCalledTimes(1)
       expect(values.refetch).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['definitions', mockUseClusterAdvancedSettingsDefinitions],
+      ['context', mockUseClusterAdvancedSettingsContext],
+      ['cluster', mockUseCluster],
+    ])(
+      "keeps today's page mounted, the button loading, while the %s are fetched again",
+      async (_, mockQuery: jest.Mock) => {
+        const failed = query({ error: serverError })
+        failed.refetch.mockImplementation(() => mockQuery.mockReturnValue(retrying()))
+        mockQuery.mockReturnValue(failed)
+        const { userEvent } = renderWithProviders(<PageWithRerender />)
+        const todaysPage = screen.getByText("Today's advanced settings")
+
+        await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+        await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+
+        expect(screen.getByText("Today's advanced settings")).toBe(todaysPage)
+        expect(screen.queryByTestId('settings-catalog-skeleton')).not.toBeInTheDocument()
+        expect(isLoadingButton(screen.getByRole('button', { name: 'Try again' }))).toBe(true)
+      }
+    )
+
+    it("doesn't show the callout's button loading while the definitions refetch in the background", () => {
+      mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(query({ data: DEFINITIONS, isFetching: true }))
+      mockUseCluster.mockReturnValue(query({ error: serverError }))
+
+      renderPage()
+
+      expect(isLoadingButton(screen.getByRole('button', { name: 'Try again' }))).toBe(false)
     })
 
     it("shows today's page under a callout when the cluster isn't in the list", async () => {

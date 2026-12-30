@@ -16,8 +16,25 @@ const OTHER_CATEGORY_DESCRIPTION = 'No description yet. Each one is listed by it
 type PageState = 'loading' | 'values-forbidden' | 'values-failed' | 'layout-failed' | 'empty' | 'ready'
 
 // A settled query without data failed too: the cluster list can load without this cluster.
+function failedQueries(queries: UseQueryResult[]) {
+  return queries.filter(({ data }) => data === undefined)
+}
+
 function refetchFailed(queries: UseQueryResult[]) {
-  queries.filter(({ isError, data }) => isError || data === undefined).forEach(({ refetch }) => refetch())
+  failedQueries(queries).forEach(({ refetch }) => refetch())
+}
+
+function isRefetchingFailed(queries: UseQueryResult[]) {
+  return failedQueries(queries).some(({ isFetching }) => isFetching)
+}
+
+// Refetching a query that never had data puts it back to `loading` and clears its error.
+function isRetryingAfterError({ isLoading, errorUpdateCount }: UseQueryResult) {
+  return isLoading && errorUpdateCount > 0
+}
+
+function isFirstLoad(query: UseQueryResult) {
+  return query.isLoading && !isRetryingAfterError(query)
 }
 
 function AdvancedSettingsCategories({ categories }: { categories: AdvancedSettingsPageCategory[] }) {
@@ -114,12 +131,22 @@ export function ClusterAdvancedSettingsV2Feature() {
   const layoutQueries: UseQueryResult[] = [definitionsQuery, contextQuery, clusterQuery]
   const allQueries: UseQueryResult[] = [valuesQuery, ...layoutQueries]
 
+  const settledStateRef = useRef<PageState | undefined>(undefined)
+
   const state: PageState = (() => {
-    if (allQueries.some(({ isLoading }) => isLoading)) return 'loading'
-    if (valuesQuery.isError) return isForbiddenError(valuesQuery.error) ? 'values-forbidden' : 'values-failed'
+    if (allQueries.some(isFirstLoad)) return 'loading'
+    // Keeps today's form, and its unsaved edits, mounted while a failed query is fetched again.
+    if (allQueries.some(isRetryingAfterError)) return settledStateRef.current ?? 'loading'
+    if (valuesQuery.isLoadingError) {
+      return isForbiddenError(valuesQuery.error) ? 'values-forbidden' : 'values-failed'
+    }
     if (!categories) return 'layout-failed'
     return categories.length === 0 ? 'empty' : 'ready'
   })()
+
+  useEffect(() => {
+    settledStateRef.current = state
+  }, [state])
 
   return match(state)
     .with('loading', () => <SettingsCatalog.Skeleton />)
@@ -134,7 +161,7 @@ export function ClusterAdvancedSettingsV2Feature() {
           size="md"
           variant="outline"
           color="neutral"
-          loading={allQueries.some(({ isFetching }) => isFetching)}
+          loading={isRefetchingFailed(allQueries)}
           onClick={() => refetchFailed(allQueries)}
         >
           Try again
@@ -152,7 +179,8 @@ export function ClusterAdvancedSettingsV2Feature() {
             size="sm"
             variant="plain"
             color="brand"
-            loading={layoutQueries.some(({ isFetching }) => isFetching)}
+            className="-my-1"
+            loading={isRefetchingFailed(layoutQueries)}
             onClick={() => refetchFailed(layoutQueries)}
           >
             Try again
