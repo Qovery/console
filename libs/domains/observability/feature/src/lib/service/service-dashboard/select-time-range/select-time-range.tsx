@@ -94,7 +94,7 @@ export function SelectTimeRange() {
       {timeRange !== 'custom' && (
         <InputSelectSmall
           name="time-range"
-          className="w-[180px] [&>i]:top-2"
+          className="w-[180px]"
           inputClassName="rounded-l-none h-8"
           items={timeRangeOptions}
           defaultValue={timeRange}
