@@ -56,10 +56,13 @@ describe('SettingsCatalog.Row', () => {
     expect(screen.getByText('registry.mirroring_mode')).not.toHaveClass('font-code')
   })
 
-  it('shows the badge it is given', () => {
-    renderRow({ badge: <span>Not supported</span> })
+  it('shows the badge it is given, after the key and before the docs link', () => {
+    renderRow({ badge: <span>Not supported</span>, docsUrl: 'https://www.qovery.com/docs/advanced-settings' })
 
-    expect(screen.getByText('Not supported')).toBeInTheDocument()
+    const badge = screen.getByText('Not supported')
+    const key = screen.getByText('load_balancer.allowed_source_ranges')
+    expect(key.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(badge.compareDocumentPosition(screen.getByRole('link')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('links the docs in a new tab, named after the key', () => {
@@ -69,6 +72,7 @@ describe('SettingsCatalog.Row', () => {
     expect(link).toHaveAttribute('href', 'https://www.qovery.com/docs/advanced-settings')
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(link).toHaveClass('size-6', '-m-1')
   })
 
   it('has no link without a docs URL', () => {

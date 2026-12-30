@@ -64,8 +64,12 @@ function placeSections(tops: Record<string, number>, height = 300) {
   }
 }
 
-function setScrollTop(value: number) {
-  Object.defineProperty(screen.getByTestId('scroller'), 'scrollTop', { configurable: true, value })
+// The scroller is shorter than the jsdom viewport (768px), as the layout's scroll container under the navigation.
+function setScroll(scrollTop: number, { clientHeight = 600, scrollHeight = 3000 } = {}) {
+  const scroller = screen.getByTestId('scroller')
+  for (const [property, value] of Object.entries({ scrollTop, clientHeight, scrollHeight })) {
+    Object.defineProperty(scroller, property, { configurable: true, value })
+  }
 }
 
 function reportIntersections() {
@@ -105,7 +109,7 @@ describe('useSettingsScrollSpy', () => {
 
   it('makes the first tab current before the first category, even when the last one is in view', () => {
     renderWithProviders(<Harness />)
-    setScrollTop(0)
+    setScroll(0)
     placeSections({ networking: 200, security: 340, other: 480 }, 100)
 
     reportIntersections()
@@ -115,7 +119,7 @@ describe('useSettingsScrollSpy', () => {
 
   it('makes current the last category whose top passed the header', () => {
     renderWithProviders(<Harness />)
-    setScrollTop(800)
+    setScroll(800)
     placeSections({ networking: -700, security: LINE - 10, other: 500 }, 600)
 
     reportIntersections()
@@ -125,7 +129,7 @@ describe('useSettingsScrollSpy', () => {
 
   it('makes the last tab current at the very bottom, even when its top has not reached the header', () => {
     renderWithProviders(<Harness />)
-    setScrollTop(1200)
+    setScroll(2400)
     placeSections({ networking: -900, security: -300, other: 400 }, 300)
 
     reportIntersections()
@@ -133,9 +137,19 @@ describe('useSettingsScrollSpy', () => {
     expect(currentTab()).toHaveTextContent('other')
   })
 
+  it('reads the bottom from the scroll container, not the viewport', () => {
+    renderWithProviders(<Harness />)
+    setScroll(800, { clientHeight: 400, scrollHeight: 2000 })
+    placeSections({ networking: -700, security: LINE - 10, other: 500 }, 200)
+
+    reportIntersections()
+
+    expect(currentTab()).toHaveTextContent('security')
+  })
+
   it('pauses during a click scroll until the scroll container fires scrollend', async () => {
     const { userEvent } = renderWithProviders(<Harness />)
-    setScrollTop(0)
+    setScroll(0)
     placeSections({ networking: 200, security: 600, other: 1000 })
 
     await userEvent.click(screen.getByRole('button', { name: 'Go to other' }))
@@ -150,10 +164,25 @@ describe('useSettingsScrollSpy', () => {
     expect(currentTab()).toHaveTextContent('networking')
   })
 
+  it('recomputes the current tab when the pause ends, for crossings reported during it', async () => {
+    const { userEvent } = renderWithProviders(<Harness />)
+    setScroll(800)
+    placeSections({ networking: -700, security: LINE - 10, other: 500 }, 600)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Go to other' }))
+    reportIntersections()
+    expect(currentTab()).toHaveTextContent('other')
+
+    act(() => {
+      screen.getByTestId('scroller').dispatchEvent(new Event('scrollend'))
+    })
+    expect(currentTab()).toHaveTextContent('security')
+  })
+
   it('resumes after a timeout when no scrollend comes', async () => {
     jest.useFakeTimers()
     const { userEvent } = renderWithProviders(<Harness />)
-    setScrollTop(0)
+    setScroll(0)
     placeSections({ networking: 200, security: 600, other: 1000 })
 
     await userEvent.click(screen.getByRole('button', { name: 'Go to other' }))

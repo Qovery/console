@@ -33,10 +33,13 @@ function headerBottomWhenStuck(header: HTMLElement | null) {
   return (parseFloat(getComputedStyle(header).top) || 0) + header.offsetHeight
 }
 
+function isScrolledToBottom(scroller: Element | null) {
+  if (!scroller || scroller.scrollTop <= 0) return false
+  return scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1
+}
+
 function findCurrentId(sections: HTMLElement[], line: number, scroller: Element | null) {
-  const last = sections[sections.length - 1]
-  const scrolled = (scroller?.scrollTop ?? 0) > 0
-  if (scrolled && last.getBoundingClientRect().bottom <= window.innerHeight) return last.id
+  if (isScrolledToBottom(scroller)) return sections[sections.length - 1].id
 
   let currentId = sections[0].id
   for (const section of sections) {
@@ -51,6 +54,7 @@ export function useSettingsScrollSpy({ ids, headerRef }: UseSettingsScrollSpyPro
   const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight)
   const pausedRef = useRef(false)
   const resumeRef = useRef<(() => void) | undefined>(undefined)
+  const updateRef = useRef<(() => void) | undefined>(undefined)
   const idsKey = ids.join('\n')
 
   useEffect(() => {
@@ -79,6 +83,7 @@ export function useSettingsScrollSpy({ ids, headerRef }: UseSettingsScrollSpyPro
     const update = () => {
       if (!pausedRef.current) setSpiedId(findCurrentId(sections, line, scroller))
     }
+    updateRef.current = update
 
     const lineObserver = new IntersectionObserver(update, {
       rootMargin: `-${line}px 0px -${Math.max(0, viewportHeight - line - 1)}px 0px`,
@@ -90,6 +95,7 @@ export function useSettingsScrollSpy({ ids, headerRef }: UseSettingsScrollSpyPro
     return () => {
       lineObserver.disconnect()
       bottomObserver.disconnect()
+      if (updateRef.current === update) updateRef.current = undefined
     }
   }, [idsKey, headerRef, headerHeight, viewportHeight])
 
@@ -101,15 +107,20 @@ export function useSettingsScrollSpy({ ids, headerRef }: UseSettingsScrollSpyPro
     pausedRef.current = true
 
     const scroller: HTMLElement | Document = scrollParentOf(document.getElementById(id)) ?? document
-    const resume = () => {
-      pausedRef.current = false
+    const stopListening = () => {
       scroller.removeEventListener('scrollend', resume)
       clearTimeout(timeout)
       resumeRef.current = undefined
     }
+    // Crossings reported during the pause were dropped: recompute once it ends.
+    const resume = () => {
+      stopListening()
+      pausedRef.current = false
+      updateRef.current?.()
+    }
     scroller.addEventListener('scrollend', resume)
     const timeout = setTimeout(resume, CLICK_SCROLL_TIMEOUT_MS)
-    resumeRef.current = resume
+    resumeRef.current = stopListening
   }, [])
 
   const currentId = spiedId !== undefined && ids.includes(spiedId) ? spiedId : ids[0]

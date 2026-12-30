@@ -30,18 +30,18 @@ export function Row({ label, settingKey, description, value, note, badge, docsUr
               {settingKey}
             </Badge>
           )}
+          {badge}
           {docsUrl && (
             <ExternalLink
               href={docsUrl}
               color="subtle"
               withIcon={false}
               aria-label={`Documentation for ${settingKey ?? label}`}
-              className={SCROLL_MARGIN_CLASS_NAME}
+              className={`-m-1 size-6 justify-center ${SCROLL_MARGIN_CLASS_NAME}`}
             >
               <Icon iconName="book" iconStyle="regular" />
             </ExternalLink>
           )}
-          {badge}
         </div>
         {description && <p className="text-neutral-subtle">{description}</p>}
         {note && <p className="text-neutral-subtle">{note}</p>}

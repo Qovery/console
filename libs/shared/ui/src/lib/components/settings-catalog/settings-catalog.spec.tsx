@@ -49,11 +49,13 @@ describe('SettingsCatalog', () => {
       renderWithProviders(<SettingsCatalog.Nav ariaLabel="Setting categories" items={ITEMS} currentId="networking" />)
 
       const nav = screen.getByRole('navigation', { name: 'Setting categories' })
-      expect(within(nav).getByRole('link', { name: 'Networking 3 settings' })).toHaveAttribute('href', '#networking')
-      expect(within(nav).getByRole('link', { name: 'Security and access 1 settings' })).toHaveAttribute(
-        'href',
-        '#security-and-access'
-      )
+      // jsdom spaces every span out as a block; a browser reads the inline spans as this text.
+      const networking = within(nav).getByRole('link', { name: /^Networking/ })
+      expect(networking).toHaveTextContent('Networking, 3 settings', { normalizeWhitespace: false })
+      expect(networking).toHaveAttribute('href', '#networking')
+      const security = within(nav).getByRole('link', { name: /^Security and access/ })
+      expect(security).toHaveTextContent('Security and access, 1 settings', { normalizeWhitespace: false })
+      expect(security).toHaveAttribute('href', '#security-and-access')
     })
 
     it('marks the current tab as the current location, and no other', () => {
@@ -116,6 +118,12 @@ describe('SettingsCatalog', () => {
       expect(within(skeleton).getAllByRole('list')).toHaveLength(2)
       expect(within(skeleton).getAllByRole('listitem')).toHaveLength(8)
       expect(skeleton.querySelector('.h-11')?.children).toHaveLength(5)
+    })
+
+    it('tells screen readers the settings are loading', () => {
+      renderWithProviders(<SettingsCatalog.Skeleton />)
+
+      expect(screen.getByRole('status')).toHaveTextContent('Loading settings')
     })
   })
 })

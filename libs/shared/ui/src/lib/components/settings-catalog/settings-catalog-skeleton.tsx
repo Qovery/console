@@ -41,6 +41,9 @@ function SkeletonCategory() {
 export function Skeleton() {
   return (
     <div className="flex flex-col gap-8" data-testid="settings-catalog-skeleton">
+      <span role="status" className="sr-only">
+        Loading settings
+      </span>
       <Header>
         <div className="border-b border-neutral">
           <div className="flex h-11 items-center gap-6">

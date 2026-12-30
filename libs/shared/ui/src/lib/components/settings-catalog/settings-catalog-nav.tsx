@@ -27,6 +27,7 @@ export function Nav({ ariaLabel, items, currentId, onItemClick }: NavProps) {
             onClick={(event) => onItemClick?.(id, event)}
           >
             {label}
+            <span className="sr-only">, </span>
             <span className="text-neutral-subtle">
               {count}
               <span className="sr-only"> settings</span>
