@@ -7,6 +7,8 @@ import {
   type EmailAlertReceiverResponse,
   type SlackAlertReceiverCreationRequest,
   type SlackAlertReceiverEditRequest,
+  type WebhookAlertReceiverCreationRequest,
+  type WebhookAlertReceiverEditRequest,
 } from 'qovery-typescript-axios'
 import { Controller, FormProvider, useForm } from 'react-hook-form'
 import { match } from 'ts-pattern'
@@ -25,13 +27,16 @@ interface NotificationChannelModalProps {
 const CHANNEL_TYPE_OPTIONS = [
   { value: 'SLACK', label: 'Slack' },
   { value: 'EMAIL', label: 'Email' },
+  { value: 'WEBHOOK', label: 'Webhook' },
 ]
 const DEFAULT_CHANNEL_NAME_BY_TYPE = {
   SLACK: 'Input slack channel',
   EMAIL: 'Email notifications',
+  WEBHOOK: 'Webhook notifications',
 } as const
 
 const FAKE_PLACEHOLDER = 'fakewebhookurl'
+const WEBHOOK_URL_MAX_LENGTH = 2048
 
 type SlackFormData = {
   type: 'SLACK'
@@ -52,8 +57,26 @@ type EmailFormData = {
   send_resolved: boolean
 }
 
-type AlertReceiverFormData = SlackFormData | EmailFormData
+type WebhookFormData = {
+  type: 'WEBHOOK'
+  name: string
+  webhook_url?: string
+  send_resolved: boolean
+}
+
+type AlertReceiverFormData = SlackFormData | EmailFormData | WebhookFormData
 type ChannelType = AlertReceiverFormData['type']
+
+const validateWebhookUrl = (value: string | undefined, isEdit: boolean): true | string => {
+  const url = value?.trim() ?? ''
+  if (!url) {
+    return isEdit || 'Please enter a webhook URL.'
+  }
+  if (!/^https:\/\//i.test(url)) {
+    return 'Please enter an https:// URL.'
+  }
+  return url.length <= WEBHOOK_URL_MAX_LENGTH || `The URL must be ${WEBHOOK_URL_MAX_LENGTH} characters or fewer.`
+}
 
 const buildCreationPayload = (
   type: ChannelType,
@@ -90,15 +113,34 @@ const buildCreationPayload = (
       }
       return emailPayload as AlertReceiverCreationRequest
     })
+    .with('WEBHOOK', (): AlertReceiverCreationRequest => {
+      const data = formData as WebhookFormData
+      const webhookPayload: WebhookAlertReceiverCreationRequest = {
+        type: 'WEBHOOK',
+        name: data.name,
+        description: 'Webhook notifications for Qovery alerts',
+        organization_id: organizationId,
+        send_resolved: data.send_resolved,
+        webhook_url: data.webhook_url?.trim() ?? '',
+      }
+      return webhookPayload as AlertReceiverCreationRequest
+    })
     .exhaustive()
 }
 
 const buildEditPayload = (
   type: ChannelType,
   formData: AlertReceiverFormData,
-  existingDescription: string,
+  alertReceiver: AlertReceiverResponse,
   secretValue?: string
 ): AlertReceiverEditRequest => {
+  const existingDescription = alertReceiver.description ?? 'Notifications for Qovery alerts'
+  // The API clears the labels missing from an edit request
+  const existingLabels = {
+    ...(alertReceiver.owner != null ? { owner: alertReceiver.owner } : {}),
+    ...(alertReceiver.severity != null ? { severity: alertReceiver.severity } : {}),
+  }
+
   return match(type)
     .with('SLACK', (): AlertReceiverEditRequest => {
       const data = formData as SlackFormData
@@ -107,6 +149,7 @@ const buildEditPayload = (
         name: data.name,
         description: existingDescription,
         send_resolved: data.send_resolved,
+        ...existingLabels,
         ...(secretValue && secretValue.trim() !== '' ? { webhook_url: secretValue } : {}),
       }
       return slackPayload as AlertReceiverEditRequest
@@ -123,9 +166,22 @@ const buildEditPayload = (
         smarthost: data.smarthost,
         auth_username: data.auth_username || null,
         require_tls: data.require_tls,
+        ...existingLabels,
         ...(secretValue && secretValue !== FAKE_PLACEHOLDER ? { auth_password: secretValue } : {}),
       }
       return emailPayload as AlertReceiverEditRequest
+    })
+    .with('WEBHOOK', (): AlertReceiverEditRequest => {
+      const data = formData as WebhookFormData
+      const webhookPayload: WebhookAlertReceiverEditRequest = {
+        type: 'WEBHOOK',
+        name: data.name,
+        description: existingDescription,
+        send_resolved: data.send_resolved,
+        ...existingLabels,
+        ...(secretValue ? { webhook_url: secretValue } : {}),
+      }
+      return webhookPayload as AlertReceiverEditRequest
     })
     .exhaustive()
 }
@@ -145,12 +201,7 @@ export function NotificationChannelModal({
   })
   const { mutate: validateAlertReceiver, isLoading: isLoadingValidateAlertReceiver } = useValidateAlertReceiver()
 
-  const receiverType = match(alertReceiver?.type ?? type ?? 'SLACK')
-    .with('SLACK', 'EMAIL', (channelType) => channelType)
-    .with('WEBHOOK', () => {
-      throw new Error('Webhook channels cannot be edited here')
-    })
-    .exhaustive()
+  const receiverType: ChannelType = alertReceiver?.type ?? type ?? 'SLACK'
 
   const defaultValues = match(receiverType)
     .with('SLACK', () => ({
@@ -173,6 +224,12 @@ export function NotificationChannelModal({
         require_tls: emailReceiver?.require_tls ?? true,
       }
     })
+    .with('WEBHOOK', () => ({
+      type: 'WEBHOOK' as const,
+      name: alertReceiver?.name ?? DEFAULT_CHANNEL_NAME_BY_TYPE.WEBHOOK,
+      send_resolved: alertReceiver?.send_resolved ?? true,
+      webhook_url: '',
+    }))
     .exhaustive()
 
   const methods = useForm<AlertReceiverFormData>({
@@ -193,14 +250,10 @@ export function NotificationChannelModal({
             const emailData = data as EmailFormData
             return emailData.auth_password === FAKE_PLACEHOLDER ? undefined : emailData.auth_password
           })
+          .with('WEBHOOK', () => (data as WebhookFormData).webhook_url?.trim())
           .exhaustive()
 
-        const payload = buildEditPayload(
-          selectedReceiverType,
-          data,
-          alertReceiver.description ?? 'Notifications for Qovery alerts',
-          secretValue
-        )
+        const payload = buildEditPayload(selectedReceiverType, data, alertReceiver, secretValue)
 
         await editAlertReceiver({ alertReceiverId: alertReceiver.id, payload })
       } else {
@@ -209,27 +262,31 @@ export function NotificationChannelModal({
       }
 
       onClose()
-    } catch (error) {
-      console.error(error)
+    } catch {
+      // Never log or rethrow: the error holds the request body, with the webhook URL or SMTP password
     }
   })
 
-  const handleSendTest = () => {
-    if (isEdit && alertReceiver?.id) {
-      validateAlertReceiver({
-        alertReceiverId: alertReceiver.id,
-        payload: {},
+  const handleSendTest = () =>
+    match(selectedReceiverType)
+      .with('SLACK', 'EMAIL', (channelType) => {
+        if (isEdit && alertReceiver?.id) {
+          validateAlertReceiver({
+            alertReceiverId: alertReceiver.id,
+            payload: {},
+          })
+        } else {
+          const formData = methods.getValues()
+          const payload = buildCreationPayload(channelType, formData, organizationId)
+          validateAlertReceiver({
+            payload: {
+              alert_receiver: payload,
+            },
+          })
+        }
       })
-    } else {
-      const formData = methods.getValues()
-      const payload = buildCreationPayload(selectedReceiverType, formData, organizationId)
-      validateAlertReceiver({
-        payload: {
-          alert_receiver: payload,
-        },
-      })
-    }
-  }
+      .with('WEBHOOK', () => undefined)
+      .exhaustive()
 
   const modalContent = match(selectedReceiverType)
     .with('SLACK', () => ({
@@ -254,6 +311,18 @@ export function NotificationChannelModal({
         </>
       ),
     }))
+    .with('WEBHOOK', () => ({
+      title: isEdit ? 'Edit webhook' : 'New webhook',
+      description: (
+        <>
+          Enter the HTTPS URL your alerts are sent to. Your clusters use it from their next deployment. Qovery can't
+          send a test to a webhook: the first alert after that deployment shows it works.{' '}
+          <ExternalLink href="https://www.qovery.com/docs/configuration/integrations/webhook" size="sm">
+            How to configure it
+          </ExternalLink>
+        </>
+      ),
+    }))
     .exhaustive()
 
   return (
@@ -267,17 +336,19 @@ export function NotificationChannelModal({
         isEdit={isEdit}
         submitLabel={isEdit ? 'Save' : 'Confirm creation'}
         bottomButtons={
-          <Button
-            type="button"
-            onClick={handleSendTest}
-            loading={isLoadingValidateAlertReceiver}
-            className="mr-auto"
-            variant="outline"
-            color="neutral"
-            size="lg"
-          >
-            Send test notification
-          </Button>
+          selectedReceiverType !== 'WEBHOOK' && (
+            <Button
+              type="button"
+              onClick={handleSendTest}
+              loading={isLoadingValidateAlertReceiver}
+              className="mr-auto"
+              variant="outline"
+              color="neutral"
+              size="lg"
+            >
+              Send test notification
+            </Button>
+          )
         }
       >
         <div className="flex flex-col gap-5">
@@ -301,6 +372,8 @@ export function NotificationChannelModal({
                     const previousDefaultName = DEFAULT_CHANNEL_NAME_BY_TYPE[previousType]
 
                     field.onChange(nextType)
+                    methods.resetField('webhook_url', { defaultValue: '' })
+                    methods.resetField('send_resolved')
 
                     if (!currentName || currentName === previousDefaultName) {
                       methods.setValue('name', DEFAULT_CHANNEL_NAME_BY_TYPE[nextType], {
@@ -339,6 +412,8 @@ export function NotificationChannelModal({
                 control={methods.control}
                 rules={{
                   required: !isEdit ? 'Please enter a webhook URL.' : false,
+                  // react-hook-form merges rules on re-register: drop the webhook channel's after a type switch
+                  validate: undefined,
                 }}
                 render={({ field, fieldState: { error } }) => (
                   <InputText
@@ -477,6 +552,50 @@ export function NotificationChannelModal({
                       onChange={field.onChange}
                       title="Require TLS"
                       description="Force TLS encryption for SMTP connection"
+                      align="top"
+                      small
+                    />
+                  )}
+                />
+              </>
+            ))
+            .with('WEBHOOK', () => (
+              <>
+                <Controller
+                  key="webhook_url"
+                  name="webhook_url"
+                  control={methods.control}
+                  rules={{ validate: (value) => validateWebhookUrl(value, isEdit) }}
+                  render={({ field, fieldState: { error } }) => (
+                    <InputText
+                      className="ph-no-capture mb-1"
+                      name={field.name}
+                      type="text"
+                      label="Webhook URL"
+                      hint={
+                        isEdit
+                          ? "Leave empty to keep the saved URL. A new URL applies from each cluster's next deployment."
+                          : 'HTTPS only. Qovery never shows it again.'
+                      }
+                      value={field.value ?? ''}
+                      onChange={field.onChange}
+                      error={error?.message}
+                      placeholder={isEdit ? undefined : 'https://hooks.example.com/alerts'}
+                    />
+                  )}
+                />
+
+                <Controller
+                  key="send_resolved"
+                  name="send_resolved"
+                  control={methods.control}
+                  render={({ field }) => (
+                    <InputToggle
+                      name={field.name}
+                      value={field.value}
+                      onChange={field.onChange}
+                      title="Notify when resolved"
+                      description="Also send a notification when the alert stops firing"
                       align="top"
                       small
                     />
