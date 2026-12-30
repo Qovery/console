@@ -60,11 +60,11 @@ export interface ServiceListProps extends ComponentProps<typeof Table.Root> {
 export const tableGridLayoutClassName =
   'grid w-full grid-cols-[44px_minmax(250px,1.5fr)_48px_minmax(250px,1fr)_minmax(320px,1.24fr)_130px]'
 
-const focusableRowClassName = clsx(
+const serviceRowClassName = clsx(
   tableGridLayoutClassName,
-  'outline-none focus-visible:isolate focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-text'
+  'outline-none focus-visible:isolate focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-text',
+  'h-[60px] cursor-pointer hover:bg-surface-neutral-subtle'
 )
-const serviceRowClassName = `${focusableRowClassName} h-[60px] cursor-pointer hover:bg-surface-neutral-subtle`
 
 export const ServiceListSkeleton = () => {
   return (
@@ -511,12 +511,7 @@ export function ServiceList({ className, containerClassName, environment, ...pro
           (group.stack.site ? (
             <StackSitePanel group={group} environment={environment} rowClassName={tableGridLayoutClassName} />
           ) : (
-            <StackMemberRows
-              group={group}
-              environment={environment}
-              rowClassName={focusableRowClassName}
-              onNavigateToService={handleNavigateToService}
-            />
+            <StackMemberRows group={group} environment={environment} rowClassName={tableGridLayoutClassName} />
           ))}
       </Fragment>
     )

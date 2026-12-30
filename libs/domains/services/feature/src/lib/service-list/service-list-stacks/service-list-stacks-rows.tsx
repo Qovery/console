@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { type Environment } from 'qovery-typescript-axios'
-import { type KeyboardEvent, type MouseEvent, useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { type AnyService } from '@qovery/domains/services/data-access'
 import {
   Avatar,
@@ -29,7 +29,6 @@ const { Table } = TablePrimitives
 const cellClassName = 'relative flex h-full items-center'
 const serviceOverviewRoute =
   '/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/overview'
-const stopRowClick = (event: MouseEvent) => event.stopPropagation()
 
 export function getStackExpandedRowIds(group: StackGroup<unknown>) {
   const baseId = `stack-${group.stack.id}`
@@ -78,27 +77,13 @@ interface StackMemberRowProps {
   isLast: boolean
   environment: Environment
   className: string
-  onNavigateToService: (serviceId: string) => void
 }
 
-function StackMemberRow({ id, entry, isLast, environment, className, onNavigateToService }: StackMemberRowProps) {
+function StackMemberRow({ id, entry, isLast, environment, className }: StackMemberRowProps) {
   const service = entry.kind === 'service' ? entry.service : undefined
-  const navigationProps = service
-    ? {
-        tabIndex: 0,
-        onClick: () => onNavigateToService(service.id),
-        onKeyDown: (event: KeyboardEvent<HTMLTableRowElement>) => {
-          if (event.key === 'Enter' && event.target === event.currentTarget) onNavigateToService(service.id)
-        },
-      }
-    : {}
 
   return (
-    <Table.Row
-      id={id}
-      className={twMerge(className, service && 'cursor-pointer hover:bg-surface-neutral-component')}
-      {...navigationProps}
-    >
+    <Table.Row id={id} className={className}>
       <Table.Cell className={twMerge(cellClassName, 'p-0')}>
         <TreeConnector isLast={isLast} />
       </Table.Cell>
@@ -112,7 +97,6 @@ function StackMemberRow({ id, entry, isLast, environment, className, onNavigateT
                 params={serviceLinkParams(environment, service.id)}
                 color="neutral"
                 className="min-w-0 font-normal"
-                onClick={stopRowClick}
               >
                 <Tooltip content={service.name}>
                   <span className="block min-w-0 truncate hover:underline">{service.name}</span>
@@ -139,11 +123,7 @@ function StackMemberRow({ id, entry, isLast, environment, className, onNavigateT
         <CatalogVersion tag={entry.member.tag} />
       </Table.Cell>
       <Table.Cell className={cellClassName}>
-        {service && (
-          <div className="flex h-full items-center" onClick={stopRowClick}>
-            <StackPartActions environment={environment} serviceId={service.id} />
-          </div>
-        )}
+        {service && <StackPartActions environment={environment} serviceId={service.id} />}
       </Table.Cell>
     </Table.Row>
   )
@@ -153,10 +133,9 @@ interface StackMemberRowsProps {
   group: StackGroup<AnyService>
   environment: Environment
   rowClassName: string
-  onNavigateToService: (serviceId: string) => void
 }
 
-export function StackMemberRows({ group, environment, rowClassName, onNavigateToService }: StackMemberRowsProps) {
+export function StackMemberRows({ group, environment, rowClassName }: StackMemberRowsProps) {
   const rowIds = getStackExpandedRowIds(group)
   const childRowClassName = twMerge(rowClassName, 'h-12 bg-surface-neutral-subtle')
 
@@ -180,7 +159,6 @@ export function StackMemberRows({ group, environment, rowClassName, onNavigateTo
           isLast={index === group.members.length - 1}
           environment={environment}
           className={clsx(childRowClassName, index > 0 && 'border-none')}
-          onNavigateToService={onNavigateToService}
         />
       ))}
     </>

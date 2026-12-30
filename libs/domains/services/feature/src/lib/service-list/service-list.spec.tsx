@@ -1028,11 +1028,22 @@ describe('ServiceList', () => {
       expect(within(queueRow).getByText('2.1.0')).toBeInTheDocument()
       expect(within(workerRow).getByText('Not created yet')).toBeInTheDocument()
       expect(within(dbRow).getByText('Not available')).toBeInTheDocument()
+    })
 
-      await userEvent.click(queueRow)
-      expect(mockNavigate).toHaveBeenCalledWith(
-        expect.objectContaining({ params: expect.objectContaining({ serviceId: invoicesQueue.id }) })
+    it('links the member name to its overview without making the whole row interactive', async () => {
+      mockStacksData = [invoicesStack]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      await userEvent.click(screen.getByRole('button', { name: 'Expand invoices' }))
+
+      const queueRow = screen.getByRole('row', { name: /invoices-queue/ })
+      expect(queueRow).not.toHaveAttribute('tabindex')
+      expect(within(queueRow).getByText('invoices-queue').closest('a')).toHaveAttribute(
+        'to',
+        '/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/overview'
       )
+      await userEvent.click(queueRow)
+      expect(mockNavigate).not.toHaveBeenCalled()
+      expect(screen.getByRole('button', { name: 'Collapse invoices' })).toBeVisible()
     })
 
     it('marks a part that failed before its service existed', async () => {
