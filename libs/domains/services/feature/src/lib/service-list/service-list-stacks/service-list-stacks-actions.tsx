@@ -113,7 +113,7 @@ export function StackActions({ group, environment }: StackActionsProps) {
           </Link>
         </Tooltip>
       ) : (
-        <Tooltip content="No logs available">
+        <Tooltip content={isBusy ? 'Logs will be available when the operation starts' : 'No logs available'}>
           <span className="inline-flex">
             <Button aria-label="Logs" color="neutral" variant="outline" size="sm" iconOnly disabled>
               <Icon iconName="scroll" />

@@ -152,8 +152,8 @@ describe('StackActions', () => {
 
   it.each(['CREATING_MEMBERS', 'DEPLOYING_STAGES', 'DELETING'] as const)(
     'keeps Logs disabled between the action menus while %s only has a member or request ID',
-    (phase) => {
-      renderStackActions(
+    async (phase) => {
+      const { userEvent } = renderStackActions(
         website({
           latest_deployment: deployment({
             status: 'DEPLOYING',
@@ -172,6 +172,8 @@ describe('StackActions', () => {
         logs,
         screen.getByRole('button', { name: 'Other actions' }),
       ])
+      await userEvent.hover(logs)
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Logs will be available when the operation starts')
     }
   )
 
@@ -189,11 +191,20 @@ describe('StackActions', () => {
     )
   })
 
-  it('keeps Logs disabled before the first deployment', () => {
-    renderStackActions(website({ latest_deployment: null }))
+  it.each([
+    ['before the first deployment', null],
+    [
+      'after a failed deletion without an execution',
+      deployment({ status: 'FAILED', phase: 'DELETING', execution_id: 'request-id' }),
+    ],
+  ] as const)('does not promise logs %s', async (_, latestDeployment) => {
+    const { userEvent } = renderStackActions(website({ latest_deployment: latestDeployment }))
 
     expect(screen.queryByRole('link', { name: 'Logs' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Logs' })).toBeDisabled()
+    const logs = screen.getByRole('button', { name: 'Logs' })
+    expect(logs).toBeDisabled()
+    await userEvent.hover(logs)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('No logs available')
   })
 
   it('copies the blueprint ID', async () => {
