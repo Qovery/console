@@ -5,8 +5,12 @@ import { queries } from '@qovery/state/util-queries'
 const POLL_INTERVAL_MS = 2_000
 const MAX_WAIT_MS = 30_000
 
-// Two queued stack requests can merge under the first request ID. Wait for the
-// previous stack to leave the queue before submitting another in this environment.
+/**
+ * During a bulk deploy, two queued stacks in the same environment can share the
+ * first request's ID. Submit the next stack only once this deployment has its
+ * own environment execution or has already finished. A queue ID alone is not enough.
+ * Return false on a read failure or timeout so the remaining stacks stay selected for retry.
+ */
 export async function waitForStackExecution(
   client: QueryClient,
   environmentId: string,
