@@ -1,7 +1,7 @@
 import { type BlueprintStackListDeployment, type BlueprintStackListItem } from 'qovery-typescript-axios'
 import { type ReactNode, useState } from 'react'
 import { gitContainerFactoryMock, terraformFactoryMock } from '@qovery/shared/factories'
-import { renderWithProviders, screen, within } from '@qovery/shared/util-tests'
+import { renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
 import { ServiceList, type ServiceListProps } from './service-list'
 
 let mockDeploymentStagesData: unknown = undefined
@@ -10,6 +10,7 @@ let mockStaticFrontendFlag: boolean | undefined = undefined
 let mockStacksData: BlueprintStackListItem[] = []
 let mockStacksFailed = false
 const mockDeployStack = jest.fn()
+const mockDeployAllServices = jest.fn()
 const mockDeleteStack = jest.fn()
 const mockUseBlueprintCatalog = jest.fn()
 const mockBlueprintReads: boolean[] = []
@@ -36,7 +37,11 @@ jest.mock('../hooks/use-stacks/use-stacks', () => ({
 }))
 
 jest.mock('../hooks/use-deploy-stack/use-deploy-stack', () => ({
-  useDeployStack: () => ({ mutate: mockDeployStack }),
+  useDeployStack: () => ({ mutate: mockDeployStack, mutateAsync: mockDeployStack }),
+}))
+
+jest.mock('../hooks/use-deploy-all-services/use-deploy-all-services', () => ({
+  useDeployAllServices: () => ({ mutateAsync: mockDeployAllServices }),
 }))
 
 jest.mock('../hooks/use-delete-stack/use-delete-stack', () => ({
@@ -592,7 +597,8 @@ describe('ServiceList', () => {
     mockStaticFrontendFlag = undefined
     mockStacksData = []
     mockStacksFailed = false
-    mockDeployStack.mockClear()
+    mockDeployStack.mockReset()
+    mockDeployAllServices.mockReset()
     mockDeleteStack.mockClear()
     mockUseBlueprintCatalog.mockReset().mockReturnValue({ data: undefined })
     mockBlueprintReads.length = 0
@@ -1175,22 +1181,111 @@ describe('ServiceList', () => {
       expect(screen.getByText('invoices')).toBeInTheDocument()
     })
 
-    it('keeps the stack rows out of the bulk selection', () => {
-      mockStacksData = [websiteStack()]
-      renderWithProviders(<ServiceList {...serviceListProps} />)
-
-      // The header's select-all, then api and invoices-queue
+    it('selects all stacks in a stack-only environment without selecting or collapsing children', async () => {
+      mockServicesData = [bucket, cdn, invoicesQueue]
+      mockStacksData = [websiteStack(), invoicesStack]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      const all = screen.getByRole('checkbox', { name: 'Select all services' })
+      await userEvent.click(screen.getByRole('button', { name: 'Expand invoices' }))
+      await userEvent.click(all)
+      expect(screen.getByText('2 selected')).toBeVisible()
+      expect(screen.getByText('invoices-queue')).toBeVisible()
       expect(screen.getAllByRole('checkbox')).toHaveLength(3)
+      expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(3)
+      expect(screen.getByRole('button', { name: 'Expand Qovery Website' })).toBeVisible()
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Select invoices' }))
+      expect(all).toBePartiallyChecked()
+      expect(screen.getByText('invoices-queue')).toBeVisible()
+      await userEvent.click(all)
+      expect(all).toBeChecked()
+      await userEvent.click(all)
+      expect(screen.getAllByRole('checkbox', { checked: false })).toHaveLength(3)
     })
 
-    it('selects every service but never a stack or its parts', async () => {
+    it('keeps selection separate from expansion, keyboard navigation and sorting', async () => {
       mockStacksData = [websiteStack()]
       const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      const website = screen.getByRole('checkbox', { name: 'Select Qovery Website' })
+      await userEvent.click(website)
+      expect(screen.getByRole('checkbox', { name: 'Select all services' })).toBePartiallyChecked()
+      const expand = screen.getByRole('button', { name: 'Expand Qovery Website' })
+      expect(expand.closest('td')).toContainElement(screen.getByText('Qovery Website'))
+      expand.focus()
+      await userEvent.keyboard('{Enter}')
+      expect(expand).toHaveFocus()
+      await userEvent.click(screen.getByRole('button', { name: 'Service' }))
+      expect(screen.getByRole('button', { name: 'Collapse Qovery Website' })).toBeVisible()
+      expect(website).toBeChecked()
+      const apiCheckbox = screen.getByRole('checkbox', { name: 'Select api' })
+      apiCheckbox.focus()
+      await userEvent.keyboard('{Enter} ')
+      expect(mockNavigate).not.toHaveBeenCalled()
+      expect(apiCheckbox).toBeChecked()
+      expect(screen.getByText('2 selected')).toBeVisible()
+    })
 
-      await userEvent.click(screen.getAllByRole('checkbox')[0])
+    it('deploys each selected stack once and never submits its members or an empty service batch', async () => {
+      mockServicesData = [bucket, cdn, invoicesQueue]
+      mockStacksData = [websiteStack(), invoicesStack]
+      mockDeployStack.mockResolvedValue({
+        deployment_id: 'started',
+        execution_id: `${serviceListProps.environment.id}-42`,
+      })
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Select all services' }))
+      expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Deploy selected' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      expect(dialog.getByText(/deploy 2 stacks/)).toBeVisible()
+      await userEvent.click(dialog.getByRole('button', { name: 'Deploy' }))
+      await waitFor(() => expect(mockDeployStack).toHaveBeenCalledTimes(2))
+      expect(mockDeployStack).toHaveBeenCalledWith({ blueprintId: 'invoices-id' })
+      expect(mockDeployStack).toHaveBeenCalledWith({ blueprintId: 'website-id' })
+      expect(mockDeployAllServices).not.toHaveBeenCalled()
+      expect(screen.getByRole('checkbox', { name: 'Select all services' })).not.toBeChecked()
+    })
 
-      // api and invoices-queue: the stack and its bucket and CDN never reach the bulk actions
-      expect(screen.getByText('2 selected services')).toBeInTheDocument()
+    it('keeps only the unsubmitted selection after a partial failure', async () => {
+      mockServicesData = [bucket, cdn, invoicesQueue]
+      mockStacksData = [websiteStack(), invoicesStack]
+      mockDeployStack
+        .mockResolvedValueOnce({ deployment_id: 'started', execution_id: `${serviceListProps.environment.id}-42` })
+        .mockRejectedValueOnce(new Error('Deployment conflict'))
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Select all services' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Deploy selected' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      await userEvent.click(dialog.getByRole('button', { name: 'Deploy' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(screen.getByRole('checkbox', { name: 'Select invoices' })).not.toBeChecked()
+      expect(screen.getByRole('checkbox', { name: 'Select Qovery Website' })).toBeChecked()
+      expect(screen.getByRole('checkbox', { name: 'Select all services' })).toBePartiallyChecked()
+    })
+
+    it('separates mixed deploy requests and lists busy stacks as excluded', async () => {
+      mockServicesData = [{ ...api, deploymentStatus: { state: 'DEPLOYED' } }, bucket, cdn, invoicesQueue]
+      mockStacksData = [
+        websiteStack(),
+        { ...invoicesStack, latest_deployment: stackDeployment({ status: 'DEPLOYING', phase: 'DELETING' }) },
+      ]
+      const { userEvent } = renderWithProviders(<ServiceList {...serviceListProps} />)
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Select all services' }))
+      expect(screen.getByText('3 selected')).toBeVisible()
+      await userEvent.click(screen.getByRole('button', { name: 'Deploy selected' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      expect(dialog.getByText(/deploy 1 service and 1 stack/)).toBeVisible()
+      expect(dialog.getByText('invoices')).toBeVisible()
+      await userEvent.click(dialog.getByRole('button', { name: 'Deploy' }))
+      await waitFor(() => expect(mockDeployAllServices).toHaveBeenCalledTimes(1))
+      expect(mockDeployStack.mock.calls).toEqual([[{ blueprintId: 'website-id' }]])
+      expect(mockDeployAllServices.mock.calls[0][0].payload).toEqual({
+        applications: [],
+        containers: [{ id: api.id }],
+        databases: [],
+        jobs: [],
+        helms: [],
+        terraforms: [],
+      })
     })
 
     it("gives a stack row the stack's own actions and keeps them from toggling the row", async () => {

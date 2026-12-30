@@ -20,6 +20,7 @@ import { match } from 'ts-pattern'
 import { type AnyService, isEditableService } from '@qovery/domains/services/data-access'
 import {
   Badge,
+  Button,
   Callout,
   Checkbox,
   EmptyState,
@@ -43,7 +44,6 @@ import { ServiceListActionBar } from './service-list-action-bar'
 import { ServiceLastDeploymentCell, ServiceNameCell, ServiceVersionCell } from './service-list-cells'
 import { StackActions } from './service-list-stacks/service-list-stacks-actions'
 import {
-  StackExpandButton,
   StackLastOperationCell,
   StackNameCell,
   StackVersionCell,
@@ -134,16 +134,7 @@ export function ServiceList({ className, containerClassName, environment, ...pro
 
   const [sorting, setSorting] = useState<SortingState>([])
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
-  const [expandedStackIds, setExpandedStackIds] = useState<ReadonlySet<string>>(new Set())
   const navigate = useNavigate()
-
-  const toggleStack = useCallback((stackId: string) => {
-    setExpandedStackIds((ids) => {
-      const next = new Set(ids)
-      if (!next.delete(stackId)) next.add(stackId)
-      return next
-    })
-  }, [])
 
   // Build map of service_id -> is_skipped for quick lookup
   const skippedServicesMap = useMemo(() => {
@@ -208,12 +199,8 @@ export function ServiceList({ className, containerClassName, environment, ...pro
         enableColumnFilter: false,
         enableSorting: false,
         header: ({ table }) => {
-          const isAllRowsSelected = table.getIsAllRowsSelected()
-          const checked = table.getIsSomeRowsSelected()
-            ? isAllRowsSelected
-              ? true
-              : 'indeterminate'
-            : isAllRowsSelected
+          const selectable = table.getFilteredRowModel().rows.filter((row) => row.getCanSelect())
+          const selected = selectable.filter((row) => row.getIsSelected()).length
 
           return (
             <div className="relative h-full w-full">
@@ -224,7 +211,9 @@ export function ServiceList({ className, containerClassName, environment, ...pro
                 }}
               >
                 <Checkbox
-                  checked={checked}
+                  aria-label="Select all services"
+                  disabled={selectable.length === 0}
+                  checked={selected === 0 ? false : selected === selectable.length ? true : 'indeterminate'}
                   onClick={(e) => e.stopPropagation()}
                   onCheckedChange={(checked) => {
                     if (checked === 'indeterminate') {
@@ -238,25 +227,12 @@ export function ServiceList({ className, containerClassName, environment, ...pro
           )
         },
         cell: ({ row }) => {
-          if (row.original.kind === 'stack') {
-            const { group } = row.original
-            return (
-              <span className="absolute inset-0 flex items-center pl-3">
-                <StackExpandButton
-                  name={group.stack.name}
-                  isExpanded={expandedStackIds.has(group.stack.id)}
-                  controls={getStackExpandedRowIds(group).join(' ')}
-                  onToggle={() => toggleStack(group.stack.id)}
-                />
-              </span>
-            )
-          }
-
           const isDisabled = !row.getCanSelect()
           const checkbox = (
             <div className="h-4">
               <Checkbox
-                checked={row.getIsSelected()}
+                aria-label={`Select ${row.original.name}`}
+                checked={!isDisabled && row.getIsSelected()}
                 disabled={isDisabled}
                 onClick={(e) => e.stopPropagation()}
                 onCheckedChange={(checked) => {
@@ -272,7 +248,7 @@ export function ServiceList({ className, containerClassName, environment, ...pro
           return isDisabled ? (
             <Tooltip
               content={
-                row.original.isSkipped
+                row.original.kind === 'service' && row.original.isSkipped
                   ? 'This service is skipped and cannot be selected for bulk deployment'
                   : 'Reload the page to select this service'
               }
@@ -302,7 +278,12 @@ export function ServiceList({ className, containerClassName, environment, ...pro
         cell: (info) => {
           const row = info.row.original
           return row.kind === 'stack' ? (
-            <StackNameCell group={row.group} />
+            <StackNameCell
+              group={row.group}
+              isExpanded={info.row.getIsExpanded()}
+              controls={getStackExpandedRowIds(row.group).join(' ')}
+              onToggle={info.row.getToggleExpandedHandler()}
+            />
           ) : (
             <ServiceNameCell service={row} environment={environment} />
           )
@@ -383,7 +364,7 @@ export function ServiceList({ className, containerClassName, environment, ...pro
         },
       }),
     ]
-  }, [environment, expandedStackIds, toggleStack])
+  }, [environment])
 
   const table = useReactTable({
     data: sortedServices,
@@ -393,8 +374,10 @@ export function ServiceList({ className, containerClassName, environment, ...pro
       rowSelection,
     },
     getRowId: (row) => row.id,
+    getRowCanExpand: (row) => row.original.kind === 'stack',
+    manualExpanding: true,
     enableRowSelection: (row) => {
-      return row.original.kind === 'service' && !row.original.isSkipped && !row.original.mayBeStackPart
+      return row.original.kind === 'stack' || (!row.original.isSkipped && !row.original.mayBeStackPart)
     },
     onSortingChange: setSorting,
     onRowSelectionChange: setRowSelection,
@@ -411,9 +394,11 @@ export function ServiceList({ className, containerClassName, environment, ...pro
     },
   })
 
-  const selectedRows = table
-    .getSelectedRowModel()
-    .rows.flatMap(({ original }) => (original.kind === 'service' ? [original] : []))
+  const selectedRows = table.getSelectedRowModel().rows.filter((row) => row.getCanSelect())
+  const selectedServices = selectedRows.flatMap(({ original }) => (original.kind === 'service' ? [original] : []))
+  const selectedStacks = selectedRows.flatMap(({ original }) =>
+    original.kind === 'stack' ? [original.group.stack] : []
+  )
 
   const statusFacetedUniqueValues = Array.from(table.getColumn('status')?.getFacetedUniqueValues().entries() ?? [])
 
@@ -494,15 +479,15 @@ export function ServiceList({ className, containerClassName, environment, ...pro
     ))
 
   const renderStackRows = (row: Row<(typeof actualServices)[number]>, group: StackGroup<AnyService>) => {
-    const isExpanded = expandedStackIds.has(group.stack.id)
+    const isExpanded = row.getIsExpanded()
     return (
       <Fragment key={row.id}>
         <Table.Row
           className={serviceRowClassName}
           tabIndex={0}
-          onClick={() => toggleStack(group.stack.id)}
+          onClick={row.getToggleExpandedHandler()}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && e.target === e.currentTarget) toggleStack(group.stack.id)
+            if (e.key === 'Enter' && e.target === e.currentTarget) row.toggleExpanded()
           }}
         >
           {renderCells(row)}
@@ -519,8 +504,18 @@ export function ServiceList({ className, containerClassName, environment, ...pro
 
   return (
     <div>
-      <div className="flex gap-1.5 bg-surface-neutral px-4 py-3">
+      <div className="flex flex-wrap items-center gap-1.5 bg-surface-neutral px-4 py-3">
         <ServicesBadges />
+        {grouped.stacks.length > 0 && selectedRows.length > 0 && (
+          <div className="ml-auto flex items-center gap-3 text-ssm">
+            <span className="text-neutral-subtle" role="status">
+              {selectedRows.length} selected
+            </span>
+            <Button type="button" size="xs" color="brand" variant="plain" onClick={() => table.resetRowSelection()}>
+              Deselect
+            </Button>
+          </div>
+        )}
       </div>
       {isStackListFailed && (
         <div className="bg-surface-neutral px-4 pb-3">
@@ -601,7 +596,7 @@ export function ServiceList({ className, containerClassName, environment, ...pro
                     tabIndex={0}
                     onClick={() => handleNavigateToService(row.original.id)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleNavigateToService(row.original.id)
+                      if (e.key === 'Enter' && e.target === e.currentTarget) handleNavigateToService(row.original.id)
                     }}
                   >
                     {renderCells(row)}
@@ -613,7 +608,15 @@ export function ServiceList({ className, containerClassName, environment, ...pro
         </Table.Root>
         <ServiceListActionBar
           environment={environment}
-          selectedRows={selectedRows}
+          selectedRows={selectedServices}
+          selectedStacks={selectedStacks}
+          onStackQueued={(id) =>
+            setRowSelection((current) => {
+              const next = { ...current }
+              delete next[id]
+              return next
+            })
+          }
           resetRowSelection={() => table.resetRowSelection()}
         />
       </div>

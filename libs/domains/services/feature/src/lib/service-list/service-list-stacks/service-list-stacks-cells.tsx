@@ -61,38 +61,17 @@ function StackAvatar({ stack }: { stack: StackGroup<unknown>['stack'] }) {
   )
 }
 
-export function StackExpandButton({
-  name,
+export function StackNameCell({
+  group,
   isExpanded,
   controls,
   onToggle,
 }: {
-  name: string
+  group: StackGroup<unknown>
   isExpanded: boolean
   controls: string
   onToggle: () => void
 }) {
-  return (
-    <Button
-      type="button"
-      variant="plain"
-      color="neutral"
-      size="xs"
-      iconOnly
-      aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${name}`}
-      aria-expanded={isExpanded}
-      aria-controls={isExpanded ? controls : undefined}
-      onClick={(event) => {
-        event.stopPropagation()
-        onToggle()
-      }}
-    >
-      <Icon iconName={isExpanded ? 'chevron-down' : 'chevron-right'} iconStyle="regular" />
-    </Button>
-  )
-}
-
-export function StackNameCell({ group }: { group: StackGroup<unknown> }) {
   const { stack } = group
   const siteUrl = stack.site?.url
 
@@ -100,9 +79,31 @@ export function StackNameCell({ group }: { group: StackGroup<unknown> }) {
     <div className="flex h-full min-w-0 items-center gap-2.5 text-sm">
       <StackAvatar stack={stack} />
       <span className="flex min-w-0 flex-col">
-        <Tooltip content={stack.name}>
-          <span className="max-w-full self-start truncate font-medium">{stack.name}</span>
-        </Tooltip>
+        <span className="flex min-w-0 items-center gap-1">
+          <Tooltip content={stack.name}>
+            <span className="truncate font-medium">{stack.name}</span>
+          </Tooltip>
+          <Button
+            type="button"
+            variant="plain"
+            color="neutral"
+            size="xs"
+            iconOnly
+            aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${stack.name}`}
+            aria-expanded={isExpanded}
+            aria-controls={isExpanded ? controls : undefined}
+            onClick={(event) => {
+              event.stopPropagation()
+              onToggle()
+            }}
+          >
+            <Icon
+              iconName={isExpanded ? 'chevron-down' : 'chevron-right'}
+              iconStyle="regular"
+              className="text-xs text-neutral-subtle"
+            />
+          </Button>
+        </span>
         {siteUrl && (
           <ExternalLink href={siteUrl} color="subtle" size="ssm" className="min-w-0 font-normal" onClick={stopRowClick}>
             <span className="min-w-0 truncate">{getHost(siteUrl)}</span>

@@ -49,9 +49,9 @@ const serviceLinkParams = (environment: Environment, serviceId: string) => ({
 
 function TreeConnector({ isLast }: { isLast: boolean }) {
   return (
-    <span aria-hidden className="absolute inset-0">
-      <span className={clsx('absolute left-6 top-0 border-l border-neutral', isLast ? 'h-1/2' : 'h-full')} />
-      <span className="absolute left-6 right-1 top-1/2 border-t border-neutral" />
+    <span aria-hidden className="relative h-full w-[30px] shrink-0">
+      <span className={clsx('absolute left-2.5 top-0 border-l border-neutral', isLast ? 'h-1/2' : 'h-full')} />
+      <span className="absolute left-2.5 right-1 top-1/2 border-t border-neutral" />
     </span>
   )
 }
@@ -86,10 +86,9 @@ function StackMemberRow({ id, entry, isLast, isUpToDate, environment, className 
 
   return (
     <Table.Row id={id} className={className}>
+      <Table.Cell className="p-0" />
       <Table.Cell className={twMerge(cellClassName, 'p-0')}>
         <TreeConnector isLast={isLast} />
-      </Table.Cell>
-      <Table.Cell className={twMerge(cellClassName, 'p-0')}>
         <div className="flex min-w-0 items-center gap-2.5 text-sm">
           {service ? (
             <>

@@ -1,6 +1,8 @@
-import { type Environment } from 'qovery-typescript-axios'
+import { useQueryClient } from '@tanstack/react-query'
+import { type BlueprintStackListItem, type Environment } from 'qovery-typescript-axios'
+import { useState } from 'react'
 import { isDatabase } from '@qovery/domains/services/data-access'
-import { Badge, Button, Callout, DropdownMenu, Icon, Tooltip, useModal } from '@qovery/shared/ui'
+import { Badge, Button, Callout, DropdownMenu, Icon, Tooltip, toast, useModal } from '@qovery/shared/ui'
 import {
   isDeleteAvailable,
   isDeployAvailable,
@@ -13,25 +15,37 @@ import {
 } from '@qovery/shared/util-js'
 import { useDeleteAllServices } from '../hooks/use-delete-all-services/use-delete-all-services'
 import { useDeployAllServices } from '../hooks/use-deploy-all-services/use-deploy-all-services'
+import { useDeployStack } from '../hooks/use-deploy-stack/use-deploy-stack'
 import { useRestartAllServices } from '../hooks/use-restart-all-services/use-restart-all-services'
 import { type useServices } from '../hooks/use-services/use-services'
 import { useStopAllServices } from '../hooks/use-stop-all-services/use-stop-all-services'
 import useUninstallAllServices from '../hooks/use-uninstall-all-services/use-uninstall-all-services'
 import useServiceRemoveModal from '../service-remove-modal/use-service-remove-modal/use-service-remove-modal'
+import { waitForStackExecution } from './service-list-stacks/wait-for-stack-execution'
+
+function selectionLabel(serviceCount: number, stackCount: number) {
+  const services = `${serviceCount} ${pluralize(serviceCount, 'service')}`
+  const stacks = `${stackCount} ${pluralize(stackCount, 'stack')}`
+  if (!stackCount) return services
+  return serviceCount ? `${services} and ${stacks}` : stacks
+}
 
 function ConfirmationModal({
   verb,
   impactedRows,
   selectedRows,
+  stackCount = 0,
   onCancel,
   onSubmit,
 }: {
   verb: string
-  impactedRows: ReturnType<typeof useServices>['data']
-  selectedRows: ReturnType<typeof useServices>['data']
+  impactedRows: { id: string; name: string }[]
+  selectedRows: { id: string; name: string }[]
+  stackCount?: number
   onCancel: () => void
-  onSubmit: () => void
+  onSubmit: () => Promise<void>
 }) {
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const count = impactedRows.length
   const selectedRowsCount = selectedRows.length
 
@@ -39,7 +53,7 @@ function ConfirmationModal({
     <div className="p-6">
       <h2 className="h4 max-w-sm truncate text-neutral">Confirm</h2>
       <p className="my-2 text-sm text-neutral-subtle">
-        You are going to {verb} {count} {pluralize(count, 'service')}. Are you sure?
+        You are going to {verb} {selectionLabel(count - stackCount, stackCount)}. Are you sure?
       </p>
       {selectedRowsCount !== count && (
         <Callout.Root color="yellow">
@@ -47,7 +61,7 @@ function ConfirmationModal({
             <Icon iconName="triangle-exclamation" iconStyle="regular" />
           </Callout.Icon>
           <Callout.Text>
-            <Callout.TextHeading>Some services will not be impacted:</Callout.TextHeading>
+            <Callout.TextHeading>Not included</Callout.TextHeading>
             <Callout.TextDescription>
               <ul className="list-disc pl-4">
                 {selectedRows
@@ -61,10 +75,23 @@ function ConfirmationModal({
         </Callout.Root>
       )}
       <div className="mt-6 flex justify-end gap-3">
-        <Button size="lg" variant="surface" color="neutral" onClick={onCancel}>
+        <Button size="lg" variant="surface" color="neutral" onClick={onCancel} disabled={isSubmitting}>
           Cancel
         </Button>
-        <Button size="lg" variant="solid" onClick={onSubmit}>
+        <Button
+          size="lg"
+          variant="solid"
+          loading={isSubmitting}
+          disabled={isSubmitting}
+          onClick={async () => {
+            setIsSubmitting(true)
+            try {
+              await onSubmit()
+            } finally {
+              setIsSubmitting(false)
+            }
+          }}
+        >
           {upperCaseFirstLetter(verb)}
         </Button>
       </div>
@@ -75,19 +102,30 @@ function ConfirmationModal({
 export interface ServiceListActionBarProps {
   environment: Environment
   selectedRows: ReturnType<typeof useServices>['data']
+  selectedStacks?: BlueprintStackListItem[]
+  onStackQueued?: (stackId: string) => void
   resetRowSelection: () => void
 }
 
-export function ServiceListActionBar({ environment, selectedRows, resetRowSelection }: ServiceListActionBarProps) {
-  const hasSelection = Boolean(selectedRows.length)
+export function ServiceListActionBar({
+  environment,
+  selectedRows,
+  selectedStacks = [],
+  onStackQueued,
+  resetRowSelection,
+}: ServiceListActionBarProps) {
+  const hasStacks = selectedStacks.length > 0
+  const hasSelection = hasStacks || selectedRows.length > 0
+  const client = useQueryClient()
 
   const { mutateAsync: deployAllServices } = useDeployAllServices()
+  const { mutateAsync: deployStack } = useDeployStack({ environmentId: environment.id })
   const { mutateAsync: restartAllServices } = useRestartAllServices()
   const { mutateAsync: uninstallAllServices } = useUninstallAllServices()
   const { mutateAsync: deleteAllServices } = useDeleteAllServices()
   const { mutateAsync: stopAllServices } = useStopAllServices()
 
-  const { openModal, closeModal } = useModal()
+  const { openModal, closeModal, setModalDismissible } = useModal()
   const { openServiceRemoveModal } = useServiceRemoveModal()
 
   const restartableServices = selectedRows.filter(
@@ -107,39 +145,65 @@ export function ServiceListActionBar({ environment, selectedRows, resetRowSelect
   const stoppableServices = selectedRows.filter(
     ({ deploymentStatus }) => deploymentStatus && isStopAvailable(deploymentStatus.state)
   )
+  const deployableStacks = selectedStacks.filter((stack) => stack.latest_deployment?.status !== 'DEPLOYING')
+  const deployableRows = [...deployableServices, ...deployableStacks]
 
   const handleDeployAllServices = () => {
     openModal({
       content: (
         <ConfirmationModal
           verb="deploy"
-          impactedRows={deployableServices}
-          selectedRows={selectedRows}
+          impactedRows={deployableRows}
+          selectedRows={[...selectedRows, ...selectedStacks]}
+          stackCount={deployableStacks.length}
           onSubmit={async () => {
+            setModalDismissible(false)
             try {
-              await deployAllServices({
-                environment,
-                payload: {
-                  applications: deployableServices
-                    .filter(({ serviceType }) => serviceType === 'APPLICATION')
-                    .map(({ id }) => ({ application_id: id })),
-                  containers: deployableServices
-                    .filter(({ serviceType }) => serviceType === 'CONTAINER')
-                    .map(({ id }) => ({ id })),
-                  databases: deployableServices.filter(isDatabase).map(({ id }) => id),
-                  jobs: deployableServices.filter(({ serviceType }) => serviceType === 'JOB').map(({ id }) => ({ id })),
-                  helms: deployableServices
-                    .filter(({ serviceType }) => serviceType === 'HELM')
-                    .map(({ id }) => ({ id })),
-                  terraforms: deployableServices
-                    .filter(({ serviceType }) => serviceType === 'TERRAFORM')
-                    .map(({ id }) => ({ id })),
-                },
-              })
+              for (const [index, stack] of deployableStacks.entries()) {
+                const ack = await deployStack({ blueprintId: stack.id })
+                onStackQueued?.(stack.id)
+                if (
+                  index < deployableStacks.length - 1 &&
+                  !(await waitForStackExecution(client, environment.id, stack.id, ack))
+                ) {
+                  toast(
+                    'warning',
+                    `Waiting for ${stack.name} to start`,
+                    'The remaining selection was not submitted. Try again once this deployment starts.'
+                  )
+                  return
+                }
+              }
+              if (deployableServices.length > 0) {
+                await deployAllServices({
+                  environment,
+                  payload: {
+                    applications: deployableServices
+                      .filter(({ serviceType }) => serviceType === 'APPLICATION')
+                      .map(({ id }) => ({ application_id: id })),
+                    containers: deployableServices
+                      .filter(({ serviceType }) => serviceType === 'CONTAINER')
+                      .map(({ id }) => ({ id })),
+                    databases: deployableServices.filter(isDatabase).map(({ id }) => id),
+                    jobs: deployableServices
+                      .filter(({ serviceType }) => serviceType === 'JOB')
+                      .map(({ id }) => ({ id })),
+                    helms: deployableServices
+                      .filter(({ serviceType }) => serviceType === 'HELM')
+                      .map(({ id }) => ({ id })),
+                    terraforms: deployableServices
+                      .filter(({ serviceType }) => serviceType === 'TERRAFORM')
+                      .map(({ id }) => ({ id })),
+                  },
+                })
+              }
               resetRowSelection()
-              closeModal()
             } catch (error) {
+              // Mutation errors have their own toast. Keep unsubmitted rows selected for retry.
               console.error(error)
+            } finally {
+              setModalDismissible(true)
+              closeModal()
             }
           }}
           onCancel={closeModal}
@@ -352,61 +416,69 @@ export function ServiceListActionBar({ environment, selectedRows, resetRowSelect
           )}
         >
           <span className="truncate">
-            {selectedRows.length} selected {pluralize(selectedRows.length, 'service')}
+            {hasStacks ? (
+              selectionLabel(selectedRows.length, selectedStacks.length)
+            ) : (
+              <>
+                {selectedRows.length} selected {pluralize(selectedRows.length, 'service')}
+              </>
+            )}
           </span>
           <button className="h-8 px-3 underline" type="button" onClick={() => resetRowSelection()}>
             Deselect
           </button>
           <div className="flex gap-3">
-            <Tooltip content="No deployable services" disabled={deployableServices.length !== 0}>
+            <Tooltip content="No deployable services" disabled={deployableRows.length !== 0}>
               <Button
                 color="brand"
                 size="md"
                 className="items-center"
                 onClick={() => handleDeployAllServices()}
-                disabled={deployableServices.length === 0}
+                disabled={deployableRows.length === 0}
               >
                 Deploy selected <Icon iconName="play" />
               </Button>
             </Tooltip>
-            <DropdownMenu.Root modal={false}>
-              <DropdownMenu.Trigger asChild>
-                <Button color="neutral" size="md" variant="surface" className="items-center">
-                  More <Icon iconName="angle-down" />
-                </Button>
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Content>
-                <Tooltip content="No restartable services" disabled={restartableServices.length !== 0}>
-                  <DropdownMenu.Item
-                    icon={<Icon iconName="rotate-right" />}
-                    onSelect={handleRestartAllServices}
-                    disabled={restartableServices.length === 0}
-                  >
-                    Restart selected
-                  </DropdownMenu.Item>
-                </Tooltip>
-                <Tooltip content="No stoppable services" disabled={stoppableServices.length !== 0}>
-                  <DropdownMenu.Item
-                    icon={<Icon iconName="circle-stop" />}
-                    onSelect={handleStopAllServices}
-                    disabled={stoppableServices.length === 0}
-                  >
-                    Stop selected
-                  </DropdownMenu.Item>
-                </Tooltip>
-                <DropdownMenu.Separator />
-                <Tooltip content="No deletable services" disabled={deletableServices.length !== 0}>
-                  <DropdownMenu.Item
-                    color="red"
-                    icon={<Icon iconName="trash" />}
-                    onSelect={handleDeleteAllServices}
-                    disabled={deletableServices.length === 0}
-                  >
-                    Remove selected
-                  </DropdownMenu.Item>
-                </Tooltip>
-              </DropdownMenu.Content>
-            </DropdownMenu.Root>
+            {!hasStacks && (
+              <DropdownMenu.Root modal={false}>
+                <DropdownMenu.Trigger asChild>
+                  <Button color="neutral" size="md" variant="surface" className="items-center">
+                    More <Icon iconName="angle-down" />
+                  </Button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Content>
+                  <Tooltip content="No restartable services" disabled={restartableServices.length !== 0}>
+                    <DropdownMenu.Item
+                      icon={<Icon iconName="rotate-right" />}
+                      onSelect={handleRestartAllServices}
+                      disabled={restartableServices.length === 0}
+                    >
+                      Restart selected
+                    </DropdownMenu.Item>
+                  </Tooltip>
+                  <Tooltip content="No stoppable services" disabled={stoppableServices.length !== 0}>
+                    <DropdownMenu.Item
+                      icon={<Icon iconName="circle-stop" />}
+                      onSelect={handleStopAllServices}
+                      disabled={stoppableServices.length === 0}
+                    >
+                      Stop selected
+                    </DropdownMenu.Item>
+                  </Tooltip>
+                  <DropdownMenu.Separator />
+                  <Tooltip content="No deletable services" disabled={deletableServices.length !== 0}>
+                    <DropdownMenu.Item
+                      color="red"
+                      icon={<Icon iconName="trash" />}
+                      onSelect={handleDeleteAllServices}
+                      disabled={deletableServices.length === 0}
+                    >
+                      Remove selected
+                    </DropdownMenu.Item>
+                  </Tooltip>
+                </DropdownMenu.Content>
+              </DropdownMenu.Root>
+            )}
           </div>
         </div>
       </div>
