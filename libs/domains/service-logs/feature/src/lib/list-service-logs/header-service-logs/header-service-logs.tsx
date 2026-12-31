@@ -18,6 +18,7 @@ export interface HeaderServiceLogsProps {
   refetchHistoryLogs: () => void
   isLiveMode: boolean
   isObserveOn: boolean
+  isServiceStopped?: boolean
 }
 
 function TimeframeLock({ clusterId }: { clusterId: string }) {
@@ -48,7 +49,13 @@ function TimeframeLock({ clusterId }: { clusterId: string }) {
   )
 }
 
-export function HeaderServiceLogs({ logs, isLiveMode, isObserveOn, refetchHistoryLogs }: HeaderServiceLogsProps) {
+export function HeaderServiceLogs({
+  logs,
+  isLiveMode,
+  isObserveOn,
+  isServiceStopped = false,
+  refetchHistoryLogs,
+}: HeaderServiceLogsProps) {
   const {
     environment,
     serviceId,
@@ -147,7 +154,7 @@ export function HeaderServiceLogs({ logs, isLiveMode, isObserveOn, refetchHistor
             }}
           >
             <span className="relative block h-3.5 w-3.5">
-              {isLiveMode ? (
+              {isLiveMode && !isServiceStopped ? (
                 <Icon iconName="loader" iconStyle="regular" className="absolute left-0 animate-spin" />
               ) : (
                 <Icon iconName="circle-play" iconStyle="regular" className="absolute left-0" />

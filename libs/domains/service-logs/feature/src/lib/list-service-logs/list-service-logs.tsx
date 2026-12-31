@@ -4,7 +4,7 @@ import { type Cluster, type Environment, type EnvironmentStatus, type Status } f
 import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
 import { match } from 'ts-pattern'
 import { EnableObservabilityButton } from '@qovery/domains/observability/feature'
-import { useRunningStatus, useService } from '@qovery/domains/services/feature'
+import { useDeploymentStatus, useRunningStatus, useService } from '@qovery/domains/services/feature'
 import { Button, TablePrimitives } from '@qovery/shared/ui'
 import { useServiceHistoryLogs } from '../hooks/use-service-history-logs/use-service-history-logs'
 import { useServiceLiveLogs } from '../hooks/use-service-live-logs/use-service-live-logs'
@@ -63,6 +63,9 @@ function Placeholder({
   serviceName,
   itemsLength,
   databaseMode,
+  isServiceStopped,
+  stoppedAt,
+  isObserveOn,
 }: {
   environment: Environment
   isHistoryLocked: boolean
@@ -71,6 +74,9 @@ function Placeholder({
   serviceName?: string
   itemsLength?: number
   databaseMode?: 'MANAGED' | 'CONTAINER'
+  isServiceStopped: boolean
+  stoppedAt?: string
+  isObserveOn: boolean
 }) {
   if (isHistoryLocked) {
     return <HistoryLockedMessage clusterId={environment.cluster_id ?? ''} />
@@ -84,6 +90,9 @@ function Placeholder({
       itemsLength={itemsLength}
       databaseMode={databaseMode}
       environment={environment}
+      isServiceStopped={isServiceStopped}
+      stoppedAt={stoppedAt}
+      isObserveOn={isObserveOn}
     />
   )
 }
@@ -114,6 +123,17 @@ function ListServiceLogsContent({ cluster, environment }: { cluster: Cluster; en
 
   const { data: service } = useService({ environmentId: environment.id, serviceId, suspense: true })
   const { data: runningStatus } = useRunningStatus({ environmentId: environment.id, serviceId, suspense: true })
+
+  const { data: deploymentStatus } = useDeploymentStatus({ environmentId: environment.id, serviceId })
+
+  // The deployment status can lag behind pods that already run
+  const runningStatusShowsPods = match(runningStatus?.state)
+    .with('RUNNING', 'WARNING', 'ERROR', 'STARTING', 'STOPPING', () => true)
+    .otherwise(() => false)
+  const isServiceStopped = deploymentStatus?.state === 'STOPPED' && !runningStatusShowsPods
+  const stoppedAt = isServiceStopped ? deploymentStatus?.last_deployment_date : undefined
+  // Remounts the live placeholder, so its loader runs again once a deploy is queued
+  const placeholderKey = isLiveMode && (isServiceStopped || deploymentStatus?.state === 'READY') ? 'inactive' : 'active'
 
   const serviceEnabled = service?.serviceType === 'DATABASE' ? service?.mode === 'CONTAINER' : true
   const isHistoryLocked = !isLiveMode && !isObserveOn && serviceEnabled
@@ -246,10 +266,12 @@ function ListServiceLogsContent({ cluster, environment }: { cluster: Cluster; en
           logs={logs}
           isLiveMode={isLiveMode}
           isObserveOn={isObserveOn}
+          isServiceStopped={isServiceStopped}
           refetchHistoryLogs={refetchHistoryLogs}
         />
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
           <Placeholder
+            key={placeholderKey}
             environment={environment}
             isHistoryLocked={isHistoryLocked}
             type={isLiveMode ? 'live' : 'history'}
@@ -257,6 +279,9 @@ function ListServiceLogsContent({ cluster, environment }: { cluster: Cluster; en
             serviceName={service?.name}
             itemsLength={logs.length}
             databaseMode={service?.serviceType === 'DATABASE' ? service.mode : undefined}
+            isServiceStopped={isServiceStopped}
+            stoppedAt={stoppedAt}
+            isObserveOn={isObserveOn}
           />
         </div>
       </div>
@@ -269,11 +294,13 @@ function ListServiceLogsContent({ cluster, environment }: { cluster: Cluster; en
         logs={logs}
         isLiveMode={isLiveMode}
         isObserveOn={isObserveOn}
+        isServiceStopped={isServiceStopped}
         refetchHistoryLogs={refetchHistoryLogs}
       />
       {isLogsLoading && isLiveMode ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
           <Placeholder
+            key={placeholderKey}
             environment={environment}
             isHistoryLocked={false}
             type="live"
@@ -281,6 +308,9 @@ function ListServiceLogsContent({ cluster, environment }: { cluster: Cluster; en
             serviceName={service?.name}
             itemsLength={logs.length}
             databaseMode={service?.serviceType === 'DATABASE' ? service.mode : undefined}
+            isServiceStopped={isServiceStopped}
+            stoppedAt={stoppedAt}
+            isObserveOn={isObserveOn}
           />
         </div>
       ) : (
