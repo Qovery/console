@@ -85,23 +85,27 @@ describe('Organization route tabs', () => {
     mockService = undefined
   })
 
-  it.each([
-    [projectPath, { projectId: mockProjectId }],
-    [environmentPath, { projectId: mockProjectId, environmentId: mockEnvironmentId }],
-    [servicePath, { projectId: mockProjectId, environmentId: mockEnvironmentId, serviceId: mockServiceId }],
-  ] as const)('hides the Audit Logs tab on %s when disabled', (path, params) => {
-    mockScopedAuditLogs = false
-    mockService = service('APPLICATION')
-    renderAt(`${path}/overview`, params)
+  describe.each([false, undefined])('when scoped-audit-logs is %s', (enabled) => {
+    beforeEach(() => {
+      mockScopedAuditLogs = enabled
+    })
 
-    expect(tabLabels()).not.toContain('Audit Logs')
-  })
+    it.each([
+      [projectPath, { projectId: mockProjectId }],
+      [environmentPath, { projectId: mockProjectId, environmentId: mockEnvironmentId }],
+      [servicePath, { projectId: mockProjectId, environmentId: mockEnvironmentId, serviceId: mockServiceId }],
+    ] as const)('hides the Audit Logs tab on %s', (path, params) => {
+      mockService = service('APPLICATION')
+      renderAt(`${path}/overview`, params)
 
-  it('keeps the organization Audit Logs tab when disabled', () => {
-    mockScopedAuditLogs = false
-    renderAt(`/organization/${mockOrganizationId}/projects`, {})
+      expect(tabLabels()).not.toContain('Audit Logs')
+    })
 
-    expect(tabLabels()).toContain('Audit Logs')
+    it('keeps the organization Audit Logs tab', () => {
+      renderAt(`/organization/${mockOrganizationId}/projects`, {})
+
+      expect(tabLabels()).toContain('Audit Logs')
+    })
   })
 
   it('should place Audit Logs just before Settings on a project', () => {
