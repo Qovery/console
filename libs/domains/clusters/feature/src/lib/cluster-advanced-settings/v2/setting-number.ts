@@ -68,6 +68,7 @@ const DECIMAL_COMMA = /^[-+]?\d+,\d+$/
 
 interface Scale {
   unit: string | null
+  scaled: boolean
   toShown: (stored: number) => number
   toStored: (shown: number) => number
 }
@@ -79,17 +80,18 @@ export function isNumberField(definition: Pick<NumberDefinition, 'kind' | 'store
 function scaleOf(definition: NumberDefinition): Scale {
   // A PERCENT kind is a fraction: 0.8 is 80%. Dividing by 100 gives the double closest to the typed percent.
   if (definition.kind === 'PERCENT') {
-    return { unit: PERCENT, toShown: (stored) => stored * 100, toStored: (shown) => shown / 100 }
+    return { unit: PERCENT, scaled: true, toShown: (stored) => stored * 100, toStored: (shown) => shown / 100 }
   }
   const display = definition.key ? DISPLAY_UNITS[definition.key] : undefined
   if (display) {
     return {
       unit: display.unit,
+      scaled: true,
       toShown: (stored) => stored / display.storedPerShown,
       toStored: (shown) => shown * display.storedPerShown,
     }
   }
-  return { unit: definition.unit ?? null, toShown: (stored) => stored, toStored: (shown) => shown }
+  return { unit: definition.unit ?? null, scaled: false, toShown: (stored) => stored, toStored: (shown) => shown }
 }
 
 export function shownUnitOf(definition: NumberDefinition): string | null {
@@ -125,7 +127,7 @@ function storedNumber(value: unknown): number | undefined {
   return undefined
 }
 
-function rawText(value: unknown): string {
+export function rawText(value: unknown): string {
   return typeof value === 'string' ? value : JSON.stringify(value)
 }
 
@@ -238,8 +240,9 @@ function parseShown(text: string, unit: string | null): ShownParsed {
 }
 
 // Typed values are whole numbers: a limit rounds inwards, so a shown limit never accepts more than the API does.
-function limitsOf(definition: NumberDefinition, { toShown }: Scale): { min: number; max: number } {
-  const shown = (limit: number) => Number(toShown(limit).toPrecision(12))
+function limitsOf(definition: NumberDefinition, { scaled, toShown }: Scale): { min: number; max: number } {
+  // A scaled limit drops the float noise of its conversion first: 0.07 is 7%, not 7.000000000000001%.
+  const shown = (limit: number) => (scaled ? Number(toShown(limit).toPrecision(12)) : limit)
   return {
     min:
       typeof definition.min === 'number'

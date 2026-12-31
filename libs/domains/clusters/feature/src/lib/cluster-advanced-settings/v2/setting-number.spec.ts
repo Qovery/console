@@ -146,6 +146,14 @@ describe('parse', () => {
     expect(parseNumberText('0', { ...IMAGE_RETENTION, min: 3600 })).toEqual(error('Must be 1 day or more.'))
   })
 
+  it('keeps a large limit exact on a field with no conversion', () => {
+    const large = { ...MAX_REQUEST_HEADERS, min: -123456789012999, max: 123456789012999 }
+
+    expect(parseNumberText('123456789012999', large)).toEqual(ok(123456789012999))
+    expect(parseNumberText('123456789013000', large)).toEqual(error('Must be 123456789012999 or less.'))
+    expect(parseNumberText('-123456789013000', large)).toEqual(error('Must be -123456789012999 or more.'))
+  })
+
   it('reads no suffix for a unit outside the table', () => {
     const parsecs = { ...MAX_REQUEST_HEADERS, unit: 'parsecs', min: null, max: null }
 

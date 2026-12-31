@@ -1,6 +1,6 @@
 import equal from 'fast-deep-equal'
 import { type AdvancedSettingContext, type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
-import { type NumberDefinition, isNumberField, numberText, parseNumberText } from './setting-number'
+import { type NumberDefinition, isNumberField, numberText, parseNumberText, rawText } from './setting-number'
 
 export const ENTER_A_VALUE = 'Enter a value'
 export const ENTER_A_NUMBER = 'Enter a number'
@@ -56,10 +56,6 @@ export function fieldTypeOf(definition: CodecDefinition | undefined): FieldInput
 function toggleValue(on: boolean, definition: CodecDefinition): unknown {
   if (definition.stored_as !== 'BOOLEAN_TEXT') return on
   return on ? definition.boolean_texts?.on : definition.boolean_texts?.off
-}
-
-function rawText(value: unknown): string {
-  return typeof value === 'string' ? value : JSON.stringify(value)
 }
 
 function decodeToggle(value: unknown, definition: CodecDefinition): FieldInput {

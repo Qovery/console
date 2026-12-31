@@ -2,6 +2,7 @@ import equal from 'fast-deep-equal'
 import { useReducer } from 'react'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
 import { type CodecDefinition, type FieldInput, type Parsed, decode, isSame, parse } from './setting-codec'
+import { numberText } from './setting-number'
 
 export interface DraftEntry {
   base: unknown
@@ -83,14 +84,18 @@ function isBackToSaved({ saved, definition }: DraftRow, input: FieldInput, parse
   return (parsed.ok && isSame(parsed.value, saved, definition)) || equal(input, shown)
 }
 
-/** False for a number draft that reads as the saved value ("1 000" for 1000): it shows and sends nothing. */
+/**
+ * False for a number draft that shows as the saved value ("1 000" or "5m" for a saved 300, "80%" for 0.800000011920929):
+ * it shows and sends nothing.
+ */
 export function hasChange(
   { saved, definition }: Pick<DraftRow, 'saved' | 'definition'>,
   draft: DraftEntry | undefined
 ): boolean {
   if (!draft) return false
   if (draft.input.type !== 'number' || !draft.parsed.ok) return true
-  return !isSame(draft.parsed.value, saved, definition)
+  if (!definition) return !isSame(draft.parsed.value, saved, definition)
+  return numberText(draft.parsed.value, definition) !== numberText(saved, definition)
 }
 
 function isCleared(input: FieldInput): boolean {

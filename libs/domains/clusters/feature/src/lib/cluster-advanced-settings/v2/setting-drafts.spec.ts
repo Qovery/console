@@ -662,6 +662,20 @@ describe('number fields', () => {
     expect(apply([{ type: 'blur', row }], drafts)).toEqual({})
   })
 
+  it.each([
+    ['5m over a saved "300"', REQUEST_TIMEOUT, '300', '5m'],
+    ['80% over a saved 0.800000011920929', CPU_THRESHOLD, 0.800000011920929, '80%'],
+    ['300 s over a saved 300', REQUEST_TIMEOUT, 300, '300 s'],
+  ])('reads %s as unchanged, like the shown text, and drops it on blur', (_, settingDefinition, saved, typed) => {
+    const row = pageRow(settingDefinition, saved)
+    const drafts = apply([edit(row, number(typed))])
+
+    expect(hasChange(row, drafts[row.key])).toBe(false)
+    expect(rowState(row, drafts[row.key]).badge).not.toBe('unsaved')
+    expect(pendingChanges(drafts, [row])).toEqual({ values: {}, invalid: [], stale: [] })
+    expect(apply([{ type: 'blur', row }], drafts)).toEqual({})
+  })
+
   it('keeps a real change on blur', () => {
     const row = pageRow(REQUEST_TIMEOUT, 1000)
     const drafts = apply([edit(row, number('2 000')), { type: 'blur', row }])
