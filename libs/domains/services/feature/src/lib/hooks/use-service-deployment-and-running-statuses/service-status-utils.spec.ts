@@ -67,6 +67,17 @@ describe('service status utils', () => {
 
 describe('getServiceOperationStatus', () => {
   it.each([
+    ['ONGOING', 'BUILDING'],
+    ['ONGOING', 'STOPPING'],
+    ['ONGOING', 'RESTARTING'],
+    ['ONGOING', 'DELETING'],
+    ['ONGOING', 'CANCELING'],
+    ['ERROR', 'BUILD_ERROR'],
+  ] as const)('refines %s to the matching service state %s', (status, state) => {
+    expect(getServiceOperationStatus(status, state)).toBe(state)
+  })
+
+  it.each([
     ['QUEUED', 'BUILDING'],
     ['SUCCESS', 'BUILD_ERROR'],
     ['CANCELED', 'STOPPING'],

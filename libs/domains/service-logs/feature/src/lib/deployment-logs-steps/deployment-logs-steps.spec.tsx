@@ -522,6 +522,9 @@ describe('DeploymentLogsSteps', () => {
     const row = screen.getByRole('button', { name: label + ' 20s' })
     expect(heading?.querySelector('.fa-circle-dashed')).toBeInTheDocument()
     expect(row.querySelector('.fa-circle-dashed')).toBeInTheDocument()
+    const spinSelector = '[class~="motion-safe:animate-spin"], .animate-spin'
+    expect(heading?.querySelector(spinSelector)).toBeNull()
+    expect(row.querySelector(spinSelector)).toBeNull()
     expect(row).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText('Streaming deployment logs…')).toBeInTheDocument()
   })
