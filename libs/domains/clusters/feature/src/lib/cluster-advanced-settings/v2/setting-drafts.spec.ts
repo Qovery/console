@@ -1,0 +1,399 @@
+import {
+  type AdvancedSettingContext,
+  type ClusterAdvancedSettingDefinition,
+  type ClusterAdvancedSettings,
+} from 'qovery-typescript-axios'
+import { act, renderHook } from '@qovery/shared/util-tests'
+import { type AdvancedSettingsPageRow, buildAdvancedSettingsPage } from './build-advanced-settings-page'
+import { ENTER_A_NUMBER, ENTER_A_VALUE, type FieldInput, defaultOf } from './setting-codec'
+import {
+  type DraftAction,
+  type Drafts,
+  draftsReducer,
+  isCustomized,
+  pendingChanges,
+  rowState,
+  useAdvancedSettingsDrafts,
+} from './setting-drafts'
+
+function definition(
+  key: string,
+  stored_as: string,
+  overrides: Partial<ClusterAdvancedSettingDefinition> = {}
+): ClusterAdvancedSettingDefinition {
+  return { key, stored_as, boolean_texts: null, can_be_unset: false, default: null, ...overrides }
+}
+
+function pageRow(
+  settingDefinition: ClusterAdvancedSettingDefinition,
+  saved: unknown,
+  context: Partial<AdvancedSettingContext> = {},
+  overrides: Partial<AdvancedSettingsPageRow> = {}
+): AdvancedSettingsPageRow {
+  return {
+    key: settingDefinition.key,
+    label: settingDefinition.key,
+    valueText: '',
+    unsupported: false,
+    saved,
+    default: defaultOf(settingDefinition, context),
+    definition: settingDefinition,
+    editable: true,
+    ...overrides,
+  }
+}
+
+function apply(actions: DraftAction[], drafts: Drafts = {}): Drafts {
+  return actions.reduce(draftsReducer, drafts)
+}
+
+const edit = (row: AdvancedSettingsPageRow, input: FieldInput): DraftAction => ({ type: 'edit', row, input })
+const on = { type: 'toggle', on: true } as const
+const off = { type: 'toggle', on: false } as const
+const text = (value: string | null) => ({ type: 'text', text: value }) as const
+
+const BOOLEAN = definition('karpenter.enabled', 'BOOLEAN', { default: false })
+const POLICY_EVENT_LOGS = definition('aws.eks.vpc_cni.enable_policy_event_logs', 'BOOLEAN_TEXT', {
+  kind: 'TOGGLE',
+  boolean_texts: { on: 'true', off: 'false' },
+  default: 'false',
+})
+const PROXY_BUFFERING = definition('network.ingress.proxy_buffering', 'BOOLEAN_TEXT', {
+  boolean_texts: { on: 'on', off: 'off' },
+  default: 'off',
+})
+const DEFAULT_BACKEND_ENABLED = definition('nginx.default_backend.enabled', 'BOOLEAN', {
+  kind: 'TOGGLE',
+  can_be_unset: true,
+  default: null,
+})
+const TIMEOUT = definition('envoy.timeout', 'NUMBER', { default: 60 })
+const NULLABLE_TIMEOUT = definition('envoy.idle_timeout', 'NUMBER', { can_be_unset: true })
+const TAG = definition('envoy.default_backend.tag', 'TEXT', { default: '1.10' })
+const NULLABLE_TAG = definition('envoy.default_backend.image', 'TEXT', { can_be_unset: true })
+
+describe('storage table, from an edit to the pending change', () => {
+  it('BOOLEAN sends true and false', () => {
+    const offRow = pageRow(BOOLEAN, false)
+    const onRow = pageRow(BOOLEAN, true)
+
+    expect(pendingChanges(apply([edit(offRow, on)]), [offRow]).values).toEqual({ 'karpenter.enabled': true })
+    expect(pendingChanges(apply([edit(onRow, off)]), [onRow]).values).toEqual({ 'karpenter.enabled': false })
+  })
+
+  it('BOOLEAN_TEXT sends "true" and "false" for aws.eks.vpc_cni.enable_policy_event_logs', () => {
+    const offRow = pageRow(POLICY_EVENT_LOGS, 'false')
+    const onRow = pageRow(POLICY_EVENT_LOGS, 'true')
+
+    expect(pendingChanges(apply([edit(offRow, on)]), [offRow]).values).toEqual({
+      'aws.eks.vpc_cni.enable_policy_event_logs': 'true',
+    })
+    expect(pendingChanges(apply([edit(onRow, off)]), [onRow]).values).toEqual({
+      'aws.eks.vpc_cni.enable_policy_event_logs': 'false',
+    })
+  })
+
+  it('BOOLEAN_TEXT sends "on" and "off" for an on/off setting', () => {
+    const offRow = pageRow(PROXY_BUFFERING, 'off')
+    const onRow = pageRow(PROXY_BUFFERING, 'on')
+
+    expect(pendingChanges(apply([edit(offRow, on)]), [offRow]).values).toEqual({
+      'network.ingress.proxy_buffering': 'on',
+    })
+    expect(pendingChanges(apply([edit(onRow, off)]), [onRow]).values).toEqual({
+      'network.ingress.proxy_buffering': 'off',
+    })
+  })
+
+  describe('nullable BOOLEAN nginx.default_backend.enabled', () => {
+    const nullRow = pageRow(DEFAULT_BACKEND_ENABLED, null)
+
+    it('is off while null, with no pending change until changed', () => {
+      expect(rowState(nullRow)).toEqual({ badge: null, line: null, canReset: false })
+      expect(pendingChanges({}, [nullRow])).toEqual({ values: {}, invalid: [], stale: [] })
+      expect(apply([edit(nullRow, off)])).toEqual({})
+    })
+
+    it('sends true once turned on, and nothing once turned off again', () => {
+      expect(pendingChanges(apply([edit(nullRow, on)]), [nullRow]).values).toEqual({
+        'nginx.default_backend.enabled': true,
+      })
+      expect(apply([edit(nullRow, on), edit(nullRow, off)])).toEqual({})
+    })
+
+    it('sends null after Reset, shown off', () => {
+      const onRow = pageRow(DEFAULT_BACKEND_ENABLED, true)
+      const drafts = apply([{ type: 'reset', row: onRow }])
+
+      expect(drafts['nginx.default_backend.enabled']).toEqual({
+        base: true,
+        input: off,
+        parsed: { ok: true, value: null },
+      })
+      expect(pendingChanges(drafts, [onRow]).values).toEqual({ 'nginx.default_backend.enabled': null })
+    })
+  })
+})
+
+describe('edits that come back to the saved value', () => {
+  it('on then off leaves no draft', () => {
+    const row = pageRow(BOOLEAN, false)
+
+    expect(apply([edit(row, on), edit(row, off)])).toEqual({})
+  })
+
+  it('typing then retyping the saved value leaves no draft', () => {
+    const timeout = pageRow(TIMEOUT, 60)
+    const tag = pageRow(TAG, '1.10')
+
+    expect(apply([edit(timeout, text('90')), edit(timeout, text('60'))])).toEqual({})
+    expect(apply([edit(timeout, text('90')), edit(timeout, text(' 60 '))])).toEqual({})
+    expect(apply([edit(tag, text('1.11')), edit(tag, text('1.10'))])).toEqual({})
+  })
+
+  it('keeps "1.1" as a change from "1.10" on a text', () => {
+    const tag = pageRow(TAG, '1.10')
+
+    expect(pendingChanges(apply([edit(tag, text('1.1'))]), [tag]).values).toEqual({
+      'envoy.default_backend.tag': '1.1',
+    })
+  })
+
+  it('keeps on then off as a change from an unknown stored toggle value', () => {
+    const row = pageRow(POLICY_EVENT_LOGS, 'yes')
+    const drafts = apply([edit(row, on), edit(row, off)])
+
+    expect(drafts['aws.eks.vpc_cni.enable_policy_event_logs']).toEqual({
+      base: 'yes',
+      input: off,
+      parsed: { ok: true, value: 'false' },
+    })
+    expect(rowState(row, drafts['aws.eks.vpc_cni.enable_policy_event_logs']).error).toBeUndefined()
+  })
+
+  it('leaves an unknown stored toggle value alone until edited', () => {
+    const row = pageRow(POLICY_EVENT_LOGS, 'yes')
+
+    expect(pendingChanges({}, [row]).values).toEqual({})
+  })
+})
+
+describe('clearing and invalid text', () => {
+  it('sends null when a nullable field is cleared', () => {
+    const tag = pageRow(NULLABLE_TAG, 'nginx')
+    const timeout = pageRow(NULLABLE_TIMEOUT, 30)
+
+    expect(pendingChanges(apply([edit(tag, text(null)), edit(timeout, text(''))]), [tag, timeout]).values).toEqual({
+      'envoy.default_backend.image': null,
+      'envoy.idle_timeout': null,
+    })
+  })
+
+  it('sends an empty text, not null, for "" on a text', () => {
+    const tag = pageRow(NULLABLE_TAG, 'nginx')
+
+    expect(pendingChanges(apply([edit(tag, text(''))]), [tag]).values).toEqual({ 'envoy.default_backend.image': '' })
+  })
+
+  it('keeps a cleared field that cannot be unset with "Enter a value", and lists it as invalid', () => {
+    const tag = pageRow(TAG, '1.10')
+    const drafts = apply([edit(tag, text(null))])
+
+    expect(drafts['envoy.default_backend.tag'].input).toEqual(text(null))
+    expect(rowState(tag, drafts['envoy.default_backend.tag']).error).toBe(ENTER_A_VALUE)
+    expect(pendingChanges(drafts, [tag])).toEqual({ values: {}, invalid: ['envoy.default_backend.tag'], stale: [] })
+  })
+
+  it('keeps invalid number text as typed, with "Enter a number", and lists it as invalid', () => {
+    const timeout = pageRow(TIMEOUT, 60)
+    const drafts = apply([edit(timeout, text('6o'))])
+
+    expect(drafts['envoy.timeout'].input).toEqual(text('6o'))
+    expect(rowState(timeout, drafts['envoy.timeout'])).toEqual({
+      badge: 'unsaved',
+      line: 'was',
+      canReset: false,
+      error: ENTER_A_NUMBER,
+    })
+    expect(pendingChanges(drafts, [timeout])).toEqual({ values: {}, invalid: ['envoy.timeout'], stale: [] })
+  })
+})
+
+describe('Undo and Reset', () => {
+  it('Undo goes back to the saved value', () => {
+    const row = pageRow(TIMEOUT, 90)
+    const drafts = apply([edit(row, text('120')), { type: 'undo', key: 'envoy.timeout' }])
+
+    expect(drafts).toEqual({})
+    expect(rowState(row, drafts['envoy.timeout'])).toEqual({ badge: 'customized', line: 'default', canReset: true })
+  })
+
+  it('Reset sets the default as an unsaved change, which then offers only Undo', () => {
+    const row = pageRow(TIMEOUT, 90)
+    const drafts = apply([{ type: 'reset', row }])
+
+    expect(drafts['envoy.timeout']).toEqual({ base: 90, input: text('60'), parsed: { ok: true, value: 60 } })
+    expect(rowState(row, drafts['envoy.timeout'])).toEqual({ badge: 'unsaved', line: 'was', canReset: false })
+    expect(pendingChanges(drafts, [row]).values).toEqual({ 'envoy.timeout': 60 })
+  })
+
+  it('Reset sets the default text of a BOOLEAN_TEXT', () => {
+    const row = pageRow(POLICY_EVENT_LOGS, 'true')
+
+    expect(pendingChanges(apply([{ type: 'reset', row }]), [row]).values).toEqual({
+      'aws.eks.vpc_cni.enable_policy_event_logs': 'false',
+    })
+  })
+
+  it('Reset does nothing with an unknown or uncertain default', () => {
+    const unknown = pageRow(definition('envoy.replicas', 'NUMBER'), 3)
+    const uncertain = pageRow(BOOLEAN, true, { default: false, default_uncertain: true })
+
+    expect(apply([{ type: 'reset', row: unknown }])).toEqual({})
+    expect(apply([{ type: 'reset', row: uncertain }])).toEqual({})
+  })
+
+  it('shows only Undo for an unsaved change on a customized setting', () => {
+    const row = pageRow(TIMEOUT, 90)
+    const drafts = apply([edit(row, text('120'))])
+
+    expect(isCustomized(row)).toBe(true)
+    expect(rowState(row, drafts['envoy.timeout'])).toEqual({ badge: 'unsaved', line: 'was', canReset: false })
+  })
+
+  it('keeps the first saved value as the base across edits', () => {
+    const row = pageRow(TIMEOUT, 60)
+    const drafts = apply([edit(row, text('90')), edit({ ...row, saved: 75 }, text('120'))])
+
+    expect(drafts['envoy.timeout'].base).toBe(60)
+  })
+})
+
+describe('Customized', () => {
+  it("compares to the context's default before the definition's", () => {
+    expect(isCustomized(pageRow(TIMEOUT, 120, { default: 120 }))).toBe(false)
+    expect(isCustomized(pageRow(TIMEOUT, 60, { default: 120 }))).toBe(true)
+    expect(rowState(pageRow(TIMEOUT, 60, { default: 120 }))).toEqual({
+      badge: 'customized',
+      line: 'default',
+      canReset: true,
+    })
+  })
+
+  it('tells null, an empty text and 0 apart', () => {
+    expect(isCustomized(pageRow(NULLABLE_TAG, ''))).toBe(true)
+    expect(isCustomized(pageRow(NULLABLE_TAG, null))).toBe(false)
+    expect(isCustomized(pageRow(NULLABLE_TIMEOUT, 0))).toBe(true)
+  })
+
+  it('compares lists item by item, objects without key order and comma text without spaces', () => {
+    const list = definition('aws.cloudwatch.eks_logs_types', 'TEXT_LIST', { default: ['api', 'audit'] })
+    const object = definition('nginx.controller.resources', 'OBJECT', { default: { cpu: '100m', memory: '256Mi' } })
+    const comma = definition('nginx.hsts_include_subdomains', 'COMMA_TEXT', { default: 'a,b' })
+
+    expect(isCustomized(pageRow(list, ['audit', 'api']))).toBe(true)
+    expect(isCustomized(pageRow(list, ['api', 'audit']))).toBe(false)
+    expect(isCustomized(pageRow(object, { memory: '256Mi', cpu: '100m' }))).toBe(false)
+    expect(isCustomized(pageRow(comma, 'a, b'))).toBe(false)
+  })
+
+  it('shows "Default for new clusters" without Customized or Reset when the default is uncertain', () => {
+    const differs = pageRow(BOOLEAN, false, { default: true, default_uncertain: true })
+    const same = pageRow(BOOLEAN, true, { default: true, default_uncertain: true })
+
+    expect(isCustomized(differs)).toBe(false)
+    expect(rowState(differs)).toEqual({ badge: null, line: 'new-clusters', canReset: false })
+    expect(rowState(same)).toEqual({ badge: null, line: null, canReset: false })
+  })
+
+  it('shows nothing when Qovery sets the default per cluster', () => {
+    const row = pageRow(definition('envoy.replicas', 'NUMBER'), 3)
+
+    expect(isCustomized(row)).toBe(false)
+    expect(rowState(row)).toEqual({ badge: null, line: null, canReset: false })
+  })
+
+  it('offers no Reset on a read-only row', () => {
+    const row = pageRow(TIMEOUT, 90, { editable: false }, { editable: false })
+
+    expect(rowState(row)).toEqual({ badge: 'customized', line: 'default', canReset: false })
+  })
+
+  it('reads a new cluster, with no value and no context default, as not customized', () => {
+    const page = buildAdvancedSettingsPage({
+      definitions: {
+        categories: [{ id: 'traffic', title: 'Traffic', topics: [] }],
+        settings: [
+          { ...TIMEOUT, category: 'traffic' },
+          { ...definition('envoy.replicas', 'NUMBER'), category: 'traffic' },
+          { ...DEFAULT_BACKEND_ENABLED, category: 'traffic' },
+        ],
+      },
+      context: { settings: [] },
+      values: {} as ClusterAdvancedSettings,
+      cluster: { cloud_provider: 'AWS', kubernetes: 'MANAGED' },
+    })
+    const rows = page.flatMap(({ topics }) => topics.flatMap((topic) => topic.rows))
+
+    expect(rows).toHaveLength(3)
+    rows.forEach((row) => expect(rowState(row)).toEqual({ badge: null, line: null, canReset: false }))
+  })
+})
+
+describe('pendingChanges', () => {
+  it('only reads keys that still have an editable row, and never drops a draft', () => {
+    const timeout = pageRow(TIMEOUT, 60)
+    const tag = pageRow(TAG, '1.10')
+    const drafts = apply([edit(timeout, text('90')), edit(tag, text('1.11'))])
+
+    expect(pendingChanges(drafts, [timeout, { ...tag, editable: false }]).values).toEqual({ 'envoy.timeout': 90 })
+    expect(pendingChanges(drafts, [tag]).values).toEqual({ 'envoy.default_backend.tag': '1.11' })
+    expect(Object.keys(drafts)).toEqual(['envoy.timeout', 'envoy.default_backend.tag'])
+  })
+
+  it('reads a key shown twice once', () => {
+    const timeout = pageRow(TIMEOUT, 60)
+
+    expect(pendingChanges(apply([edit(timeout, text('90'))]), [timeout, timeout])).toEqual({
+      values: { 'envoy.timeout': 90 },
+      invalid: [],
+      stale: [],
+    })
+  })
+
+  it('lists as stale the keys whose saved value moved since the first edit', () => {
+    const timeout = pageRow(TIMEOUT, 60)
+    const comma = pageRow(definition('nginx.hsts_include_subdomains', 'COMMA_TEXT'), 'a,b')
+    const drafts = apply([edit(timeout, text('90')), edit(comma, text('c'))])
+
+    expect(
+      pendingChanges(drafts, [
+        { ...timeout, saved: 75 },
+        { ...comma, saved: 'a, b' },
+      ])
+    ).toEqual({
+      values: { 'envoy.timeout': 90, 'nginx.hsts_include_subdomains': 'c' },
+      invalid: [],
+      stale: ['envoy.timeout'],
+    })
+  })
+})
+
+describe('useAdvancedSettingsDrafts', () => {
+  it('keeps one entry per key, and starts empty on another cluster', () => {
+    const row = pageRow(BOOLEAN, false)
+    const { result, rerender } = renderHook(({ clusterId }) => useAdvancedSettingsDrafts(clusterId), {
+      initialProps: { clusterId: 'cluster-1' },
+    })
+
+    act(() => result.current[1](edit(row, on)))
+    act(() => result.current[1](edit(row, on)))
+    expect(Object.keys(result.current[0])).toEqual(['karpenter.enabled'])
+
+    rerender({ clusterId: 'cluster-2' })
+    expect(result.current[0]).toEqual({})
+
+    act(() => result.current[1](edit(pageRow(TIMEOUT, 60), text('90'))))
+    expect(Object.keys(result.current[0])).toEqual(['envoy.timeout'])
+  })
+})

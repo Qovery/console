@@ -1,5 +1,12 @@
+import { type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
+
 export const NOT_SET = 'Not set'
 export const MASKED_SECRET = '••••••••'
+
+export type ValueTextDefinition = Pick<
+  ClusterAdvancedSettingDefinition,
+  'unit' | 'secret_fields' | 'stored_as' | 'boolean_texts'
+>
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -27,17 +34,20 @@ export function maskSecretFields(value: unknown, secretFields: string[]): unknow
 function scalarText(value: unknown, unit?: string | null): string {
   if (typeof value === 'boolean') return value ? 'On' : 'Off'
   if (typeof value === 'number') return unit ? `${value} ${unit}` : String(value)
+  if (value === '') return '""'
   return String(value)
 }
 
-export function settingValueText(
-  value: unknown,
-  { unit, secretFields = [] }: { unit?: string | null; secretFields?: string[] } = {}
-): string {
-  const masked = maskSecretFields(value, secretFields)
-  if (isEmpty(masked)) return NOT_SET
+export function settingValueText(value: unknown, definition?: ValueTextDefinition): string {
+  if (value === null || value === undefined) return NOT_SET
+  if (definition?.stored_as === 'BOOLEAN_TEXT') {
+    if (value === definition.boolean_texts?.on) return 'On'
+    if (value === definition.boolean_texts?.off) return 'Off'
+  }
+  const unit = definition?.unit
+  const masked = maskSecretFields(value, definition?.secret_fields ?? [])
   if (Array.isArray(masked)) {
-    return masked.some((item) => typeof item === 'object' && item !== null)
+    return masked.length === 0 || masked.some((item) => typeof item === 'object' && item !== null)
       ? JSON.stringify(masked)
       : masked.map((item) => scalarText(item, unit)).join(', ')
   }

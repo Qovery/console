@@ -8,7 +8,8 @@ import {
   type ClusterAdvancedSettingsDefinitionsResponse,
 } from 'qovery-typescript-axios'
 import { clusterKind } from './cluster-kind'
-import { NOT_SET, settingValueText } from './setting-value-text'
+import { type SettingDefault, defaultOf, fieldTypeOf } from './setting-codec'
+import { NOT_SET, maskSecretFields, settingValueText } from './setting-value-text'
 
 export const OTHER_CATEGORY_HASH = 'other'
 export const OTHER_CATEGORY_TITLE = 'Other'
@@ -21,6 +22,13 @@ export interface AdvancedSettingsPageRow {
   unsupported: boolean
   unsupportedReason?: string
   docsUrl?: string
+  saved: unknown
+  default: SettingDefault
+  definition?: ClusterAdvancedSettingDefinition
+  editable: boolean
+  lockedReason?: string
+  details?: string
+  useCase?: string
 }
 
 export interface AdvancedSettingsPageTopic {
@@ -94,9 +102,8 @@ function buildRow({
 
   if (unsupported && equal(value, defaultValue)) return undefined
 
-  const textOptions = { unit: definition?.unit, secretFields: definition?.secret_fields ?? [] }
   const valueText =
-    !hasValue && context?.editable === false ? context.locked_reason || NOT_SET : settingValueText(value, textOptions)
+    !hasValue && context?.editable === false ? context.locked_reason || NOT_SET : settingValueText(value, definition)
 
   return {
     key,
@@ -106,6 +113,14 @@ function buildRow({
     unsupported,
     unsupportedReason: (unsupported && context?.unsupported_reason) || undefined,
     docsUrl: definition?.docs_url ?? undefined,
+    // Secret fields only exist on object settings, which stay read only: the masked value is enough.
+    saved: maskSecretFields(value, definition?.secret_fields ?? []),
+    default: defaultOf(definition, context),
+    definition,
+    editable: context?.editable !== false && !unsupported && fieldTypeOf(definition) !== undefined,
+    lockedReason: context?.locked_reason || undefined,
+    details: definition?.details || undefined,
+    useCase: definition?.use_case || undefined,
   }
 }
 
