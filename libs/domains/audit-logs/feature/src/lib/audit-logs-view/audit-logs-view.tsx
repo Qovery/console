@@ -1,4 +1,5 @@
 import { Navigate, useParams } from '@tanstack/react-router'
+import { useFeatureFlagEnabled } from 'posthog-js/react'
 import { useEffect, useRef, useState } from 'react'
 import {
   type AuditLogsScope,
@@ -12,7 +13,6 @@ import { type AuditLogsParams, DEFAULT_PAGE_SIZE } from '@qovery/shared/router'
 import { ALL, type NavigationLevel, type SelectedItem, type TableFilterProps } from '@qovery/shared/ui'
 import { useDocumentTitle, useSupportChat } from '@qovery/shared/util-hooks'
 import { AuditLogs } from '../audit-logs/audit-logs'
-import { useScopedAuditLogsEnabled } from '../hooks/use-scoped-audit-logs-enabled/use-scoped-audit-logs-enabled'
 import { getScopeTargetTypes, initializeSelectedItemsFromQueryParams } from '../utils/target-type-selection-utils'
 
 const AUDIT_LOG_FILTER_PARAMS = new Set<keyof AuditLogsParams>([
@@ -95,10 +95,10 @@ function getScopeKey(scope: AuditLogsScope): string {
  * between resources never shows the previous one's selection.
  */
 export function AuditLogsView(props: AuditLogsViewProps) {
-  const enabled = useScopedAuditLogsEnabled()
+  const isScopedAuditLogsEnabled = Boolean(useFeatureFlagEnabled('scoped-audit-logs'))
   const { organizationId = '' } = useParams({ strict: false })
 
-  if (props.scope.type !== 'organization' && !enabled) {
+  if (props.scope.type !== 'organization' && !isScopedAuditLogsEnabled) {
     return (
       <Navigate
         to="/organization/$organizationId/audit-logs"
