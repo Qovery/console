@@ -83,7 +83,8 @@ function CopyKeyButton({ settingKey, highlight }: { settingKey: string; highligh
         onClick={onClick}
         className={`h-auto min-h-6 max-w-full shrink select-text text-left font-code font-normal [overflow-wrap:anywhere] ${SCROLL_MARGIN_CLASS_NAME}`}
       >
-        {withHighlight(settingKey, highlight)}
+        {/* One child: the button's flex gap would otherwise space out the text around each mark */}
+        <span>{withHighlight(settingKey, highlight)}</span>
       </Button>
       <span role="status" className="inline-flex items-center gap-1 text-ssm text-positive">
         {copied && (

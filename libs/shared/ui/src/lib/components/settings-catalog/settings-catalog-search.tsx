@@ -86,7 +86,10 @@ export const Search = forwardRef<HTMLInputElement, SearchProps>(function Search(
     isOpen: menuOpen && value === '' && items.length > 0,
     stateReducer,
     onIsOpenChange: ({ isOpen }) => setMenuOpen(Boolean(isOpen)),
-    onInputValueChange: ({ inputValue }) => onValueChange(inputValue ?? ''),
+    // Typing reaches the caller from the input's own change event, below.
+    onInputValueChange: ({ type, inputValue }) => {
+      if (type !== InputChange) onValueChange(inputValue ?? '')
+    },
     onSelectedItemChange: ({ selectedItem }) => {
       if (selectedItem?.group === 'popular') onPopularSettingPick?.(selectedItem.key)
       if (selectedItem?.group === 'need') onValueChange(selectedItem.search)
@@ -109,12 +112,12 @@ export const Search = forwardRef<HTMLInputElement, SearchProps>(function Search(
     inputRef.current?.focus()
   }
 
-  const renderGroup = (group: Suggestion['group'], label: string, headingId: string) => {
+  const renderGroup = (group: Suggestion['group'], label: string, headingId: string, className?: string) => {
     const groupItems = items.flatMap((item, index) => (item.group === group ? [{ item, index }] : []))
     if (groupItems.length === 0) return null
     return (
-      <div role="group" aria-labelledby={headingId}>
-        <div id={headingId} className="mx-1.5 py-1 text-sm text-neutral-subtle">
+      <div role="group" aria-labelledby={headingId} className={className}>
+        <div id={headingId} className="px-2 py-1 text-sm text-neutral-subtle">
           {label}
         </div>
         {groupItems.map(({ item, index }) => (
@@ -122,7 +125,7 @@ export const Search = forwardRef<HTMLInputElement, SearchProps>(function Search(
             key={`${item.group}-${index}`}
             className={twMerge(
               'flex h-9 min-w-0 cursor-pointer items-center gap-2 rounded px-2 text-sm font-medium text-neutral',
-              highlightedIndex === index && 'bg-surface-brand-subtle text-brand'
+              highlightedIndex === index && 'bg-surface-brand-component text-brand'
             )}
             {...getItemProps({ item, index })}
           >
@@ -148,6 +151,9 @@ export const Search = forwardRef<HTMLInputElement, SearchProps>(function Search(
         {...getInputProps({
           ref: inputRef,
           'aria-label': 'Search settings',
+          'aria-keyshortcuts': '/',
+          // A controlled input must get its new value inside the change event, or fast typing loses letters.
+          onChange: (event) => onValueChange(event.currentTarget.value),
           onFocus: () => setFocused(true),
           onBlur: () => setFocused(false),
         })}
@@ -176,14 +182,14 @@ export const Search = forwardRef<HTMLInputElement, SearchProps>(function Search(
       <div
         {...getMenuProps({ 'aria-label': 'Suggestions' })}
         className={clsx(
-          'absolute left-0 top-full z-dropdown mt-1 max-h-96 w-full max-w-[640px] overflow-y-auto rounded border border-neutral bg-surface-neutral p-2 shadow-xl',
+          'absolute left-0 top-full z-dropdown mt-1 max-h-96 w-full max-w-[640px] overflow-y-auto rounded-md border border-neutral bg-surface-neutral p-2 shadow-xl',
           !isOpen && 'hidden'
         )}
       >
         {isOpen && (
           <>
             {renderGroup('popular', 'Popular settings', popularHeadingId)}
-            {renderGroup('need', 'Common needs', needsHeadingId)}
+            {renderGroup('need', 'Common needs', needsHeadingId, popularSettings.length > 0 ? 'mt-1' : undefined)}
           </>
         )}
       </div>

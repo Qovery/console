@@ -114,6 +114,22 @@ describe('SettingsCatalog.Search', () => {
     expect(field).toHaveAttribute('aria-expanded', 'false')
   })
 
+  it('keeps every letter typed with no delay between keys', async () => {
+    const { userEvent, field, onValueChange } = renderSearch()
+
+    await userEvent.type(field, 'request timeout on the gateway', { delay: null })
+
+    expect(field).toHaveValue('request timeout on the gateway')
+    expect(onValueChange).toHaveBeenLastCalledWith('request timeout on the gateway')
+    expect(onValueChange).toHaveBeenCalledTimes('request timeout on the gateway'.length)
+  })
+
+  it('names "/" as its keyboard shortcut', () => {
+    const { field } = renderSearch()
+
+    expect(field).toHaveAttribute('aria-keyshortcuts', '/')
+  })
+
   it('closes the open list on the first Esc without touching the search', async () => {
     const { userEvent, field, onValueChange } = renderSearch()
 

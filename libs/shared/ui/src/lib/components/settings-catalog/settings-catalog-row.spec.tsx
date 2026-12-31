@@ -436,7 +436,11 @@ describe('SettingsCatalog.Row', () => {
       renderRow({ id: 'row', highlight: ['source', 'ranges'] })
 
       expect(marks(document.getElementById('row-label') as HTMLElement)).toEqual(['source', 'ranges'])
-      expect(marks(screen.getByRole('button', { name: `Copy ${KEY}` }))).toEqual(['source', 'ranges'])
+      const key = screen.getByRole('button', { name: `Copy ${KEY}` })
+      expect(marks(key)).toEqual(['source', 'ranges'])
+      // The button lays its children out with a gap: the key and its marks stay one flex item.
+      expect(key.children).toHaveLength(1)
+      expect(key.firstElementChild).toHaveTextContent(KEY, { normalizeWhitespace: false })
       expect(marks(screen.getByText(/allowed to reach the load balancer/))).toEqual(['ranges'])
     })
 
