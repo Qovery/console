@@ -3,6 +3,8 @@ import { SETTINGS_SEARCH_STOP_WORDS, normalizeSearchText, splitSearchWords } fro
 const KEY_SHAPE = /^[a-z0-9]+(?:[._-][a-z0-9]+)+$/
 const SURROUNDING_BRACES = /^[\s{]+|[\s},]+$/g
 const TRAILING_VALUE = /[:=][\s\S]*$/
+// `= 30` or `: true` closing a query: one value token, so `reason: upstream timeout` keeps its words.
+const TRAILING_SINGLE_VALUE = /\s*[:=]\s*[^\s:=]+\s*$/
 const SURROUNDING_QUOTES = /^["'`\u2018\u2019\u201c\u201d\s]+|["'`\u2018\u2019\u201c\u201d\s]+$/g
 
 export interface ParsedSettingsQuery {
@@ -17,6 +19,11 @@ function keyTokenOf(raw: string): string | undefined {
   return KEY_SHAPE.test(candidate) ? candidate : undefined
 }
 
+function withoutTrailingValue(raw: string): string {
+  const stripped = raw.replace(TRAILING_SINGLE_VALUE, '')
+  return splitSearchWords(stripped).length > 0 ? stripped : raw
+}
+
 function withoutStopWords(words: string[]): string[] {
   const kept = words.filter((word) => !SETTINGS_SEARCH_STOP_WORDS.has(word))
   return kept.length > 0 ? kept : words
@@ -25,5 +32,5 @@ function withoutStopWords(words: string[]): string[] {
 export function parseSettingsQuery(raw: string): ParsedSettingsQuery {
   const keyToken = keyTokenOf(raw)
   if (keyToken !== undefined) return { keyToken, terms: Array.from(new Set(splitSearchWords(keyToken))) }
-  return { terms: withoutStopWords(Array.from(new Set(splitSearchWords(raw)))) }
+  return { terms: withoutStopWords(Array.from(new Set(splitSearchWords(withoutTrailingValue(raw))))) }
 }

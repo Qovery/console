@@ -209,11 +209,25 @@ describe('the settings search on the real definitions', () => {
     expect(search('{ "envoy.gateway_api.http_request_timeout_seconds": 30 },').order).toEqual([REQUEST_TIMEOUT])
   })
 
-  it('reads "=" as a word separator, so "request timeout = 30" finds the request timeout', () => {
+  it('searches "timeout = 30" as "timeout": the timeout settings, every word matched', () => {
+    const result = search('timeout = 30')
+
+    expect(result.mode).toBe('all-words')
+    expect(result.order).toEqual(search('timeout').order)
+    expect(result.order).toEqual(expect.arrayContaining([REQUEST_TIMEOUT, ...IDLE_TIMEOUTS]))
+  })
+
+  it('still puts the request timeout first for "request timeout = 30"', () => {
     const result = search('request timeout = 30')
 
-    expect(result.mode).not.toBe('none')
+    expect(result.mode).toBe('all-words')
     expect(result.order[0]).toBe(REQUEST_TIMEOUT)
+  })
+
+  it('keeps every word of an error line with a colon in the middle', () => {
+    const error = 'upstream connect error or disconnect/reset before headers. reset reason: connection timeout'
+
+    expect(search(error)).toEqual(searchSettings(INDEX, error.replace(':', ' ')))
   })
 
   it('ranks the label above the topic words for "request timeout"', () => {

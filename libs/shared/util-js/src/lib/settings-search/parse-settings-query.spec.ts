@@ -56,8 +56,29 @@ describe('parseSettingsQuery', () => {
   })
 
   it('splits words on "="', () => {
-    expect(parseSettingsQuery('timeout = 30').terms).toEqual(['timeout', '30'])
-    expect(parseSettingsQuery('timeout=30').terms).toEqual(['timeout', '30'])
+    expect(parseSettingsQuery('timeout = 30 seconds').terms).toEqual(['timeout', '30', 'seconds'])
+    expect(parseSettingsQuery('timeout=30s retries').terms).toEqual(['timeout', '30s', 'retries'])
+  })
+
+  it.each([
+    ['= value', 'idle timeout = 30', ['idle', 'timeout']],
+    ['=value', 'idle timeout=30', ['idle', 'timeout']],
+    [': value', 'idle timeout: true', ['idle', 'timeout']],
+    ['= quoted value', 'idle timeout = "30s"', ['idle', 'timeout']],
+  ])('drops a trailing %s from a query that is not a key', (_, query, terms) => {
+    expect(parseSettingsQuery(query)).toEqual({ terms })
+  })
+
+  it.each([
+    [
+      'a colon in the middle of an error',
+      'reason: upstream request timeout',
+      ['reason', 'upstream', 'request', 'timeout'],
+    ],
+    ['several words after the colon', 'timeout = 30 seconds', ['timeout', '30', 'seconds']],
+    ['a value alone', '= 30', ['30']],
+  ])('keeps every word with %s', (_, query, terms) => {
+    expect(parseSettingsQuery(query).terms).toEqual(terms)
   })
 
   it('keeps stop words when they are the whole query', () => {
