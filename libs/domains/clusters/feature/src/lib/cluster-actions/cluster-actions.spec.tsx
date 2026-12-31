@@ -306,6 +306,26 @@ describe('ClusterActions', () => {
     expect(screen.queryByRole('button', { name: 'Logs' })).not.toBeInTheDocument()
   })
 
+  it('shows the same installation guide button for every self-managed cluster', () => {
+    const getGuideButton = (cloudProvider: 'AWS' | 'ON_PREMISE') => {
+      const { container, unmount } = renderWithProviders(
+        <ClusterActions
+          cluster={{ ...mockCluster, kubernetes: KubernetesEnum.SELF_MANAGED, cloud_provider: cloudProvider }}
+          clusterStatus={mockClusterStatus}
+          variant="card"
+        />
+      )
+      const className = container.querySelector('.fa-circle-info')?.closest('button')?.className
+      unmount()
+      return className
+    }
+
+    const onPremiseButton = getGuideButton('ON_PREMISE')
+
+    expect(onPremiseButton).toBeDefined()
+    expect(getGuideButton('AWS')).toBe(onPremiseButton)
+  })
+
   describe('Catalog-managed clusters', () => {
     const selfManagedCluster = {
       ...mockCluster,
