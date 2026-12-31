@@ -6,14 +6,23 @@ import {
   OrganizationEventTargetType,
   OrganizationEventType,
 } from 'qovery-typescript-axios'
-import { useState } from 'react'
+import { type MouseEvent, useState } from 'react'
 import { match } from 'ts-pattern'
 import { type ValidTargetIds } from '@qovery/domains/audit-logs/data-access'
-import { CodeDiffEditor, CodeEditor, type DiffStats, Icon, Skeleton, Tooltip, Truncate } from '@qovery/shared/ui'
+import {
+  CodeDiffEditor,
+  CodeEditor,
+  type DiffStats,
+  Icon,
+  Skeleton,
+  Tooltip,
+  Truncate,
+  Link as UiLink,
+} from '@qovery/shared/ui'
 import { dateFullFormat, dateUTCString } from '@qovery/shared/util-dates'
 import { EventOriginIcon } from '@qovery/shared/util-icons'
 import { twMerge, upperCaseFirstLetter } from '@qovery/shared/util-js'
-import { getTargetTypeLabel } from '../utils/target-type-selection-utils'
+import { SERVICE_TARGET_TYPES, getTargetTypeLabel } from '../utils/target-type-selection-utils'
 
 export interface RowEventProps {
   event: OrganizationEventResponse
@@ -78,6 +87,18 @@ const securityRejectionSummary = (event: OrganizationEventResponse) => {
 }
 
 const skillPresetsSettingsUrl = (organizationId: string) => `/organization/${organizationId}/agents/skill-presets`
+
+// A deployment's execution id: `<deployment request uuid>-<version>`, the id the deployment log routes take.
+const EXECUTION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-\d+$/i
+
+const getExecutionId = (change?: string): string | undefined => {
+  try {
+    const executionId: unknown = JSON.parse(change ?? '{}')?.execution_id
+    return typeof executionId === 'string' && EXECUTION_ID_PATTERN.test(executionId) ? executionId : undefined
+  } catch {
+    return undefined
+  }
+}
 
 export function RowEvent(props: RowEventProps) {
   const { event, expanded, setExpanded, isPlaceholder, columnsWidth, validTargetIds, hideTargetColumns = false } = props
@@ -160,6 +181,57 @@ export function RowEvent(props: RowEventProps) {
     }
 
     return <span className="truncate">{target_name}</span>
+  }
+
+  const renderDeploymentLogsLink = () => {
+    const { event_type, target_type, project_id, environment_id, target_id } = event
+    const executionId = getExecutionId(event.change)
+    const targetExists = target_type && event_type !== OrganizationEventType.DELETE && checkTargetExists(target_type)
+    if (!executionId || !targetExists || !project_id || !target_id) return null
+
+    const linkProps = {
+      color: 'subtle',
+      size: 'sm',
+      className: 'shrink-0',
+      'aria-label': 'Deployment logs',
+      onClick: (clickEvent: MouseEvent<HTMLAnchorElement>) => clickEvent.stopPropagation(),
+    } as const
+
+    if (SERVICE_TARGET_TYPES.has(target_type) && environment_id) {
+      return (
+        <Tooltip content="Deployment logs">
+          <UiLink
+            to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId"
+            params={{
+              organizationId,
+              projectId: project_id,
+              environmentId: environment_id,
+              serviceId: target_id,
+              executionId,
+            }}
+            {...linkProps}
+          >
+            <Icon iconName="scroll" />
+          </UiLink>
+        </Tooltip>
+      )
+    }
+
+    if (target_type === OrganizationEventTargetType.ENVIRONMENT) {
+      return (
+        <Tooltip content="Deployment logs">
+          <UiLink
+            to="/organization/$organizationId/project/$projectId/environment/$environmentId/deployment/$deploymentId"
+            params={{ organizationId, projectId: project_id, environmentId: target_id, deploymentId: executionId }}
+            {...linkProps}
+          >
+            <Icon iconName="scroll" />
+          </UiLink>
+        </Tooltip>
+      )
+    }
+
+    return null
   }
 
   const isEventTypeFailed =
@@ -280,20 +352,23 @@ export function RowEvent(props: RowEventProps) {
         </div>
         <div className="min-w-0 px-5" data-testid="tag">
           <Skeleton height={10} width={80} show={isPlaceholder}>
-            <span className="block truncate whitespace-nowrap">
-              <span className={isEventTypeFailed ? 'text-negative' : 'text-brand'}>
-                {formatEventName(event.event_type)}
-              </span>
-              {event.sub_target_type && (
-                <span className="text-neutral">
-                  {' '}
-                  : {upperCaseFirstLetter(event.sub_target_type)?.replace(/_/g, ' ')}
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="block truncate whitespace-nowrap">
+                <span className={isEventTypeFailed ? 'text-negative' : 'text-brand'}>
+                  {formatEventName(event.event_type)}
                 </span>
-              )}
-              {securityRejectionSummary(event) && (
-                <span className="text-neutral-subtle"> · {securityRejectionSummary(event)}</span>
-              )}
-            </span>
+                {event.sub_target_type && (
+                  <span className="text-neutral">
+                    {' '}
+                    : {upperCaseFirstLetter(event.sub_target_type)?.replace(/_/g, ' ')}
+                  </span>
+                )}
+                {securityRejectionSummary(event) && (
+                  <span className="text-neutral-subtle"> · {securityRejectionSummary(event)}</span>
+                )}
+              </span>
+              {renderDeploymentLogsLink()}
+            </div>
           </Skeleton>
         </div>
         {!hideTargetColumns && (

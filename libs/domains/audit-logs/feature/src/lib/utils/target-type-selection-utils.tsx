@@ -10,7 +10,7 @@ import {
 } from '@qovery/shared/ui'
 import { upperCaseFirstLetter } from '@qovery/shared/util-js'
 
-const SERVICE_TARGET_TYPES: ReadonlySet<OrganizationEventTargetType> = new Set([
+export const SERVICE_TARGET_TYPES: ReadonlySet<OrganizationEventTargetType> = new Set([
   OrganizationEventTargetType.AGENTIC_WORKFLOW,
   OrganizationEventTargetType.APPLICATION,
   OrganizationEventTargetType.DATABASE,

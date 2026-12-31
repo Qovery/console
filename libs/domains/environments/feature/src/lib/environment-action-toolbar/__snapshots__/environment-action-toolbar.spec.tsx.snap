@@ -288,9 +288,8 @@ exports[`EnvironmentActionToolbar should match other actions snapshot 1`] = `
         data-radix-collection-item=""
         params="[object Object]"
         role="menuitem"
-        search="[object Object]"
         tabindex="-1"
-        to="/organization/$organizationId/audit-logs"
+        to="/organization/$organizationId/project/$projectId/environment/$environmentId/audit-logs"
       >
         <i
           aria-hidden="true"

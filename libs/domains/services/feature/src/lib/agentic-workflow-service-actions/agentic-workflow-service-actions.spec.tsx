@@ -81,14 +81,14 @@ describe('AgenticWorkflowServiceActions', () => {
 
     expect(screen.getByRole('menuitem', { name: 'Audit logs' })).toBeInTheDocument()
     expect(mockAuditLogsLink).toHaveBeenCalledWith({
-      to: '/organization/$organizationId/audit-logs',
-      params: { organizationId: 'organization-1' },
-      search: {
-        targetId: 'workflow-1',
-        targetType: 'AGENTIC_WORKFLOW',
+      to: '/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/audit-logs',
+      params: {
+        organizationId: 'organization-1',
         projectId: 'project-1',
         environmentId: 'environment-1',
+        serviceId: 'workflow-1',
       },
+      search: undefined,
     })
     expect(screen.getByRole('menuitem', { name: 'Service metadata' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument()

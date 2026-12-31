@@ -165,6 +165,12 @@ const PROJECT_TABS: NavigationTab[] = [
     routeId: '/_authenticated/organization/$organizationId/project/$projectId/variables',
   },
   {
+    id: 'audit-logs',
+    label: 'Audit Logs',
+    iconName: 'lock-keyhole',
+    routeId: '/_authenticated/organization/$organizationId/project/$projectId/audit-logs',
+  },
+  {
     id: 'settings',
     label: 'Settings',
     iconName: 'gear-complex',
@@ -196,6 +202,12 @@ const ENVIRONMENT_TABS: NavigationTab[] = [
     label: 'Variables',
     iconName: 'key',
     routeId: '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/variables',
+  },
+  {
+    id: 'audit-logs',
+    label: 'Audit Logs',
+    iconName: 'lock-keyhole',
+    routeId: '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/audit-logs',
   },
   {
     id: 'settings',
@@ -263,6 +275,13 @@ const SERVICE_TABS: NavigationTab[] = [
       '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/variables',
   },
   {
+    id: 'audit-logs',
+    label: 'Audit Logs',
+    iconName: 'lock-keyhole',
+    routeId:
+      '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/audit-logs',
+  },
+  {
     id: 'settings',
     label: 'Settings',
     iconName: 'gear-complex',
@@ -272,7 +291,15 @@ const SERVICE_TABS: NavigationTab[] = [
 ]
 
 const ARGOCD_SERVICE_TAB_IDS = ['overview', 'service-logs', 'cloud-shell', 'manifest']
-const AGENTIC_WORKFLOW_SERVICE_TAB_IDS = ['overview', 'runs', 'deployments', 'service-logs', 'variables', 'settings']
+const AGENTIC_WORKFLOW_SERVICE_TAB_IDS = [
+  'overview',
+  'runs',
+  'deployments',
+  'service-logs',
+  'variables',
+  'audit-logs',
+  'settings',
+]
 
 function hasServiceMonitoringTab(service?: AnyService, cluster?: Cluster, blueprint?: BlueprintDetailsResponse) {
   if (!service) return false
@@ -575,6 +602,9 @@ const fullWidthRouteIds: FileRouteTypes['id'][] = [
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/settings',
   '/_authenticated/organization/$organizationId/settings',
   '/_authenticated/organization/$organizationId/audit-logs',
+  '/_authenticated/organization/$organizationId/project/$projectId/audit-logs',
+  '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/audit-logs',
+  '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/audit-logs',
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/monitoring',
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/settings',
   '/_authenticated/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/service-logs',

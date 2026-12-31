@@ -1,5 +1,5 @@
 import { Link, useNavigate } from '@tanstack/react-router'
-import { type Environment, OrganizationEventTargetType } from 'qovery-typescript-axios'
+import { type Environment } from 'qovery-typescript-axios'
 import { type KeyboardEvent, type MouseEvent, useState } from 'react'
 import { type AgenticWorkflow } from '@qovery/domains/services/data-access'
 import { Button, DropdownMenu, Icon, Tooltip, useModalConfirmation } from '@qovery/shared/ui'
@@ -97,14 +97,8 @@ export function AgenticWorkflowServiceActions({
           <DropdownMenu.Item icon={<Icon iconName="clock-rotate-left" />} asChild>
             <Link
               className="gap-0"
-              to="/organization/$organizationId/audit-logs"
-              params={{ organizationId }}
-              search={{
-                targetId: service.id,
-                targetType: OrganizationEventTargetType.AGENTIC_WORKFLOW,
-                projectId,
-                environmentId,
-              }}
+              to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/audit-logs"
+              params={{ organizationId, projectId, environmentId, serviceId: service.id }}
             >
               Audit logs
             </Link>
