@@ -238,13 +238,15 @@ function ToggleField({ label, on }: { label: string; on: boolean }) {
   )
 }
 
-function FieldLine({ text, action }: { text: string; action: string }) {
+function FieldLine({ text, action }: { text: string; action?: string }) {
   return (
     <>
       <span>{text}</span>
-      <Button type="button" variant="plain" color="brand" size="xs">
-        {action}
-      </Button>
+      {action && (
+        <Button type="button" variant="plain" color="brand" size="xs" className="px-0">
+          {action}
+        </Button>
+      )}
     </>
   )
 }
@@ -296,6 +298,28 @@ export const RowCustomizedAndUnsaved = rowStory({
 })
 
 export const RowCustomizedAndUnsavedDark = dark(RowCustomizedAndUnsaved)
+
+export const RowDefaultForNewClusters = rowStory({
+  ...TOGGLE_ROW,
+  field: <ToggleField label={TOGGLE_ROW.label} on={false} />,
+  fieldNote: <FieldLine text="Default for new clusters: On" />,
+})
+
+export const RowDefaultForNewClustersDark = dark(RowDefaultForNewClusters)
+
+export const RowUnknownToggleValue = rowStory({
+  ...TOGGLE_ROW,
+  field: (
+    <div className="flex items-center gap-2">
+      <InputToggle small value={false} ariaLabel={TOGGLE_ROW.label} ariaDescribedBy="unknown-value" />
+      <span id="unknown-value" className="text-sm text-neutral">
+        enabled
+      </span>
+    </div>
+  ),
+})
+
+export const RowUnknownToggleValueDark = dark(RowUnknownToggleValue)
 
 export const RowReadOnly = rowStory({
   ...TOGGLE_ROW,

@@ -102,8 +102,7 @@ function buildRow({
 
   if (unsupported && equal(value, defaultValue)) return undefined
 
-  const valueText =
-    !hasValue && context?.editable === false ? context.locked_reason || NOT_SET : settingValueText(value, definition)
+  const valueText = !hasValue && context?.editable === false ? NOT_SET : settingValueText(value, definition)
 
   return {
     key,

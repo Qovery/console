@@ -1,0 +1,149 @@
+import { type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
+import { useState } from 'react'
+import { renderWithProviders, screen, within } from '@qovery/shared/util-tests'
+import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
+import { defaultOf } from './setting-codec'
+import { useAdvancedSettingsDrafts } from './setting-drafts'
+import { SettingRow } from './setting-row'
+
+const POLICY_EVENT_LOGS: ClusterAdvancedSettingDefinition = {
+  key: 'aws.eks.vpc_cni.enable_policy_event_logs',
+  label: 'Policy event logs',
+  kind: 'TOGGLE',
+  stored_as: 'BOOLEAN_TEXT',
+  boolean_texts: { on: 'true', off: 'false' },
+  can_be_unset: false,
+  default: 'false',
+}
+
+const TAG: ClusterAdvancedSettingDefinition = {
+  key: 'envoy.default_backend.tag',
+  label: 'Default backend tag',
+  kind: 'TEXT',
+  stored_as: 'TEXT',
+  boolean_texts: null,
+  can_be_unset: false,
+  default: '1.10',
+}
+
+function pageRow(definition: ClusterAdvancedSettingDefinition, saved: unknown): AdvancedSettingsPageRow {
+  return {
+    key: definition.key,
+    label: definition.label ?? definition.key,
+    valueText: String(saved),
+    unsupported: false,
+    saved,
+    default: defaultOf(definition, undefined),
+    definition,
+    editable: true,
+  }
+}
+
+function TwoInstances({ row }: { row: AdvancedSettingsPageRow }) {
+  const [drafts, dispatch] = useAdvancedSettingsDrafts('cluster-id')
+  const [announcement, setAnnouncement] = useState('')
+
+  return (
+    <>
+      <div role="status" data-testid="page-status">
+        {announcement}
+      </div>
+      {['first', 'second'].map((name) => (
+        <ul key={name} aria-label={name}>
+          <SettingRow row={row} draft={drafts[row.key]} dispatch={dispatch} announce={setAnnouncement} />
+        </ul>
+      ))}
+    </>
+  )
+}
+
+const instance = (name: string) => within(screen.getByRole('list', { name }))
+
+describe('SettingRow', () => {
+  it('keeps two rows of the same key in step, and Undo focuses the field of the row it was clicked in', async () => {
+    const { userEvent } = renderWithProviders(<TwoInstances row={pageRow(POLICY_EVENT_LOGS, 'false')} />)
+
+    await userEvent.click(instance('first').getByRole('switch', { name: 'Policy event logs' }))
+
+    for (const name of ['first', 'second']) {
+      expect(instance(name).getByRole('switch', { name: 'Policy event logs' })).toBeChecked()
+      expect(instance(name).getByText('Unsaved')).toBeInTheDocument()
+      expect(instance(name).getByText('Was: Off')).toBeInTheDocument()
+    }
+
+    await userEvent.click(instance('second').getByRole('button', { name: 'Undo' }))
+
+    expect(instance('second').getByRole('switch', { name: 'Policy event logs' })).toHaveFocus()
+    for (const name of ['first', 'second']) {
+      expect(instance(name).getByRole('switch', { name: 'Policy event logs' })).not.toBeChecked()
+      expect(instance(name).queryByText('Unsaved')).not.toBeInTheDocument()
+    }
+    expect(screen.getByTestId('page-status')).toHaveTextContent('Policy event logs: back to Off')
+  })
+
+  it('gives each row its own ids, even for the same key', async () => {
+    const { userEvent } = renderWithProviders(<TwoInstances row={pageRow(TAG, '1.10')} />)
+
+    await userEvent.clear(instance('first').getByRole('textbox', { name: 'Default backend tag' }))
+
+    const errors = screen.getAllByText('Enter a value')
+    expect(errors).toHaveLength(2)
+    expect(errors[0].id).not.toBe(errors[1].id)
+    for (const name of ['first', 'second']) {
+      const input = instance(name).getByRole('textbox', { name: 'Default backend tag' })
+      expect(input).toHaveAttribute('aria-invalid', 'true')
+      expect(input).toHaveAccessibleDescription('Enter a value')
+    }
+    const [firstUndo, secondUndo] = screen.getAllByRole('button', { name: 'Undo' })
+    expect(firstUndo.getAttribute('aria-describedby')).not.toBe(secondUndo.getAttribute('aria-describedby'))
+  })
+
+  it('keeps "1.10" on a text setting as typed, and clears the error once the text is back', async () => {
+    const { userEvent } = renderWithProviders(<TwoInstances row={pageRow(TAG, '1.10')} />)
+    const input = instance('first').getByRole('textbox', { name: 'Default backend tag' })
+
+    await userEvent.clear(input)
+    await userEvent.type(input, '1.10')
+
+    expect(input).toHaveValue('1.10')
+    expect(input).not.toHaveAttribute('aria-invalid')
+    expect(input).not.toHaveAccessibleDescription()
+    expect(screen.queryByText('Enter a value')).not.toBeInTheDocument()
+    expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
+  })
+
+  it('clears the draft when a text setting saved as "" is typed into and emptied again', async () => {
+    const { userEvent } = renderWithProviders(<TwoInstances row={pageRow(TAG, '')} />)
+    const input = instance('first').getByRole('textbox', { name: 'Default backend tag' })
+
+    await userEvent.type(input, 'a')
+    expect(instance('first').getByText('Unsaved')).toBeInTheDocument()
+
+    await userEvent.clear(input)
+
+    expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
+    expect(screen.queryByText('Enter a value')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Was:/)).not.toBeInTheDocument()
+  })
+
+  it('still asks for a value when a non-nullable text setting saved as "x" is cleared', async () => {
+    const { userEvent } = renderWithProviders(<TwoInstances row={pageRow(TAG, 'x')} />)
+    const input = instance('first').getByRole('textbox', { name: 'Default backend tag' })
+
+    await userEvent.clear(input)
+
+    expect(instance('first').getByText('Enter a value')).toBeInTheDocument()
+    expect(instance('first').getByText('Unsaved')).toBeInTheDocument()
+    expect(instance('first').getByText('Was: x')).toBeInTheDocument()
+  })
+
+  it('tabs from the field to Undo', async () => {
+    const { userEvent } = renderWithProviders(<TwoInstances row={pageRow(POLICY_EVENT_LOGS, 'false')} />)
+    const toggle = instance('first').getByRole('switch', { name: 'Policy event logs' })
+
+    await userEvent.click(toggle)
+    await userEvent.tab()
+
+    expect(instance('first').getByRole('button', { name: 'Undo' })).toHaveFocus()
+  })
+})

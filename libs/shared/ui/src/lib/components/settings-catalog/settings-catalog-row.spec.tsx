@@ -1,5 +1,5 @@
 import { act, renderWithProviders, screen, within } from '@qovery/shared/util-tests'
-import { SCROLL_MARGIN_CLASS_NAME } from './settings-catalog-category'
+import { FIELD_SCROLL_MARGIN_CLASS_NAME, SCROLL_MARGIN_CLASS_NAME } from './settings-catalog-category'
 import { COPIED_DURATION_MS, Row, type RowProps } from './settings-catalog-row'
 
 const mockCopyToClipboard = jest.fn()
@@ -289,6 +289,17 @@ describe('SettingsCatalog.Row', () => {
       screen.getByRole('link', { name: 'Open the documentation' }),
     ]) {
       expect(control).toHaveClass(SCROLL_MARGIN_CLASS_NAME)
+    }
+  })
+
+  it('gives the controls of the field and its note the same margin', () => {
+    renderRow({ field: <input aria-label="Field" />, fieldNote: <button type="button">Undo</button> })
+
+    const fieldColumn = screen.getByRole('textbox', { name: 'Field' }).closest('li > div') as HTMLElement
+    expect(fieldColumn).toContainElement(screen.getByRole('button', { name: 'Undo' }))
+    expect(fieldColumn.className).toContain(FIELD_SCROLL_MARGIN_CLASS_NAME)
+    for (const element of ['a', 'button', 'input']) {
+      expect(FIELD_SCROLL_MARGIN_CLASS_NAME).toContain(`[&_${element}]:${SCROLL_MARGIN_CLASS_NAME}`)
     }
   })
 })

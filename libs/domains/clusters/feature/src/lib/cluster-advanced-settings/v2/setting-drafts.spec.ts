@@ -389,10 +389,19 @@ describe('Customized', () => {
     expect(rowState(row, draft)).toEqual({ badge: null, line: null, canReset: false })
   })
 
-  it('offers no Reset on a read-only row', () => {
+  it('keeps Customized but no line, Reset or Unsaved on a read-only row', () => {
     const row = pageRow(TIMEOUT, 90, { editable: false }, { editable: false })
+    const draft = { base: 90, input: text('120'), parsed: { ok: true, value: 120 } } as const
 
-    expect(rowState(row)).toEqual({ badge: 'customized', line: 'default', canReset: false })
+    expect(rowState(row)).toEqual({ badge: 'customized', line: null, canReset: false })
+    expect(rowState(row, draft)).toEqual({ badge: 'customized', line: null, canReset: false })
+    expect(rowState({ ...row, saved: 60 })).toEqual({ badge: null, line: null, canReset: false })
+  })
+
+  it('shows no "Default for new clusters" line on a read-only row', () => {
+    const row = pageRow(BOOLEAN, false, { default: true, default_uncertain: true }, { editable: false })
+
+    expect(rowState(row)).toEqual({ badge: null, line: null, canReset: false })
   })
 
   it('reads a new cluster, with no value and no context default, as not customized', () => {
