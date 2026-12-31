@@ -157,6 +157,7 @@ describe('the settings search on the real definitions', () => {
   })
 
   it.each(DEFINITIONS.common_needs ?? [])('finds a setting for the common need "$text"', ({ search: query }) => {
+    expect(query).toBeTruthy()
     expect(search(query ?? '').order.length).toBeGreaterThan(0)
   })
 

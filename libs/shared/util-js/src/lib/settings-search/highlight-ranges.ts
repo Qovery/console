@@ -21,8 +21,9 @@ function originalLength(original: string, length: number): number {
   let normalized = 0
   let consumed = 0
   for (const character of Array.from(original)) {
-    if (normalized >= length) break
-    normalized += normalizeSearchText(character).length
+    const characterLength = normalizeSearchText(character).length
+    if (normalized >= length && characterLength > 0) break
+    normalized += characterLength
     consumed += character.length
   }
   return consumed

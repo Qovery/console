@@ -26,6 +26,12 @@ describe('highlightRanges', () => {
     expect(marked(text, ['delai', 'inactivite', 'res'])).toEqual(['Délai', 'inactivité', 'rés'])
   })
 
+  it('keeps a decomposed accent with the letter it follows', () => {
+    const text = 'Re\u0301seau'
+
+    expect(marked(text, ['re'])).toEqual(['Re\u0301'])
+  })
+
   it('marks text written without accents from an accented term', () => {
     expect(marked('Idle timeout', ['tîme'])).toEqual(['time'])
   })
