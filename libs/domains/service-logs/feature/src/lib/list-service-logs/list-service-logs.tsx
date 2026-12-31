@@ -1,15 +1,15 @@
-import { getRouteApi } from '@tanstack/react-router'
-import { differenceInHours } from 'date-fns'
+import { getRouteApi, useNavigate } from '@tanstack/react-router'
 import posthog from 'posthog-js'
 import { type Cluster, type Environment, type EnvironmentStatus, type Status } from 'qovery-typescript-axios'
 import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
 import { match } from 'ts-pattern'
 import { EnableObservabilityButton } from '@qovery/domains/observability/feature'
 import { useRunningStatus, useService } from '@qovery/domains/services/feature'
-import { TablePrimitives } from '@qovery/shared/ui'
+import { Button, TablePrimitives } from '@qovery/shared/ui'
 import { useServiceHistoryLogs } from '../hooks/use-service-history-logs/use-service-history-logs'
 import { useServiceLiveLogs } from '../hooks/use-service-live-logs/use-service-live-logs'
 import { ProgressIndicator } from '../progress-indicator/progress-indicator'
+import { mergeServiceLogsParams } from '../search-service-logs/search-service-logs-utils'
 import { ServiceLogsPlaceholder } from '../service-logs-placeholder/service-logs-placeholder'
 import { ShowNewLogsButton } from '../show-new-logs-button/show-new-logs-button'
 import { ShowPreviousLogsButton } from '../show-previous-logs-button/show-previous-logs-button'
@@ -25,9 +25,39 @@ const route = getRouteApi(
 
 const MemoizedRowServiceLogs = memo(RowServiceLogs)
 
+function HistoryLockedMessage({ clusterId }: { clusterId: string }) {
+  const { organizationId, projectId, environmentId, serviceId } = route.useParams()
+  const queryParams = route.useSearch()
+  const navigate = useNavigate()
+
+  const backToLiveLogs = () =>
+    navigate({
+      to: '/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/service-logs',
+      params: { organizationId, projectId, environmentId, serviceId },
+      search: mergeServiceLogsParams(queryParams, { startDate: undefined, endDate: undefined, mode: 'live' }),
+    })
+
+  return (
+    <div className="flex flex-col items-center justify-center gap-4 text-center">
+      <div className="flex flex-col gap-1">
+        <p className="text-neutral">Log history requires Observe</p>
+        <p className="max-w-md text-sm text-neutral-subtle">
+          Without Observe, you can only see live logs. Turn it on to filter by timeframe and go back up to 12 weeks.
+        </p>
+      </div>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button type="button" variant="outline" color="neutral" size="md" onClick={backToLiveLogs}>
+          Back to live logs
+        </Button>
+        <EnableObservabilityButton source="logs-placeholder" clusterId={clusterId} />
+      </div>
+    </div>
+  )
+}
+
 function Placeholder({
   environment,
-  hasMetricsEnabled,
+  isHistoryLocked,
   type,
   isLogsFetched,
   serviceName,
@@ -35,37 +65,27 @@ function Placeholder({
   databaseMode,
 }: {
   environment: Environment
-  hasMetricsEnabled?: boolean
+  isHistoryLocked: boolean
   type: 'live' | 'history'
   isLogsFetched: boolean
   serviceName?: string
   itemsLength?: number
   databaseMode?: 'MANAGED' | 'CONTAINER'
 }) {
-  if (isLogsFetched && Boolean(hasMetricsEnabled) === false) {
-    return (
-      <div className="flex flex-col items-center justify-center gap-4 text-center">
-        <div>
-          <p className="text-neutral">No logs found for your request.</p>
-          <p className="text-sm text-neutral-subtle">Want to search on a larger time period? Try it with Observe</p>
-        </div>
-        <div className="max-w-max">
-          <EnableObservabilityButton source="logs-placeholder" clusterId={environment.cluster_id ?? ''} />
-        </div>
-      </div>
-    )
-  } else {
-    return (
-      <ServiceLogsPlaceholder
-        type={type}
-        isFetched={isLogsFetched}
-        serviceName={serviceName}
-        itemsLength={itemsLength}
-        databaseMode={databaseMode}
-        environment={environment}
-      />
-    )
+  if (isHistoryLocked) {
+    return <HistoryLockedMessage clusterId={environment.cluster_id ?? ''} />
   }
+
+  return (
+    <ServiceLogsPlaceholder
+      type={type}
+      isFetched={isLogsFetched}
+      serviceName={serviceName}
+      itemsLength={itemsLength}
+      databaseMode={databaseMode}
+      environment={environment}
+    />
+  )
 }
 
 const PAUSE_SCROLL_THRESHOLD = 80
@@ -89,28 +109,14 @@ function ListServiceLogsContent({ cluster, environment }: { cluster: Cluster; en
     return !queryParams.startDate && !queryParams.endDate
   }, [queryParams.mode, queryParams.startDate, queryParams.endDate])
 
-  const hasMetricsEnabled =
-    useMemo(() => {
-      if (isLiveMode) return true
-
-      const isMetricsEnabled = cluster.metrics_parameters?.enabled ?? false
-      if (isMetricsEnabled) return true
-
-      if (!isMetricsEnabled || !queryParams.startDate || !queryParams.endDate) {
-        return false
-      }
-
-      const startDate = new Date(queryParams.startDate)
-      const endDate = new Date(queryParams.endDate)
-      const hoursRange = differenceInHours(endDate, startDate)
-
-      return hoursRange < 24
-    }, [cluster?.metrics_parameters?.enabled, queryParams.startDate, queryParams.endDate, isLiveMode]) ?? true
+  const isObserveOn = cluster.metrics_parameters?.enabled === true
+  const hasMetricsEnabled = isLiveMode || isObserveOn
 
   const { data: service } = useService({ environmentId: environment.id, serviceId, suspense: true })
   const { data: runningStatus } = useRunningStatus({ environmentId: environment.id, serviceId, suspense: true })
 
   const serviceEnabled = service?.serviceType === 'DATABASE' ? service?.mode === 'CONTAINER' : true
+  const isHistoryLocked = !isLiveMode && !isObserveOn && serviceEnabled
 
   // Live logs hook - only enabled when in live mode
   const {
@@ -138,7 +144,7 @@ function ListServiceLogsContent({ cluster, environment }: { cluster: Cluster; en
   } = useServiceHistoryLogs({
     clusterId: environment.cluster_id,
     serviceId: serviceId ?? '',
-    enabled: !isLiveMode && serviceEnabled,
+    enabled: !isLiveMode && serviceEnabled && isObserveOn,
   })
 
   useEffect(() => {
@@ -236,11 +242,16 @@ function ListServiceLogsContent({ cluster, environment }: { cluster: Cluster; en
   ) {
     return (
       <div className="flex h-page-container w-full flex-col overflow-hidden">
-        <HeaderServiceLogs logs={logs} isLiveMode={isLiveMode} refetchHistoryLogs={refetchHistoryLogs} />
+        <HeaderServiceLogs
+          logs={logs}
+          isLiveMode={isLiveMode}
+          isObserveOn={isObserveOn}
+          refetchHistoryLogs={refetchHistoryLogs}
+        />
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
           <Placeholder
             environment={environment}
-            hasMetricsEnabled={hasMetricsEnabled}
+            isHistoryLocked={isHistoryLocked}
             type={isLiveMode ? 'live' : 'history'}
             isLogsFetched={isLogsFetched}
             serviceName={service?.name}
@@ -254,12 +265,17 @@ function ListServiceLogsContent({ cluster, environment }: { cluster: Cluster; en
 
   return (
     <div className="relative flex h-page-container w-full flex-col overflow-hidden">
-      <HeaderServiceLogs logs={logs} isLiveMode={isLiveMode} refetchHistoryLogs={refetchHistoryLogs} />
+      <HeaderServiceLogs
+        logs={logs}
+        isLiveMode={isLiveMode}
+        isObserveOn={isObserveOn}
+        refetchHistoryLogs={refetchHistoryLogs}
+      />
       {isLogsLoading && isLiveMode ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
           <Placeholder
             environment={environment}
-            hasMetricsEnabled={hasMetricsEnabled}
+            isHistoryLocked={false}
             type="live"
             isLogsFetched={isLogsFetched}
             serviceName={service?.name}
