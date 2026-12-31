@@ -63,7 +63,6 @@ describe('parseSettingsQuery', () => {
   it.each([
     ['= value', 'idle timeout = 30', ['idle', 'timeout']],
     ['=value', 'idle timeout=30', ['idle', 'timeout']],
-    [': value', 'idle timeout: true', ['idle', 'timeout']],
     ['= quoted value', 'idle timeout = "30s"', ['idle', 'timeout']],
   ])('drops a trailing %s from a query that is not a key', (_, query, terms) => {
     expect(parseSettingsQuery(query)).toEqual({ terms })
@@ -77,6 +76,8 @@ describe('parseSettingsQuery', () => {
     ],
     ['several words after the colon', 'timeout = 30 seconds', ['timeout', '30', 'seconds']],
     ['a value alone', '= 30', ['30']],
+    ['a trailing colon and value', 'idle timeout: true', ['idle', 'timeout', 'true']],
+    ['an error ending in a colon and one word', 'reset reason: timeout', ['reset', 'reason', 'timeout']],
   ])('keeps every word with %s', (_, query, terms) => {
     expect(parseSettingsQuery(query).terms).toEqual(terms)
   })

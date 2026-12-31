@@ -224,6 +224,18 @@ describe('the settings search on the real definitions', () => {
     expect(result.order[0]).toBe(REQUEST_TIMEOUT)
   })
 
+  it.each(['status: 504', 'reset reason: timeout'])('keeps the word after the colon of "%s"', (query) => {
+    expect(search(query)).toEqual(search(query.replace(':', ' ')))
+  })
+
+  it('still searches "504" in "status: 504": the retry status codes, matched on both words', () => {
+    const result = search('status: 504')
+
+    expect(result.mode).toBe('all-words')
+    expect(result.order[0]).toBe('envoy.gateway_api.retry.http_status_codes')
+    expect(result.order.every((key) => search('504').order.includes(key))).toBe(true)
+  })
+
   it('keeps every word of an error line with a colon in the middle', () => {
     const error = 'upstream connect error or disconnect/reset before headers. reset reason: connection timeout'
 

@@ -3,8 +3,8 @@ import { SETTINGS_SEARCH_STOP_WORDS, normalizeSearchText, splitSearchWords } fro
 const KEY_SHAPE = /^[a-z0-9]+(?:[._-][a-z0-9]+)+$/
 const SURROUNDING_BRACES = /^[\s{]+|[\s},]+$/g
 const TRAILING_VALUE = /[:=][\s\S]*$/
-// `= 30` or `: true` closing a query: one value token, so `reason: upstream timeout` keeps its words.
-const TRAILING_SINGLE_VALUE = /\s*[:=]\s*[^\s:=]+\s*$/
+// `= 30` closing a query: one value token. A colon stays a separator, as errors put words after it.
+const TRAILING_ASSIGNED_VALUE = /\s*=\s*[^\s:=]+\s*$/
 const SURROUNDING_QUOTES = /^["'`\u2018\u2019\u201c\u201d\s]+|["'`\u2018\u2019\u201c\u201d\s]+$/g
 
 export interface ParsedSettingsQuery {
@@ -20,7 +20,7 @@ function keyTokenOf(raw: string): string | undefined {
 }
 
 function withoutTrailingValue(raw: string): string {
-  const stripped = raw.replace(TRAILING_SINGLE_VALUE, '')
+  const stripped = raw.replace(TRAILING_ASSIGNED_VALUE, '')
   return splitSearchWords(stripped).length > 0 ? stripped : raw
 }
 
