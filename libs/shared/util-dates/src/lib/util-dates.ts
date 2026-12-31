@@ -61,7 +61,7 @@ export function dateYearMonthDayHourMinuteSecond(date: Date, withTime = true, wi
 }
 
 // 15 Sep, 10:23:20
-export const dateFullFormat = (date: string | number, timeZone?: string, customFormat = 'dd MMM, Y, HH:mm:ss') => {
+export const dateFullFormat = (date: string | number, timeZone?: string, customFormat = 'dd MMM, y, HH:mm:ss') => {
   return formatInTimeZone(
     new Date(date),
     customFormat,
