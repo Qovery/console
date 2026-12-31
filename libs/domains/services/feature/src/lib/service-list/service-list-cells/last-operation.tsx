@@ -36,7 +36,7 @@ export function LastOperation({ action, status, date, hasError, wrapLink, diagno
       )}
     </div>
   )
-  const chip = <StatusChip status={status} variant={hasError ? 'default' : 'monochrome'} />
+  const chip = <StatusChip presentation="deployment" status={status} variant={hasError ? 'default' : 'monochrome'} />
 
   return (
     <div

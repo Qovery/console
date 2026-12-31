@@ -141,10 +141,12 @@ describe('EnvironmentDeploymentList', () => {
     expect(screen.getAllByText('User')[0]).toBeInTheDocument()
   })
 
-  it('should render the queue item', async () => {
+  it('shows a dashed queue indicator and keeps the clock on the deployment menu', () => {
     renderWithProviders(<EnvironmentDeploymentList />)
 
-    expect(screen.getAllByText('In queue...')[0]).toBeInTheDocument()
+    const queuedRow = screen.getByText('In queue...').closest('tr')
+    expect(queuedRow?.querySelector('.fa-circle-dashed')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Manage Deployment' }).querySelector('.fa-clock')).toBeInTheDocument()
   })
 
   it('should navigate to deployment details when clicking a deployment row', async () => {

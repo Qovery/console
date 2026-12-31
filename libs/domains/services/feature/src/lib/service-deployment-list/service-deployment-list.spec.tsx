@@ -146,10 +146,12 @@ describe('ServiceDeploymentList', () => {
     expect(screen.getByText('Console')).toBeInTheDocument()
   })
 
-  it('should render the queue item', async () => {
+  it('shows a dashed queue indicator and keeps the clock on the deployment menu', () => {
     renderWithProviders(<ServiceDeploymentList environment={mockEnvironment} serviceId="service-123" />)
 
-    expect(screen.getAllByText('In queue...')[0]).toBeInTheDocument()
+    const queuedRow = screen.getByText('In queue...').closest('tr')
+    expect(queuedRow?.querySelector('.fa-circle-dashed')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Manage Deployment' }).querySelector('.fa-clock')).toBeInTheDocument()
   })
 
   it('should navigate to deployment logs when clicking a deployment row', async () => {

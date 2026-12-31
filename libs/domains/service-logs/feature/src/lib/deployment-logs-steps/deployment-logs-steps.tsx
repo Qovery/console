@@ -232,7 +232,11 @@ export function DeploymentLogsSteps({
                     <Heading level={3} className={clsx(isNotStarted && 'text-neutral-disabled')}>
                       {getDeploymentLogPhaseLabel(phase.id, action)}
                     </Heading>
-                    <DeploymentLogStatusIcon status={phase.status} />
+                    <DeploymentLogStatusIcon
+                      status={phase.status}
+                      presentation="summary"
+                      isBuild={phase.id === 'BUILD'}
+                    />
                   </div>
                   {phase.id === 'BUILD' && buildAnalysisServiceType && (
                     <BuildOptimizerButton

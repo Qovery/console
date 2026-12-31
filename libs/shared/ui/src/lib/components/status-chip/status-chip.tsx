@@ -10,25 +10,8 @@ import {
 import { match } from 'ts-pattern'
 import { type RunningState } from '@qovery/shared/enums'
 import { twMerge, upperCaseFirstLetter } from '@qovery/shared/util-js'
-import {
-  BuildErrorIcon,
-  BuildingIcon,
-  CanceledIcon,
-  CancelingIcon,
-  DeletedIcon,
-  DeletingIcon,
-  DeployedIcon,
-  DeployingIcon,
-  ErrorIcon,
-  QueuedIcon,
-  RestartedIcon,
-  RestartingIcon,
-  SkipIcon,
-  StoppedIcon,
-  StoppingIcon,
-  UnknownIcon,
-  WarningIcon,
-} from '../icon/icons-status'
+import * as statusIcons from '../icon/icons-status'
+import { DeploymentStatusIcon } from '../icon/icons-status/deployment-status-icon'
 import Tooltip from '../tooltip/tooltip'
 
 export interface StatusChipProps {
@@ -46,6 +29,8 @@ export interface StatusChipProps {
   appendTooltipMessage?: string
   disabledTooltip?: boolean
   variant?: 'default' | 'monochrome'
+  presentation?: 'deployment' | 'summary'
+  isBuild?: boolean
 }
 
 export function StatusChip({
@@ -54,16 +39,32 @@ export function StatusChip({
   appendTooltipMessage = '',
   disabledTooltip = false,
   variant = 'default',
+  presentation,
+  isBuild = false,
 }: StatusChipProps) {
   const iconClass = twMerge('h-full w-full', variant === 'monochrome' && 'text-neutral-subtle')
   const wrapperClassName = twMerge('h-[14px] w-[14px]', className)
 
+  function renderIcon(name: keyof typeof statusIcons) {
+    if (!presentation || name === 'QueuedIcon' || (variant === 'monochrome' && name === 'DeployedIcon')) {
+      const Icon = statusIcons[name]
+      return <Icon className={iconClass} />
+    }
+
+    const buildingImage = status === 'ONGOING' && isBuild
+    return (
+      <DeploymentStatusIcon
+        name={buildingImage ? 'BuildingIcon' : name}
+        summary={presentation === 'summary'}
+        className={twMerge(buildingImage && 'text-neutral', iconClass)}
+      />
+    )
+  }
+
   if (!status)
     return (
       <Tooltip content="Stopped">
-        <div className={wrapperClassName}>
-          <StoppedIcon className={iconClass} />
-        </div>
+        <div className={wrapperClassName}>{renderIcon('StoppedIcon')}</div>
       </Tooltip>
     )
 
@@ -73,10 +74,10 @@ export function StatusChip({
 
   const icon = match(status)
     // success
-    .with('READY', () => <StoppedIcon className={iconClass} />)
-    .with('DEPLOYED', 'RUNNING', 'COMPLETED', 'SUCCESS', 'DONE', 'DEPLOY', () => <DeployedIcon className={iconClass} />)
-    .with('RESTARTED', 'RESTART', () => <RestartedIcon className={iconClass} />)
-    // spinner
+    .with('READY', () => renderIcon('StoppedIcon'))
+    .with('DEPLOYED', 'RUNNING', 'COMPLETED', 'SUCCESS', 'DONE', 'DEPLOY', () => renderIcon('DeployedIcon'))
+    .with('RESTARTED', 'RESTART', () => renderIcon('RestartedIcon'))
+    // queued and in progress
     .with(
       'QUEUED',
       'DELETE_QUEUED',
@@ -92,23 +93,23 @@ export function StatusChip({
       'TERRAFORM_PLAN_AND_APPLY',
       'TERRAFORM_DESTROY',
       'TERRAFORM_FORCE_UNLOCK_STATE',
-      () => <QueuedIcon className={iconClass} />
+      () => renderIcon('QueuedIcon')
     )
-    .with('DEPLOYING', 'STARTING', 'ONGOING', 'DRY_RUN', 'EXECUTING', () => <DeployingIcon className={iconClass} />)
-    .with('RESTARTING', () => <RestartingIcon className={iconClass} />)
-    .with('BUILDING', () => <BuildingIcon className={iconClass} />)
-    .with('STOPPING', () => <StoppingIcon className={iconClass} />)
-    .with('CANCELING', () => <CancelingIcon className={iconClass} />)
-    .with('DELETING', () => <DeletingIcon className={iconClass} />)
+    .with('DEPLOYING', 'STARTING', 'ONGOING', 'DRY_RUN', 'EXECUTING', () => renderIcon('DeployingIcon'))
+    .with('RESTARTING', () => renderIcon('RestartingIcon'))
+    .with('BUILDING', () => renderIcon('BuildingIcon'))
+    .with('STOPPING', () => renderIcon('StoppingIcon'))
+    .with('CANCELING', () => renderIcon('CancelingIcon'))
+    .with('DELETING', () => renderIcon('DeletingIcon'))
     // stopped
-    .with('STOPPED', 'STOP', () => <StoppedIcon className={iconClass} />)
-    .with('CANCELED', 'CANCEL', () => <CanceledIcon className={iconClass} />)
-    .with('SKIP', 'SKIPPED', () => <SkipIcon className={iconClass} />)
-    .with('DELETED', 'DELETE', () => <DeletedIcon className={iconClass} />)
-    // unknow / error / warning
-    .with('UNKNOWN', 'NEVER', () => <UnknownIcon className={iconClass} />)
-    .with('BUILD_ERROR', () => <BuildErrorIcon className={iconClass} />)
-    .with('WARNING', () => <WarningIcon className={iconClass} />)
+    .with('STOPPED', 'STOP', () => renderIcon('StoppedIcon'))
+    .with('CANCELED', 'CANCEL', () => renderIcon('CanceledIcon'))
+    .with('SKIP', 'SKIPPED', () => renderIcon('SkipIcon'))
+    .with('DELETED', 'DELETE', () => renderIcon('DeletedIcon'))
+    // unknown / error / warning
+    .with('UNKNOWN', 'NEVER', () => renderIcon('UnknownIcon'))
+    .with('BUILD_ERROR', () => renderIcon('BuildErrorIcon'))
+    .with('WARNING', () => renderIcon('WarningIcon'))
     .with(
       'DEPLOYMENT_ERROR',
       'STOP_ERROR',
@@ -117,9 +118,9 @@ export function StatusChip({
       'ERROR',
       'INVALID_CREDENTIALS',
       'RECAP',
-      () => <ErrorIcon className={iconClass} />
+      () => renderIcon('ErrorIcon')
     )
-    .with('UNAVAILABLE', () => <WarningIcon className={iconClass} />)
+    .with('UNAVAILABLE', () => renderIcon('WarningIcon'))
     .exhaustive()
 
   return (

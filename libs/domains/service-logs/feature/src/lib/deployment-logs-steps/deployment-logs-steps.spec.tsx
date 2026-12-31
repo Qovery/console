@@ -11,7 +11,7 @@ import {
   useStartBuildAnalysis,
 } from '@qovery/domains/services/feature'
 import { environmentFactoryMock } from '@qovery/shared/factories'
-import { ModalProvider } from '@qovery/shared/ui'
+import { ModalProvider, StatusChip } from '@qovery/shared/ui'
 import { act, render, renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { type EnvironmentLogIds, useDeploymentLogs } from '../hooks/use-deployment-logs/use-deployment-logs'
 import { DeploymentLogsSteps } from './deployment-logs-steps'
@@ -149,7 +149,9 @@ describe('DeploymentLogsSteps', () => {
     expect(screen.getByRole('heading', { name: 'Build' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Deploy' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Cloning repository 7s' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Building image Slowest 57s' })).toBeInTheDocument()
+    const buildRow = screen.getByRole('button', { name: 'Building image Slowest 57s' })
+    expect(buildRow.querySelector('svg')).toHaveClass('text-positive')
+    expect(buildRow.querySelector('[class~="motion-safe:animate-spin"]')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Pushing image 13s' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Deploying application 11s' })).toBeInTheDocument()
     expect(screen.queryByText('Building layer 1')).not.toBeInTheDocument()
@@ -453,6 +455,37 @@ describe('DeploymentLogsSteps', () => {
     expect(screen.getByRole('button', { name: /Deploying application/ })).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText('Failed to get an answer from the engine in 10 min')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Cloning repository/ })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it.each([
+    { step: 'BUILD', phase: 'Build', row: /Building image/, isBuild: true },
+    { step: 'DEPLOYMENT', phase: 'Deploy', row: /Deploying application/, isBuild: false },
+  ] as const)('shows a static $phase status and animates only its ongoing step', ({ step, phase, row, isBuild }) => {
+    renderWithProviders(
+      <DeploymentLogsSteps
+        environment={environment}
+        serviceStatus={{
+          ...serviceStatus,
+          status_details: { action: 'DEPLOY', status: 'ONGOING', sub_action: 'NONE' },
+          steps: {
+            total_duration_sec: null,
+            total_computing_duration_sec: 20,
+            details: [{ step_name: step, status: 'ONGOING', duration_sec: 20 }],
+          },
+        }}
+        deploymentHistory={[]}
+      />
+    )
+
+    const { container } = renderWithProviders(
+      <>
+        <StatusChip status="ONGOING" presentation="summary" isBuild={isBuild} />
+        <StatusChip status="ONGOING" presentation="deployment" isBuild={isBuild} />
+      </>
+    )
+    const [summaryIcon, stepIcon] = Array.from(container.querySelectorAll('svg'))
+    expect(screen.getByRole('heading', { name: phase }).parentElement?.querySelector('svg')).toEqual(summaryIcon)
+    expect(screen.getByRole('button', { name: row }).querySelector('svg')).toEqual(stepIcon)
   })
 
   it('opens the running step and lists only the steps that started', () => {

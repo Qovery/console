@@ -1,7 +1,17 @@
 import clsx from 'clsx'
+import { ServiceStepMetricNameEnum } from 'qovery-typescript-axios'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { LogsType } from '@qovery/shared/enums'
-import { AnimatedGradientText, Ansi, Badge, Button, Icon, StatusChip, Tooltip } from '@qovery/shared/ui'
+import {
+  AnimatedGradientText,
+  Ansi,
+  Badge,
+  Button,
+  Icon,
+  StatusChip,
+  type StatusChipProps,
+  Tooltip,
+} from '@qovery/shared/ui'
 import { dateFullFormat, dateUTCString } from '@qovery/shared/util-dates'
 import {
   LOG_COPY_EXCLUDE_DATA_ATTRIBUTE,
@@ -26,7 +36,11 @@ import {
 // Rendering every line of a long build slows the page down: older lines are shown on demand
 const MAX_VISIBLE_LINES = 1000
 
-export function DeploymentLogStatusIcon({ status }: { status?: DeploymentLogStepStatus }) {
+interface DeploymentLogStatusIconProps extends Pick<StatusChipProps, 'presentation' | 'isBuild'> {
+  status?: DeploymentLogStepStatus
+}
+
+export function DeploymentLogStatusIcon({ status, ...props }: DeploymentLogStatusIconProps) {
   if (!status) return null
 
   if (status === 'PENDING') {
@@ -39,7 +53,7 @@ export function DeploymentLogStatusIcon({ status }: { status?: DeploymentLogStep
     )
   }
 
-  return <StatusChip status={status === 'SKIP' ? 'SKIPPED' : status} />
+  return <StatusChip status={status === 'SKIP' ? 'SKIPPED' : status} {...props} />
 }
 
 // Highlights the matches the way `HighlightText` does, keeping the colors of the rest of the message
@@ -274,7 +288,11 @@ export function DeploymentLogStepRow({
             className={clsx('w-3.5 text-xs', hasLines && !isNotStarted ? 'text-neutral' : 'text-neutral-disabled')}
           />
           <span className={clsx('truncate', isNotStarted ? 'text-neutral-disabled' : 'text-neutral')}>{label}</span>
-          <DeploymentLogStatusIcon status={step.status} />
+          <DeploymentLogStatusIcon
+            status={step.status}
+            presentation="deployment"
+            isBuild={step.name === ServiceStepMetricNameEnum.BUILD}
+          />
           {matchesCountLabel && <span className="shrink-0 text-neutral-subtle">{matchesCountLabel}</span>}
         </span>
         <span className="flex shrink-0 items-center gap-2">

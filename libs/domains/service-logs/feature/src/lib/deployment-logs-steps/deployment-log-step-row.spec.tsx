@@ -63,6 +63,22 @@ describe('DeploymentLogStepRow', () => {
     expect(screen.queryByText('Building layer 1')).not.toBeInTheDocument()
   })
 
+  it('keeps a dashed circle and the Not started tooltip for a pending step', async () => {
+    jest.useFakeTimers()
+    try {
+      const { userEvent } = renderWithProviders(<DeploymentLogStatusIcon status="PENDING" presentation="deployment" />)
+      const icon = screen.getByRole('img', { name: 'Not started' })
+      expect(icon.querySelector('i')).toHaveClass('fa-regular', 'fa-circle-dashed')
+
+      await userEvent.hover(icon)
+      await act(async () => jest.runOnlyPendingTimersAsync())
+
+      expect(screen.getByRole('tooltip')).toHaveTextContent('Not started')
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   it('labels the skipped status as Skipped', async () => {
     jest.useFakeTimers()
     try {

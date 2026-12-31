@@ -92,7 +92,7 @@ function DeploymentHistoryDropdown({ environment, deploymentHistory }: Deploymen
                 </Tooltip>
                 <span className="flex items-center gap-2.5 text-xs text-neutral-subtle">
                   {dateYearMonthDayHourMinuteSecond(new Date(deployment.auditing_data.created_at))}
-                  <StatusChip status={deployment.status} />
+                  <StatusChip status={deployment.status} presentation="deployment" />
                 </span>
               </Link>
             </DropdownMenu.Item>

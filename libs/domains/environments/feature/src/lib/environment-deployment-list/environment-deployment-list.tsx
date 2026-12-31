@@ -291,7 +291,7 @@ export function EnvironmentDeploymentList() {
                         message={`Why did my deployment fail? (execution id: ${data.identifier.execution_id})`}
                       />
                     )}
-                    <StatusChip status={action_status} />
+                    <StatusChip presentation="deployment" status={action_status} />
                   </div>
                 </div>
               )
@@ -299,7 +299,7 @@ export function EnvironmentDeploymentList() {
             .otherwise(() => (
               <div className="flex items-center justify-between gap-4">
                 <DeploymentAction status={trigger_action} />
-                <StatusChip status="QUEUED" />
+                <StatusChip presentation="deployment" status="QUEUED" />
               </div>
             ))
         },

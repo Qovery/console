@@ -253,7 +253,7 @@ function ServiceLastDeploymentContent({ serviceId, serviceType, service }: Servi
           <span className="font-medium">
             <DeploymentAction status={triggerAction} />
           </span>
-          <StatusChip status={lastDeployment.status_details.status} />
+          <StatusChip presentation="deployment" status={lastDeployment.status_details.status} />
           {showGitCommit ? (
             gitBlock
           ) : versionPill ? (
