@@ -1889,18 +1889,20 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       expect(within(row).getByText('Was: auto')).toBeInTheDocument()
     })
 
-    it('keeps an invalid number as typed, with its error under the field', async () => {
+    it('keeps an invalid number as typed, with its error under the field once the field is left', async () => {
       const { userEvent } = renderPage()
       const row = editingRow(TIMEOUT)
       const input = within(row).getByRole('textbox', { name: label(TIMEOUT) })
 
       await userEvent.clear(input)
       await userEvent.type(input, '6O')
+      expect(within(row).queryByText('Enter a number.')).not.toBeInTheDocument()
+      await userEvent.tab()
 
       expect(input).toHaveValue('6O')
       expect(input).toHaveAttribute('aria-invalid', 'true')
-      expect(input).toHaveAccessibleDescription('Enter a number')
-      expect(within(row).getByText('Enter a number')).toHaveClass('text-negative')
+      expect(input).toHaveAccessibleDescription('Enter a number.')
+      expect(within(row).getByText('Enter a number.')).toHaveClass('text-negative')
       expect(within(row).getByText('Unsaved')).toBeInTheDocument()
       expect(within(row).getByText('Was: 60')).toBeInTheDocument()
     })

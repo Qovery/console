@@ -48,6 +48,18 @@ describe('fieldTypeOf', () => {
     expect(fieldTypeOf(undefined)).toBeUndefined()
   })
 
+  it.each(['NUMBER', 'DURATION', 'PERCENT'])('gives kind %s stored as NUMBER the number field', (kind) => {
+    expect(fieldTypeOf(storedAs('NUMBER', { kind }))).toBe('number')
+    expect(fieldTypeOf(storedAs('TEXT', { kind }))).toBe('text')
+  })
+
+  it.each(['cluster.zones_count', 'aws.cloudwatch.eks_logs_retention_days'])(
+    'leaves the choice %s, stored as a number, out of the number field',
+    (key) => {
+      expect(fieldTypeOf(storedAs('NUMBER', { key, kind: 'CHOICE', unit: 'days' }))).toBe('text')
+    }
+  )
+
   it('reads the kind before the storage: a CHOICE with choices is a choice field', () => {
     const choices = [{ value: 3, title: '3' }]
 
@@ -150,6 +162,17 @@ describe('multi-choice storage', () => {
     expect(isSame([], [], LOG_TYPES)).toBe(true)
     expect(isSame(null, '', RETRY_ON)).toBe(false)
     expect(isSame(null, undefined, RETRY_ON)).toBe(true)
+  })
+})
+
+describe('number field', () => {
+  it('decodes the shown text and parses it back to the stored value', () => {
+    const percent = storedAs('NUMBER', { kind: 'PERCENT', min: 0, max: 1 })
+
+    expect(decode(0.8, percent)).toEqual({ type: 'number', text: '80' })
+    expect(decode(null, percent)).toEqual({ type: 'number', text: null })
+    expect(parse({ type: 'number', text: '80' }, percent)).toEqual({ ok: true, value: 0.8 })
+    expect(parse({ type: 'number', text: '1.5' }, percent)).toEqual({ ok: false, error: 'Enter a whole number.' })
   })
 })
 

@@ -11,7 +11,8 @@ import { match } from 'ts-pattern'
 import { clusterKind } from './cluster-kind'
 import { type UnsupportedChoice, choiceTitle } from './setting-choices'
 import { type SettingDefault, defaultOf, fieldTypeOf, isChoiceDefinition } from './setting-codec'
-import { NOT_SET, maskSecretFields, settingValueText } from './setting-value-text'
+import { fieldValueText } from './setting-number'
+import { NOT_SET, maskSecretFields } from './setting-value-text'
 
 export const OTHER_CATEGORY_HASH = 'other'
 export const OTHER_CATEGORY_TITLE = 'Other'
@@ -128,7 +129,7 @@ function buildRow({
   const valueText = match({ locked: !hasValue && context?.editable === false, choice: isChoiceDefinition(definition) })
     .with({ locked: true }, () => NOT_SET)
     .with({ choice: true }, () => choiceTitle(value, { key, definition }))
-    .otherwise(() => settingValueText(value, definition))
+    .otherwise(() => fieldValueText(value, definition))
 
   return {
     key,

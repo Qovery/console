@@ -14,6 +14,7 @@ import {
   filterRows,
   popularRows,
 } from './build-advanced-settings-page'
+import { CPU_THRESHOLD, IMAGE_RETENTION, LOG_RETENTION } from './number-fixtures'
 import { CLUSTER_PROFILE, KAPSULE_ONLY_REASON, MIRRORING_MODE, ZONES_COUNT } from './setting-choices.fixtures'
 import { MASKED_SECRET, NOT_SET } from './setting-value-text'
 
@@ -241,6 +242,26 @@ describe('buildAdvancedSettingsPage', () => {
     })
 
     expect(row(page, 'loki.log_retention_in_week')?.valueText).toBe('4 weeks')
+  })
+
+  it('formats a number field, locked or not, with its shown unit and plain time', () => {
+    const page = build({
+      settings: [
+        { ...LOG_RETENTION, category: 'traffic', topic: 'timeouts_and_retries' },
+        { ...CPU_THRESHOLD, category: 'traffic', topic: 'timeouts_and_retries', position: 2 },
+        { ...IMAGE_RETENTION, category: 'traffic', topic: 'timeouts_and_retries', position: 3 },
+      ],
+      context: [{ key: LOG_RETENTION.key, editable: false, locked_reason: 'Set at creation' }],
+      values: { [LOG_RETENTION.key]: 12, [CPU_THRESHOLD.key]: 0.8, [IMAGE_RETENTION.key]: 2592000 },
+    })
+
+    expect(row(page, LOG_RETENTION.key)).toMatchObject({
+      valueText: '12 weeks (about 3 months)',
+      editable: false,
+      lockedReason: 'Set at creation',
+    })
+    expect(row(page, CPU_THRESHOLD.key)).toMatchObject({ valueText: '80%', editable: true })
+    expect(row(page, IMAGE_RETENTION.key)?.valueText).toBe('30 days (about 1 month)')
   })
 
   describe('unsupported keys', () => {
