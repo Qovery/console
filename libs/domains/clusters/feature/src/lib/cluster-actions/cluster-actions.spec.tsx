@@ -14,6 +14,7 @@ const mockCluster = clusterFactoryMock(1)[0]
 const mockOpenModal = jest.fn()
 const mockOpenModalConfirmation = jest.fn()
 const mockCopyToClipboard = jest.fn()
+let mockRunningStatus: string | undefined
 let mockClusterStatus: ClusterStatus = {
   cluster_id: mockCluster.id,
   status: ClusterStateEnum.DEPLOYED,
@@ -46,9 +47,15 @@ jest.mock('@qovery/shared/util-hooks', () => ({
   useCopyToClipboard: () => [undefined, mockCopyToClipboard],
 }))
 
+jest.mock('../hooks/use-cluster-running-status/use-cluster-running-status', () => ({
+  ...jest.requireActual('../hooks/use-cluster-running-status/use-cluster-running-status'),
+  useClusterRunningStatus: () => ({ data: mockRunningStatus }),
+}))
+
 describe('ClusterActions', () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    mockRunningStatus = undefined
     mockCluster.deployment_status = ClusterDeploymentStatusEnum.UP_TO_DATE
     mockClusterStatus = {
       cluster_id: mockCluster.id,
@@ -306,24 +313,44 @@ describe('ClusterActions', () => {
     expect(screen.queryByRole('button', { name: 'Logs' })).not.toBeInTheDocument()
   })
 
-  it('shows the same installation guide button for every self-managed cluster', () => {
-    const getGuideButton = (cloudProvider: 'AWS' | 'ON_PREMISE') => {
-      const { container, unmount } = renderWithProviders(
+  describe.each([
+    { cloudProvider: 'AWS' as const, guideType: 'MANAGED' },
+    { cloudProvider: 'ON_PREMISE' as const, guideType: 'ON_PREMISE' },
+  ])('Installation guide button of a self-managed $cloudProvider cluster', ({ cloudProvider, guideType }) => {
+    const renderGuideButton = () => {
+      const { container, userEvent } = renderWithProviders(
         <ClusterActions
           cluster={{ ...mockCluster, kubernetes: KubernetesEnum.SELF_MANAGED, cloud_provider: cloudProvider }}
           clusterStatus={mockClusterStatus}
           variant="card"
         />
       )
-      const className = container.querySelector('.fa-circle-info')?.closest('button')?.className
-      unmount()
-      return className
+      // The installation guide button is only named by its tooltip.
+      const button = container.querySelector('.fa-circle-info')?.closest('button') as HTMLButtonElement
+      return { button, userEvent }
     }
 
-    const onPremiseButton = getGuideButton('ON_PREMISE')
+    it('is outlined in yellow until a running status is received', () => {
+      const { button } = renderGuideButton()
 
-    expect(onPremiseButton).toBeDefined()
-    expect(getGuideButton('AWS')).toBe(onPremiseButton)
+      expect(button).toHaveClass('border', 'border-warning-subtle')
+    })
+
+    it('is outlined in neutral once a running status is received', () => {
+      mockRunningStatus = 'NotFound'
+      const { button } = renderGuideButton()
+
+      expect(button).toHaveClass('border', 'border-neutral', 'bg-surface-neutral')
+    })
+
+    it(`opens the ${guideType} guide`, async () => {
+      const { button, userEvent } = renderGuideButton()
+
+      await userEvent.click(button)
+
+      expect(mockOpenModal).toHaveBeenCalledTimes(1)
+      expect(mockOpenModal.mock.calls[0][0].content.props).toMatchObject({ mode: 'EDIT', type: guideType })
+    })
   })
 
   describe('Catalog-managed clusters', () => {
