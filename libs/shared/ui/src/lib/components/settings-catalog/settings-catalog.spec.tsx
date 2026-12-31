@@ -114,10 +114,10 @@ describe('SettingsCatalog', () => {
           <Heading>Advanced settings</Heading>
           <SettingsCatalog.Category id="networking" title="Networking">
             <SettingsCatalog.Topic title="Load balancer" description="How traffic reaches the cluster.">
-              <SettingsCatalog.Row label="Load balancer size" settingKey="load_balancer.size" value="lb-s" />
+              <SettingsCatalog.Row label="Load balancer size" settingKey="load_balancer.size" field="lb-s" />
             </SettingsCatalog.Topic>
             <SettingsCatalog.Topic>
-              <SettingsCatalog.Row label="registry.mirroring_mode" value="Not set" />
+              <SettingsCatalog.Row label="registry.mirroring_mode" field="Not set" />
             </SettingsCatalog.Topic>
           </SettingsCatalog.Category>
         </Section>
@@ -138,7 +138,7 @@ describe('SettingsCatalog', () => {
           <Heading>Advanced settings</Heading>
           <SettingsCatalog.Category id="networking" title="Networking">
             <SettingsCatalog.Topic title={0} description={0}>
-              <SettingsCatalog.Row label="registry.mirroring_mode" value="Not set" />
+              <SettingsCatalog.Row label="registry.mirroring_mode" field="Not set" />
             </SettingsCatalog.Topic>
           </SettingsCatalog.Category>
         </Section>

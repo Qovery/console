@@ -1,16 +1,25 @@
-import { renderWithProviders, screen } from '@qovery/shared/util-tests'
-import { Row, type RowProps } from './settings-catalog-row'
+import { act, renderWithProviders, screen, within } from '@qovery/shared/util-tests'
+import { SCROLL_MARGIN_CLASS_NAME } from './settings-catalog-category'
+import { COPIED_DURATION_MS, Row, type RowProps } from './settings-catalog-row'
 
+const mockCopyToClipboard = jest.fn()
+jest.mock('@qovery/shared/util-hooks', () => ({
+  ...jest.requireActual('@qovery/shared/util-hooks'),
+  useCopyToClipboard: () => [null, mockCopyToClipboard],
+}))
+
+const KEY = 'load_balancer.allowed_source_ranges'
 const LONG_VALUE = Array.from({ length: 40 }, (_, index) => `10.${index}.0.0/16`).join(', ')
+const DOCS_URL = 'https://www.qovery.com/docs/advanced-settings'
 
 function renderRow(props: Partial<RowProps> = {}) {
   return renderWithProviders(
     <ul>
       <Row
         label="Allowed source ranges"
-        settingKey="load_balancer.allowed_source_ranges"
+        settingKey={KEY}
         description="Address ranges allowed to reach the load balancer."
-        value={LONG_VALUE}
+        field={LONG_VALUE}
         {...props}
       />
     </ul>
@@ -18,66 +27,242 @@ function renderRow(props: Partial<RowProps> = {}) {
 }
 
 describe('SettingsCatalog.Row', () => {
-  it('shows the label, the key, the description and the whole value', () => {
+  beforeEach(() => {
+    mockCopyToClipboard.mockReset()
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  it('shows the label, the key, the description and the whole field', () => {
     renderRow()
 
     expect(screen.getByText('Allowed source ranges')).toBeInTheDocument()
-    expect(screen.getByText('load_balancer.allowed_source_ranges')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: `Copy ${KEY}` })).toHaveTextContent(KEY)
     expect(screen.getByText('Address ranges allowed to reach the load balancer.')).toBeInTheDocument()
     expect(screen.getByText(LONG_VALUE)).toBeInTheDocument()
   })
 
-  it('never truncates the value or the key', () => {
+  it('never truncates the field or the key', () => {
     renderRow()
 
-    for (const element of [screen.getByText(LONG_VALUE), screen.getByText('load_balancer.allowed_source_ranges')]) {
+    for (const element of [screen.getByText(LONG_VALUE), screen.getByRole('button', { name: `Copy ${KEY}` })]) {
       expect(element).not.toHaveClass('truncate')
       expect(element).not.toHaveClass('line-clamp-1')
       expect(element).toHaveClass('[overflow-wrap:anywhere]')
     }
   })
 
-  it('shows the note when given', () => {
-    renderRow({ note: 'Managed outside Qovery on this cluster' })
-
-    expect(screen.getByText('Managed outside Qovery on this cluster')).toBeInTheDocument()
-  })
-
-  it('shows no note line when none is given', () => {
+  it('puts the field in a 288 px column from the lg breakpoint, full width below', () => {
     renderRow()
 
-    expect(screen.getAllByRole('paragraph')).toHaveLength(1)
+    const column = screen.getByText(LONG_VALUE).parentElement
+    expect(column).toHaveClass('w-full', 'lg:w-72', 'shrink-0')
+    expect(screen.getByRole('listitem')).toHaveClass('flex-col', 'lg:flex-row')
   })
 
-  it('shows no key badge when the key is absent', () => {
+  it('shows the badge it is given right after the label', () => {
+    renderRow({ badge: <span>Not supported</span> })
+
+    expect(screen.getByText('Allowed source ranges').nextElementSibling).toHaveTextContent('Not supported')
+  })
+
+  it('shows the field note under the field', () => {
+    renderRow({ fieldNote: 'Managed outside Qovery on this cluster' })
+
+    const note = screen.getByText('Managed outside Qovery on this cluster')
+    expect(note).toHaveClass('mt-1', 'text-ssm', 'text-neutral-subtle')
+    expect(note.previousElementSibling).toHaveTextContent(LONG_VALUE)
+  })
+
+  it('shows no field note without one', () => {
+    renderRow()
+
+    expect(screen.getByText(LONG_VALUE).nextElementSibling).toBeNull()
+  })
+
+  it('shows no copy button without a key', () => {
     renderRow({ label: 'registry.mirroring_mode', settingKey: undefined, description: undefined })
 
     expect(screen.getAllByText('registry.mirroring_mode')).toHaveLength(1)
-    expect(screen.getByText('registry.mirroring_mode')).not.toHaveClass('font-code')
+    expect(screen.queryByRole('button', { name: /^Copy/ })).not.toBeInTheDocument()
   })
 
-  it('shows the badge it is given, after the key and before the docs link', () => {
-    renderRow({ badge: <span>Not supported</span>, docsUrl: 'https://www.qovery.com/docs/advanced-settings' })
+  describe('copy key', () => {
+    it('copies the key and shows "Copied" for 2 s, the key text staying', async () => {
+      jest.useFakeTimers()
+      const { userEvent } = renderRow()
 
-    const badge = screen.getByText('Not supported')
-    const key = screen.getByText('load_balancer.allowed_source_ranges')
-    expect(key.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(badge.compareDocumentPosition(screen.getByRole('link')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      await userEvent.click(screen.getByRole('button', { name: `Copy ${KEY}` }))
+
+      expect(mockCopyToClipboard).toHaveBeenCalledWith(KEY)
+      expect(screen.getByText('Copied')).toHaveClass('text-ssm', 'text-positive')
+      expect(screen.getByRole('button', { name: `Copy ${KEY}` })).toHaveTextContent(KEY)
+
+      act(() => jest.advanceTimersByTime(COPIED_DURATION_MS - 1))
+      expect(screen.getByText('Copied')).toBeInTheDocument()
+
+      act(() => jest.advanceTimersByTime(1))
+      expect(screen.queryByText('Copied')).not.toBeInTheDocument()
+      expect(COPIED_DURATION_MS).toBe(2000)
+    })
+
+    it('starts the 2 s again on a second click', async () => {
+      jest.useFakeTimers()
+      const { userEvent } = renderRow()
+      const button = screen.getByRole('button', { name: `Copy ${KEY}` })
+
+      await userEvent.click(button)
+      act(() => jest.advanceTimersByTime(1500))
+      await userEvent.click(button)
+      act(() => jest.advanceTimersByTime(1500))
+
+      expect(screen.getByText('Copied')).toBeInTheDocument()
+      expect(mockCopyToClipboard).toHaveBeenCalledTimes(2)
+    })
+
+    it('clears its timer on unmount', async () => {
+      jest.useFakeTimers()
+      const { userEvent, unmount } = renderRow()
+
+      await userEvent.click(screen.getByRole('button', { name: `Copy ${KEY}` }))
+      expect(jest.getTimerCount()).toBeGreaterThan(0)
+      unmount()
+
+      expect(jest.getTimerCount()).toBe(0)
+    })
+
+    it('keeps "Copied" per row when two rows show the same key', async () => {
+      const { userEvent } = renderWithProviders(
+        <ul>
+          <Row label="First" settingKey={KEY} field="On" />
+          <Row label="Second" settingKey={KEY} field="On" />
+        </ul>
+      )
+
+      const [first, second] = screen.getAllByRole('listitem')
+      await userEvent.click(within(first).getByRole('button', { name: `Copy ${KEY}` }))
+
+      expect(within(first).getByText('Copied')).toBeInTheDocument()
+      expect(within(second).queryByText('Copied')).not.toBeInTheDocument()
+    })
   })
 
-  it('links the docs in a new tab, named after the key', () => {
-    renderRow({ docsUrl: 'https://www.qovery.com/docs/advanced-settings' })
+  describe('details', () => {
+    const details = 'First paragraph.\n\nSecond paragraph\non two lines.'
+    const useCase = 'Raise it when uploads time out.'
 
-    const link = screen.getByRole('link', { name: 'Documentation for load_balancer.allowed_source_ranges' })
-    expect(link).toHaveAttribute('href', 'https://www.qovery.com/docs/advanced-settings')
-    expect(link).toHaveAttribute('target', '_blank')
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
-    expect(link).toHaveClass('size-6', '-m-1')
+    it('opens and closes the details, the use case and the docs link', async () => {
+      const { userEvent } = renderRow({ details, useCase, docsUrl: DOCS_URL })
+
+      const button = screen.getByRole('button', { name: 'Details' })
+      const region = document.getElementById(button.getAttribute('aria-controls') ?? '') as HTMLElement
+      expect(button).toHaveAttribute('aria-expanded', 'false')
+      expect(region).not.toBeVisible()
+      expect(screen.queryByRole('link')).not.toBeInTheDocument()
+
+      await userEvent.click(button)
+
+      expect(button).toHaveAttribute('aria-expanded', 'true')
+      expect(button).toHaveAccessibleName('Hide details')
+      expect(region).toBeVisible()
+      expect(
+        within(region)
+          .getAllByRole('paragraph')
+          .map(({ textContent }) => textContent)
+      ).toEqual(['First paragraph.', 'Second paragraph\non two lines.', 'When to change it', useCase])
+      expect(within(region).getByText('When to change it')).toHaveClass('font-medium', 'text-neutral')
+      const link = within(region).getByRole('link', { name: 'Open the documentation' })
+      expect(link).toHaveAttribute('href', DOCS_URL)
+      expect(link).toHaveAttribute('target', '_blank')
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+
+      await userEvent.click(button)
+
+      expect(button).toHaveAttribute('aria-expanded', 'false')
+      expect(button).toHaveAccessibleName('Details')
+      expect(region).not.toBeVisible()
+    })
+
+    it.each([
+      ['only details', { details, useCase: undefined }],
+      ['only a use case', { details: undefined, useCase }],
+    ])('has a Details button with %s', (_, props) => {
+      renderRow({ ...props, docsUrl: DOCS_URL })
+
+      expect(screen.getByRole('button', { name: 'Details' })).toBeInTheDocument()
+      expect(screen.queryByRole('link')).not.toBeInTheDocument()
+    })
+
+    it.each([
+      ['absent', undefined],
+      ['empty', ''],
+    ])('puts the docs link in place of Details when details and use case are %s', (_, empty) => {
+      renderRow({ details: empty, useCase: empty, docsUrl: DOCS_URL })
+
+      expect(screen.queryByRole('button', { name: 'Details' })).not.toBeInTheDocument()
+      const link = screen.getByRole('link', { name: 'Open the documentation' })
+      expect(link).toHaveAttribute('href', DOCS_URL)
+      expect(link).toHaveAttribute('target', '_blank')
+      expect(screen.getByText('Address ranges allowed to reach the load balancer.').nextElementSibling).toBe(link)
+    })
+
+    it('shows neither Details nor a link without details, use case and docs URL', () => {
+      renderRow()
+
+      expect(screen.queryByRole('button', { name: 'Details' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('link')).not.toBeInTheDocument()
+    })
+
+    it('gives each row its own region, even for the same key', async () => {
+      const { userEvent } = renderWithProviders(
+        <ul>
+          <Row label="First" settingKey={KEY} details={details} field="On" />
+          <Row label="Second" settingKey={KEY} details={details} field="On" />
+        </ul>
+      )
+
+      const [first, second] = screen.getAllByRole('button', { name: 'Details' })
+      expect(first.getAttribute('aria-controls')).not.toBe(second.getAttribute('aria-controls'))
+
+      await userEvent.click(first)
+
+      expect(first).toHaveAttribute('aria-expanded', 'true')
+      expect(second).toHaveAttribute('aria-expanded', 'false')
+    })
   })
 
-  it('has no link without a docs URL', () => {
-    renderRow()
+  it('tabs through the key, Details, the docs link, the field and the field note', async () => {
+    const { userEvent } = renderRow({
+      details: 'Some details.',
+      docsUrl: DOCS_URL,
+      field: <input aria-label="Field" />,
+      fieldNote: <button type="button">Undo</button>,
+    })
 
-    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Details' }))
+    ;(document.activeElement as HTMLElement).blur()
+
+    const order: (string | null)[] = []
+    for (let step = 0; step < 5; step++) {
+      await userEvent.tab()
+      order.push(document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent || null)
+    }
+
+    expect(order).toEqual([`Copy ${KEY}`, 'Hide details', 'Open the documentation', 'Field', 'Undo'])
+  })
+
+  it('keeps every focusable control of the row clear of the sticky header', async () => {
+    const { userEvent } = renderRow({ details: 'Some details.', docsUrl: DOCS_URL })
+    await userEvent.click(screen.getByRole('button', { name: 'Details' }))
+
+    for (const control of [
+      screen.getByRole('button', { name: `Copy ${KEY}` }),
+      screen.getByRole('button', { name: 'Hide details' }),
+      screen.getByRole('link', { name: 'Open the documentation' }),
+    ]) {
+      expect(control).toHaveClass(SCROLL_MARGIN_CLASS_NAME)
+    }
   })
 })
