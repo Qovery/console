@@ -158,7 +158,8 @@ describe('the settings search on the real definitions', () => {
 
   it.each(DEFINITIONS.common_needs ?? [])('finds a setting for the common need "$text"', ({ search: query }) => {
     expect(query).toBeTruthy()
-    expect(search(query ?? '').order.length).toBeGreaterThan(0)
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- asserted just above
+    expect(search(query!).order.length).toBeGreaterThan(0)
   })
 
   it('marks "ip" in static_ip_mode, never inside pipelines', () => {
@@ -195,6 +196,24 @@ describe('the settings search on the real definitions', () => {
   it('ignores stop words', () => {
     expect(search('database exposed on the internet').order).toEqual(search('database exposed internet').order)
     expect(search('database exposed on the internet').order.length).toBeGreaterThan(0)
+  })
+
+  it('puts the setting named by a partial key first, its stop word kept, for "retry_on"', () => {
+    const result = search('retry_on')
+
+    expect(result.order[0]).toBe('envoy.gateway_api.retry.retry_on')
+  })
+
+  it('finds the setting of a JSON line pasted with its braces', () => {
+    expect(search('{"envoy.gateway_api.http_request_timeout_seconds":true}').order).toEqual([REQUEST_TIMEOUT])
+    expect(search('{ "envoy.gateway_api.http_request_timeout_seconds": 30 },').order).toEqual([REQUEST_TIMEOUT])
+  })
+
+  it('reads "=" as a word separator, so "request timeout = 30" finds the request timeout', () => {
+    const result = search('request timeout = 30')
+
+    expect(result.mode).not.toBe('none')
+    expect(result.order[0]).toBe(REQUEST_TIMEOUT)
   })
 
   it('ranks the label above the topic words for "request timeout"', () => {

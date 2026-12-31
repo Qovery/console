@@ -166,6 +166,8 @@ function toMatch(words: TermsMatch, prefixed?: SettingsSearchMatch): SettingsSea
 /**
  * Every term must match, by word start or plural fold. When no setting has every term, the settings with the most
  * matched terms are kept as `closest`, provided they match at least 2 terms and two thirds of them.
+ * A blank query (empty, spaces or punctuation only) is not a search: it returns every setting, and callers treat it
+ * as no search at all.
  */
 export function searchSettings(index: SettingsIndex, query: string): SettingsSearchResult {
   const { keyToken, terms } = parseSettingsQuery(query)

@@ -228,6 +228,16 @@ describe('searchSettings', () => {
     expect(result).toEqual({ mode: 'none', matches: new Map(), order: [] })
   })
 
+  it.each([
+    ['spaces only', '   '],
+    ['punctuation only', ' .:-_/=,;()"!? '],
+  ])('treats a query of %s as the empty query: every row, in catalogue order', (_, query) => {
+    const items: SearchableSetting[] = [{ key: 'b.second' }, { key: 'a.first', label: 'First' }]
+
+    expect(search(items, query)).toEqual(search(items, ''))
+    expect(search(items, query).order).toEqual(['b.second', 'a.first'])
+  })
+
   it('keeps every row in catalogue order for an empty query', () => {
     const result = search([{ key: 'b' }, { key: 'a' }], ' . ')
 

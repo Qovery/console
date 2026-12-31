@@ -8,6 +8,9 @@ describe('parseSettingsQuery', () => {
     ['a key in upper case with spaces around', '  ENVOY.Gateway_API.http_request_timeout_seconds  '],
     ['a key in backticks', '`envoy.gateway_api.http_request_timeout_seconds`'],
     ['a key in typographic quotes', '“envoy.gateway_api.http_request_timeout_seconds”: true'],
+    ['a JSON line with its braces', '{"envoy.gateway_api.http_request_timeout_seconds":true}'],
+    ['a JSON line with spaces and a trailing comma', '{ "envoy.gateway_api.http_request_timeout_seconds": 30 },'],
+    ['a JSON entry with a trailing comma', '"envoy.gateway_api.http_request_timeout_seconds": true,'],
   ])('reads %s as the key token', (_, query) => {
     expect(parseSettingsQuery(query)).toEqual({
       keyToken: 'envoy.gateway_api.http_request_timeout_seconds',
@@ -48,6 +51,15 @@ describe('parseSettingsQuery', () => {
     expect(parseSettingsQuery('database exposed on the internet').terms).toEqual(['database', 'exposed', 'internet'])
   })
 
+  it('keeps the stop words of a key token', () => {
+    expect(parseSettingsQuery('retry_on')).toEqual({ keyToken: 'retry_on', terms: ['retry', 'on'] })
+  })
+
+  it('splits words on "="', () => {
+    expect(parseSettingsQuery('timeout = 30').terms).toEqual(['timeout', '30'])
+    expect(parseSettingsQuery('timeout=30').terms).toEqual(['timeout', '30'])
+  })
+
   it('keeps stop words when they are the whole query', () => {
     expect(parseSettingsQuery('on the').terms).toEqual(['on', 'the'])
   })
@@ -56,7 +68,11 @@ describe('parseSettingsQuery', () => {
     expect(parseSettingsQuery('timeout Timeout').terms).toEqual(['timeout'])
   })
 
-  it('has no term for an empty query', () => {
-    expect(parseSettingsQuery('  ').terms).toEqual([])
+  it.each([
+    ['an empty query', ''],
+    ['spaces only', '  \t '],
+    ['punctuation only', ' .:-_/=,;()"!? '],
+  ])('has no term and no key token for %s', (_, query) => {
+    expect(parseSettingsQuery(query)).toEqual({ terms: [] })
   })
 })

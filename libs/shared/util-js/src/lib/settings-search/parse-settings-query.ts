@@ -1,6 +1,7 @@
 import { SETTINGS_SEARCH_STOP_WORDS, normalizeSearchText, splitSearchWords } from './settings-search-text'
 
 const KEY_SHAPE = /^[a-z0-9]+(?:[._-][a-z0-9]+)+$/
+const SURROUNDING_BRACES = /^[\s{]+|[\s},]+$/g
 const TRAILING_VALUE = /[:=][\s\S]*$/
 const SURROUNDING_QUOTES = /^["'`\u2018\u2019\u201c\u201d\s]+|["'`\u2018\u2019\u201c\u201d\s]+$/g
 
@@ -10,7 +11,9 @@ export interface ParsedSettingsQuery {
 }
 
 function keyTokenOf(raw: string): string | undefined {
-  const candidate = normalizeSearchText(raw.replace(TRAILING_VALUE, '').replace(SURROUNDING_QUOTES, ''))
+  const candidate = normalizeSearchText(
+    raw.replace(SURROUNDING_BRACES, '').replace(TRAILING_VALUE, '').replace(SURROUNDING_QUOTES, '')
+  )
   return KEY_SHAPE.test(candidate) ? candidate : undefined
 }
 
@@ -21,6 +24,6 @@ function withoutStopWords(words: string[]): string[] {
 
 export function parseSettingsQuery(raw: string): ParsedSettingsQuery {
   const keyToken = keyTokenOf(raw)
-  const terms = withoutStopWords(Array.from(new Set(splitSearchWords(keyToken ?? raw))))
-  return keyToken === undefined ? { terms } : { keyToken, terms }
+  if (keyToken !== undefined) return { keyToken, terms: Array.from(new Set(splitSearchWords(keyToken))) }
+  return { terms: withoutStopWords(Array.from(new Set(splitSearchWords(raw)))) }
 }
