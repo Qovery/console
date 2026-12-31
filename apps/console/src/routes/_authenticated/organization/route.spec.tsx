@@ -26,7 +26,15 @@ jest.mock('@tanstack/react-router', () => {
 })
 
 jest.mock('posthog-js', () => ({ group: jest.fn(), reloadFeatureFlags: jest.fn(), capture: jest.fn() }))
-jest.mock('posthog-js/react', () => ({ useFeatureFlagEnabled: () => false }))
+let mockScopedAuditLogs: boolean | undefined
+jest.mock('posthog-js/react', () => ({
+  useFeatureFlagEnabled: (key: string) => key === 'scoped-audit-logs' && mockScopedAuditLogs,
+}))
+
+beforeEach(() => {
+  mockScopedAuditLogs = true
+})
+
 jest.mock('@qovery/domains/clusters/feature', () => ({ useClusters: () => ({ data: [] }) }))
 jest.mock('@qovery/domains/environments/feature', () => ({ useEnvironment: () => ({ data: undefined }) }))
 jest.mock('@qovery/domains/projects/feature', () => ({ useProject: () => ({ data: undefined }) }))
@@ -75,6 +83,29 @@ describe('Organization route tabs', () => {
 
   beforeEach(() => {
     mockService = undefined
+  })
+
+  describe.each([false, undefined])('when scoped-audit-logs is %s', (enabled) => {
+    beforeEach(() => {
+      mockScopedAuditLogs = enabled
+    })
+
+    it.each([
+      [projectPath, { projectId: mockProjectId }],
+      [environmentPath, { projectId: mockProjectId, environmentId: mockEnvironmentId }],
+      [servicePath, { projectId: mockProjectId, environmentId: mockEnvironmentId, serviceId: mockServiceId }],
+    ] as const)('hides the Audit Logs tab on %s', (path, params) => {
+      mockService = service('APPLICATION')
+      renderAt(`${path}/overview`, params)
+
+      expect(tabLabels()).not.toContain('Audit Logs')
+    })
+
+    it('keeps the organization Audit Logs tab', () => {
+      renderAt(`/organization/${mockOrganizationId}/projects`, {})
+
+      expect(tabLabels()).toContain('Audit Logs')
+    })
   })
 
   it('should place Audit Logs just before Settings on a project', () => {

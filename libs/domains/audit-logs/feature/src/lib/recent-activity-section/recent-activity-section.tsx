@@ -1,4 +1,5 @@
 import { useParams } from '@tanstack/react-router'
+import { useFeatureFlagEnabled } from 'posthog-js/react'
 import { type OrganizationEventResponse } from 'qovery-typescript-axios'
 import { type PropsWithChildren } from 'react'
 import { match } from 'ts-pattern'
@@ -123,7 +124,12 @@ function RecentActivitySkeleton() {
   )
 }
 
-export function RecentActivitySection({ scope }: RecentActivitySectionProps) {
+export function RecentActivitySection(props: RecentActivitySectionProps) {
+  const isScopedAuditLogsEnabled = Boolean(useFeatureFlagEnabled('scoped-audit-logs'))
+  return isScopedAuditLogsEnabled ? <RecentActivity {...props} /> : null
+}
+
+function RecentActivity({ scope }: RecentActivitySectionProps) {
   const { organizationId = '' } = useParams({ strict: false })
   const {
     data: eventsData,

@@ -19,6 +19,15 @@ const PROJECT_ID = '00000000-0000-4000-8000-000000000002'
 const ENVIRONMENT_ID = '00000000-0000-4000-8000-000000000003'
 const SERVICE_ID = '00000000-0000-4000-8000-000000000004'
 
+let mockScopedAuditLogs: boolean | undefined
+jest.mock('posthog-js/react', () => ({
+  useFeatureFlagEnabled: (key: string) => key === 'scoped-audit-logs' && mockScopedAuditLogs,
+}))
+
+beforeEach(() => {
+  mockScopedAuditLogs = true
+})
+
 jest.mock('@qovery/shared/ui', () => ({
   ...jest.requireActual('@qovery/shared/ui'),
   toastError: jest.fn(),
@@ -92,6 +101,16 @@ afterEach(() => {
 })
 
 describe('RecentActivitySection', () => {
+  it.each([false, undefined])('does not render or request activity when the flag is %s', (enabled) => {
+    mockScopedAuditLogs = enabled
+    const getEvents = mockEvents([])
+
+    renderWithProviders(<RecentActivitySection scope={PROJECT_SCOPE} />)
+
+    expect(screen.queryByText('Recent activity')).not.toBeInTheDocument()
+    expect(getEvents).not.toHaveBeenCalled()
+  })
+
   it.each<[string, RecentActivitySectionProps['scope'], unknown[]]>([
     ['a project', PROJECT_SCOPE, [PROJECT_ID, undefined]],
     ['an environment', ENVIRONMENT_SCOPE, [PROJECT_ID, ENVIRONMENT_ID]],

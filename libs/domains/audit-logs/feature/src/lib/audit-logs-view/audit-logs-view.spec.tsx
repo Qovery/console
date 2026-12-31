@@ -12,6 +12,16 @@ import { type AuditLogsParams } from '@qovery/shared/router'
 import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { AuditLogsView, type AuditLogsViewProps } from './audit-logs-view'
 
+let mockScopedAuditLogs: boolean | undefined
+jest.mock('posthog-js/react', () => ({
+  useFeatureFlagEnabled: (key: string) => key === 'scoped-audit-logs' && mockScopedAuditLogs,
+}))
+
+beforeEach(() => {
+  mockScopedAuditLogs = true
+})
+
+const mockNavigate = jest.fn()
 const mockUseFetchEvents = jest.fn()
 jest.mock('@qovery/domains/audit-logs/data-access', () => ({
   ...jest.requireActual('@qovery/domains/audit-logs/data-access'),
@@ -27,6 +37,10 @@ jest.mock('@qovery/domains/organizations/feature', () => ({
 jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
   useParams: () => ({ organizationId: '0' }),
+  Navigate: (props: unknown) => {
+    mockNavigate(props)
+    return null
+  },
 }))
 
 const organizationProps: AuditLogsViewProps = {
@@ -222,6 +236,42 @@ describe('AuditLogsView scope', () => {
   afterEach(() => {
     jest.restoreAllMocks()
   })
+
+  it('keeps organization events available when disabled', () => {
+    mockScopedAuditLogs = false
+    renderWithProviders(<AuditLogsView {...organizationProps} />)
+
+    expect(mockUseFetchEvents).toHaveBeenCalled()
+    expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
+  it.each([false, undefined])(
+    'redirects a service link to filtered organization logs when the flag is %s',
+    (enabled) => {
+      mockScopedAuditLogs = enabled
+      const scope = {
+        type: 'service',
+        projectId: PROJECT_ID,
+        environmentId: ENVIRONMENT_ID,
+        serviceId: SERVICE_ID,
+      } as const
+      renderWithProviders(<AuditLogsView scope={scope} search={craftedSearch} navigate={jest.fn()} />)
+
+      expect(mockUseFetchEvents).not.toHaveBeenCalled()
+      expect(mockNavigate).toHaveBeenCalledWith({
+        to: '/organization/$organizationId/audit-logs',
+        params: { organizationId: '0' },
+        search: {
+          ...craftedSearch,
+          projectId: PROJECT_ID,
+          environmentId: ENVIRONMENT_ID,
+          targetId: SERVICE_ID,
+          targetType: undefined,
+        },
+        replace: true,
+      })
+    }
+  )
 
   it.each<[string, AuditLogsScope, AuditLogsParams]>([
     ['the organization', { type: 'organization' }, craftedSearch],
