@@ -5,9 +5,10 @@ import { type Organization, OrganizationEventOrigin, type OrganizationEventRespo
 import { type Dispatch, type RefObject, type SetStateAction, useEffect, useMemo, useRef, useState } from 'react'
 import { type AuditLogsScope, type ValidTargetIds } from '@qovery/domains/audit-logs/data-access'
 import { useBillingPaywall } from '@qovery/shared/billing/feature'
-import { AUDIT_LOG_EVENT_TYPES, type AuditLogsParams } from '@qovery/shared/router'
+import { AUDIT_LOG_EVENT_TYPES, type AuditLogsParams, DEFAULT_PAGE_SIZE } from '@qovery/shared/router'
 import {
   Button,
+  Checkbox,
   Heading,
   Icon,
   Link,
@@ -19,13 +20,16 @@ import {
   Table,
   type TableFilterProps,
   type TableHeadProps,
+  Tooltip,
 } from '@qovery/shared/ui'
 import { type SelectedTimestamps } from '@qovery/shared/ui'
 import { queries } from '@qovery/state/util-queries'
 import { EnvironmentWideActionsNote } from '../environment-wide-actions-note/environment-wide-actions-note'
 import FilterSection from '../filter-section/filter-section'
 import RowEventFeature from '../row-event-feature/row-event-feature'
+import RowEventGroup, { type AuditEventGroup } from '../row-event-group/row-event-group'
 import { getEventRowId } from '../utils/event-display'
+import { type AuditEventRow, groupAuditEvents, toUngroupedAuditEventRows } from '../utils/group-audit-events'
 import {
   computeDisplayByLabel,
   computeMenusToDisplay,
@@ -309,6 +313,9 @@ export function AuditLogs({
   const hideTargetColumns = scope.type === 'service'
   const columnsWidth = hideTargetColumns ? SERVICE_SCOPE_COLUMNS_WIDTH : COLUMNS_WIDTH
   const [expandedEventId, setExpandedEventId] = useState<string | null>(null)
+  const [groupSimilar, setGroupSimilar] = useState(true)
+  // Member ids, not group ids: a group stays open when a refetch adds a new member to it.
+  const [openGroupMemberIds, setOpenGroupMemberIds] = useState<ReadonlySet<string>>(() => new Set())
   const queryClient = useQueryClient()
 
   const isRetentionPaywallEnabled = useFeatureFlagEnabled(AUDIT_RETENTION_PAYWALL_FEATURE_FLAG) === true
@@ -377,22 +384,59 @@ export function AuditLogs({
     ]
   )
 
-  const renderEventRow = (event: OrganizationEventResponse, index: number, isPlaceholder = false) => {
-    const rowId = getEventRowId(event, index)
-    return (
-      <RowEventFeature
-        key={rowId}
-        rowId={rowId}
-        event={event}
+  const eventRows = useMemo(
+    () => (groupSimilar ? groupAuditEvents(events ?? []) : toUngroupedAuditEventRows(events ?? [])),
+    [events, groupSimilar]
+  )
+
+  const isGroupOpen = (group: AuditEventGroup) => group.memberIds.some((id) => openGroupMemberIds.has(id))
+
+  const toggleGroup = (group: AuditEventGroup) => {
+    const wasOpen = isGroupOpen(group)
+    setOpenGroupMemberIds((openIds) => {
+      const next = new Set(openIds)
+      group.memberIds.forEach((id) => (wasOpen ? next.delete(id) : next.add(id)))
+      return next
+    })
+    if (wasOpen && expandedEventId && group.memberIds.includes(expandedEventId)) {
+      setExpandedEventId(null)
+    }
+  }
+
+  const renderEventRow = (
+    event: OrganizationEventResponse,
+    rowId: string,
+    { isPlaceholder = false, className }: { isPlaceholder?: boolean; className?: string } = {}
+  ) => (
+    <RowEventFeature
+      key={rowId}
+      rowId={rowId}
+      event={event}
+      columnsWidth={columnsWidth}
+      isPlaceholder={isPlaceholder}
+      expandedEventId={expandedEventId}
+      setExpandedEventId={setExpandedEventId}
+      validTargetIds={validTargetIds}
+      hideTargetColumns={hideTargetColumns}
+      className={className}
+    />
+  )
+
+  const renderRow = (row: AuditEventRow) =>
+    row.kind === 'event' ? (
+      renderEventRow(row.event, row.id)
+    ) : (
+      <RowEventGroup
+        key={row.id}
+        group={row}
         columnsWidth={columnsWidth}
-        isPlaceholder={isPlaceholder}
-        expandedEventId={expandedEventId}
-        setExpandedEventId={setExpandedEventId}
-        validTargetIds={validTargetIds}
         hideTargetColumns={hideTargetColumns}
+        isOpen={isGroupOpen(row)}
+        onToggle={() => toggleGroup(row)}
+        renderMember={(event, id, className) => renderEventRow(event, id, { className })}
+        validTargetIds={validTargetIds}
       />
     )
-  }
 
   return (
     <Section className="mt-6 grow px-4 max-md:min-w-0 md:px-8">
@@ -402,13 +446,29 @@ export function AuditLogs({
         organizationName={organization?.name}
         queryParams={queryParams}
       />
-      <div className="mt-8 flex items-start">
+      <div className="mt-8 flex items-start gap-4">
         <FilterSection
           clearFilter={handleClearFilter}
           queryParams={queryParams}
           setFilter={setFilter}
           targetTypeSelectedItems={targetTypeSelectedItems}
         />
+        <div className="ml-auto flex h-6 shrink-0 items-center gap-2 whitespace-nowrap text-sm font-medium text-neutral">
+          <Checkbox
+            name="group-similar-events"
+            id="group-similar-events"
+            checked={groupSimilar}
+            onCheckedChange={(checked) => setGroupSimilar(checked === true)}
+          />
+          <label htmlFor="group-similar-events">Group similar events</label>
+          <Tooltip
+            content={`Shows 3 or more events with the same event, kind of target, user and source, each within 10 minutes of the next and with no other user's event between them, as one row. Failed and refused events never group with successful ones. Only this page is grouped: each page still holds ${pageSize ?? DEFAULT_PAGE_SIZE} events.`}
+          >
+            <button type="button" aria-label="How grouping works" className="flex items-center text-neutral-subtle">
+              <Icon iconName="circle-info" iconStyle="regular" />
+            </button>
+          </Tooltip>
+        </div>
       </div>
 
       <div className="max-md:min-w-0 max-md:overflow-x-auto">
@@ -435,7 +495,9 @@ export function AuditLogs({
               </div>
             )}
             {isLoading ? (
-              placeholderEvents?.map((event, index) => renderEventRow(event, index, true))
+              placeholderEvents?.map((event, index) =>
+                renderEventRow(event, getEventRowId(event, index), { isPlaceholder: true })
+              )
             ) : isError && !events?.length ? (
               <div className="flex h-[30vh] items-center justify-center px-5 py-4 text-center">
                 <div className="flex flex-col items-center">
@@ -470,7 +532,7 @@ export function AuditLogs({
               </div>
             ) : organizationMaxLimitReached ? (
               <div>
-                {events?.map((event, index) => renderEventRow(event, index))}
+                {eventRows.map(renderRow)}
                 <div className="flex h-14 items-center justify-center border-b border-neutral">
                   <p className="flex items-center gap-3 text-sm text-neutral">
                     {retentionDays === undefined ? 'Retention limit reached.' : `${retentionDays} days limit reached.`}
@@ -500,7 +562,7 @@ export function AuditLogs({
                 ))}
               </div>
             ) : (
-              events?.map((event, index) => renderEventRow(event, index))
+              eventRows.map(renderRow)
             )}
           </div>
         </Table>

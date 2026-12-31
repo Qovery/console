@@ -10,10 +10,11 @@ import {
   OrganizationEventType,
   PlanEnum,
 } from 'qovery-typescript-axios'
+import { type Dispatch, type SetStateAction, useState } from 'react'
 import { eventsFactoryMock } from '@qovery/shared/factories'
 import { type AuditLogsParams } from '@qovery/shared/router'
 import { type TableHeadProps } from '@qovery/shared/ui'
-import { renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
+import { act, renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
 import { AuditLogs, type AuditLogsProps } from './audit-logs'
 
 // Renders the real table and keeps the columns the page gives it.
@@ -299,6 +300,319 @@ describe('AuditLogs event rows', () => {
     await userEvent.click(rows[1])
     expect(screen.getAllByTestId('expanded-panel')).toHaveLength(1)
     expect(rows[1].nextElementSibling).toHaveAttribute('data-testid', 'expanded-panel')
+  })
+})
+
+describe('AuditLogs grouping', () => {
+  const START = Date.parse('2026-12-28T13:54:00Z')
+
+  // Newest first, as the API sends them.
+  const deployQueued = (names: string[], offset = 0): OrganizationEventResponse[] =>
+    names.map((name, index) => ({
+      id: `event-${name}`,
+      timestamp: new Date(START - (offset + index) * 1000).toISOString(),
+      event_type: OrganizationEventType.DEPLOY_QUEUED,
+      target_type: OrganizationEventTargetType.APPLICATION,
+      target_id: name,
+      target_name: name,
+      origin: OrganizationEventOrigin.CONSOLE,
+      triggered_by: 'Alice',
+      change: JSON.stringify({ name }),
+    }))
+
+  const update = (name: string, offset: number): OrganizationEventResponse => ({
+    id: `update-${name}`,
+    timestamp: new Date(START - offset * 1000).toISOString(),
+    event_type: OrganizationEventType.UPDATE,
+    target_type: OrganizationEventTargetType.APPLICATION,
+    target_id: name,
+    target_name: name,
+    origin: OrganizationEventOrigin.CONSOLE,
+    triggered_by: 'Alice',
+    change: JSON.stringify({ name }),
+  })
+
+  // A group of 3 deploys, then one update.
+  const events = [...deployQueued(['web', 'worker', 'postgres']), update('api', 3)]
+
+  // renderWithProviders' rerender remounts the page and loses its state: this changes the props in place.
+  const renderUpdatable = (initial: Partial<AuditLogsProps>) => {
+    let setOverrides: Dispatch<SetStateAction<Partial<AuditLogsProps>>> = () => undefined
+    function Updatable() {
+      const [overrides, setState] = useState(initial)
+      setOverrides = setState
+      return <AuditLogs {...props} {...overrides} />
+    }
+    const result = renderWithProviders(<Updatable />)
+    const update = (next: Partial<AuditLogsProps>) => act(() => setOverrides((current) => ({ ...current, ...next })))
+    return { ...result, update }
+  }
+
+  const groupCheckbox = () => screen.getByRole('checkbox', { name: 'Group similar events' })
+  const expandButton = () => screen.getByRole('button', { name: /^(Expand|Collapse) 3 Deploy Queued events$/ })
+
+  beforeEach(() => {
+    mockTableProps.mockClear()
+  })
+
+  it('should group similar events by default', () => {
+    renderWithProviders(<AuditLogs {...props} events={events} />)
+
+    expect(groupCheckbox()).toBeChecked()
+    expect(screen.getAllByTestId('row-event-group')).toHaveLength(1)
+    expect(screen.getByText('3 times')).toBeInTheDocument()
+    expect(screen.getAllByTestId('row-event')).toHaveLength(1)
+  })
+
+  it('should show one row per event, in the API order, once turned off, without asking for new data', async () => {
+    const { userEvent } = renderWithProviders(<AuditLogs {...props} events={events} />)
+
+    await userEvent.click(groupCheckbox())
+
+    expect(groupCheckbox()).not.toBeChecked()
+    expect(screen.queryByTestId('row-event-group')).not.toBeInTheDocument()
+    expect(screen.getAllByTestId('row-event').map((row) => row.textContent)).toEqual([
+      expect.stringContaining('web'),
+      expect.stringContaining('worker'),
+      expect.stringContaining('postgres'),
+      expect.stringContaining('api'),
+    ])
+    expect(mockTableProps.mock.lastCall[0].data).toBe(events)
+    for (const callback of [props.setFilter, props.onNext, props.onPrevious, props.onPageSizeChange]) {
+      expect(callback).not.toHaveBeenCalled()
+    }
+    expect(props.handleClearFilter).not.toHaveBeenCalled()
+  })
+
+  it('should keep the choice when the page size changes', async () => {
+    const { userEvent, update } = renderUpdatable({ events })
+    await userEvent.click(groupCheckbox())
+
+    await userEvent.selectOptions(screen.getByTestId('select-page-size'), '50')
+    update({ pageSize: '50' })
+
+    expect(props.onPageSizeChange).toHaveBeenCalledWith('50')
+    expect(groupCheckbox()).not.toBeChecked()
+  })
+
+  it('should keep the choice when the filters are cleared', async () => {
+    const { userEvent, update } = renderUpdatable({
+      events,
+      queryParams: { ...props.queryParams, triggeredBy: 'Alice' },
+    })
+    await userEvent.click(groupCheckbox())
+
+    await userEvent.click(screen.getByRole('button', { name: /Clear all filters/ }))
+    update({ queryParams: props.queryParams })
+
+    expect(props.handleClearFilter).toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: /Clear all filters/ })).not.toBeInTheDocument()
+    expect(groupCheckbox()).not.toBeChecked()
+  })
+
+  it('should explain the rule with the page size', async () => {
+    const { userEvent } = renderWithProviders(<AuditLogs {...props} events={events} pageSize="50" />)
+
+    await userEvent.hover(screen.getByRole('button', { name: 'How grouping works' }))
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      "Shows 3 or more events with the same event, kind of target, user and source, each within 10 minutes of the next and with no other user's event between them, as one row. Failed and refused events never group with successful ones. Only this page is grouped: each page still holds 50 events."
+    )
+  })
+
+  it('should open a group in place and the details of one of its events', async () => {
+    const { userEvent } = renderWithProviders(<AuditLogs {...props} events={events} />)
+
+    expect(expandButton()).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(expandButton())
+
+    expect(expandButton()).toHaveAttribute('aria-expanded', 'true')
+    const group = screen.getByTestId('row-event-group')
+    const members = within(group).getAllByTestId('row-event')
+    expect(members).toHaveLength(3)
+
+    await userEvent.click(members[1])
+    expect(within(group).getByTestId('expanded-panel')).toBe(members[1].nextElementSibling)
+  })
+
+  it('should close the details open inside a group when it collapses', async () => {
+    const { userEvent } = renderWithProviders(<AuditLogs {...props} events={events} />)
+    await userEvent.click(expandButton())
+    await userEvent.click(within(screen.getByTestId('row-event-group')).getAllByTestId('row-event')[0])
+
+    await userEvent.click(expandButton())
+    await userEvent.click(expandButton())
+
+    expect(screen.queryByTestId('expanded-panel')).not.toBeInTheDocument()
+  })
+
+  it('should keep the details of an event outside a group open when the group collapses', async () => {
+    const { userEvent } = renderWithProviders(<AuditLogs {...props} events={events} />)
+    const apiRow = screen.getAllByTestId('row-event').find((row) => row.textContent?.includes('api'))
+    if (!apiRow) throw new Error('expected the api row')
+    await userEvent.click(apiRow)
+
+    await userEvent.click(expandButton())
+    await userEvent.click(expandButton())
+
+    expect(screen.getByTestId('expanded-panel')).toBe(apiRow.nextElementSibling)
+  })
+
+  it('should keep a group open when a refetch brings a new event of the group to the top', async () => {
+    const { userEvent, update } = renderUpdatable({ events })
+    await userEvent.click(expandButton())
+
+    update({ events: [...deployQueued(['cron'], -1), ...events] })
+
+    const button = screen.getByRole('button', { name: 'Collapse 4 Deploy Queued events' })
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    expect(within(screen.getByTestId('row-event-group')).getAllByTestId('row-event')).toHaveLength(4)
+  })
+
+  it('should group the events above the retention limit banner', () => {
+    renderWithProviders(<AuditLogs {...props} events={events} organizationMaxLimitReached />)
+
+    expect(screen.getAllByTestId('row-event-group')).toHaveLength(1)
+    expect(screen.getByText('Retention limit reached.')).toBeInTheDocument()
+  })
+
+  it('should never group the loading placeholders', () => {
+    renderWithProviders(<AuditLogs {...props} isLoading placeholderEvents={deployQueued(['a', 'b', 'c', 'd', 'e'])} />)
+
+    expect(screen.queryByTestId('row-event-group')).not.toBeInTheDocument()
+    expect(screen.getAllByTestId('row-event')).toHaveLength(5)
+  })
+})
+
+describe('AuditLogs grouping in a scope', () => {
+  const PROJECT_ID = '3f8c5e2a-1b4d-4c6e-9a7f-0d2e4b6c8a1f'
+  const ENVIRONMENT_ID = '7a1d9c3e-5f2b-4e8a-b6c4-2e9f1a3d5b7c'
+  const SERVICE_ID = 'c4e6a8b0-2d4f-4a6c-8e0b-4f6a8c0e2b4d'
+  const START = Date.parse('2026-12-28T13:54:00Z')
+  const SERVICE_GRID = '25% 35% 25% 15%'
+
+  const scopes: Array<[string, AuditLogsProps['scope']]> = [
+    ['project', { type: 'project', projectId: PROJECT_ID }],
+    ['environment', { type: 'environment', projectId: PROJECT_ID, environmentId: ENVIRONMENT_ID }],
+    ['service', { type: 'service', projectId: PROJECT_ID, environmentId: ENVIRONMENT_ID, serviceId: SERVICE_ID }],
+  ]
+
+  // Newest first, as the API sends them.
+  const deploys = (targets: Array<Partial<OrganizationEventResponse>>): OrganizationEventResponse[] =>
+    targets.map((target, index) => ({
+      id: `event-${index}`,
+      timestamp: new Date(START - index * 1000).toISOString(),
+      event_type: OrganizationEventType.DEPLOY_QUEUED,
+      target_type: OrganizationEventTargetType.APPLICATION,
+      project_id: PROJECT_ID,
+      project_name: 'Shop',
+      environment_id: ENVIRONMENT_ID,
+      environment_name: 'production',
+      origin: OrganizationEventOrigin.CONSOLE,
+      triggered_by: 'Alice',
+      change: JSON.stringify({ index }),
+      ...target,
+    }))
+
+  const threeServices = () =>
+    deploys(['web', 'worker', 'postgres'].map((name) => ({ target_id: `${name}-id`, target_name: name })))
+
+  const oneServiceThreeTimes = () => deploys([1, 2, 3].map(() => ({ target_id: SERVICE_ID, target_name: 'web' })))
+
+  const renderScoped = (scope: AuditLogsProps['scope'], overrides: Partial<AuditLogsProps> = {}) =>
+    renderWithProviders(<AuditLogs {...props} scope={scope} {...overrides} />)
+
+  const expandButton = () => screen.getByRole('button', { name: /^(Expand|Collapse) 3 Deploy Queued events$/ })
+  const groupHeader = () => screen.getByTestId('row-event-group').firstElementChild as HTMLElement
+
+  it.each(scopes)('should fold 3 similar events into one row in a %s and open it on its events', async (_, scope) => {
+    const events = scope.type === 'service' ? oneServiceThreeTimes() : threeServices()
+    const { userEvent } = renderScoped(scope, { events })
+
+    expect(screen.getAllByTestId('row-event-group')).toHaveLength(1)
+    expect(screen.getByText('3 times')).toBeInTheDocument()
+    expect(screen.queryByTestId('row-event')).not.toBeInTheDocument()
+
+    await userEvent.click(expandButton())
+
+    expect(within(screen.getByTestId('row-event-group')).getAllByTestId('row-event')).toHaveLength(3)
+  })
+
+  it.each(scopes)('should offer the grouping toggle with the page size in a %s', async (_, scope) => {
+    const { userEvent } = renderScoped(scope, { events: threeServices(), pageSize: '50' })
+
+    expect(screen.getByRole('checkbox', { name: 'Group similar events' })).toBeChecked()
+    await userEvent.hover(screen.getByRole('button', { name: 'How grouping works' }))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('each page still holds 50 events.')
+  })
+
+  it('should give the group row and its events the service grid, without the target cells, on a service', async () => {
+    const { userEvent } = renderScoped(scopes[2][1], { events: oneServiceThreeTimes() })
+
+    expect(groupHeader()).toHaveStyle({ gridTemplateColumns: SERVICE_GRID })
+    expect(groupHeader().children).toHaveLength(4)
+    expect(screen.queryByText('web')).not.toBeInTheDocument()
+    expect(within(groupHeader()).queryByText('Application')).not.toBeInTheDocument()
+
+    await userEvent.click(expandButton())
+
+    const members = within(screen.getByTestId('row-event-group')).getAllByTestId('row-event')
+    for (const member of members) {
+      expect(member).toHaveStyle({ gridTemplateColumns: SERVICE_GRID })
+      expect(member.children).toHaveLength(4)
+    }
+    expect(screen.queryByText('web')).not.toBeInTheDocument()
+  })
+
+  it('should keep the environment-wide actions note above a grouped service tab', () => {
+    renderScoped(scopes[2][1], { events: oneServiceThreeTimes() })
+
+    expect(screen.getByText(/actions on the whole environment/i)).toBeInTheDocument()
+    expect(screen.getAllByTestId('row-event-group')).toHaveLength(1)
+  })
+
+  it.each(scopes.slice(0, 2))('should keep the target cells of the group row in a %s', (_, scope) => {
+    renderScoped(scope, { events: threeServices() })
+
+    expect(groupHeader()).toHaveStyle({ gridTemplateColumns: '18% 15% 25% 15% 15% 12%' })
+    expect(groupHeader().children).toHaveLength(6)
+    expect(screen.getByTestId('group-targets')).toHaveTextContent('web, worker, postgres')
+    expect(within(groupHeader()).getByText('Application')).toBeInTheDocument()
+  })
+
+  it('should name the project once in the targets of a project-wide group', async () => {
+    const events = deploys([
+      { target_id: 'web-production', target_name: 'web' },
+      { target_id: 'web-staging', target_name: 'web', environment_id: 'staging-id', environment_name: 'staging' },
+      { target_id: 'worker-production', target_name: 'worker' },
+    ])
+    const { userEvent } = renderScoped(scopes[0][1], { events })
+
+    await userEvent.hover(screen.getByTestId('group-targets'))
+
+    const tooltip = await screen.findByRole('tooltip')
+    expect(within(tooltip).getAllByText(/Project: Shop/)).toHaveLength(1)
+    expect(within(tooltip).queryByText(/Environment:/)).not.toBeInTheDocument()
+    expect(within(tooltip).getByText('web · production')).toBeInTheDocument()
+    expect(within(tooltip).getByText('web · staging')).toBeInTheDocument()
+  })
+
+  it('should name the project and the environment once in the targets of an environment group', async () => {
+    const { userEvent } = renderScoped(scopes[1][1], { events: threeServices() })
+
+    await userEvent.hover(screen.getByTestId('group-targets'))
+
+    const tooltip = await screen.findByRole('tooltip')
+    expect(within(tooltip).getAllByText(/Project: Shop/)).toHaveLength(1)
+    expect(within(tooltip).getAllByText(/Environment: production/)).toHaveLength(1)
+    expect(within(tooltip).getByText('worker')).toBeInTheDocument()
+  })
+
+  it('should keep the retry banner above the groups when a refresh fails', () => {
+    renderScoped(scopes[1][1], { events: threeServices(), isError: true })
+
+    expect(screen.getByTestId('error-banner')).toBeInTheDocument()
+    expect(screen.getAllByTestId('row-event-group')).toHaveLength(1)
   })
 })
 
