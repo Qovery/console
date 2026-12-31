@@ -116,6 +116,22 @@ describe('SettingsCatalog.Row', () => {
       expect(COPIED_DURATION_MS).toBe(2000)
     })
 
+    it('announces "Copied" in a status region mounted from the first render', async () => {
+      jest.useFakeTimers()
+      const { userEvent } = renderRow()
+
+      const status = screen.getByRole('status')
+      expect(status).toBeEmptyDOMElement()
+
+      await userEvent.click(screen.getByRole('button', { name: `Copy ${KEY}` }))
+
+      expect(screen.getByRole('status')).toBe(status)
+      expect(status).toHaveTextContent('Copied')
+
+      act(() => jest.advanceTimersByTime(COPIED_DURATION_MS))
+      expect(status).toBeEmptyDOMElement()
+    })
+
     it('starts the 2 s again on a second click', async () => {
       jest.useFakeTimers()
       const { userEvent } = renderRow()

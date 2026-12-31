@@ -47,12 +47,14 @@ function CopyKeyButton({ settingKey }: { settingKey: string }) {
       >
         {settingKey}
       </Button>
-      {copied && (
-        <span className="inline-flex items-center gap-1 text-ssm text-positive">
-          <Icon iconName="check" iconStyle="regular" />
-          Copied
-        </span>
-      )}
+      <span role="status" className="inline-flex items-center gap-1 text-ssm text-positive">
+        {copied && (
+          <>
+            <Icon iconName="check" iconStyle="regular" />
+            Copied
+          </>
+        )}
+      </span>
     </div>
   )
 }

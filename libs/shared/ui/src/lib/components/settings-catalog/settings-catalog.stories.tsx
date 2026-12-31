@@ -353,6 +353,7 @@ export const RowErrorUnderField = rowStory({
       name="timeout"
       label="Request timeout"
       value="60s"
+      onChange={() => undefined}
       errorMessagePosition="none"
       error="Enter a number"
     />
