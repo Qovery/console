@@ -20,7 +20,15 @@ import {
   toggleMultiValue,
 } from './setting-choices'
 import { type FieldInput, decode, isChoiceDefinition, isMultiChoiceDefinition, multiItems } from './setting-codec'
-import { type DraftAction, type DraftEntry, type RowState, draftsReducer, hasChange, rowState } from './setting-drafts'
+import {
+  type DraftAction,
+  type DraftEntry,
+  type PairError,
+  type RowState,
+  draftsReducer,
+  hasChange,
+  rowState,
+} from './setting-drafts'
 import { numberInputMode, numberMeaning, numberText, numberValueText, shownUnitOf, unitText } from './setting-number'
 import { SettingNumberField } from './setting-number-field'
 import { NOT_SET, linesText, settingSummaryText, textLines } from './setting-value-text'
@@ -30,6 +38,7 @@ const CONFLICT_TIME_TICK_MS = 60_000
 export interface SettingRowProps {
   row: AdvancedSettingsPageRow
   draft?: DraftEntry
+  pairError?: PairError
   apiError?: string
   conflict?: RowConflict
   /** `copy` wraps this row's field: a setting shown twice keeps the focus on the copy the person used. */
@@ -180,6 +189,7 @@ function NoteLine({ text, action, rowLabel }: NoteLineProps) {
 export function SettingRow({
   row,
   draft,
+  pairError,
   apiError,
   conflict,
   onConflictAnswered,
@@ -198,7 +208,7 @@ export function SettingRow({
   const unitId = useId()
   const meaningId = useId()
 
-  const state = rowState(row, draft)
+  const state = rowState(row, draft, pairError)
   const { definition } = row
   const controlName = topicName ? `${row.label}, in ${topicName}` : row.label
   const shownConflict = conflict && !state.error && !apiError ? conflict : undefined

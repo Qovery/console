@@ -14,7 +14,9 @@ import { act, renderWithProviders, screen, waitFor, within } from '@qovery/share
 import { queries } from '@qovery/state/util-queries'
 import { useDeployCluster } from '../../hooks/use-deploy-cluster/use-deploy-cluster'
 import { ClusterAdvancedSettingsV2Feature } from './cluster-advanced-settings-v2-feature'
+import { MAX_INSTANCES, MIN_INSTANCES } from './number-fixtures'
 import { KAPSULE_ONLY_REASON, MIRRORING_MODE, RETRY_ON, STATUS_CODES } from './setting-choices.fixtures'
+import { REVEAL_DELAY_MS } from './setting-number-field'
 
 interface MockLocation {
   hash: string
@@ -3664,6 +3666,80 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
           expect(blocker()).toMatchObject({ disabled: true, enableBeforeUnload: false })
         })
       })
+    })
+  })
+
+  describe('pairs', () => {
+    const minInput = () => screen.getByRole('textbox', { name: 'Minimum gateway instances' })
+    const maxInput = () => screen.getByRole('textbox', { name: 'Maximum gateway instances' })
+    const rowWith = (input: HTMLElement) => within(input.closest('li') as HTMLElement)
+    const ABOVE_MAX = 'Must not be above the maximum (25).'
+    const BELOW_MIN = 'Must not be below the minimum (30).'
+
+    function withValues(values: Record<string, number>) {
+      mockUseClusterAdvancedSettings.mockReturnValue(query({ data: values }))
+    }
+
+    beforeEach(() => {
+      mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(
+        query({ data: { categories: DEFINITIONS.categories, settings: [MIN_INSTANCES, MAX_INSTANCES] } })
+      )
+      mockUseClusterAdvancedSettingsContext.mockReturnValue(query({ data: { settings: [] } }))
+    })
+
+    afterEach(() => {
+      jest.useRealTimers()
+    })
+
+    it('shows a stored violation on both rows on load, and clears both once either is fixed', async () => {
+      withValues({ [MIN_INSTANCES.key]: 30, [MAX_INSTANCES.key]: 25 })
+      const { userEvent } = renderPage()
+
+      expect(rowWith(minInput()).getByText(ABOVE_MAX)).toHaveClass('text-negative')
+      expect(minInput()).toHaveAttribute('aria-invalid', 'true')
+      expect(minInput()).toHaveAccessibleDescription(ABOVE_MAX)
+      expect(rowWith(maxInput()).getByText(BELOW_MIN)).toHaveClass('text-negative')
+      expect(maxInput()).toHaveAccessibleDescription(BELOW_MIN)
+
+      await userEvent.clear(maxInput())
+      await userEvent.type(maxInput(), '40')
+
+      expect(screen.queryByText(/^Must not be/)).not.toBeInTheDocument()
+      expect(minInput()).not.toHaveAttribute('aria-invalid')
+      expect(maxInput()).not.toHaveAttribute('aria-invalid')
+    })
+
+    it('shows the error on both rows once the edited field is left', async () => {
+      withValues({ [MIN_INSTANCES.key]: 30, [MAX_INSTANCES.key]: 40 })
+      const { userEvent } = renderPage()
+
+      await userEvent.clear(maxInput())
+      await userEvent.type(maxInput(), '25')
+
+      expect(screen.queryByText(/^Must not be/)).not.toBeInTheDocument()
+
+      await userEvent.tab()
+
+      expect(rowWith(minInput()).getByText(ABOVE_MAX)).toBeInTheDocument()
+      expect(rowWith(maxInput()).getByText(BELOW_MIN)).toBeInTheDocument()
+      expect(minInput()).toHaveAttribute('aria-invalid', 'true')
+    })
+
+    it('shows the error on both rows 500 ms after the last keystroke', async () => {
+      jest.useFakeTimers()
+      withValues({ [MIN_INSTANCES.key]: 3, [MAX_INSTANCES.key]: 25 })
+      const { userEvent } = renderPage()
+
+      await userEvent.clear(minInput())
+      await userEvent.type(minInput(), '30')
+      act(() => jest.advanceTimersByTime(REVEAL_DELAY_MS - 1))
+
+      expect(screen.queryByText(ABOVE_MAX)).not.toBeInTheDocument()
+
+      act(() => jest.advanceTimersByTime(1))
+
+      expect(rowWith(minInput()).getByText(ABOVE_MAX)).toBeInTheDocument()
+      expect(rowWith(maxInput()).getByText(BELOW_MIN)).toBeInTheDocument()
     })
   })
 })

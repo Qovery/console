@@ -49,6 +49,7 @@ import {
   changedDraftCount,
   discardedDraftMessage,
   ownValue,
+  pairErrors,
   useAdvancedSettingsDrafts,
 } from './setting-drafts'
 import { settingFieldNotes } from './setting-field-notes'
@@ -575,6 +576,7 @@ function AdvancedSettingsCategories({
   })
   const narrowedId = customizedCategories.some(({ hash }) => hash === locationHash) ? locationHash : ALL_HASH
   const currentId = isCustomizedOn ? narrowedId : spiedId
+  const errorsOfPairs = pairErrors(drafts, rows)
   const initialHashRef = useRef(locationHash)
   const notes = settingFieldNotes(
     categories.flatMap(({ topics }) => topics.flatMap(({ rows }) => rows)),
@@ -796,6 +798,7 @@ function AdvancedSettingsCategories({
                 key={row.key}
                 row={row}
                 draft={ownValue(drafts, row.key)}
+                pairError={ownValue(errorsOfPairs, row.key)}
                 apiError={ownValue(rowProblems, row.key)?.message}
                 conflict={ownValue(conflicts, row.key)}
                 onConflictAnswered={onConflictAnswered}
@@ -821,6 +824,7 @@ function AdvancedSettingsCategories({
                   key={row.key}
                   row={row}
                   draft={ownValue(drafts, row.key)}
+                  pairError={ownValue(errorsOfPairs, row.key)}
                   apiError={ownValue(rowProblems, row.key)?.message}
                   conflict={ownValue(conflicts, row.key)}
                   onConflictAnswered={onConflictAnswered}

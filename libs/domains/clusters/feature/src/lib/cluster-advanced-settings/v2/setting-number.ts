@@ -272,6 +272,20 @@ export function parseNumberText(text: string | null, definition: NumberDefinitio
   return { ok: true, value: scale.toStored(shown.value) }
 }
 
+export function numberWithUnitText(stored: number, definition: NumberDefinition | undefined): string {
+  if (!definition) return formatNumber(stored)
+  const { unit, toShown } = scaleOf(definition)
+  return withUnit(roundForDisplay(toShown(stored)), unit)
+}
+
+export function aboveHighError(highName: string, highText: string): string {
+  return `Must not be above the ${highName} (${highText}).`
+}
+
+export function belowLowError(lowName: string, lowText: string): string {
+  return `Must not be below the ${lowName} (${lowText}).`
+}
+
 export function fieldValueText(
   value: unknown,
   definition: (NumberDefinition & ValueTextDefinition) | undefined
