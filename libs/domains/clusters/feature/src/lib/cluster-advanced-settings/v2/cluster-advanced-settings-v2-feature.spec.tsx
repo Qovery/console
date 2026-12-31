@@ -1354,7 +1354,9 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Image mirroring: One repository per service' }))
       const listbox = screen.getByRole('listbox', { name: 'Image mirroring' })
-      expect(within(listbox).getByRole('option', { name: /^No copy/ })).toHaveAttribute('aria-disabled', 'true')
+      const refused = within(listbox).getByRole('option', { name: /^No copy/ })
+      expect(refused).toHaveAttribute('aria-disabled', 'true')
+      expect(refused).toHaveAccessibleName(new RegExp(KAPSULE_ONLY_REASON))
       await userEvent.click(within(listbox).getByRole('option', { name: /^One repository for the cluster/ }))
 
       const row = screen.getAllByText('Image mirroring')[0].closest('li') as HTMLElement

@@ -449,6 +449,24 @@ describe('SettingChoiceField', () => {
       expect(search.selectionStart).toBe(0)
     })
 
+    it.each([
+      ['Enter', '{Enter}'],
+      ['Space', ' '],
+    ])('clears the search with %s on its clear button, without a pick', async (_, key) => {
+      const { userEvent } = renderRows(pageRow(LOGS_RETENTION, 90))
+
+      await userEvent.click(trigger('Control plane log retention: 90 days'))
+      const search = screen.getByRole('combobox', { name: 'Search choices' })
+      await userEvent.type(search, 'year')
+      screen.getByRole('button', { name: 'Clear search' }).focus()
+      await userEvent.keyboard(key)
+
+      expect(search).toHaveValue('')
+      expect(search).toHaveFocus()
+      expect(options()).toHaveLength(22)
+      expect(pending()).toEqual({})
+    })
+
     it('draws no empty padded list when the search finds nothing', async () => {
       const { userEvent } = renderRows(pageRow(LOGS_RETENTION, 90))
 

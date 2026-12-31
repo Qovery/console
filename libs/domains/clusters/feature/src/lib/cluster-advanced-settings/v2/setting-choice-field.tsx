@@ -205,6 +205,8 @@ export function SettingChoiceField({
     setQuery(text)
     const filtered = filterChoiceLines(lines, text)
     setActive(Math.max(selectedLineIndex(filtered, value, settingKey), 0))
+    // InputSearch's clear button keeps the focus: the search input takes it back
+    if (text === '') searchInput()?.focus()
   }
 
   const onTypeAhead = (letter: string) => {
@@ -220,7 +222,7 @@ export function SettingChoiceField({
     if (LIST_KEYS.includes(event.key) && !editsSearch) {
       event.preventDefault()
       moveTo(moveActive(visibleLines, active, event.key as ListKey))
-    } else if (event.key === 'Enter') {
+    } else if (event.key === 'Enter' && (event.target === searchInput() || event.target === listRef.current)) {
       event.preventDefault()
       pick(visibleLines[active])
     } else if (event.key === 'Tab') {
