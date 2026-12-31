@@ -1,11 +1,14 @@
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { subDays } from 'date-fns'
+import { addMinutes, subDays, subHours } from 'date-fns'
 import { DatabaseModeEnum, type Environment } from 'qovery-typescript-axios'
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
 import { P, match } from 'ts-pattern'
-import { useDeploymentStatus } from '@qovery/domains/services/feature'
+import { isEditableService } from '@qovery/domains/services/data-access'
+import { useDeployService, useDeploymentStatus, useService } from '@qovery/domains/services/feature'
 import { type ServiceLogsParams } from '@qovery/shared/router'
-import { Button, Icon, Link, LoaderDots, Tooltip } from '@qovery/shared/ui'
+import { Button, EmptyState, Icon, Link, LoaderDots, StatusChip, Tooltip } from '@qovery/shared/ui'
+import { timeAgo } from '@qovery/shared/util-dates'
+import { isDeployAvailable } from '@qovery/shared/util-js'
 import { useServiceDeploymentId } from '../hooks/use-service-deployment-id/use-service-deployment-id'
 import { mergeServiceLogsParams } from '../search-service-logs/search-service-logs-utils'
 
@@ -27,6 +30,72 @@ export function LoaderPlaceholder({
   )
 }
 
+function InactiveServicePlaceholder({
+  environment,
+  serviceId,
+  status,
+  title,
+  description,
+  pastLogsLink,
+}: {
+  environment: Environment
+  serviceId: string
+  status: 'STOPPED' | 'READY'
+  title: string
+  description: string
+  pastLogsLink?: ReactNode
+}) {
+  const { data: service } = useService({ environmentId: environment.id, serviceId })
+  const { data: deploymentStatus } = useDeploymentStatus({ environmentId: environment.id, serviceId })
+  const { mutate: deployService, isLoading } = useDeployService({
+    organizationId: environment.organization.id,
+    projectId: environment.project.id,
+    environmentId: environment.id,
+  })
+
+  // Terraform deploys through "Plan and apply", which stays in the header menu
+  const deployableService =
+    service &&
+    isEditableService(service) &&
+    service.serviceType !== 'TERRAFORM' &&
+    deploymentStatus &&
+    isDeployAvailable(deploymentStatus.state)
+      ? service
+      : undefined
+
+  return (
+    <div className="w-full max-w-lg px-4">
+      <EmptyState
+        className="h-auto"
+        icon={<StatusChip status={status} className="h-8 w-8" disabledTooltip />}
+        title={title}
+        description={description}
+      >
+        {(pastLogsLink || deployableService) && (
+          <div className="flex flex-wrap justify-center gap-2">
+            {pastLogsLink}
+            {deployableService && (
+              <Button
+                type="button"
+                variant="solid"
+                color="neutral"
+                size="md"
+                loading={isLoading}
+                disabled={isLoading}
+                onClick={() =>
+                  deployService({ serviceId: deployableService.id, serviceType: deployableService.serviceType })
+                }
+              >
+                Deploy
+              </Button>
+            )}
+          </div>
+        )}
+      </EmptyState>
+    </div>
+  )
+}
+
 export interface ServiceLogsPlaceholderProps {
   environment: Environment
   type: 'live' | 'history'
@@ -34,6 +103,9 @@ export interface ServiceLogsPlaceholderProps {
   serviceName?: string
   databaseMode?: DatabaseModeEnum
   itemsLength?: number
+  isServiceStopped?: boolean
+  stoppedAt?: string
+  isObserveOn?: boolean
 }
 
 export function ServiceLogsPlaceholder({
@@ -43,6 +115,9 @@ export function ServiceLogsPlaceholder({
   serviceName,
   databaseMode,
   itemsLength,
+  isServiceStopped = false,
+  stoppedAt,
+  isObserveOn = false,
 }: ServiceLogsPlaceholderProps) {
   const { organizationId = '', projectId = '', environmentId = '', serviceId = '' } = useParams({ strict: false })
   const navigate = useNavigate()
@@ -216,7 +291,58 @@ export function ServiceLogsPlaceholder({
     return <NoLogsPlaceholder serviceName={serviceName} databaseMode={databaseMode} />
   }
 
-  return match({ itemsLength, deploymentState, type })
+  return match({ itemsLength, deploymentState, type, isServiceStopped })
+    .with({ type: 'live', isServiceStopped: true }, () => {
+      const stopDate = stoppedAt ? new Date(stoppedAt) : undefined
+      // History goes back 84 days, as in the header's date picker
+      const pastLogsStopDate = isObserveOn && stopDate && stopDate >= subDays(new Date(), 84) ? stopDate : undefined
+
+      return (
+        <InactiveServicePlaceholder
+          environment={environment}
+          serviceId={serviceId}
+          status="STOPPED"
+          title="This service is stopped"
+          description={`${
+            stopDate ? `It was stopped ${timeAgo(stopDate)} ago` : "It's stopped"
+          }, so there are no live logs. New logs will show here once it's running again.`}
+          pastLogsLink={
+            pastLogsStopDate && (
+              <Link
+                as="button"
+                size="md"
+                variant="solid"
+                color="brand"
+                to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/service-logs"
+                params={{
+                  organizationId: environment.organization.id,
+                  projectId: environment.project.id,
+                  environmentId: environment.id,
+                  serviceId,
+                }}
+                search={mergeServiceLogsParams(queryParams, {
+                  mode: 'history',
+                  startDate: subHours(pastLogsStopDate, 1).toISOString(),
+                  // The last log lines can be stamped just after the stop date
+                  endDate: addMinutes(pastLogsStopDate, 1).toISOString(),
+                })}
+              >
+                View past logs
+              </Link>
+            )
+          }
+        />
+      )
+    })
+    .with({ type: 'live', deploymentState: 'READY' }, () => (
+      <InactiveServicePlaceholder
+        environment={environment}
+        serviceId={serviceId}
+        status="READY"
+        title="This service hasn't been deployed yet"
+        description="Deploy it to see its live logs here."
+      />
+    ))
     .with(
       {
         itemsLength: 0,

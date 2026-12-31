@@ -101,10 +101,24 @@ const environment = {
 const BODY =
   'Without Observe, you can only see live logs. Turn it on to filter by timeframe and go back up to 12 weeks.'
 
-const renderHeader = ({ isObserveOn, isLiveMode }: { isObserveOn: boolean; isLiveMode: boolean }) =>
+const renderHeader = ({
+  isObserveOn,
+  isLiveMode,
+  isServiceStopped,
+}: {
+  isObserveOn: boolean
+  isLiveMode: boolean
+  isServiceStopped?: boolean
+}) =>
   renderWithProviders(
     <ServiceLogsProvider environment={environment} serviceId="333" serviceStatus={null}>
-      <HeaderServiceLogs logs={[]} isLiveMode={isLiveMode} isObserveOn={isObserveOn} refetchHistoryLogs={jest.fn()} />
+      <HeaderServiceLogs
+        logs={[]}
+        isLiveMode={isLiveMode}
+        isObserveOn={isObserveOn}
+        isServiceStopped={isServiceStopped}
+        refetchHistoryLogs={jest.fn()}
+      />
     </ServiceLogsProvider>
   )
 
@@ -120,6 +134,20 @@ describe('HeaderServiceLogs', () => {
 
   afterAll(() => {
     gates.mockRestore()
+  })
+
+  it('should spin the Live icon for a running service', () => {
+    renderHeader({ isObserveOn: true, isLiveMode: true })
+
+    expect(screen.getByRole('button', { name: 'Live' }).querySelector('.animate-spin')).toBeInTheDocument()
+  })
+
+  it('should keep the Live icon still for a stopped service', () => {
+    renderHeader({ isObserveOn: true, isLiveMode: true, isServiceStopped: true })
+
+    const live = screen.getByRole('button', { name: 'Live' })
+    expect(live.querySelector('.animate-spin')).not.toBeInTheDocument()
+    expect(live.querySelector('.fa-circle-play')).toBeInTheDocument()
   })
 
   describe('with Observe', () => {
