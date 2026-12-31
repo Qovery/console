@@ -54,3 +54,18 @@ export function settingValueText(value: unknown, definition?: ValueTextDefinitio
   if (isPlainObject(masked)) return JSON.stringify(masked)
   return scalarText(masked, unit)
 }
+
+const LINE_BREAK = /\r?\n/
+
+export function textLines(value: unknown): string[] | undefined {
+  return typeof value === 'string' && LINE_BREAK.test(value) ? value.split(LINE_BREAK) : undefined
+}
+
+export function linesText(lines: string[]): string {
+  return `${lines.length} lines`
+}
+
+export function settingSummaryText(value: unknown, definition?: ValueTextDefinition): string {
+  const lines = textLines(value)
+  return lines ? linesText(lines) : settingValueText(value, definition)
+}

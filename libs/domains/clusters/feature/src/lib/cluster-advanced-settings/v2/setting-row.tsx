@@ -5,7 +5,7 @@ import { generateAdvancedSettingDocUrl } from '@qovery/shared/util-js'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
 import { type FieldInput, decode } from './setting-codec'
 import { type DraftAction, type DraftEntry, type RowState, draftsReducer, rowState } from './setting-drafts'
-import { settingValueText } from './setting-value-text'
+import { linesText, settingSummaryText, textLines } from './setting-value-text'
 
 export interface SettingRowProps {
   row: AdvancedSettingsPageRow
@@ -80,6 +80,15 @@ function SettingTextField({ id, name, label, text, error, errorId, emptyText, on
   )
 }
 
+function MultiLineText({ lines }: { lines: string[] }) {
+  return (
+    <p className="flex min-h-9 items-center gap-2">
+      <span className="min-w-0 truncate">{lines[0]}</span>
+      <span className="shrink-0 text-neutral-subtle">{linesText(lines)}</span>
+    </p>
+  )
+}
+
 export function SettingRow({ row, draft, showKey = true, dispatch, announce }: SettingRowProps) {
   const fieldRef = useRef<HTMLDivElement>(null)
   const fieldId = useId()
@@ -115,8 +124,8 @@ export function SettingRow({ row, draft, showKey = true, dispatch, announce }: S
   const input = draft?.input ?? savedInput
   // An empty field reads as the saved `""` when that is what is saved, so retyping it clears the draft.
   const emptyText = savedInput.type === 'text' && savedInput.text === '' ? '' : null
-  const savedText = settingValueText(row.saved, definition)
-  const defaultText = row.default.known ? settingValueText(row.default.value, definition) : undefined
+  const savedText = settingSummaryText(row.saved, definition)
+  const defaultText = row.default.known ? settingSummaryText(row.default.value, definition) : undefined
 
   const focusField = () => fieldRef.current?.querySelector<HTMLElement>('button, input')?.focus()
 
@@ -150,6 +159,8 @@ export function SettingRow({ row, draft, showKey = true, dispatch, announce }: S
     .with(null, () => undefined)
     .exhaustive()
 
+  // A one-line input would drop the line breaks of a Corefile or an NGINX snippet on the first keystroke.
+  const multiLines = input.type === 'text' ? textLines(input.text) : undefined
   const field =
     input.type === 'toggle' ? (
       <div className="flex items-center gap-2">
@@ -171,6 +182,8 @@ export function SettingRow({ row, draft, showKey = true, dispatch, announce }: S
           </span>
         )}
       </div>
+    ) : multiLines ? (
+      <MultiLineText lines={multiLines} />
     ) : (
       <SettingTextField
         id={fieldId}
