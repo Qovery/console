@@ -95,7 +95,7 @@ export function StageItem({ stage, index, getService, serviceId, versionId, sear
                         'skipped'
                       )}
                     </span>
-                    <StatusChip status={totalDurationSec ? service.state : 'SKIP'} presentation="deployment" />
+                    <StatusChip status={totalDurationSec ? service.state : 'SKIP'} variant="deployment" />
                   </span>
                 </Link>
               </DropdownMenu.Item>

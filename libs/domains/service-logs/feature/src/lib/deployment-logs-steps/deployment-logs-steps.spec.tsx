@@ -460,33 +460,35 @@ describe('DeploymentLogsSteps', () => {
   it.each([
     { step: 'BUILD', phase: 'Build', row: /Building image/, isBuild: true },
     { step: 'DEPLOYMENT', phase: 'Deploy', row: /Deploying application/, isBuild: false },
-  ] as const)('shows a static $phase status and animates only its ongoing step', ({ step, phase, row, isBuild }) => {
-    renderWithProviders(
-      <DeploymentLogsSteps
-        environment={environment}
-        serviceStatus={{
-          ...serviceStatus,
-          status_details: { action: 'DEPLOY', status: 'ONGOING', sub_action: 'NONE' },
-          steps: {
-            total_duration_sec: null,
-            total_computing_duration_sec: 20,
-            details: [{ step_name: step, status: 'ONGOING', duration_sec: 20 }],
-          },
-        }}
-        deploymentHistory={[]}
-      />
-    )
+  ] as const)(
+    'animates the $phase ring and its ongoing step with the same stationary glyph',
+    ({ step, phase, row, isBuild }) => {
+      renderWithProviders(
+        <DeploymentLogsSteps
+          environment={environment}
+          serviceStatus={{
+            ...serviceStatus,
+            status_details: { action: 'DEPLOY', status: 'ONGOING', sub_action: 'NONE' },
+            steps: {
+              total_duration_sec: null,
+              total_computing_duration_sec: 20,
+              details: [{ step_name: step, status: 'ONGOING', duration_sec: 20 }],
+            },
+          }}
+          deploymentHistory={[]}
+        />
+      )
 
-    const { container } = renderWithProviders(
-      <>
-        <StatusChip status="ONGOING" presentation="summary" isBuild={isBuild} />
-        <StatusChip status="ONGOING" presentation="deployment" isBuild={isBuild} />
-      </>
-    )
-    const [summaryIcon, stepIcon] = Array.from(container.querySelectorAll('svg'))
-    expect(screen.getByRole('heading', { name: phase }).parentElement?.querySelector('svg')).toEqual(summaryIcon)
-    expect(screen.getByRole('button', { name: row }).querySelector('svg')).toEqual(stepIcon)
-  })
+      const phaseIcon = screen.getByRole('heading', { name: phase }).parentElement?.querySelector('svg')
+      const stepIcon = screen.getByRole('button', { name: row }).querySelector('svg')
+      expect(phaseIcon?.firstElementChild).toHaveClass('motion-safe:animate-spin')
+      expect(phaseIcon?.lastElementChild).not.toHaveClass('motion-safe:animate-spin')
+      expect(phaseIcon).toEqual(stepIcon)
+
+      const { container } = renderWithProviders(<StatusChip status="ONGOING" variant="deployment" isBuild={isBuild} />)
+      expect(phaseIcon).toEqual(container.querySelector('svg'))
+    }
+  )
 
   it('opens the running step and lists only the steps that started', () => {
     mockLogs(logs.slice(0, 3))

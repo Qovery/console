@@ -59,23 +59,21 @@ const icons = {
 
 interface DeploymentStatusIconProps {
   name: keyof typeof icons
-  summary: boolean
   className: string
 }
 
-export function DeploymentStatusIcon({ name, summary, className }: DeploymentStatusIconProps) {
+export function DeploymentStatusIcon({ name, className }: DeploymentStatusIconProps) {
   const { color, path, ring } = icons[name]
-  const outlined = ring === 'outline' || (ring === 'progress' && summary)
 
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={twMerge(color, className)}>
-      {ring === 'progress' && !summary && (
+      {ring === 'progress' && (
         <path
           d={progressRing}
           className="origin-center motion-safe:animate-spin motion-safe:[animation-duration:1.2s]"
         />
       )}
-      {outlined && <circle cx="12" cy="12" r="10.875" fill="none" stroke="currentColor" strokeWidth="2.25" />}
+      {ring === 'outline' && <circle cx="12" cy="12" r="10.875" fill="none" stroke="currentColor" strokeWidth="2.25" />}
       {ring === 'solid' && <circle cx="12" cy="12" r="11.542" />}
       <path fillRule="evenodd" fill={ring === 'solid' ? '#fff' : undefined} d={path} />
     </svg>

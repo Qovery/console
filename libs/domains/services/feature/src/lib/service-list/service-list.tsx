@@ -303,12 +303,12 @@ export function ServiceList({ className, containerClassName, environment, ...pro
           const row = info.row.original
           return row.kind === 'stack' ? (
             <StatusChip
-              presentation="deployment"
+              variant="deployment"
               status={row.status}
               appendTooltipMessage={row.group.failedMemberLabel ? `${row.group.failedMemberLabel} failed` : undefined}
             />
           ) : (
-            <StatusChip presentation="deployment" status={row.status} />
+            <StatusChip variant="deployment" status={row.status} />
           )
         },
       }),

@@ -270,7 +270,7 @@ export function ServiceDeploymentList({ environment, serviceId }: ServiceDeploym
                         }
                       />
                     )}
-                    <StatusChip presentation="deployment" status={actionStatus} />
+                    <StatusChip variant="deployment" status={actionStatus} />
                   </div>
                 </div>
               )
@@ -278,7 +278,7 @@ export function ServiceDeploymentList({ environment, serviceId }: ServiceDeploym
             .otherwise(() => (
               <div className="flex items-center justify-between gap-4">
                 <DeploymentAction status={triggerAction} />
-                <StatusChip presentation="deployment" status="QUEUED" />
+                <StatusChip variant="deployment" status="QUEUED" />
               </div>
             ))
         },

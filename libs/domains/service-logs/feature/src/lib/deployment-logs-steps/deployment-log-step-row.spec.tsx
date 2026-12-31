@@ -66,7 +66,7 @@ describe('DeploymentLogStepRow', () => {
   it('keeps a dashed circle and the Not started tooltip for a pending step', async () => {
     jest.useFakeTimers()
     try {
-      const { userEvent } = renderWithProviders(<DeploymentLogStatusIcon status="PENDING" presentation="deployment" />)
+      const { userEvent } = renderWithProviders(<DeploymentLogStatusIcon status="PENDING" />)
       const icon = screen.getByRole('img', { name: 'Not started' })
       expect(icon.querySelector('i')).toHaveClass('fa-regular', 'fa-circle-dashed')
 

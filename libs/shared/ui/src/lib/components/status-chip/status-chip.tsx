@@ -28,8 +28,7 @@ export interface StatusChipProps {
   className?: string
   appendTooltipMessage?: string
   disabledTooltip?: boolean
-  variant?: 'default' | 'monochrome'
-  presentation?: 'deployment' | 'summary'
+  variant?: 'default' | 'deployment' | 'monochrome'
   isBuild?: boolean
 }
 
@@ -39,14 +38,13 @@ export function StatusChip({
   appendTooltipMessage = '',
   disabledTooltip = false,
   variant = 'default',
-  presentation,
   isBuild = false,
 }: StatusChipProps) {
   const iconClass = twMerge('h-full w-full', variant === 'monochrome' && 'text-neutral-subtle')
   const wrapperClassName = twMerge('h-[14px] w-[14px]', className)
 
   function renderIcon(name: keyof typeof statusIcons) {
-    if (!presentation || name === 'QueuedIcon' || (variant === 'monochrome' && name === 'DeployedIcon')) {
+    if (variant === 'default' || name === 'QueuedIcon' || (variant === 'monochrome' && name === 'DeployedIcon')) {
       const Icon = statusIcons[name]
       return <Icon className={iconClass} />
     }
@@ -55,7 +53,6 @@ export function StatusChip({
     return (
       <DeploymentStatusIcon
         name={buildingImage ? 'BuildingIcon' : name}
-        summary={presentation === 'summary'}
         className={twMerge(buildingImage && 'text-neutral', iconClass)}
       />
     )

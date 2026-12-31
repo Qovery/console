@@ -33,7 +33,7 @@ export function HeaderPreCheckLogs({ preCheckStage, children }: HeaderPreCheckLo
                 <circle cx="2.5" cy="2.955" r="2.5" fill="var(--neutral-6)"></circle>
               </svg>
               <span className="flex items-center gap-2">
-                <StatusChip presentation="deployment" status={preCheckStage?.status} />
+                <StatusChip variant="deployment" status={preCheckStage?.status} />
                 <span>{upperCaseFirstLetter(preCheckStage?.status).replace(/_/g, ' ')}</span>
               </span>
             </>

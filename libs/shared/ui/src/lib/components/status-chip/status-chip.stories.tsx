@@ -54,17 +54,15 @@ const deploymentStatuses = [
 
 export const Deployment = {
   render: () => (
-    <div className="grid grid-cols-[auto_repeat(3,auto)] items-center gap-3 text-sm text-neutral">
+    <div className="grid grid-cols-[repeat(3,auto)] items-center gap-3 text-sm text-neutral">
       <span>Status</span>
       <span>Operation</span>
       <span>Monochrome</span>
-      <span>Summary</span>
       {deploymentStatuses.map((status) => (
         <div className="contents" key={status}>
           <span>{status}</span>
-          <StatusChip presentation="deployment" status={status} />
-          <StatusChip presentation="deployment" variant="monochrome" status={status} />
-          <StatusChip presentation="summary" status={status} />
+          <StatusChip variant="deployment" status={status} />
+          <StatusChip variant="monochrome" status={status} />
         </div>
       ))}
     </div>

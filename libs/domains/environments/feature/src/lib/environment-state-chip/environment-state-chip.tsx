@@ -56,7 +56,7 @@ export function EnvironmentStateChip({ mode, ...props }: EnvironmentStateChipPro
   return mode === 'running' ? (
     <RunningStateChip {...props} />
   ) : (
-    <DeploymentStateChip presentation="deployment" mode={mode} {...props} />
+    <DeploymentStateChip variant="deployment" mode={mode} {...props} />
   )
 }
 

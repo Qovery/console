@@ -145,7 +145,7 @@ export function ListPreCheckLogs({ environment, environmentStatus, preCheckStage
                       </Tooltip>
                       <span className="flex items-center gap-2.5 text-xs text-neutral-subtle">
                         {dateYearMonthDayHourMinuteSecond(new Date(deployment.auditing_data.created_at))}
-                        <StatusChip presentation="deployment" status={deployment.status} />
+                        <StatusChip variant="deployment" status={deployment.status} />
                       </span>
                     </Link>
                   </DropdownMenu.Item>

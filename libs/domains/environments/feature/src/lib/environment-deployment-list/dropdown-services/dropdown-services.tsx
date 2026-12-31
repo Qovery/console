@@ -367,7 +367,7 @@ export function DropdownServices({ environment, deploymentHistory, stages, size 
                                   </span>
                                   {service.status_details && (
                                     <span className="ml-auto">
-                                      <StatusChip presentation="deployment" status={service.status_details.status} />
+                                      <StatusChip variant="deployment" status={service.status_details.status} />
                                     </span>
                                   )}
                                 </Link>

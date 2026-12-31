@@ -64,7 +64,7 @@ export function HeaderDeploymentLogs({ serviceStatus, deploymentDate, children }
           {isPartOfDeployment && (
             <div className="flex items-center gap-2">
               <DeploymentAction status={triggerAction} iconClassName="hidden" textClassName="text-base font-medium" />
-              <StatusChip status={actionStatus} presentation="deployment" className="h-4 w-4" />
+              <StatusChip status={actionStatus} variant="deployment" className="h-4 w-4" />
             </div>
           )}
         </div>
