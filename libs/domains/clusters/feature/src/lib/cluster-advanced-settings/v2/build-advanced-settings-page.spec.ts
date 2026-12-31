@@ -16,6 +16,7 @@ import {
 } from './build-advanced-settings-page'
 import { CPU_THRESHOLD, IMAGE_RETENTION, LOG_RETENTION } from './number-fixtures'
 import { CLUSTER_PROFILE, KAPSULE_ONLY_REASON, MIRRORING_MODE, ZONES_COUNT } from './setting-choices.fixtures'
+import { TERRAFORM_PROVIDER } from './setting-notes'
 import { MASKED_SECRET, NOT_SET } from './setting-value-text'
 
 const CATEGORIES: AdvancedSettingCategory[] = [
@@ -519,6 +520,29 @@ describe('buildAdvancedSettingsPage', () => {
       expect(row(page, 'nginx.default_backend.enabled')).toMatchObject({
         editable: false,
         lockedReason: 'Set at creation',
+      })
+    })
+
+    it('carries the unmet requirements, the last change and both sides of a conflict', () => {
+      const unmet = { key: 'karpenter.enabled', label: 'Karpenter', needed_value: true, scope: 'CLUSTER' }
+      const lastChange = { changed_at: '2026-01-01T00:00:00Z', origin: TERRAFORM_PROVIDER }
+      const page = build({
+        settings: [
+          definition('aws.vpc.enable_static_ip', { conflicts_with: ['aws.vpc.custom_vpc_subnets'] }),
+          definition('aws.vpc.custom_vpc_subnets', { position: 2 }),
+        ],
+        context: [{ key: 'aws.vpc.enable_static_ip', unmet_requirements: [unmet], last_change: lastChange }],
+      })
+
+      expect(row(page, 'aws.vpc.enable_static_ip')).toMatchObject({
+        unmetRequirements: [unmet],
+        lastChange,
+        conflictsWith: ['aws.vpc.custom_vpc_subnets'],
+      })
+      expect(row(page, 'aws.vpc.custom_vpc_subnets')).toMatchObject({
+        unmetRequirements: [],
+        lastChange: undefined,
+        conflictsWith: ['aws.vpc.enable_static_ip'],
       })
     })
 

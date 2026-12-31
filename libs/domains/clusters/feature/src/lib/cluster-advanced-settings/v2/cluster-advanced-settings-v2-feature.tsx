@@ -66,13 +66,15 @@ import {
   type Drafts,
   changedDraftCount,
   discardedDraftMessage,
+  hasChange,
   ownValue,
   pairErrors,
   pairRowsByKey,
   useAdvancedSettingsDrafts,
 } from './setting-drafts'
 import { settingFieldNotes } from './setting-field-notes'
-import { SettingRow } from './setting-row'
+import { type SettingNoteTarget, buildSettingNotes, effectiveValueOf } from './setting-notes'
+import { SettingRow, focusSettingControl } from './setting-row'
 import { opensDetails, searchView, settingRowId, topicTitleRanges } from './settings-search-view'
 import { type ClusterUpdate, useClusterUpdate } from './use-cluster-update'
 import { whenScrollLands } from './when-scroll-lands'
@@ -80,6 +82,7 @@ import { whenScrollLands } from './when-scroll-lands'
 const OTHER_CATEGORY_DESCRIPTION = 'No description yet. Each one is listed by its key.'
 const POPULAR_CATEGORY_TITLE = 'Popular'
 const POPULAR_CATEGORY_DESCRIPTION = 'What Qovery customers change most often.'
+export const HIGHLIGHT_DURATION_MS = 2000
 const ALL_TAB_LABEL = 'All'
 const POPULAR_SUGGESTION_COUNT = 5
 const SEARCH_DOCS_URL = 'https://www.qovery.com/docs/configuration/cluster-advanced-settings'
@@ -530,8 +533,14 @@ interface AdvancedSettingsCategoriesProps {
   popular: AdvancedSettingsPageRow[]
   rows: AdvancedSettingsPageRow[]
   drafts: Drafts
+  historyAvailable: boolean
   dispatch: (action: DraftAction) => void
   announce: (message: string) => void
+}
+
+interface PlacedPageRow {
+  row: AdvancedSettingsPageRow
+  categoryHash: string
 }
 
 function totalCount(categories: AdvancedSettingsPageCategory[]) {
@@ -559,7 +568,7 @@ interface DetailsChoices {
 
 interface PendingReveal {
   key: string
-  target: 'field' | 'label'
+  target: 'field' | 'label' | 'go-to'
 }
 
 function CustomizedButton({ on, count, onClick }: { on: boolean; count: number; onClick: () => void }) {
@@ -589,6 +598,7 @@ function AdvancedSettingsCategories({
   popular,
   rows,
   drafts,
+  historyAvailable,
   dispatch,
   announce,
 }: AdvancedSettingsCategoriesProps) {
@@ -922,6 +932,7 @@ function AdvancedSettingsCategories({
     if (reveal === undefined || narrowed) return
     revealAfterCommitRef.current = undefined
     if (reveal.target === 'field') focusSetting(catalogRef.current, reveal.key)
+    else if (reveal.target === 'go-to') goToSetting(reveal.key)
     else showPicked(reveal.key)
   })
 
@@ -965,6 +976,66 @@ function AdvancedSettingsCategories({
   const topicTitle = (topic: AdvancedSettingsPageCategory['topics'][number]): ReactNode => {
     const ranges = searchResult && topicTitleRanges(topic.title, topic.rows, searchResult.matches)
     return ranges && topic.title ? <HighlightText text={topic.title} ranges={ranges} /> : topic.title
+  }
+
+  const [highlightedKey, setHighlightedKey] = useState<string>()
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(highlightTimerRef.current), [])
+
+  const rowsByKey = useMemo(
+    () =>
+      new Map<string, PlacedPageRow>(
+        categories.flatMap(({ hash, topics }) =>
+          topics.flatMap(({ rows: topicRows }) =>
+            topicRows.map((row) => [row.key, { row, categoryHash: hash }] as const)
+          )
+        )
+      ),
+    [categories]
+  )
+
+  const lookup = (key: string): SettingNoteTarget | undefined => {
+    const placed = rowsByKey.get(key)
+    if (!placed) return undefined
+    const { row } = placed
+    const draft = ownValue(drafts, key)
+    return {
+      label: row.label,
+      definition: row.definition,
+      rendered: true,
+      effectiveValue: effectiveValueOf(row, draft),
+      hasDraft: hasChange(row, draft),
+      hidden: row.unsupported,
+    }
+  }
+
+  const notesOf = (row: AdvancedSettingsPageRow) => {
+    const draft = ownValue(drafts, row.key)
+    return buildSettingNotes({
+      row,
+      hasDraft: hasChange(row, draft),
+      effectiveValue: effectiveValueOf(row, draft),
+      historyAvailable,
+      lookup,
+    })
+  }
+
+  // "Go to setting" lands on the category's copy, the one with the row id.
+  function goToSetting(key: string) {
+    const placed = rowsByKey.get(key)
+    if (!placed) return
+    const rowElement = document.getElementById(settingRowId(key))
+    if (!rowElement) {
+      if (narrowed) revealHidden({ key, target: 'go-to' })
+      return
+    }
+    scrollToElement(rowElement, 'center')
+    setCurrentId(placed.categoryHash)
+    focusSettingControl(rowElement)
+    announce(`Moved to ${placed.row.label}`)
+    setHighlightedKey(key)
+    clearTimeout(highlightTimerRef.current)
+    highlightTimerRef.current = setTimeout(() => setHighlightedKey(undefined), HIGHLIGHT_DURATION_MS)
   }
 
   const visibleCategories =
@@ -1077,6 +1148,8 @@ function AdvancedSettingsCategories({
                     onConflictAnswered={onConflictAnswered}
                     onUseTheirs={showTheirs}
                     topicName={row.topicTitle}
+                    notes={notesOf(row)}
+                    onGoToSetting={goToSetting}
                     dispatch={dispatch}
                     announce={announce}
                   />
@@ -1106,6 +1179,9 @@ function AdvancedSettingsCategories({
                       onUseTheirs={showTheirs}
                       showKey={!category.isOther}
                       note={ownValue(notes, row.key)}
+                      notes={notesOf(row)}
+                      highlighted={highlightedKey === row.key}
+                      onGoToSetting={goToSetting}
                       dispatch={dispatchFromRow}
                       announce={announce}
                       highlight={searchResult?.matches.get(row.key)?.terms}
@@ -1235,6 +1311,7 @@ export function ClusterAdvancedSettingsV2Feature() {
         popular={popular}
         rows={rows ?? []}
         drafts={drafts}
+        historyAvailable={context?.history?.available !== false}
         dispatch={dispatch}
         announce={setAnnouncement}
       />

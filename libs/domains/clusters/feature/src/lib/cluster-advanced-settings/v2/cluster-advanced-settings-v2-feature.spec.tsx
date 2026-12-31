@@ -16,6 +16,7 @@ import { useDeployCluster } from '../../hooks/use-deploy-cluster/use-deploy-clus
 import { ClusterAdvancedSettingsV2Feature } from './cluster-advanced-settings-v2-feature'
 import { CPU_THRESHOLD, IMAGE_RETENTION, MAX_INSTANCES, MIN_INSTANCES } from './number-fixtures'
 import { KAPSULE_ONLY_REASON, MIRRORING_MODE, RETRY_ON, STATUS_CODES } from './setting-choices.fixtures'
+import { TERRAFORM_PROVIDER } from './setting-notes'
 import { REVEAL_DELAY_MS } from './setting-number-field'
 import { SCROLL_START_WAIT_MS } from './when-scroll-lands'
 
@@ -340,12 +341,15 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
     expect(screen.getByRole('button', { name: 'Copy traffic.timeout' })).toHaveTextContent('traffic.timeout')
   })
 
-  it('flags an unsupported setting with the API reason', () => {
+  it('flags an unsupported setting with the API reason, in a grey note', () => {
     renderPage()
 
     const row = rowOf('Label of security.mtls')
     expect(within(row).getByText('Not supported')).toBeInTheDocument()
-    expect(within(row).getByText('Needs a newer cluster version.')).toHaveClass('text-ssm', 'text-neutral-subtle')
+    expect(within(row).getByText('Needs a newer cluster version.').closest('[data-accent-color]')).toHaveAttribute(
+      'data-accent-color',
+      'neutral'
+    )
     expect(within(row).getByText('On')).toBeInTheDocument()
   })
 
@@ -4827,6 +4831,384 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
           expect(field).toHaveAttribute('aria-invalid', 'true')
           expect(field).toHaveAccessibleDescription('Must not be above the maximum (5). Changed to 4 by Terraform.')
         }
+      })
+    })
+  })
+
+  describe('notes', () => {
+    const STATIC_IP = 'aws.vpc.enable_static_ip'
+    const KARPENTER = 'karpenter.enabled'
+    const TIMEOUT = 'envoy.timeout'
+    const CUSTOM_VPC = 'aws.vpc.custom_vpc_subnets'
+    const LOCKED = 'aws.vpc.cidr'
+    const LOCKED_REASON = 'Set when the cluster was created.'
+    const TERRAFORM_NOTE =
+      'Last set with Terraform. Update your code too, or the next terraform apply reverts this change.'
+
+    const label = (key: string) => `Label of ${key}`
+    const needsText = (key: string) => `Needs ${label(key)} turned on. The save is refused until it is.`
+    const toggle = (key: string, overrides: Partial<ClusterAdvancedSettingDefinition> = {}) =>
+      definition(key, {
+        kind: 'TOGGLE',
+        stored_as: 'BOOLEAN',
+        boolean_texts: null,
+        can_be_unset: false,
+        default: false,
+        ...overrides,
+      })
+    const requires = (key: string) => [{ key, value: true, scope: 'CLUSTER' }]
+    const unmet = (key: string) => ({ key, label: label(key), needed_value: true, scope: 'CLUSTER' })
+
+    const STATIC_IP_DEFINITION = toggle(STATIC_IP, {
+      requires: requires(KARPENTER),
+      impact: [{ type: 'DOWNTIME', text: 'Nodes restart.' }],
+    })
+    const KARPENTER_DEFINITION = toggle(KARPENTER, { category: 'security_and_access', topic: 'network_isolation' })
+    const LOCKED_DEFINITION = toggle(LOCKED, {
+      category: 'security_and_access',
+      topic: 'network_isolation',
+      position: 2,
+    })
+    const timeout = (overrides: Partial<ClusterAdvancedSettingDefinition> = {}) =>
+      definition(TIMEOUT, {
+        position: 2,
+        kind: 'NUMBER',
+        stored_as: 'NUMBER',
+        default: 60,
+        can_be_unset: false,
+        ...overrides,
+      })
+    const customVpc = (overrides: Partial<ClusterAdvancedSettingDefinition> = {}) =>
+      definition(CUSTOM_VPC, {
+        position: 3,
+        kind: 'TEXT',
+        stored_as: 'TEXT',
+        default: '',
+        can_be_unset: false,
+        ...overrides,
+      })
+
+    function renderNotes({
+      settings,
+      context = [],
+      values = {},
+      history,
+    }: {
+      settings: ClusterAdvancedSettingDefinition[]
+      context?: AdvancedSettingsContextResponse['settings']
+      values?: Record<string, unknown>
+      history?: AdvancedSettingsContextResponse['history']
+    }) {
+      mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(
+        query({ data: { categories: DEFINITIONS.categories, settings } })
+      )
+      mockUseClusterAdvancedSettingsContext.mockReturnValue(query({ data: { history, settings: context } }))
+      mockUseClusterAdvancedSettings.mockReturnValue(query({ data: values }))
+      return renderPage()
+    }
+
+    const rowElement = (key: string) => document.getElementById(`setting-${key}`) as HTMLElement
+    const noteTexts = (key: string) =>
+      Array.from(rowElement(key).querySelectorAll('[data-accent-color] li > span')).map(
+        ({ textContent }) => textContent
+      )
+    const noteBox = (text: string) => screen.getByText(text).closest('[data-accent-color]')
+    const switchOf = (key: string) => screen.getByRole('switch', { name: label(key) })
+    const goToSetting = (key: string) => within(rowElement(key)).getByRole('button', { name: 'Go to setting' })
+
+    async function typeIn(key: string, text: string, userEvent: ReturnType<typeof renderPage>['userEvent']) {
+      const input = within(rowElement(key)).getByRole('textbox', { name: label(key) })
+      await userEvent.clear(input)
+      await userEvent.type(input, text)
+    }
+
+    afterEach(() => {
+      jest.useRealTimers()
+    })
+
+    it('shows no note at all on a cluster at its defaults, only the Locked line', () => {
+      renderNotes({
+        settings: [STATIC_IP_DEFINITION, KARPENTER_DEFINITION, LOCKED_DEFINITION, timeout(), customVpc()],
+        context: [
+          { key: LOCKED, editable: false, locked_reason: LOCKED_REASON },
+          { key: TIMEOUT, last_change: { changed_at: '2026-01-01T00:00:00Z', origin: TERRAFORM_PROVIDER } },
+          { key: STATIC_IP, unmet_requirements: [unmet(KARPENTER)] },
+        ],
+      })
+
+      expect(document.querySelectorAll('li div[data-accent-color]')).toHaveLength(0)
+      expect(within(rowElement(LOCKED)).getByText(LOCKED_REASON)).toHaveClass('text-ssm', 'text-neutral-subtle')
+    })
+
+    describe('Set with Terraform', () => {
+      const lastChange = (origin: string) => ({ changed_at: '2026-01-01T00:00:00Z', origin })
+
+      it('shows on a draft of a value last set with Terraform, and is gone on Undo', async () => {
+        const { userEvent } = renderNotes({
+          settings: [timeout()],
+          context: [{ key: TIMEOUT, last_change: lastChange(TERRAFORM_PROVIDER) }],
+        })
+        expect(noteTexts(TIMEOUT)).toEqual([])
+
+        await typeIn(TIMEOUT, '30', userEvent)
+
+        expect(noteTexts(TIMEOUT)).toEqual([TERRAFORM_NOTE])
+        expect(noteBox(TERRAFORM_NOTE)).toHaveAttribute('data-accent-color', 'yellow')
+
+        await userEvent.click(within(rowElement(TIMEOUT)).getByRole('button', { name: 'Undo' }))
+
+        expect(noteTexts(TIMEOUT)).toEqual([])
+      })
+
+      it.each([
+        ['an UNKNOWN origin', { last_change: { changed_at: null, origin: 'UNKNOWN' } }, undefined],
+        ['no last change', { last_change: null }, undefined],
+        ['a later change from the console', { last_change: lastChange('CONSOLE') }, undefined],
+        [
+          'history that could not be read',
+          { last_change: lastChange(TERRAFORM_PROVIDER) },
+          { available: false, window_days: null },
+        ],
+      ])('says nothing with %s', async (_, entry, history) => {
+        const { userEvent } = renderNotes({ settings: [timeout()], context: [{ key: TIMEOUT, ...entry }], history })
+
+        await typeIn(TIMEOUT, '30', userEvent)
+
+        expect(noteTexts(TIMEOUT)).toEqual([])
+      })
+    })
+
+    it('shows the impacts only with a draft: Pending in yellow, Redeploy and an unknown type in grey', async () => {
+      const { userEvent } = renderNotes({
+        settings: [
+          timeout({
+            impact: [
+              { type: 'SERVICES_REDEPLOY', text: 'From the API.' },
+              { type: 'FUTURE_IMPACT', text: 'Something new happens.' },
+              { type: 'PENDING_INSTANCES', text: 'From the API.' },
+            ],
+          }),
+        ],
+      })
+      expect(noteTexts(TIMEOUT)).toEqual([])
+
+      await typeIn(TIMEOUT, '30', userEvent)
+
+      expect(noteTexts(TIMEOUT)).toEqual([
+        'Instances that cannot be placed stay pending.',
+        'Services use this value after their next deployment.',
+        'Something new happens.',
+      ])
+      expect(noteBox('Instances that cannot be placed stay pending.')).toHaveAttribute('data-accent-color', 'yellow')
+      expect(noteBox('Services use this value after their next deployment.')).toHaveAttribute(
+        'data-accent-color',
+        'neutral'
+      )
+      expect(noteBox('Something new happens.')).toHaveAttribute('data-accent-color', 'neutral')
+    })
+
+    describe('Needs', () => {
+      it('follows the context, then the target draft, then the Undo of that draft', async () => {
+        const { userEvent } = renderNotes({
+          settings: [STATIC_IP_DEFINITION, KARPENTER_DEFINITION],
+          context: [{ key: STATIC_IP, unmet_requirements: [unmet(KARPENTER)] }],
+          values: { [STATIC_IP]: true },
+        })
+        expect(noteTexts(STATIC_IP)).toEqual([needsText(KARPENTER)])
+        expect(switchOf(STATIC_IP)).toHaveAccessibleDescription(`${needsText(KARPENTER)}`)
+
+        await userEvent.click(switchOf(KARPENTER))
+        expect(noteTexts(STATIC_IP)).toEqual([])
+
+        await userEvent.click(within(rowElement(KARPENTER)).getByRole('button', { name: 'Undo' }))
+        expect(noteTexts(STATIC_IP)).toEqual([needsText(KARPENTER)])
+      })
+
+      it('appears when the target is drafted off while the row holds a value', async () => {
+        const { userEvent } = renderNotes({
+          settings: [STATIC_IP_DEFINITION, KARPENTER_DEFINITION],
+          values: { [STATIC_IP]: true, [KARPENTER]: true },
+        })
+        expect(noteTexts(STATIC_IP)).toEqual([])
+
+        await userEvent.click(switchOf(KARPENTER))
+
+        expect(noteTexts(STATIC_IP)).toEqual([needsText(KARPENTER)])
+      })
+
+      it('says nothing while the row holds no value', async () => {
+        const { userEvent } = renderNotes({
+          settings: [STATIC_IP_DEFINITION, KARPENTER_DEFINITION],
+          context: [{ key: STATIC_IP, unmet_requirements: [unmet(KARPENTER)] }],
+          values: { [KARPENTER]: true },
+        })
+
+        await userEvent.click(switchOf(KARPENTER))
+
+        expect(noteTexts(STATIC_IP)).toEqual([])
+      })
+
+      it('offers no "Go to setting" for a requirement that is not on the page', () => {
+        renderNotes({
+          settings: [toggle(STATIC_IP, { requires: requires('registry.mirror') })],
+          context: [
+            {
+              key: STATIC_IP,
+              unmet_requirements: [
+                { key: 'registry.mirror', label: 'Registry mirror', needed_value: true, scope: 'CLUSTER' },
+                { key: null, label: 'a Docker Hub registry', needed_value: true, scope: 'ORGANIZATION' },
+              ],
+            },
+          ],
+          values: { [STATIC_IP]: true },
+        })
+
+        expect(noteTexts(STATIC_IP)).toEqual([
+          'Needs Registry mirror turned on. The save is refused until it is.',
+          'Needs a Docker Hub registry.',
+        ])
+        expect(within(rowElement(STATIC_IP)).queryByRole('button', { name: 'Go to setting' })).not.toBeInTheDocument()
+      })
+    })
+
+    it('shows the conflict on both rows while both hold a value', () => {
+      renderNotes({
+        settings: [toggle(STATIC_IP), customVpc({ conflicts_with: [STATIC_IP] })],
+        values: { [STATIC_IP]: true, [CUSTOM_VPC]: 'subnet-1' },
+      })
+
+      expect(noteTexts(STATIC_IP)).toEqual([`Use one of the two: remove ${label(CUSTOM_VPC)} first.`])
+      expect(noteTexts(CUSTOM_VPC)).toEqual([`Use one of the two: remove ${label(STATIC_IP)} first.`])
+      expect(goToSetting(STATIC_IP)).toBeInTheDocument()
+      expect(goToSetting(CUSTOM_VPC)).toBeInTheDocument()
+    })
+
+    it('shows 3 notes and the rest behind "Show more", never in red', async () => {
+      const { userEvent } = renderNotes({
+        settings: [
+          KARPENTER_DEFINITION,
+          timeout({
+            requires: requires(KARPENTER),
+            impact: [
+              { type: 'DOWNTIME', text: 'Nodes restart.' },
+              { type: 'CLOUD_COST', text: 'Costs more.' },
+              { type: 'PENDING_INSTANCES', text: '' },
+            ],
+          }),
+          customVpc({ conflicts_with: [TIMEOUT] }),
+        ],
+        context: [
+          {
+            key: TIMEOUT,
+            unmet_requirements: [unmet(KARPENTER)],
+            last_change: { changed_at: '2026-01-01T00:00:00Z', origin: TERRAFORM_PROVIDER },
+          },
+        ],
+        values: { [CUSTOM_VPC]: 'subnet-1' },
+      })
+
+      await typeIn(TIMEOUT, '30', userEvent)
+
+      const row = rowElement(TIMEOUT)
+      const more = within(row).getByRole('button', { name: 'Show 3 more notes' })
+      expect(more).toHaveAttribute('aria-expanded', 'false')
+      expect(row.querySelector('[data-accent-color="red"]')).toBeNull()
+      expect(row.querySelector('[data-accent-color] .text-negative')).toBeNull()
+
+      await userEvent.click(more)
+
+      expect(within(row).getByRole('button', { name: 'Show fewer notes' })).toHaveAttribute('aria-expanded', 'true')
+      expect(noteTexts(TIMEOUT)).toEqual([
+        needsText(KARPENTER),
+        `Use one of the two: remove ${label(CUSTOM_VPC)} first.`,
+        TERRAFORM_NOTE,
+        'Nodes restart.',
+        'Costs more.',
+        'Instances that cannot be placed stay pending.',
+      ])
+    })
+
+    it('keeps a locked line, without Reset, on a setting that can be replaced but not emptied', () => {
+      renderNotes({
+        settings: [customVpc()],
+        context: [{ key: CUSTOM_VPC, editable: true, locked_reason: 'It can be replaced, not emptied.' }],
+        values: { [CUSTOM_VPC]: 'subnet-1' },
+      })
+
+      const row = rowElement(CUSTOM_VPC)
+      expect(within(row).getByRole('textbox', { name: label(CUSTOM_VPC) })).toHaveValue('subnet-1')
+      expect(within(row).getByText('It can be replaced, not emptied.')).toBeInTheDocument()
+      expect(within(row).queryByRole('button', { name: 'Reset' })).not.toBeInTheDocument()
+      expect(row.querySelectorAll('div[data-accent-color]')).toHaveLength(0)
+    })
+
+    describe('Go to setting', () => {
+      const renderNeedsKarpenter = () =>
+        renderNotes({
+          settings: [STATIC_IP_DEFINITION, KARPENTER_DEFINITION],
+          context: [{ key: STATIC_IP, unmet_requirements: [unmet(KARPENTER)] }],
+          values: { [STATIC_IP]: true },
+        })
+
+      it('scrolls to the setting, selects its tab, focuses it, announces it and highlights it for 2 s', async () => {
+        jest.useFakeTimers()
+        const { userEvent } = renderNeedsKarpenter()
+
+        await userEvent.click(goToSetting(STATIC_IP))
+
+        expect(scrolls).toEqual([{ id: `setting-${KARPENTER}`, options: { behavior: 'smooth', block: 'center' } }])
+        expect(screen.getByRole('link', { name: /^Security and access/ })).toHaveAttribute('aria-current', 'location')
+        expect(switchOf(KARPENTER)).toHaveFocus()
+        expect(pageStatus()).toHaveTextContent(`Moved to ${label(KARPENTER)}`)
+        expect(rowElement(KARPENTER)).toHaveClass('bg-surface-neutral-subtle')
+        expect(mockNavigate).not.toHaveBeenCalled()
+        expect(window.location.hash).toBe('')
+
+        act(() => jest.advanceTimersByTime(1999))
+        expect(rowElement(KARPENTER)).toHaveClass('bg-surface-neutral-subtle')
+        act(() => jest.advanceTimersByTime(1))
+        expect(rowElement(KARPENTER)).not.toHaveClass('bg-surface-neutral-subtle')
+      })
+
+      it('restarts the highlight on a second click', async () => {
+        jest.useFakeTimers()
+        const { userEvent } = renderNeedsKarpenter()
+
+        await userEvent.click(goToSetting(STATIC_IP))
+        act(() => jest.advanceTimersByTime(1500))
+        await userEvent.click(goToSetting(STATIC_IP))
+        act(() => jest.advanceTimersByTime(1500))
+
+        expect(rowElement(KARPENTER)).toHaveClass('bg-surface-neutral-subtle')
+        act(() => jest.advanceTimersByTime(500))
+        expect(rowElement(KARPENTER)).not.toHaveClass('bg-surface-neutral-subtle')
+      })
+
+      it('clears the highlight timer on unmount', async () => {
+        jest.useFakeTimers()
+        const { userEvent, unmount } = renderNeedsKarpenter()
+        await userEvent.click(goToSetting(STATIC_IP))
+        const timersWhileHighlighted = jest.getTimerCount()
+
+        unmount()
+
+        expect(jest.getTimerCount()).toBeLessThan(timersWhileHighlighted)
+      })
+
+      it('focuses a locked setting row itself', async () => {
+        const { userEvent } = renderNotes({
+          settings: [toggle(STATIC_IP, { requires: requires(LOCKED) }), LOCKED_DEFINITION],
+          context: [
+            { key: STATIC_IP, unmet_requirements: [unmet(LOCKED)] },
+            { key: LOCKED, editable: false, locked_reason: LOCKED_REASON },
+          ],
+          values: { [STATIC_IP]: true },
+        })
+
+        await userEvent.click(goToSetting(STATIC_IP))
+
+        expect(rowElement(LOCKED)).toHaveFocus()
+        expect(rowElement(LOCKED)).toHaveAttribute('tabindex', '-1')
       })
     })
   })
