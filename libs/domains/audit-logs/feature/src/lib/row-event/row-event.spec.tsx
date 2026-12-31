@@ -1,5 +1,7 @@
 import {
+  OrganizationEventOrigin,
   type OrganizationEventResponse,
+  OrganizationEventSubTargetType,
   OrganizationEventTargetType,
   OrganizationEventType,
 } from 'qovery-typescript-axios'
@@ -262,6 +264,37 @@ describe('RowEvent', () => {
     renderWithProviders(<RowEvent {...props} event={viewed} />)
 
     expect(screen.getByText('Viewed in the Console')).toBeInTheDocument()
+  })
+
+  describe('IP allowlist events', () => {
+    const ipAllowlistEvent = (eventType: OrganizationEventType): OrganizationEventResponse => ({
+      id: 'event-ip-1',
+      timestamp: '2026-12-28T13:54:00Z',
+      event_type: eventType,
+      target_type: OrganizationEventTargetType.ORGANIZATION,
+      sub_target_type: OrganizationEventSubTargetType.API_TOKEN,
+      target_name: 'ci-token',
+      origin: OrganizationEventOrigin.API,
+      triggered_by: 'ci-token',
+      change: JSON.stringify({ client_ip: '203.0.113.7', requests: 12 }),
+    })
+
+    it('should render a refused event in red with the exclamation icon', () => {
+      renderWithProviders(<RowEvent {...props} event={ipAllowlistEvent(OrganizationEventType.IP_ALLOWLIST_REFUSED)} />)
+
+      expect(screen.getByText('Ip Allowlist Refused')).toHaveClass('text-negative')
+      expect(screen.getByTestId('row-event').querySelector('.fa-circle-exclamation.text-negative')).toBeInTheDocument()
+    })
+
+    it('should render a report-only event without the failed colour or icon', () => {
+      renderWithProviders(
+        <RowEvent {...props} event={ipAllowlistEvent(OrganizationEventType.IP_ALLOWLIST_WOULD_REFUSE)} />
+      )
+
+      expect(screen.getByText('Ip Allowlist Would Refuse')).toHaveClass('text-brand')
+      expect(screen.getByTestId('row-event').querySelector('.text-negative')).not.toBeInTheDocument()
+      expect(screen.getByTestId('row-event').querySelector('.fa-circle-exclamation')).not.toBeInTheDocument()
+    })
   })
 })
 

@@ -1,5 +1,4 @@
 import { Link, useParams } from '@tanstack/react-router'
-import clsx from 'clsx'
 import {
   type OrganizationEventResponse,
   OrganizationEventSubTargetType,
@@ -7,7 +6,6 @@ import {
   OrganizationEventType,
 } from 'qovery-typescript-axios'
 import { type MouseEvent, useState } from 'react'
-import { match } from 'ts-pattern'
 import { type ValidTargetIds } from '@qovery/domains/audit-logs/data-access'
 import {
   CodeDiffEditor,
@@ -22,6 +20,7 @@ import {
 import { dateFullFormat, dateUTCString } from '@qovery/shared/util-dates'
 import { EventOriginIcon } from '@qovery/shared/util-icons'
 import { twMerge, upperCaseFirstLetter } from '@qovery/shared/util-js'
+import { EventIcon, formatEventName, formatSubTargetType, isEventResultNegative } from '../utils/event-display'
 import { SERVICE_TARGET_TYPES, getTargetTypeLabel } from '../utils/target-type-selection-utils'
 
 export interface RowEventProps {
@@ -32,23 +31,8 @@ export interface RowEventProps {
   isPlaceholder?: boolean
   validTargetIds?: ValidTargetIds
   hideTargetColumns?: boolean
+  className?: string
 }
-
-export const formatEventName = (eventType?: OrganizationEventType) =>
-  eventType === OrganizationEventType.SKILL_VIEW
-    ? 'Viewed in the Console'
-    : match(eventType)
-        .with(OrganizationEventType.MAINTENANCE_OPERATOR, () => 'Maintenance · Operator Update')
-        .otherwise((type) => (type ?? '').split('_').map(upperCaseFirstLetter).join(' '))
-
-export const formatSubTargetType = (subTargetType: OrganizationEventSubTargetType) =>
-  upperCaseFirstLetter(subTargetType)?.replace(/_/g, ' ')
-
-export const isFailedEventType = (eventType?: OrganizationEventType) =>
-  eventType === OrganizationEventType.ACCESS_DENIED ||
-  // A preset save the security review refused: nothing was saved.
-  eventType === OrganizationEventType.SKILL_PRESET_REJECTED ||
-  Boolean(eventType?.toLowerCase().includes('fail'))
 
 const serviceOverviewUrl = (organizationId: string, projectId: string, environmentId: string, serviceId: string) =>
   `/organization/${organizationId}/project/${projectId}/environment/${environmentId}/service/${serviceId}/overview`
@@ -109,79 +93,17 @@ const getExecutionId = (change?: string): string | undefined => {
   }
 }
 
-export const getEventIcon = (eventType?: OrganizationEventType) =>
-  match(eventType)
-    .with(
-      OrganizationEventType.CREATE,
-      OrganizationEventType.ACCEPT,
-      OrganizationEventType.DEPLOYED,
-      OrganizationEventType.STOPPED,
-      OrganizationEventType.RESTARTED,
-      OrganizationEventType.UPDATE,
-      OrganizationEventType.DEPLOYED,
-      OrganizationEventType.STOPPED,
-      OrganizationEventType.DEPLOYED_DRY_RUN,
-      OrganizationEventType.TERRAFORM_FORCE_UNLOCK_SUCCEEDED,
-      OrganizationEventType.TERRAFORM_MIGRATE_STATE_SUCCEEDED,
-      () => <Icon iconName="circle-check" className="text-positive" />
-    )
-    .with(
-      OrganizationEventType.DELETE_QUEUED,
-      OrganizationEventType.STOP_QUEUED,
-      OrganizationEventType.RESTART_QUEUED,
-      OrganizationEventType.DEPLOY_QUEUED,
-      OrganizationEventType.UNINSTALL_QUEUED,
-      OrganizationEventType.FORCE_RUN_QUEUED,
-      OrganizationEventType.FORCE_RUN_QUEUED_DELETE,
-      OrganizationEventType.FORCE_RUN_QUEUED_DEPLOY,
-      OrganizationEventType.FORCE_RUN_QUEUED_STOP,
-      () => <Icon iconName="hourglass-start" className="text-neutral-subtle" />
-    )
-    .with(
-      OrganizationEventType.TRIGGER_CANCEL,
-      OrganizationEventType.TRIGGER_DELETE,
-      OrganizationEventType.TRIGGER_CANCEL,
-      OrganizationEventType.TRIGGER_DEPLOY,
-      OrganizationEventType.TRIGGER_UNINSTALL,
-      OrganizationEventType.TRIGGER_DEPLOY_DRY_RUN,
-      OrganizationEventType.TRIGGER_FORCE_RUN,
-      OrganizationEventType.TRIGGER_FORCE_RUN_DELETE,
-      OrganizationEventType.TRIGGER_FORCE_RUN_DEPLOY,
-      OrganizationEventType.TRIGGER_FORCE_RUN_STOP,
-      OrganizationEventType.TRIGGER_REDEPLOY,
-      OrganizationEventType.TRIGGER_RESTART,
-      OrganizationEventType.TRIGGER_STOP,
-      OrganizationEventType.TRIGGER_TERRAFORM_FORCE_UNLOCK,
-      OrganizationEventType.TRIGGER_TERRAFORM_MIGRATE_STATE,
-      OrganizationEventType.OPERATOR_UPDATE,
-      () => <Icon iconName="rocket-launch" className="text-neutral-subtle" />
-    )
-    .with(OrganizationEventType.DELETE, OrganizationEventType.DELETED, () => (
-      <Icon iconName="trash-can" className="text-neutral-subtle" />
-    ))
-    .with(OrganizationEventType.CLONE, () => <Icon iconName="copy" className="text-neutral-subtle" />)
-    .with(OrganizationEventType.DRY_RUN, () => <Icon iconName="rotate-right" className="text-neutral-subtle" />)
-    .with(OrganizationEventType.MAINTENANCE, OrganizationEventType.MAINTENANCE_OPERATOR, () => (
-      <Icon iconName="wrench" className="text-neutral-subtle" />
-    ))
-    .with(OrganizationEventType.FORCE_RUN_SUCCEEDED, () => (
-      <Icon iconName="circle-check" className="text-neutral-subtle" />
-    ))
-    .with(OrganizationEventType.REMOTE_DEBUG, () => <Icon iconName="cloud-arrow-up" className="text-neutral-subtle" />)
-    .with(OrganizationEventType.SHELL, () => <Icon iconName="terminal" className="text-neutral-subtle" />)
-    .with(OrganizationEventType.SKILL_LOAD, () => <Icon iconName="file-import" className="text-neutral-subtle" />)
-    // Someone read a resolved skill in the Console. Audited, not an agent load.
-    .with(OrganizationEventType.SKILL_VIEW, () => <Icon iconName="eye" className="text-neutral-subtle" />)
-    // A skill preset save the security review refused: nothing was saved.
-    .with(OrganizationEventType.SKILL_PRESET_REJECTED, () => (
-      <Icon iconName="shield-exclamation" className="text-neutral-subtle" />
-    ))
-    .otherwise(() =>
-      isFailedEventType(eventType) ? <Icon iconName="circle-exclamation" className="text-negative" /> : null
-    )
-
 export function RowEvent(props: RowEventProps) {
-  const { event, expanded, setExpanded, isPlaceholder, columnsWidth, validTargetIds, hideTargetColumns = false } = props
+  const {
+    event,
+    expanded,
+    setExpanded,
+    isPlaceholder,
+    columnsWidth,
+    validTargetIds,
+    hideTargetColumns = false,
+    className,
+  } = props
   const { organizationId = '' } = useParams({ strict: false })
   const [diffStats, setDiffStats] = useState<DiffStats>({ additions: 0, deletions: 0 })
 
@@ -314,29 +236,15 @@ export function RowEvent(props: RowEventProps) {
     return null
   }
 
-  const isEventTypeFailed = isFailedEventType(event.event_type)
-  const eventIcon = getEventIcon(event.event_type)
-
-  const isSuccess = match(event.event_type)
-    .with(
-      OrganizationEventType.CREATE,
-      OrganizationEventType.ACCEPT,
-      OrganizationEventType.DEPLOYED,
-      OrganizationEventType.STOPPED,
-      OrganizationEventType.RESTARTED,
-      OrganizationEventType.UPDATE,
-      () => true
-    )
-    .otherwise(() => false)
+  const isNegative = isEventResultNegative(event.event_type)
 
   return (
     <>
       <div
         data-testid="row-event"
         className={twMerge(
-          clsx(
-            'group grid h-12 cursor-pointer items-center border-b border-neutral py-2.5 text-sm font-normal text-neutral last:border-b-0 hover:bg-surface-neutral-subtle'
-          )
+          'group grid h-12 cursor-pointer items-center border-b border-neutral py-2.5 text-sm font-normal text-neutral last:border-b-0 hover:bg-surface-neutral-subtle',
+          className
         )}
         style={{ gridTemplateColumns: columnsWidth }}
         onClick={() => setExpanded(!expanded)}
@@ -356,16 +264,14 @@ export function RowEvent(props: RowEventProps) {
             </div>
           </Skeleton>
           <Skeleton height={10} width={16} show={isPlaceholder}>
-            {eventIcon}
+            <EventIcon eventType={event.event_type} />
           </Skeleton>
         </div>
         <div className="min-w-0 px-5" data-testid="tag">
           <Skeleton height={10} width={80} show={isPlaceholder}>
             <div className="flex min-w-0 items-center gap-2">
               <span className="block truncate whitespace-nowrap">
-                <span className={isEventTypeFailed ? 'text-negative' : 'text-brand'}>
-                  {formatEventName(event.event_type)}
-                </span>
+                <span className={isNegative ? 'text-negative' : 'text-brand'}>{formatEventName(event.event_type)}</span>
                 {event.sub_target_type && (
                   <span className="text-neutral"> : {formatSubTargetType(event.sub_target_type)}</span>
                 )}
@@ -496,7 +402,7 @@ export function RowEvent(props: RowEventProps) {
                   indentation: false,
                 },
               }}
-              className={isEventTypeFailed ? 'audit-logs-failed-code-editor' : 'audit-logs-simple-code-editor'}
+              className={isNegative ? 'audit-logs-failed-code-editor' : 'audit-logs-simple-code-editor'}
             />
           </div>
         )

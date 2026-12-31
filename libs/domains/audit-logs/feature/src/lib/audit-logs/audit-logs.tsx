@@ -25,6 +25,7 @@ import { queries } from '@qovery/state/util-queries'
 import { EnvironmentWideActionsNote } from '../environment-wide-actions-note/environment-wide-actions-note'
 import FilterSection from '../filter-section/filter-section'
 import RowEventFeature from '../row-event-feature/row-event-feature'
+import { getEventRowId } from '../utils/event-display'
 import {
   computeDisplayByLabel,
   computeMenusToDisplay,
@@ -307,7 +308,7 @@ export function AuditLogs({
   const retentionDays = organization?.organization_plan?.audit_logs_retention_in_days
   const hideTargetColumns = scope.type === 'service'
   const columnsWidth = hideTargetColumns ? SERVICE_SCOPE_COLUMNS_WIDTH : COLUMNS_WIDTH
-  const [expandedEventTimestamp, setExpandedEventTimestamp] = useState<string | null>(null)
+  const [expandedEventId, setExpandedEventId] = useState<string | null>(null)
   const queryClient = useQueryClient()
 
   const isRetentionPaywallEnabled = useFeatureFlagEnabled(AUDIT_RETENTION_PAYWALL_FEATURE_FLAG) === true
@@ -376,6 +377,23 @@ export function AuditLogs({
     ]
   )
 
+  const renderEventRow = (event: OrganizationEventResponse, index: number, isPlaceholder = false) => {
+    const rowId = getEventRowId(event, index)
+    return (
+      <RowEventFeature
+        key={rowId}
+        rowId={rowId}
+        event={event}
+        columnsWidth={columnsWidth}
+        isPlaceholder={isPlaceholder}
+        expandedEventId={expandedEventId}
+        setExpandedEventId={setExpandedEventId}
+        validTargetIds={validTargetIds}
+        hideTargetColumns={hideTargetColumns}
+      />
+    )
+  }
+
   return (
     <Section className="mt-6 grow px-4 max-md:min-w-0 md:px-8">
       <AuditLogsHead
@@ -417,18 +435,7 @@ export function AuditLogs({
               </div>
             )}
             {isLoading ? (
-              placeholderEvents?.map((event) => (
-                <RowEventFeature
-                  key={event.timestamp}
-                  event={event}
-                  columnsWidth={columnsWidth}
-                  isPlaceholder
-                  expandedEventTimestamp={expandedEventTimestamp}
-                  setExpandedEventTimestamp={setExpandedEventTimestamp}
-                  validTargetIds={validTargetIds}
-                  hideTargetColumns={hideTargetColumns}
-                />
-              ))
+              placeholderEvents?.map((event, index) => renderEventRow(event, index, true))
             ) : isError && !events?.length ? (
               <div className="flex h-[30vh] items-center justify-center px-5 py-4 text-center">
                 <div className="flex flex-col items-center">
@@ -463,17 +470,7 @@ export function AuditLogs({
               </div>
             ) : organizationMaxLimitReached ? (
               <div>
-                {events?.map((event) => (
-                  <RowEventFeature
-                    key={event.timestamp}
-                    event={event}
-                    columnsWidth={columnsWidth}
-                    expandedEventTimestamp={expandedEventTimestamp}
-                    setExpandedEventTimestamp={setExpandedEventTimestamp}
-                    validTargetIds={validTargetIds}
-                    hideTargetColumns={hideTargetColumns}
-                  />
-                ))}
+                {events?.map((event, index) => renderEventRow(event, index))}
                 <div className="flex h-14 items-center justify-center border-b border-neutral">
                   <p className="flex items-center gap-3 text-sm text-neutral">
                     {retentionDays === undefined ? 'Retention limit reached.' : `${retentionDays} days limit reached.`}
@@ -503,17 +500,7 @@ export function AuditLogs({
                 ))}
               </div>
             ) : (
-              events?.map((event) => (
-                <RowEventFeature
-                  key={event.timestamp}
-                  event={event}
-                  columnsWidth={columnsWidth}
-                  expandedEventTimestamp={expandedEventTimestamp}
-                  setExpandedEventTimestamp={setExpandedEventTimestamp}
-                  validTargetIds={validTargetIds}
-                  hideTargetColumns={hideTargetColumns}
-                />
-              ))
+              events?.map((event, index) => renderEventRow(event, index))
             )}
           </div>
         </Table>

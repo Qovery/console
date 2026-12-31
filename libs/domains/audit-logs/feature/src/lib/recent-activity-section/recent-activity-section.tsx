@@ -11,7 +11,13 @@ import {
 import { Button, EmptyState, Heading, Icon, Link, Section, Skeleton, Tooltip } from '@qovery/shared/ui'
 import { dateUTCString, timeAgo } from '@qovery/shared/util-dates'
 import { EnvironmentWideActionsNote } from '../environment-wide-actions-note/environment-wide-actions-note'
-import { formatEventName, formatSubTargetType, getEventIcon, isFailedEventType } from '../row-event/row-event'
+import {
+  EventIcon,
+  formatEventName,
+  formatSubTargetType,
+  getEventRowId,
+  isEventResultNegative,
+} from '../utils/event-display'
 
 const RECENT_ACTIVITY_PAGE_SIZE = 5
 
@@ -82,7 +88,9 @@ function RecentActivityRow({ event, organizationId, scope }: RecentActivityRowPr
         size="sm"
         className="flex w-full items-center gap-3 px-4 py-3 font-normal transition-colors hover:bg-surface-neutral-subtle hover:text-neutral"
       >
-        <span className="flex w-4 shrink-0 justify-center">{getEventIcon(event.event_type)}</span>
+        <span className="flex w-4 shrink-0 justify-center">
+          <EventIcon eventType={event.event_type} />
+        </span>
         <span className="min-w-0 flex-1 truncate" data-testid="recent-activity-label">
           {event.triggered_by && (
             <>
@@ -90,7 +98,7 @@ function RecentActivityRow({ event, organizationId, scope }: RecentActivityRowPr
               <span className="text-neutral-subtle"> · </span>
             </>
           )}
-          <span className={isFailedEventType(event.event_type) ? 'text-negative' : undefined}>{eventName}</span>
+          <span className={isEventResultNegative(event.event_type) ? 'text-negative' : undefined}>{eventName}</span>
           {target && (
             <>
               <span className="text-neutral-subtle"> · </span>
@@ -172,7 +180,12 @@ function RecentActivity({ scope }: RecentActivitySectionProps) {
     .otherwise(() => (
       <ul className="flex flex-col overflow-hidden rounded-lg border border-neutral bg-surface-neutral text-neutral">
         {events.map((event, index) => (
-          <RecentActivityRow key={event.id ?? index} event={event} organizationId={organizationId} scope={scope} />
+          <RecentActivityRow
+            key={getEventRowId(event, index)}
+            event={event}
+            organizationId={organizationId}
+            scope={scope}
+          />
         ))}
       </ul>
     ))
