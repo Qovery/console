@@ -279,7 +279,7 @@ describe('SettingsCatalog.Row', () => {
     expect(order).toEqual([`Copy ${KEY}`, 'Hide details', 'Open the documentation', 'Field', 'Undo'])
   })
 
-  it('keeps every focusable control of the row clear of the sticky header', async () => {
+  it('keeps the key, Details and docs link controls it renders clear of the sticky header', async () => {
     const { userEvent } = renderRow({ details: 'Some details.', docsUrl: DOCS_URL })
     await userEvent.click(screen.getByRole('button', { name: 'Details' }))
 

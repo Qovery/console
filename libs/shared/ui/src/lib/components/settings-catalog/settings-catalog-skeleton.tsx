@@ -12,6 +12,7 @@ function SkeletonRow() {
         <SkeletonBlock width={192} height={20} />
         <SkeletonBlock className="max-w-full" width={224} height={24} />
         <SkeletonBlock className="max-w-full" width={360} height={20} />
+        <SkeletonBlock width={64} height={24} />
       </div>
       <div className="w-full shrink-0 lg:w-72">
         <SkeletonBlock className="w-full" height={24} />

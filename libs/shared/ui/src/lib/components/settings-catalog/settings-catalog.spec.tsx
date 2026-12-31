@@ -159,6 +159,14 @@ describe('SettingsCatalog', () => {
       expect(skeleton.querySelector('.h-11')?.children).toHaveLength(5)
     })
 
+    it('reserves the label, key, description and Details lines of each row', () => {
+      renderWithProviders(<SettingsCatalog.Skeleton />)
+
+      for (const row of within(screen.getByTestId('settings-catalog-skeleton')).getAllByRole('listitem')) {
+        expect(row.firstElementChild?.children).toHaveLength(4)
+      }
+    })
+
     it('tells screen readers the settings are loading', () => {
       renderWithProviders(<SettingsCatalog.Skeleton />)
 
