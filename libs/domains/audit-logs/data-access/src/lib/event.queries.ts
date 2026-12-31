@@ -12,6 +12,7 @@ import {
   type OrganizationEventTargetType,
   type OrganizationEventType,
 } from 'qovery-typescript-axios/api'
+import { match } from 'ts-pattern'
 import { toastError } from '@qovery/shared/ui'
 
 const eventsApi = new OrganizationEventApi()
@@ -32,6 +33,35 @@ export interface EventQueryParams {
   stepBackToken?: string | null
   projectId?: string | null
   environmentId?: string | null
+}
+
+export type AuditLogsScope =
+  | { type: 'organization' }
+  | { type: 'project'; projectId: string }
+  | { type: 'environment'; projectId: string; environmentId: string }
+  | { type: 'service'; projectId: string; environmentId: string; serviceId: string }
+
+export type AuditLogsScopeQueryParams = Pick<
+  EventQueryParams,
+  'projectId' | 'environmentId' | 'targetId' | 'targetType'
+>
+
+/**
+ * The query params that pin the events to the scope. Spread them last: they override any search param.
+ * The service scope pins its target by id alone and clears any `targetType`.
+ */
+export function getAuditLogsScopeQueryParams(scope: AuditLogsScope): AuditLogsScopeQueryParams {
+  return match(scope)
+    .with({ type: 'organization' }, () => ({}))
+    .with({ type: 'project' }, ({ projectId }) => ({ projectId }))
+    .with({ type: 'environment' }, ({ projectId, environmentId }) => ({ projectId, environmentId }))
+    .with({ type: 'service' }, ({ projectId, environmentId, serviceId }) => ({
+      projectId,
+      environmentId,
+      targetId: serviceId,
+      targetType: undefined,
+    }))
+    .exhaustive()
 }
 
 export const useFetchEvents = (organizationId: string, queryParams: EventQueryParams) => {

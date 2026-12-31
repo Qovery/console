@@ -266,31 +266,23 @@ exports[`ServiceList should match snapshot 1`] = `
                   data-state="closed"
                 >
                   <svg
+                    aria-hidden="true"
                     class="text-neutral-subtle h-full w-full"
-                    fill="none"
-                    height="16"
+                    fill="currentColor"
                     viewBox="0 0 24 24"
-                    width="16"
-                    xmlns="http://www.w3.org/2000/svg"
                   >
-                    <g
-                      clip-path="url(#clip0_5424_5935)"
-                    >
-                      <path
-                        d="M21.75 12a9.75 9.75 0 10-19.5 0 9.75 9.75 0 0019.5 0zM0 12a12 12 0 1124 0 12 12 0 01-24 0zm16.5-4.5v9h-9v-9h9z"
-                        fill="currentColor"
-                      />
-                    </g>
-                    <defs>
-                      <clippath
-                        id="clip0_5424_5935"
-                      >
-                        <path
-                          d="M0 0H24V24H0z"
-                          fill="#fff"
-                        />
-                      </clippath>
-                    </defs>
+                    <circle
+                      cx="12"
+                      cy="12"
+                      fill="none"
+                      r="10.875"
+                      stroke="currentColor"
+                      stroke-width="2.25"
+                    />
+                    <path
+                      d="M16.088 7.5c.227 0 .412.185.412.412v8.175a.412.412 0 0 1-.412.413H7.913a.412.412 0 0 1-.413-.413V7.912c0-.227.185-.412.413-.412h8.175Z"
+                      fill-rule="evenodd"
+                    />
                   </svg>
                 </div>
               </td>
@@ -321,31 +313,23 @@ exports[`ServiceList should match snapshot 1`] = `
                           data-state="closed"
                         >
                           <svg
+                            aria-hidden="true"
                             class="h-full w-full text-neutral-subtle"
-                            fill="none"
-                            height="16"
+                            fill="currentColor"
                             viewBox="0 0 24 24"
-                            width="16"
-                            xmlns="http://www.w3.org/2000/svg"
                           >
-                            <g
-                              clip-path="url(#clip0_5424_5935)"
-                            >
-                              <path
-                                d="M21.75 12a9.75 9.75 0 10-19.5 0 9.75 9.75 0 0019.5 0zM0 12a12 12 0 1124 0 12 12 0 01-24 0zm16.5-4.5v9h-9v-9h9z"
-                                fill="currentColor"
-                              />
-                            </g>
-                            <defs>
-                              <clippath
-                                id="clip0_5424_5935"
-                              >
-                                <path
-                                  d="M0 0H24V24H0z"
-                                  fill="#fff"
-                                />
-                              </clippath>
-                            </defs>
+                            <circle
+                              cx="12"
+                              cy="12"
+                              fill="none"
+                              r="10.875"
+                              stroke="currentColor"
+                              stroke-width="2.25"
+                            />
+                            <path
+                              d="M16.088 7.5c.227 0 .412.185.412.412v8.175a.412.412 0 0 1-.412.413H7.913a.412.412 0 0 1-.413-.413V7.912c0-.227.185-.412.413-.412h8.175Z"
+                              fill-rule="evenodd"
+                            />
                           </svg>
                         </div>
                       </a>
@@ -649,31 +633,23 @@ exports[`ServiceList should match snapshot 1`] = `
                   data-state="closed"
                 >
                   <svg
+                    aria-hidden="true"
                     class="text-neutral-subtle h-full w-full"
-                    fill="none"
-                    height="16"
+                    fill="currentColor"
                     viewBox="0 0 24 24"
-                    width="16"
-                    xmlns="http://www.w3.org/2000/svg"
                   >
-                    <g
-                      clip-path="url(#clip0_5424_5935)"
-                    >
-                      <path
-                        d="M21.75 12a9.75 9.75 0 10-19.5 0 9.75 9.75 0 0019.5 0zM0 12a12 12 0 1124 0 12 12 0 01-24 0zm16.5-4.5v9h-9v-9h9z"
-                        fill="currentColor"
-                      />
-                    </g>
-                    <defs>
-                      <clippath
-                        id="clip0_5424_5935"
-                      >
-                        <path
-                          d="M0 0H24V24H0z"
-                          fill="#fff"
-                        />
-                      </clippath>
-                    </defs>
+                    <circle
+                      cx="12"
+                      cy="12"
+                      fill="none"
+                      r="10.875"
+                      stroke="currentColor"
+                      stroke-width="2.25"
+                    />
+                    <path
+                      d="M16.088 7.5c.227 0 .412.185.412.412v8.175a.412.412 0 0 1-.412.413H7.913a.412.412 0 0 1-.413-.413V7.912c0-.227.185-.412.413-.412h8.175Z"
+                      fill-rule="evenodd"
+                    />
                   </svg>
                 </div>
               </td>
@@ -704,31 +680,23 @@ exports[`ServiceList should match snapshot 1`] = `
                           data-state="closed"
                         >
                           <svg
+                            aria-hidden="true"
                             class="h-full w-full text-neutral-subtle"
-                            fill="none"
-                            height="16"
+                            fill="currentColor"
                             viewBox="0 0 24 24"
-                            width="16"
-                            xmlns="http://www.w3.org/2000/svg"
                           >
-                            <g
-                              clip-path="url(#clip0_5424_5935)"
-                            >
-                              <path
-                                d="M21.75 12a9.75 9.75 0 10-19.5 0 9.75 9.75 0 0019.5 0zM0 12a12 12 0 1124 0 12 12 0 01-24 0zm16.5-4.5v9h-9v-9h9z"
-                                fill="currentColor"
-                              />
-                            </g>
-                            <defs>
-                              <clippath
-                                id="clip0_5424_5935"
-                              >
-                                <path
-                                  d="M0 0H24V24H0z"
-                                  fill="#fff"
-                                />
-                              </clippath>
-                            </defs>
+                            <circle
+                              cx="12"
+                              cy="12"
+                              fill="none"
+                              r="10.875"
+                              stroke="currentColor"
+                              stroke-width="2.25"
+                            />
+                            <path
+                              d="M16.088 7.5c.227 0 .412.185.412.412v8.175a.412.412 0 0 1-.412.413H7.913a.412.412 0 0 1-.413-.413V7.912c0-.227.185-.412.413-.412h8.175Z"
+                              fill-rule="evenodd"
+                            />
                           </svg>
                         </div>
                       </a>
@@ -1323,31 +1291,23 @@ exports[`ServiceList should match snapshot 1`] = `
                   data-state="closed"
                 >
                   <svg
+                    aria-hidden="true"
                     class="text-neutral-subtle h-full w-full"
-                    fill="none"
-                    height="16"
+                    fill="currentColor"
                     viewBox="0 0 24 24"
-                    width="16"
-                    xmlns="http://www.w3.org/2000/svg"
                   >
-                    <g
-                      clip-path="url(#clip0_5424_5935)"
-                    >
-                      <path
-                        d="M21.75 12a9.75 9.75 0 10-19.5 0 9.75 9.75 0 0019.5 0zM0 12a12 12 0 1124 0 12 12 0 01-24 0zm16.5-4.5v9h-9v-9h9z"
-                        fill="currentColor"
-                      />
-                    </g>
-                    <defs>
-                      <clippath
-                        id="clip0_5424_5935"
-                      >
-                        <path
-                          d="M0 0H24V24H0z"
-                          fill="#fff"
-                        />
-                      </clippath>
-                    </defs>
+                    <circle
+                      cx="12"
+                      cy="12"
+                      fill="none"
+                      r="10.875"
+                      stroke="currentColor"
+                      stroke-width="2.25"
+                    />
+                    <path
+                      d="M16.088 7.5c.227 0 .412.185.412.412v8.175a.412.412 0 0 1-.412.413H7.913a.412.412 0 0 1-.413-.413V7.912c0-.227.185-.412.413-.412h8.175Z"
+                      fill-rule="evenodd"
+                    />
                   </svg>
                 </div>
               </td>
@@ -1378,31 +1338,23 @@ exports[`ServiceList should match snapshot 1`] = `
                           data-state="closed"
                         >
                           <svg
+                            aria-hidden="true"
                             class="h-full w-full text-neutral-subtle"
-                            fill="none"
-                            height="16"
+                            fill="currentColor"
                             viewBox="0 0 24 24"
-                            width="16"
-                            xmlns="http://www.w3.org/2000/svg"
                           >
-                            <g
-                              clip-path="url(#clip0_5424_5935)"
-                            >
-                              <path
-                                d="M21.75 12a9.75 9.75 0 10-19.5 0 9.75 9.75 0 0019.5 0zM0 12a12 12 0 1124 0 12 12 0 01-24 0zm16.5-4.5v9h-9v-9h9z"
-                                fill="currentColor"
-                              />
-                            </g>
-                            <defs>
-                              <clippath
-                                id="clip0_5424_5935"
-                              >
-                                <path
-                                  d="M0 0H24V24H0z"
-                                  fill="#fff"
-                                />
-                              </clippath>
-                            </defs>
+                            <circle
+                              cx="12"
+                              cy="12"
+                              fill="none"
+                              r="10.875"
+                              stroke="currentColor"
+                              stroke-width="2.25"
+                            />
+                            <path
+                              d="M16.088 7.5c.227 0 .412.185.412.412v8.175a.412.412 0 0 1-.412.413H7.913a.412.412 0 0 1-.413-.413V7.912c0-.227.185-.412.413-.412h8.175Z"
+                              fill-rule="evenodd"
+                            />
                           </svg>
                         </div>
                       </a>
@@ -1810,31 +1762,23 @@ exports[`ServiceList should match snapshot 1`] = `
                   data-state="closed"
                 >
                   <svg
+                    aria-hidden="true"
                     class="text-neutral-subtle h-full w-full"
-                    fill="none"
-                    height="16"
+                    fill="currentColor"
                     viewBox="0 0 24 24"
-                    width="16"
-                    xmlns="http://www.w3.org/2000/svg"
                   >
-                    <g
-                      clip-path="url(#clip0_5424_5935)"
-                    >
-                      <path
-                        d="M21.75 12a9.75 9.75 0 10-19.5 0 9.75 9.75 0 0019.5 0zM0 12a12 12 0 1124 0 12 12 0 01-24 0zm16.5-4.5v9h-9v-9h9z"
-                        fill="currentColor"
-                      />
-                    </g>
-                    <defs>
-                      <clippath
-                        id="clip0_5424_5935"
-                      >
-                        <path
-                          d="M0 0H24V24H0z"
-                          fill="#fff"
-                        />
-                      </clippath>
-                    </defs>
+                    <circle
+                      cx="12"
+                      cy="12"
+                      fill="none"
+                      r="10.875"
+                      stroke="currentColor"
+                      stroke-width="2.25"
+                    />
+                    <path
+                      d="M16.088 7.5c.227 0 .412.185.412.412v8.175a.412.412 0 0 1-.412.413H7.913a.412.412 0 0 1-.413-.413V7.912c0-.227.185-.412.413-.412h8.175Z"
+                      fill-rule="evenodd"
+                    />
                   </svg>
                 </div>
               </td>
@@ -1865,31 +1809,23 @@ exports[`ServiceList should match snapshot 1`] = `
                           data-state="closed"
                         >
                           <svg
+                            aria-hidden="true"
                             class="h-full w-full text-neutral-subtle"
-                            fill="none"
-                            height="16"
+                            fill="currentColor"
                             viewBox="0 0 24 24"
-                            width="16"
-                            xmlns="http://www.w3.org/2000/svg"
                           >
-                            <g
-                              clip-path="url(#clip0_5424_5935)"
-                            >
-                              <path
-                                d="M21.75 12a9.75 9.75 0 10-19.5 0 9.75 9.75 0 0019.5 0zM0 12a12 12 0 1124 0 12 12 0 01-24 0zm16.5-4.5v9h-9v-9h9z"
-                                fill="currentColor"
-                              />
-                            </g>
-                            <defs>
-                              <clippath
-                                id="clip0_5424_5935"
-                              >
-                                <path
-                                  d="M0 0H24V24H0z"
-                                  fill="#fff"
-                                />
-                              </clippath>
-                            </defs>
+                            <circle
+                              cx="12"
+                              cy="12"
+                              fill="none"
+                              r="10.875"
+                              stroke="currentColor"
+                              stroke-width="2.25"
+                            />
+                            <path
+                              d="M16.088 7.5c.227 0 .412.185.412.412v8.175a.412.412 0 0 1-.412.413H7.913a.412.412 0 0 1-.413-.413V7.912c0-.227.185-.412.413-.412h8.175Z"
+                              fill-rule="evenodd"
+                            />
                           </svg>
                         </div>
                       </a>

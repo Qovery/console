@@ -57,6 +57,10 @@ describe('util-dates', () => {
     expect(resultDefault).toBe('15 Sep, 2023, 10:23:20')
   })
 
+  it('dateFullFormat uses the calendar year in the last week of December', () => {
+    expect(dateFullFormat('2026-12-30T00:00:00.000Z', 'UTC')).toBe('30 Dec, 2026, 00:00:00')
+  })
+
   it('dateToFormat', () => {
     const result = dateToFormat('2023-08-30T10:23:20Z', 'yyyy-MM-dd HH:mm:ss')
     expect(result).toBe('2023-08-30 10:23:20')

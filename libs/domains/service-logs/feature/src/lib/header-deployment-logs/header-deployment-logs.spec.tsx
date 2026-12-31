@@ -25,17 +25,35 @@ const serviceStatus: Status = {
 describe('HeaderDeploymentLogs', () => {
   it('shows the action, its date, its duration and the execution id', () => {
     const deploymentDate = '2026-11-15T08:38:00Z'
-    renderWithProviders(
+    const { container } = renderWithProviders(
       <HeaderDeploymentLogs serviceStatus={serviceStatus} deploymentDate={deploymentDate}>
         <button type="button">Latest</button>
       </HeaderDeploymentLogs>
     )
 
     expect(screen.getByText('Deploy')).toBeInTheDocument()
+    expect(container.querySelector('svg')).toHaveClass('text-positive')
+    expect(container.querySelector('[class~="motion-safe:animate-spin"]')).not.toBeInTheDocument()
     expect(screen.getByText(dateFullFormat(deploymentDate, undefined, 'dd/MM HH:mm'))).toBeInTheDocument()
     expect(screen.getByText('03:58')).toBeInTheDocument()
     expect(screen.getByText('0518c…824')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Latest' })).toBeInTheDocument()
+  })
+
+  it('spins only the ring around the Deploy icon while the deployment runs', () => {
+    const { container } = renderWithProviders(
+      <HeaderDeploymentLogs
+        serviceStatus={{
+          ...serviceStatus,
+          status_details: { action: 'DEPLOY', status: 'ONGOING', sub_action: 'NONE' },
+        }}
+      />
+    )
+
+    const icon = container.querySelector('svg')
+    expect(icon).not.toHaveClass('motion-safe:animate-spin')
+    expect(icon?.querySelector('path:first-child')).toHaveClass('motion-safe:animate-spin')
+    expect(icon?.querySelector('path:last-child')).not.toHaveClass('motion-safe:animate-spin')
   })
 
   it("leaves out the status and duration of a deployment the service isn't part of", () => {

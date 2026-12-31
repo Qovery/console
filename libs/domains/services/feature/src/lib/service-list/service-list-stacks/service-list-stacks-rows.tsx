@@ -112,7 +112,9 @@ function StackMemberRow({ id, entry, isLast, isUpToDate, environment, className 
           )}
         </div>
       </Table.Cell>
-      <Table.Cell className={cellClassName}>{entry.status && <StatusChip status={entry.status} />}</Table.Cell>
+      <Table.Cell className={cellClassName}>
+        {entry.status && <StatusChip variant="deployment" status={entry.status} />}
+      </Table.Cell>
       <Table.Cell className={cellClassName}>
         {service ? (
           <ServiceLastDeploymentCell service={service} environment={environment} />
@@ -330,14 +332,14 @@ export function StackSitePanel({ group, environment, rowClassName }: StackSitePa
                             >
                               <span className="truncate">{entry.service.name}</span>
                             </Link>
-                            <StatusChip status={entry.status} className="shrink-0" />
+                            <StatusChip variant="deployment" status={entry.status} className="shrink-0" />
                           </>
                         ) : (
                           <>
                             <PlaceholderIcon />
                             <span className="text-neutral">{entry.member.stage}</span>
                             <span className="text-neutral-subtle">{placeholderLabel(entry)}</span>
-                            {entry.status && <StatusChip status={entry.status} />}
+                            {entry.status && <StatusChip variant="deployment" status={entry.status} />}
                           </>
                         )}
                       </li>

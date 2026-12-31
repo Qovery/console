@@ -65,7 +65,7 @@ export function SectionChangelog() {
               )}
             </div>
             <span className="text-ssm text-neutral-subtle">
-              {dateFullFormat(changelog.firstPublishedAt, 'UTC', 'dd MMM, Y')}
+              {dateFullFormat(changelog.firstPublishedAt, 'UTC', 'dd MMM, y')}
             </span>
           </a>
         )

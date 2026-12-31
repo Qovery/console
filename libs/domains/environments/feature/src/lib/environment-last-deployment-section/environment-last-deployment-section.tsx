@@ -144,10 +144,10 @@ const EnvironmentLastDeploymentContent = () => {
                 <DeploymentAction status={trigger_action} className="gap-1.5" textClassName="font-medium" />
                 {match(lastDeployment)
                   .with(P.when(isDeploymentHistory), (data) => {
-                    return <StatusChip status={data.action_status} />
+                    return <StatusChip variant="deployment" status={data.action_status} />
                   })
                   .otherwise(() => (
-                    <StatusChip status="QUEUED" />
+                    <StatusChip variant="deployment" status="QUEUED" />
                   ))}
               </div>
               <DotSeparator />

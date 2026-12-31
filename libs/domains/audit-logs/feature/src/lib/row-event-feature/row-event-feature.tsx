@@ -9,6 +9,7 @@ export interface RowEventFeatureProps {
   expandedEventTimestamp: string | null
   setExpandedEventTimestamp: (timestamp: string | null) => void
   validTargetIds?: ValidTargetIds
+  hideTargetColumns?: boolean
 }
 
 export function RowEventFeature(props: RowEventFeatureProps) {
@@ -19,6 +20,7 @@ export function RowEventFeature(props: RowEventFeatureProps) {
     expandedEventTimestamp,
     setExpandedEventTimestamp,
     validTargetIds,
+    hideTargetColumns,
   } = props
   const expanded = expandedEventTimestamp === event.timestamp
 
@@ -34,6 +36,7 @@ export function RowEventFeature(props: RowEventFeatureProps) {
       isPlaceholder={isPlaceholder}
       columnsWidth={columnsWidth}
       validTargetIds={validTargetIds}
+      hideTargetColumns={hideTargetColumns}
     />
   )
 }

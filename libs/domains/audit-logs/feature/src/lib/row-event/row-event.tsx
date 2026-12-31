@@ -22,6 +22,7 @@ export interface RowEventProps {
   setExpanded: (expanded: boolean) => void
   isPlaceholder?: boolean
   validTargetIds?: ValidTargetIds
+  hideTargetColumns?: boolean
 }
 
 const formatEventName = (eventType?: OrganizationEventType) =>
@@ -79,7 +80,7 @@ const securityRejectionSummary = (event: OrganizationEventResponse) => {
 const skillPresetsSettingsUrl = (organizationId: string) => `/organization/${organizationId}/agents/skill-presets`
 
 export function RowEvent(props: RowEventProps) {
-  const { event, expanded, setExpanded, isPlaceholder, columnsWidth, validTargetIds } = props
+  const { event, expanded, setExpanded, isPlaceholder, columnsWidth, validTargetIds, hideTargetColumns = false } = props
   const { organizationId = '' } = useParams({ strict: false })
   const [diffStats, setDiffStats] = useState<DiffStats>({ additions: 0, deletions: 0 })
 
@@ -295,57 +296,61 @@ export function RowEvent(props: RowEventProps) {
             </span>
           </Skeleton>
         </div>
-        <div className="min-w-0 px-4">
-          <Skeleton height={10} width={80} show={isPlaceholder}>
-            <Tooltip
-              content={
-                <div>
-                  {event.project_name && (
-                    <span>
-                      Project: {event.project_name} <br />
-                    </span>
-                  )}
-                  {event.environment_name && (
-                    <span>
-                      Environment: {event.environment_name} <br />
-                    </span>
-                  )}
-                  Target: {event.target_name}
-                </div>
-              }
-            >
-              {(() => {
-                const targetExists =
-                  event.target_type &&
-                  event.event_type !== OrganizationEventType.DELETE &&
-                  checkTargetExists(event.target_type)
+        {!hideTargetColumns && (
+          <>
+            <div className="min-w-0 px-4">
+              <Skeleton height={10} width={80} show={isPlaceholder}>
+                <Tooltip
+                  content={
+                    <div>
+                      {event.project_name && (
+                        <span>
+                          Project: {event.project_name} <br />
+                        </span>
+                      )}
+                      {event.environment_name && (
+                        <span>
+                          Environment: {event.environment_name} <br />
+                        </span>
+                      )}
+                      Target: {event.target_name}
+                    </div>
+                  }
+                >
+                  {(() => {
+                    const targetExists =
+                      event.target_type &&
+                      event.event_type !== OrganizationEventType.DELETE &&
+                      checkTargetExists(event.target_type)
 
-                return (
-                  <div
-                    className={`flex items-center gap-1 truncate pr-2 ${
-                      targetExists
-                        ? '-translate-x-5 transition-transform duration-200 hover:text-brand group-hover:translate-x-0'
-                        : ''
-                    }`}
-                  >
-                    {targetExists && (
-                      <Icon
-                        iconName="arrow-right"
-                        className="opacity-0 transition-opacity duration-200 group-hover:opacity-100"
-                      />
-                    )}
-                    {event.target_type && renderLink(event.target_type)}
-                  </div>
-                )
-              })()}
-            </Tooltip>
-          </Skeleton>
-        </div>
-        <div className="min-w-0 px-4 text-neutral-subtle">
-          <Skeleton height={10} width={80} show={isPlaceholder}>
-            <>{getTargetTypeLabel(event.target_type ?? '')}</>
-          </Skeleton>
-        </div>
+                    return (
+                      <div
+                        className={`flex items-center gap-1 truncate pr-2 ${
+                          targetExists
+                            ? '-translate-x-5 transition-transform duration-200 hover:text-brand group-hover:translate-x-0'
+                            : ''
+                        }`}
+                      >
+                        {targetExists && (
+                          <Icon
+                            iconName="arrow-right"
+                            className="opacity-0 transition-opacity duration-200 group-hover:opacity-100"
+                          />
+                        )}
+                        {event.target_type && renderLink(event.target_type)}
+                      </div>
+                    )
+                  })()}
+                </Tooltip>
+              </Skeleton>
+            </div>
+            <div className="min-w-0 px-4 text-neutral-subtle">
+              <Skeleton height={10} width={80} show={isPlaceholder}>
+                <>{getTargetTypeLabel(event.target_type ?? '')}</>
+              </Skeleton>
+            </div>
+          </>
+        )}
         <div className="min-w-0 px-4">
           <Skeleton height={10} width={80} show={isPlaceholder} className="truncate text-neutral-subtle">
             <Truncate truncateLimit={40} text={event.triggered_by ?? ''} />

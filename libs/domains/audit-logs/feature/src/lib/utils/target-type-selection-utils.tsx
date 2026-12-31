@@ -1,5 +1,7 @@
 import { OrganizationEventApi, OrganizationEventTargetType } from 'qovery-typescript-axios'
-import { type AuditLogsParams } from '@qovery/shared/router'
+import { match } from 'ts-pattern'
+import { type AuditLogsScope, getAuditLogsScopeQueryParams } from '@qovery/domains/audit-logs/data-access'
+import { AUDIT_LOG_BUILD_TARGET_TYPE, AUDIT_LOG_TARGET_TYPES, type AuditLogsParams } from '@qovery/shared/router'
 import {
   type HierarchicalFilterResult,
   type HierarchicalMenuItem,
@@ -18,10 +20,40 @@ const SERVICE_TARGET_TYPES: ReadonlySet<OrganizationEventTargetType> = new Set([
   OrganizationEventTargetType.TERRAFORM,
 ])
 
+const ORGANIZATION_SCOPE: AuditLogsScope = { type: 'organization' }
+
+const ENVIRONMENT_SCOPE_TARGET_TYPES: ReadonlySet<OrganizationEventTargetType> = new Set([
+  OrganizationEventTargetType.ENVIRONMENT,
+  ...SERVICE_TARGET_TYPES,
+])
+
+const PROJECT_SCOPE_TARGET_TYPES: ReadonlySet<OrganizationEventTargetType> = new Set([
+  OrganizationEventTargetType.PROJECT,
+  AUDIT_LOG_BUILD_TARGET_TYPE,
+  ...ENVIRONMENT_SCOPE_TARGET_TYPES,
+])
+
 export function getTargetTypeLabel(targetType: string) {
   return targetType === OrganizationEventTargetType.AGENTIC_WORKFLOW
     ? 'Agent task'
     : upperCaseFirstLetter(targetType).replace(/_/g, ' ')
+}
+
+/**
+ * The root items of the target type filter: the types a scope's rows can have. The service scope has no
+ * target type filter.
+ */
+export function getScopeTargetTypes(scope: AuditLogsScope): HierarchicalMenuItem[] {
+  const targetTypes = match(scope)
+    .with({ type: 'organization' }, () => Object.values(OrganizationEventTargetType))
+    .with({ type: 'project' }, () => AUDIT_LOG_TARGET_TYPES.filter((type) => PROJECT_SCOPE_TARGET_TYPES.has(type)))
+    .with({ type: 'environment' }, () =>
+      AUDIT_LOG_TARGET_TYPES.filter((type) => ENVIRONMENT_SCOPE_TARGET_TYPES.has(type))
+    )
+    .with({ type: 'service' }, () => [])
+    .exhaustive()
+
+  return targetTypes.map((type) => ({ value: type, name: getTargetTypeLabel(type) }))
 }
 
 function getTargetTypeSelected(selectedItems: SelectedItem[]): OrganizationEventTargetType | undefined {
@@ -121,10 +153,14 @@ async function fetchTargetsAsync(
   })
 }
 
+/**
+ * The next level of the target type filter. The scope's levels count as selected: they are never offered.
+ */
 export async function computeMenusToDisplay(
   organizationId: string,
   selectedItems: SelectedItem[],
-  queryParams?: AuditLogsParams
+  queryParams?: AuditLogsParams,
+  scope: AuditLogsScope = ORGANIZATION_SCOPE
 ): Promise<HierarchicalFilterResult | null> {
   // Early return if queryParams not set
   if (queryParams === undefined) {
@@ -136,9 +172,10 @@ export async function computeMenusToDisplay(
     return null
   }
 
+  const scopeQueryParams = getAuditLogsScopeQueryParams(scope)
   const isServiceTypeSelected = SERVICE_TARGET_TYPES.has(targetTypeSelected)
-  const projectIdSelected = getProjectIdSelected(selectedItems)
-  const environmentIdSelected = getEnvironmentIdSelected(selectedItems)
+  const projectIdSelected = scopeQueryParams.projectId ?? getProjectIdSelected(selectedItems)
+  const environmentIdSelected = scopeQueryParams.environmentId ?? getEnvironmentIdSelected(selectedItems)
   const targetIdSelected = getTargetIdSelected(selectedItems)
 
   if (isServiceTypeSelected) {
@@ -243,10 +280,21 @@ export async function computeMenusToDisplay(
     return null
   }
 
+  if (targetTypeSelected === OrganizationEventTargetType.PROJECT && projectIdSelected) {
+    return null
+  }
+
   // Global case (selected target type + target id)
   if (targetTypeSelected && !targetIdSelected) {
     const targetTypeToSearch = targetTypeSelected
-    const targets = await fetchTargetsAsync(organizationId, targetTypeToSearch, queryParams, '')
+    const targets = await fetchTargetsAsync(
+      organizationId,
+      targetTypeToSearch,
+      queryParams,
+      '',
+      scopeQueryParams.projectId ?? undefined,
+      scopeQueryParams.environmentId ?? undefined
+    )
     return {
       items: targets.map((p) => {
         return {
@@ -269,159 +317,54 @@ export interface InitializationData {
   level: number
 }
 
+// The deepest path: target type, then project, environment and service.
+const MAX_LEVELS_BELOW_ROOT = 3
+
+const SEARCH_KEY_BY_FILTER_KEY: Record<string, keyof AuditLogsParams> = {
+  project_id: 'projectId',
+  environment_id: 'environmentId',
+  target_id: 'targetId',
+}
+
+/**
+ * Rebuilds the target type filter's selection and menus from the search params, level by level, with the same
+ * menus as a click would load.
+ */
 export async function initializeSelectedItemsFromQueryParams(
   organizationId: string,
   initialData: HierarchicalMenuItem[],
   rootFilterKey: string,
-  queryParams: AuditLogsParams
+  queryParams: AuditLogsParams,
+  scope: AuditLogsScope = ORGANIZATION_SCOPE
 ): Promise<InitializationData> {
   const selectedItems: SelectedItem[] = []
   const navigationStack: NavigationLevel[] = [
     { items: [{ value: 'ALL', name: 'All' }, ...initialData], filterKey: rootFilterKey },
   ]
-  let level = 0
 
-  const targetTypeValue = queryParams.targetType
+  const targetTypeItem = initialData.find((item) => item.value === queryParams.targetType)
+  if (!targetTypeItem) {
+    return { selectedItems, navigationStack, level: 0 }
+  }
+  selectedItems.push({ filterKey: rootFilterKey, item: targetTypeItem })
 
-  // If no target type, nothing to initialize
-  if (!targetTypeValue) {
-    return { selectedItems, navigationStack, level }
+  while (navigationStack.length <= MAX_LEVELS_BELOW_ROOT) {
+    const menu = await computeMenusToDisplay(organizationId, selectedItems, queryParams, scope)
+    if (!menu) {
+      break
+    }
+    navigationStack.push({ items: menu.items, filterKey: menu.filterKey })
+
+    const searchKey = SEARCH_KEY_BY_FILTER_KEY[menu.filterKey]
+    const searchValue = searchKey ? queryParams[searchKey] : undefined
+    const selectedItem = searchValue ? menu.items.find((item) => item.value === searchValue) : undefined
+    if (!selectedItem) {
+      break
+    }
+    selectedItems.push({ filterKey: menu.filterKey, item: selectedItem })
   }
 
-  const projectIdValue = queryParams.projectId
-  const environmentIdValue = queryParams.environmentId
-  const targetIdValue = queryParams.targetId
-  const isServiceTypeSelected = SERVICE_TARGET_TYPES.has(targetTypeValue)
-
-  // Handle service type selected (this means targetType / project / environment / service are present in request params)
-  if (isServiceTypeSelected) {
-    const targetTypeItem = initialData.find((item) => item.value === targetTypeValue)
-    if (!targetTypeItem) {
-      return { selectedItems, navigationStack, level }
-    }
-    selectedItems.push({ filterKey: 'target_type', item: targetTypeItem })
-
-    // Always fetch projects for service types (to show available options at level 1)
-    const projects = await fetchTargetProjects(organizationId, targetTypeValue, queryParams)
-
-    // Add projects to navigation stack
-    navigationStack.push({ items: projects, filterKey: 'project_id' })
-    level = 1
-
-    // If projectId is provided, find it and add to selectedItems
-    if (projectIdValue) {
-      const projectItem = projects.find((p) => p.value === projectIdValue)
-
-      if (projectItem) {
-        selectedItems.push({ filterKey: 'project_id', item: projectItem })
-
-        // Fetch environments (to show available options at level 2)
-        const environments = await fetchTargetEnvironments(organizationId, projectIdValue, targetTypeValue, queryParams)
-
-        // Add environments to navigation stack
-        navigationStack.push({ items: environments, filterKey: 'environment_id' })
-        level = 2
-
-        // If environmentId is provided, find it and add to selectedItems
-        if (environmentIdValue) {
-          const environmentItem = environments.find((e) => e.value === environmentIdValue)
-
-          if (environmentItem) {
-            selectedItems.push({ filterKey: 'environment_id', item: environmentItem })
-
-            // Fetch targets (to show available options at level 3)
-            const targets = await fetchTargetsAsync(
-              organizationId,
-              targetTypeValue,
-              queryParams,
-              '',
-              projectIdValue,
-              environmentIdValue
-            )
-
-            // Add targets to navigation stack
-            navigationStack.push({ items: targets, filterKey: 'target_id' })
-            level = 3
-
-            // If targetId is provided, find it and add to selectedItems
-            if (targetIdValue) {
-              const targetItem = targets.find((t) => t.value === targetIdValue)
-
-              if (targetItem) {
-                selectedItems.push({ filterKey: 'target_id', item: targetItem })
-              }
-            }
-          }
-        }
-      }
-    }
-    return { selectedItems, navigationStack, level }
-  }
-
-  // Handle Environment selected
-  if (targetTypeValue === 'ENVIRONMENT') {
-    const targetTypeItem = initialData.find((item) => item.value === targetTypeValue)
-    if (!targetTypeItem) {
-      return { selectedItems, navigationStack, level }
-    }
-    selectedItems.push({ filterKey: 'target_type', item: targetTypeItem })
-
-    // Always fetch projects for service types (to show available options at level 1)
-    const projects = await fetchTargetProjects(organizationId, targetTypeValue, queryParams)
-
-    // Add projects to navigation stack
-    navigationStack.push({ items: projects, filterKey: 'project_id' })
-    level = 1
-
-    // If projectId is provided, find it and add to selectedItems
-    if (projectIdValue) {
-      const projectItem = projects.find((p) => p.value === projectIdValue)
-
-      if (projectItem) {
-        selectedItems.push({ filterKey: 'project_id', item: projectItem })
-
-        // Fetch environments (to show available options at level 2)
-        const environments = await fetchTargetEnvironments(organizationId, projectIdValue, targetTypeValue, queryParams)
-
-        // Add environments to navigation stack
-        navigationStack.push({ items: environments, filterKey: 'environment_id' })
-        level = 2
-
-        // If environmentId is provided, find it and add to selectedItems
-        if (environmentIdValue) {
-          const environmentItem = environments.find((e) => e.value === environmentIdValue)
-
-          if (environmentItem) {
-            selectedItems.push({ filterKey: 'environment_id', item: environmentItem })
-          }
-        }
-      }
-    }
-    return { selectedItems, navigationStack, level }
-  }
-
-  // Global case (selected target type + target id)
-  const targetTypeItem = initialData.find((item) => item.value === targetTypeValue)
-  if (targetTypeItem) {
-    selectedItems.push({ filterKey: 'target_type', item: targetTypeItem })
-  }
-
-  const targets = await fetchTargetsAsync(organizationId, targetTypeValue, queryParams, '')
-
-  // Add targets to navigation stack
-  navigationStack.push({ items: targets, filterKey: 'target_id' })
-  level = 1
-
-  // If targetId is provided, find it and add to selectedItems
-  if (targetIdValue) {
-    const targetItem = targets.find((t) => t.value === targetIdValue)
-
-    if (targetItem) {
-      selectedItems.push({ filterKey: 'target_id', item: targetItem })
-    }
-  }
-
-  return { selectedItems, navigationStack, level }
+  return { selectedItems, navigationStack, level: navigationStack.length - 1 }
 }
 
 export function computeSelectedItemsFromFilter(

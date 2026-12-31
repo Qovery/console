@@ -260,3 +260,27 @@ describe('RowEvent', () => {
     expect(screen.getByText('Viewed in the Console')).toBeInTheDocument()
   })
 })
+
+describe('RowEvent without the target columns', () => {
+  const serviceEvent: OrganizationEventResponse = {
+    ...mockEvent,
+    target_type: OrganizationEventTargetType.APPLICATION,
+    target_name: 'service-name',
+  }
+
+  it('should render the target and its type by default', () => {
+    renderWithProviders(<RowEvent {...props} event={serviceEvent} />)
+
+    expect(screen.getByText('service-name')).toBeInTheDocument()
+    expect(screen.getByText('Application')).toBeInTheDocument()
+  })
+
+  it('should render neither the target nor its type', () => {
+    renderWithProviders(<RowEvent {...props} event={serviceEvent} hideTargetColumns />)
+
+    expect(screen.queryByText('service-name')).not.toBeInTheDocument()
+    expect(screen.queryByText('Application')).not.toBeInTheDocument()
+    screen.getByText(serviceEvent.triggered_by!)
+    screen.getByText(upperCaseFirstLetter(serviceEvent.origin)!)
+  })
+})

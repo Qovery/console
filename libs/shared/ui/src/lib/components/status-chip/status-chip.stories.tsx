@@ -31,3 +31,40 @@ export const Primary = {
 }
 
 export default Story
+
+const deploymentStatuses = [
+  'QUEUED',
+  'DEPLOYING',
+  'BUILDING',
+  'RESTARTING',
+  'STOPPING',
+  'CANCELING',
+  'DELETING',
+  'DEPLOYED',
+  'RESTARTED',
+  'WARNING',
+  'ERROR',
+  'BUILD_ERROR',
+  'SKIPPED',
+  'STOPPED',
+  'CANCELED',
+  'DELETED',
+  'UNKNOWN',
+] as const
+
+export const Deployment = {
+  render: () => (
+    <div className="grid grid-cols-[repeat(3,auto)] items-center gap-3 text-sm text-neutral">
+      <span>Status</span>
+      <span>Operation</span>
+      <span>Monochrome</span>
+      {deploymentStatuses.map((status) => (
+        <div className="contents" key={status}>
+          <span>{status}</span>
+          <StatusChip variant="deployment" status={status} />
+          <StatusChip variant="monochrome" status={status} />
+        </div>
+      ))}
+    </div>
+  ),
+}

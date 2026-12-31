@@ -190,7 +190,7 @@ function PipelineContent({
                                 </span>
                               )}
                             </span>
-                            <StatusChip className="ml-auto" status={service.state} />
+                            <StatusChip variant="deployment" className="ml-auto" status={service.state} />
                           </Link>
                         )
                       })
