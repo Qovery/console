@@ -4,8 +4,16 @@ import { Badge, Button, InputTextSmall, InputToggle, SettingsCatalog } from '@qo
 import { generateAdvancedSettingDocUrl } from '@qovery/shared/util-js'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
 import { SettingChoiceField } from './setting-choice-field'
-import { allChoiceLines, choiceTitle, isKnownChoiceValue, refusedReasonOf } from './setting-choices'
-import { type FieldInput, decode, isChoiceDefinition } from './setting-codec'
+import {
+  allChoiceLines,
+  choiceTitle,
+  isKnownChoiceValue,
+  multiChoiceLines,
+  multiSummary,
+  refusedReasonOf,
+  toggleMultiValue,
+} from './setting-choices'
+import { type FieldInput, decode, isChoiceDefinition, multiItems } from './setting-codec'
 import { type DraftAction, type DraftEntry, type RowState, draftsReducer, rowState } from './setting-drafts'
 import { NOT_SET, linesText, settingSummaryText, textLines } from './setting-value-text'
 
@@ -15,6 +23,7 @@ export interface SettingRowProps {
   showKey?: boolean
   /** Topic name shown after the label, for a copy of the row outside its category. */
   topicName?: string
+  note?: string
   dispatch: (action: DraftAction) => void
   announce: (message: string) => void
 }
@@ -93,7 +102,7 @@ function MultiLineText({ lines }: { lines: string[] }) {
   )
 }
 
-export function SettingRow({ row, draft, showKey = true, topicName, dispatch, announce }: SettingRowProps) {
+export function SettingRow({ row, draft, showKey = true, topicName, note, dispatch, announce }: SettingRowProps) {
   const fieldRef = useRef<HTMLDivElement>(null)
   const fieldId = useId()
   const errorId = useId()
@@ -143,7 +152,12 @@ export function SettingRow({ row, draft, showKey = true, topicName, dispatch, an
   // An empty field reads as the saved `""` when that is what is saved, so retyping it clears the draft.
   const emptyText = savedInput.type === 'text' && savedInput.text === '' ? '' : null
   const isChoice = savedInput.type === 'choice'
-  const valueText = (value: unknown) => (isChoice ? choiceTitle(value, row) : settingSummaryText(value, definition))
+  const choiceMultiLines = savedInput.type === 'multi' ? multiChoiceLines(row) : []
+  const valueText = (value: unknown) =>
+    match(savedInput.type)
+      .with('choice', () => choiceTitle(value, row))
+      .with('multi', () => multiSummary(multiItems(value, definition), choiceMultiLines))
+      .otherwise(() => settingSummaryText(value, definition))
   const savedText = valueText(row.saved)
   const defaultText = row.default.known ? valueText(row.default.value) : undefined
   // Only a saved value can be refused: the field never lets a refused choice be picked.
@@ -221,6 +235,19 @@ export function SettingRow({ row, draft, showKey = true, topicName, dispatch, an
           onPick={(next) => edit({ type: 'choice', value: next })}
         />
       ))
+      .with({ type: 'multi' }, ({ values }) => (
+        <SettingChoiceField
+          label={controlName}
+          settingKey={row.key}
+          summary={row.description}
+          lines={choiceMultiLines}
+          value={values}
+          multiple
+          invalid={Boolean(error)}
+          describedBy={error ? errorId : undefined}
+          onPick={(_, picked) => edit({ type: 'multi', values: toggleMultiValue(values, picked, row) })}
+        />
+      ))
       .with({ type: 'text' }, ({ text }) => (
         <SettingTextField
           id={fieldId}
@@ -236,13 +263,14 @@ export function SettingRow({ row, draft, showKey = true, topicName, dispatch, an
       .exhaustive()
   )
 
-  const fieldNote = (error || line) && (
+  const fieldNote = (error || note || line) && (
     <>
       {error && (
         <p id={errorId} className="w-full text-xs text-negative">
           {error}
         </p>
       )}
+      {note && <p className="w-full">{note}</p>}
       {line && (
         <>
           <span id={lineId}>{line.text}</span>

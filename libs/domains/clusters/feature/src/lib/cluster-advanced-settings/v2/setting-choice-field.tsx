@@ -1,13 +1,15 @@
 import clsx from 'clsx'
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
-import { Badge, Icon, InputSearch, Popover } from '@qovery/shared/ui'
+import { Badge, Checkbox, Icon, InputSearch, Popover } from '@qovery/shared/ui'
 import {
   type ChoiceLine,
   type ListKey,
   UNKNOWN_VALUE,
   filterChoiceLines,
   hasChoiceSearch,
+  isLineChecked,
   moveActive,
+  multiSummary,
   rawValueText,
   selectedLineIndex,
   typeAhead,
@@ -33,10 +35,12 @@ export interface SettingChoiceFieldProps {
   settingKey: string
   summary?: string
   lines: ChoiceLine[]
+  // With `multiple`, the checked values: `null` is not set, `[]` none
   value: unknown
+  multiple?: boolean
   invalid?: boolean
   describedBy?: string
-  onPick: (value: unknown) => void
+  onPick: (value: unknown, line: ChoiceLine) => void
 }
 
 function isStoredLine(line: ChoiceLine | undefined): boolean {
@@ -71,12 +75,13 @@ interface ChoiceOptionProps {
   id: string
   line: ChoiceLine
   selected: boolean
+  multiple: boolean
   active: boolean
   onPick: () => void
   onHover: () => void
 }
 
-function ChoiceOption({ id, line, selected, active, onPick, onHover }: ChoiceOptionProps) {
+function ChoiceOption({ id, line, selected, multiple, active, onPick, onHover }: ChoiceOptionProps) {
   const refused = line.refused
 
   return (
@@ -93,7 +98,13 @@ function ChoiceOption({ id, line, selected, active, onPick, onHover }: ChoiceOpt
       onClick={onPick}
       onMouseMove={refused ? undefined : onHover}
     >
-      <span className="w-4 shrink-0 pt-0.5">{selected && <Icon iconName="check" className="text-brand" />}</span>
+      <span className="w-4 shrink-0 pt-0.5">
+        {multiple ? (
+          <Checkbox checked={selected} tabIndex={-1} aria-hidden="true" className="pointer-events-none" />
+        ) : (
+          selected && <Icon iconName="check" className="text-brand" />
+        )}
+      </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex items-start gap-2">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
@@ -144,6 +155,7 @@ export function SettingChoiceField({
   summary,
   lines,
   value,
+  multiple = false,
   invalid,
   describedBy,
   onPick,
@@ -164,8 +176,12 @@ export function SettingChoiceField({
 
   const searchable = hasChoiceSearch(lines)
   const visibleLines = filterChoiceLines(lines, query)
-  const current = lines[selectedLineIndex(lines, value, settingKey)]
-  const currentTitle = current?.title ?? rawValueText(value)
+  const checkedValues = multiple && Array.isArray(value) ? value : null
+  const current = multiple ? undefined : lines[selectedLineIndex(lines, value, settingKey)]
+  const currentTitle = multiple ? multiSummary(checkedValues, lines) : current?.title ?? rawValueText(value)
+  const isSelected = (line: ChoiceLine) => (multiple ? isLineChecked(line, checkedValues) : line === current)
+  const selectedIndex = (list: ChoiceLine[]) =>
+    multiple ? list.findIndex(isSelected) : selectedLineIndex(list, value, settingKey)
   const unknown = current?.kind === 'unknown'
   const activeId = open && visibleLines[active] ? optionId(active) : undefined
 
@@ -189,7 +205,7 @@ export function SettingChoiceField({
     if (next) {
       tabTargetRef.current = undefined
       setQuery('')
-      setActive(Math.max(selectedLineIndex(lines, value, settingKey), 0))
+      setActive(Math.max(selectedIndex(lines), 0))
       typedRef.current = { letters: '', at: 0 }
     }
     setOpen(next)
@@ -197,14 +213,14 @@ export function SettingChoiceField({
 
   const pick = (line: ChoiceLine | undefined) => {
     if (!line || line.refused) return
-    setOpen(false)
-    onPick(line.value)
+    if (!multiple) setOpen(false)
+    onPick(line.value, line)
   }
 
   const onSearch = (text: string) => {
     setQuery(text)
     const filtered = filterChoiceLines(lines, text)
-    setActive(Math.max(selectedLineIndex(filtered, value, settingKey), 0))
+    setActive(Math.max(selectedIndex(filtered), 0))
     // InputSearch's clear button keeps the focus: the search input takes it back
     if (text === '') searchInput()?.focus()
   }
@@ -222,7 +238,10 @@ export function SettingChoiceField({
     if (LIST_KEYS.includes(event.key) && !editsSearch) {
       event.preventDefault()
       moveTo(moveActive(visibleLines, active, event.key as ListKey))
-    } else if (event.key === 'Enter' && (event.target === searchInput() || event.target === listRef.current)) {
+    } else if (
+      (event.key === 'Enter' || (multiple && !searchable && event.key === ' ')) &&
+      (event.target === searchInput() || event.target === listRef.current)
+    ) {
       event.preventDefault()
       pick(visibleLines[active])
     } else if (event.key === 'Tab') {
@@ -318,6 +337,7 @@ export function SettingChoiceField({
           id={listboxId}
           role="listbox"
           aria-label={label}
+          aria-multiselectable={multiple || undefined}
           aria-activedescendant={activeId}
           tabIndex={searchable ? -1 : 0}
           className={clsx(
@@ -330,7 +350,8 @@ export function SettingChoiceField({
               key={`${line.kind}-${rawValueText(line.value)}`}
               id={optionId(index)}
               line={line}
-              selected={line === current}
+              selected={isSelected(line)}
+              multiple={multiple}
               active={index === active}
               onPick={() => pick(line)}
               onHover={() => setActive(index)}

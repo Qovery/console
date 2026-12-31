@@ -1,8 +1,9 @@
 import { type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
 
-// Cluster CHOICE definitions as q-core serves them: `stored_as` follows the Kotlin type of each setting.
+// Cluster CHOICE and MULTI_CHOICE definitions as q-core serves them: `stored_as` follows the Kotlin type of each setting.
 function choiceDefinition(
-  definition: Omit<ClusterAdvancedSettingDefinition, 'kind' | 'boolean_texts' | 'can_be_unset'>
+  definition: Omit<ClusterAdvancedSettingDefinition, 'kind' | 'boolean_texts' | 'can_be_unset'> &
+    Partial<Pick<ClusterAdvancedSettingDefinition, 'kind' | 'can_be_unset'>>
 ): ClusterAdvancedSettingDefinition {
   return {
     kind: 'CHOICE',
@@ -199,6 +200,65 @@ export const NODE_AMI = choiceDefinition({
     },
   ],
 })
+
+export const EKS_LOGS_TYPES = choiceDefinition({
+  key: 'aws.cloudwatch.eks_logs_types',
+  kind: 'MULTI_CHOICE',
+  label: 'Control plane log types',
+  summary: 'Which control plane logs go to CloudWatch.',
+  category: 'logs_and_audit',
+  topic: 'control_plane_logs',
+  stored_as: 'TEXT_LIST',
+  default: ['api', 'audit', 'authenticator', 'controllerManager', 'scheduler'],
+  choices: [
+    { value: 'api', title: 'API server', explanation: 'Every request to the Kubernetes API.' },
+    { value: 'audit', title: 'Audit', explanation: 'Who did what in the cluster, and when.' },
+    { value: 'authenticator', title: 'Authenticator', explanation: 'IAM sign-ins to the cluster.' },
+    { value: 'controllerManager', title: 'Controller manager', explanation: 'The core control loops.' },
+    { value: 'scheduler', title: 'Scheduler', explanation: 'Where and when pods are placed.' },
+  ],
+})
+
+export const RETRY_ON = choiceDefinition({
+  key: 'envoy.gateway_api.retry.retry_on',
+  kind: 'MULTI_CHOICE',
+  label: 'Retry on',
+  summary: 'Which failures make the gateway retry a request.',
+  category: 'traffic',
+  topic: 'timeouts_and_retries',
+  stored_as: 'COMMA_TEXT',
+  can_be_unset: true,
+  when_unset: 'The gateway retries nothing by default.',
+  default: null,
+  choices: [
+    { value: '5xx', title: 'Server errors', explanation: 'Any 5xx answer, or no answer.' },
+    { value: 'gateway-error', title: 'Gateway errors', explanation: '502, 503 and 504 answers.' },
+    { value: 'connect-failure', title: 'Connection failures', explanation: 'The service could not be reached.' },
+    { value: 'reset', title: 'Resets', explanation: 'The connection dropped before an answer.' },
+    { value: 'retriable-4xx', title: 'Conflicts', explanation: '409 answers.' },
+    { value: 'refused-stream', title: 'Refused streams', explanation: 'The service refused the stream.' },
+    {
+      value: 'retriable-status-codes',
+      title: 'Retry on status codes',
+      explanation: 'The codes listed in Status codes to retry.',
+    },
+  ],
+})
+
+export const STATUS_CODES: ClusterAdvancedSettingDefinition = {
+  key: 'envoy.gateway_api.retry.http_status_codes',
+  kind: 'TEXT',
+  label: 'Status codes to retry',
+  summary: 'The HTTP codes retried when Retry on includes status codes.',
+  category: 'traffic',
+  topic: 'timeouts_and_retries',
+  stored_as: 'COMMA_TEXT',
+  boolean_texts: null,
+  can_be_unset: true,
+  default: null,
+  cluster_kinds: [],
+  secret_fields: [],
+}
 
 export const KAPSULE_ONLY_REASON = 'Only on Scaleway Kapsule clusters.'
 export const NO_LIFECYCLE_POLICY_REASON =

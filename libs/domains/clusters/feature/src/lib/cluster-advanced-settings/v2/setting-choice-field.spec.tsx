@@ -6,17 +6,21 @@ import { SettingChoiceField } from './setting-choice-field'
 import { allChoiceLines, choiceTitle } from './setting-choices'
 import {
   CLUSTER_PROFILE,
+  EKS_LOGS_TYPES,
   KAPSULE_ONLY_REASON,
   LOAD_BALANCER_SIZE,
   LOGS_RETENTION,
   MIRRORING_MODE,
   NODE_AMI,
   NO_LIFECYCLE_POLICY_REASON,
+  RETRY_ON,
+  STATUS_CODES,
   TRANSITION_TO_IA,
   ZONES_COUNT,
 } from './setting-choices.fixtures'
 import { defaultOf } from './setting-codec'
 import { pendingChanges, useAdvancedSettingsDrafts } from './setting-drafts'
+import { settingFieldNotes } from './setting-field-notes'
 import { SettingRow } from './setting-row'
 import { NOT_SET } from './setting-value-text'
 
@@ -47,6 +51,7 @@ function pageRow(
 function Page({ rows }: { rows: AdvancedSettingsPageRow[] }) {
   const [drafts, dispatch] = useAdvancedSettingsDrafts('cluster-id')
   const [announcement, setAnnouncement] = useState('')
+  const notes = settingFieldNotes(rows, drafts)
 
   return (
     <>
@@ -56,7 +61,14 @@ function Page({ rows }: { rows: AdvancedSettingsPageRow[] }) {
       <output data-testid="pending">{JSON.stringify(pendingChanges(drafts, rows).values)}</output>
       <ul>
         {rows.map((row) => (
-          <SettingRow key={row.key} row={row} draft={drafts[row.key]} dispatch={dispatch} announce={setAnnouncement} />
+          <SettingRow
+            key={row.key}
+            row={row}
+            draft={drafts[row.key]}
+            note={notes[row.key]}
+            dispatch={dispatch}
+            announce={setAnnouncement}
+          />
         ))}
       </ul>
       <button type="button">Outside</button>
@@ -614,6 +626,213 @@ describe('SettingChoiceField', () => {
       expect(within(rowOf('Move cold files to cheaper storage')).getByText('After 7 days')).toBeInTheDocument()
       expect(within(rowOf('Move cold files to cheaper storage')).getByText('Set at creation.')).toBeInTheDocument()
       expect(within(rowOf('Cluster profile')).getByText('Forbidden')).toHaveClass('font-code')
+    })
+  })
+
+  describe('several choices', () => {
+    const ALL_LOG_TYPES = ['api', 'audit', 'authenticator', 'controllerManager', 'scheduler']
+    const logTypes = (saved: unknown) => pageRow(EKS_LOGS_TYPES, saved, { valueText: '' })
+    const retryOn = (saved: unknown) => pageRow(RETRY_ON, saved, { valueText: '' })
+
+    it('shows the summary in the trigger and a multi-select listbox of check boxes', async () => {
+      const { userEvent } = renderRows(logTypes(ALL_LOG_TYPES))
+
+      await userEvent.click(trigger('Control plane log types: All'))
+
+      expect(listbox()).toHaveAttribute('aria-multiselectable', 'true')
+      expect(options()).toHaveLength(5)
+      for (const line of options()) {
+        expect(line).toHaveAttribute('aria-selected', 'true')
+        const box = line.querySelector('button') as HTMLElement
+        expect(box).toHaveAttribute('aria-hidden', 'true')
+        expect(box).toHaveAttribute('tabindex', '-1')
+        expect(box).toHaveAttribute('data-state', 'checked')
+      }
+      expect(within(option(/^API server/)).getByText('api')).toHaveClass('font-code')
+      expect(within(option(/^API server/)).getByText('Every request to the Kubernetes API.')).toBeInTheDocument()
+    })
+
+    it('keeps the panel open on a pick and sends the list in the API order', async () => {
+      const { userEvent } = renderRows(logTypes(['scheduler']))
+
+      await userEvent.click(trigger('Control plane log types: Scheduler'))
+      await userEvent.click(option(/^Audit/))
+      await userEvent.click(option(/^API server/))
+
+      expect(listbox()).toBeInTheDocument()
+      expect(option(/^Audit/)).toHaveAttribute('aria-selected', 'true')
+      expect(pending()).toEqual({ 'aws.cloudwatch.eks_logs_types': ['api', 'audit', 'scheduler'] })
+      expect(trigger('Control plane log types: 3 of 5 selected')).toHaveAttribute('aria-expanded', 'true')
+      expect(screen.getByText('Was: Scheduler')).toBeInTheDocument()
+    })
+
+    it('sends [] when every log type is unchecked, read as "None"', async () => {
+      const { userEvent } = renderRows(logTypes(['api', 'audit']))
+
+      await userEvent.click(trigger('Control plane log types: 2 of 5 selected'))
+      await userEvent.click(option(/^API server/))
+      await userEvent.click(option(/^Audit/))
+
+      expect(pending()).toEqual({ 'aws.cloudwatch.eks_logs_types': [] })
+      expect(trigger('Control plane log types: None')).toBeInTheDocument()
+    })
+
+    it('makes no draft when the same set comes back in another order', async () => {
+      const { userEvent } = renderRows(logTypes(['audit', 'api']))
+
+      await userEvent.click(trigger('Control plane log types: 2 of 5 selected'))
+      await userEvent.click(option(/^Scheduler/))
+      expect(pending()).toEqual({ 'aws.cloudwatch.eks_logs_types': ['api', 'audit', 'scheduler'] })
+      await userEvent.click(option(/^Scheduler/))
+
+      expect(pending()).toEqual({})
+      expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
+    })
+
+    it('keeps null and [] apart on a list that can be unset', async () => {
+      const nullable = pageRow({ ...EKS_LOGS_TYPES, can_be_unset: true }, null, { valueText: '' })
+      const { userEvent } = renderRows(nullable)
+
+      await userEvent.click(trigger('Control plane log types: Not set'))
+      expect(options()[0]).toHaveAttribute('aria-selected', 'true')
+      await userEvent.click(option(/^Audit/))
+      await userEvent.click(option(/^Audit/))
+
+      expect(pending()).toEqual({ 'aws.cloudwatch.eks_logs_types': [] })
+      expect(trigger('Control plane log types: None')).toBeInTheDocument()
+      expect(screen.getByText('Was: Not set')).toBeInTheDocument()
+
+      await userEvent.click(options()[0])
+
+      expect(pending()).toEqual({})
+    })
+
+    it('sends comma text with no space, in the API order', async () => {
+      const { userEvent } = renderRows(retryOn('reset'))
+
+      await userEvent.click(trigger('Retry on: Resets'))
+      await userEvent.click(option(/^Connection failures/))
+
+      expect(pending()).toEqual({ 'envoy.gateway_api.retry.retry_on': 'connect-failure,reset' })
+    })
+
+    it('sends null on a comma text once none is checked, read as "Not set" with its explanation', async () => {
+      const { userEvent } = renderRows(retryOn('reset,5xx'))
+
+      await userEvent.click(trigger('Retry on: 2 of 7 selected'))
+      expect(options()[0]).toHaveAccessibleName(/^Not set.*The gateway retries nothing by default\./)
+      await userEvent.click(option(/^Resets/))
+      await userEvent.click(option(/^Server errors/))
+
+      expect(pending()).toEqual({ 'envoy.gateway_api.retry.retry_on': null })
+      expect(trigger('Retry on: Not set')).toBeInTheDocument()
+      expect(options()[0]).toHaveAttribute('aria-selected', 'true')
+    })
+
+    it('unchecks everything with the "Not set" line', async () => {
+      const { userEvent } = renderRows(retryOn('reset,5xx'))
+
+      await userEvent.click(trigger('Retry on: 2 of 7 selected'))
+      await userEvent.click(options()[0])
+
+      expect(pending()).toEqual({ 'envoy.gateway_api.retry.retry_on': null })
+      expect(options().filter((line) => line.getAttribute('aria-selected') === 'true')).toEqual([options()[0]])
+    })
+
+    it('keeps an unknown saved item as a checked line, and unchecking it removes it', async () => {
+      const { userEvent } = renderRows(logTypes(['api', 'kube-proxy']))
+
+      await userEvent.click(trigger('Control plane log types: 2 of 6 selected'))
+      const unknown = option(/^kube-proxy/)
+      expect(unknown).toHaveAttribute('aria-selected', 'true')
+      expect(unknown).toHaveAccessibleName(/Unknown value/)
+      expect(within(unknown).getByText('kube-proxy')).toHaveClass('font-code')
+      await userEvent.click(unknown)
+
+      expect(pending()).toEqual({ 'aws.cloudwatch.eks_logs_types': ['api'] })
+      expect(option(/^kube-proxy/)).toHaveAttribute('aria-selected', 'false')
+
+      await userEvent.click(option(/^kube-proxy/))
+
+      expect(pending()).toEqual({})
+    })
+
+    it('never changes a saved set on open, Esc, Tab or an outside click', async () => {
+      const { userEvent } = renderRows(logTypes(['audit', 'kube-proxy']))
+      const button = trigger('Control plane log types: 2 of 6 selected')
+
+      await userEvent.click(button)
+      await userEvent.keyboard('{ArrowDown}{Escape}')
+      await userEvent.keyboard('{ArrowDown}')
+      await userEvent.tab()
+      await userEvent.click(button)
+      await userEvent.click(screen.getByRole('button', { name: 'Outside' }))
+
+      expect(pending()).toEqual({})
+    })
+
+    it('opens on the first checked line, toggles with Enter and Space, and stays open', async () => {
+      const { userEvent } = renderRows(logTypes(['authenticator', 'scheduler']))
+      trigger('Control plane log types: 2 of 5 selected').focus()
+
+      await userEvent.keyboard('{ArrowDown}')
+      expect(listbox()).toHaveFocus()
+      expect(activeOption()).toBe(option(/^Authenticator/))
+
+      await userEvent.keyboard('{Home}{Enter}')
+      expect(pending()).toEqual({ 'aws.cloudwatch.eks_logs_types': ['api', 'authenticator', 'scheduler'] })
+      await userEvent.keyboard('{End} ')
+      expect(pending()).toEqual({ 'aws.cloudwatch.eks_logs_types': ['api', 'authenticator'] })
+      expect(listbox()).toHaveFocus()
+
+      await userEvent.keyboard('{Escape}')
+
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+      expect(trigger('Control plane log types: 2 of 5 selected')).toHaveFocus()
+    })
+
+    it('shows the Default line and resets to every log type', async () => {
+      const { userEvent } = renderRows(logTypes(['audit']))
+      const row = rowOf('Control plane log types')
+
+      expect(within(row).getByText('Default: All')).toBeInTheDocument()
+      await userEvent.click(within(row).getByRole('button', { name: 'Reset' }))
+
+      expect(pending()).toEqual({ 'aws.cloudwatch.eks_logs_types': ALL_LOG_TYPES })
+      expect(within(row).getByText('Was: Audit')).toBeInTheDocument()
+      expect(screen.getByTestId('page-status')).toHaveTextContent('Control plane log types: reset to All, unsaved')
+    })
+
+    describe('retry on status codes', () => {
+      const NOTE = 'Add the codes in Status codes to retry'
+      const statusCodes = (saved: unknown) => pageRow(STATUS_CODES, saved, { valueText: '' })
+
+      it('points to the status codes setting when none is set, outside any live region', () => {
+        renderRows(retryOn('reset,retriable-status-codes'), statusCodes(null))
+
+        const note = within(rowOf('Retry on')).getByText(NOTE)
+        expect(note.closest('[aria-live], [role="status"]')).toBeNull()
+      })
+
+      it('shows the note once the choice is checked, and drops it once a code is typed', async () => {
+        const { userEvent } = renderRows(retryOn('reset'), statusCodes(null))
+        expect(screen.queryByText(NOTE)).not.toBeInTheDocument()
+
+        await userEvent.click(trigger('Retry on: Resets'))
+        await userEvent.click(option(/^Retry on status codes/))
+        await userEvent.keyboard('{Escape}')
+        expect(within(rowOf('Retry on')).getByText(NOTE)).toBeInTheDocument()
+
+        await userEvent.type(screen.getByRole('textbox', { name: 'Status codes to retry' }), '503')
+
+        expect(screen.queryByText(NOTE)).not.toBeInTheDocument()
+      })
+
+      it('shows no note when codes are set', () => {
+        renderRows(retryOn('retriable-status-codes'), statusCodes('503,504'))
+
+        expect(screen.queryByText(NOTE)).not.toBeInTheDocument()
+      })
     })
   })
 })

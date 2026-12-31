@@ -1,9 +1,12 @@
 import { type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
 import {
+  ALL_SELECTED,
   type ChoiceLine,
   type ChoiceRow,
   DEFAULT_BADGE,
   MOST_CHOSEN_BADGE,
+  NONE_SELECTED,
+  UNKNOWN_VALUE,
   UNKNOWN_VALUE_HINT,
   allChoiceLines,
   choiceBadges,
@@ -12,19 +15,25 @@ import {
   filterChoiceLines,
   hasChoiceSearch,
   isKnownChoiceValue,
+  isLineChecked,
   matchChoice,
   moveActive,
+  multiChoiceLines,
+  multiSummary,
   refusedReasonOf,
   selectedLineIndex,
+  toggleMultiValue,
   typeAhead,
 } from './setting-choices'
 import {
   CLUSTER_PROFILE,
+  EKS_LOGS_TYPES,
   KAPSULE_ONLY_REASON,
   LOAD_BALANCER_SIZE,
   LOGS_RETENTION,
   MIRRORING_MODE,
   NODE_AMI,
+  RETRY_ON,
   TRANSITION_TO_IA,
   ZONES_COUNT,
 } from './setting-choices.fixtures'
@@ -292,5 +301,146 @@ describe('keyboard moves', () => {
     expect(typeAhead(lines, 0, 'n')).toBe(6)
     expect(typeAhead(lines, 1, 'after 9')).toBe(5)
     expect(typeAhead(lines, 2, 'z')).toBe(2)
+  })
+})
+
+describe('several choices', () => {
+  const ALL_LOG_TYPES = ['api', 'audit', 'authenticator', 'controllerManager', 'scheduler']
+  const lineOf = (row: ChoiceRow, value: unknown) =>
+    multiChoiceLines(row).find((line) => line.value === value) as ChoiceLine
+  const toggle = (row: ChoiceRow, values: unknown[] | null, value: unknown) =>
+    toggleMultiValue(values, lineOf(row, value), row)
+
+  describe('multiChoiceLines', () => {
+    it('lists the choices in the API order, with no "Not set" line when the setting cannot be unset', () => {
+      const lines = multiChoiceLines(choiceRow(EKS_LOGS_TYPES, ['audit']))
+
+      expect(titles(lines)).toEqual(['API server', 'Audit', 'Authenticator', 'Controller manager', 'Scheduler'])
+    })
+
+    it('lists "Not set" first, with its explanation, when the setting can be unset', () => {
+      const [unset] = multiChoiceLines(choiceRow(RETRY_ON, 'reset'))
+
+      expect(unset).toMatchObject({
+        kind: 'unset',
+        value: null,
+        explanation: 'The gateway retries nothing by default.',
+      })
+    })
+
+    it('lists each saved item that is no choice once, as an unknown line, before the choices', () => {
+      const lines = multiChoiceLines(choiceRow(EKS_LOGS_TYPES, ['kube-proxy', 'api', 'etcd', 'kube-proxy']))
+
+      expect(lines.slice(0, 2)).toEqual([
+        expect.objectContaining({
+          kind: 'unknown',
+          value: 'kube-proxy',
+          title: 'kube-proxy',
+          explanation: UNKNOWN_VALUE,
+        }),
+        expect.objectContaining({ kind: 'unknown', value: 'etcd' }),
+      ])
+      expect(lines).toHaveLength(7)
+    })
+
+    it('reads the unknown items of a comma text without the spaces around them', () => {
+      const lines = multiChoiceLines(choiceRow(RETRY_ON, 'reset, envoy-ratelimited'))
+
+      expect(lines[1]).toMatchObject({ kind: 'unknown', value: 'envoy-ratelimited' })
+    })
+  })
+
+  describe('isLineChecked', () => {
+    const row = choiceRow(RETRY_ON, null)
+    const [unset, ...choices] = multiChoiceLines(row)
+
+    it('checks "Not set" only for null', () => {
+      expect(isLineChecked(unset, null)).toBe(true)
+      expect(isLineChecked(unset, [])).toBe(false)
+    })
+
+    it('checks a choice in the values, and none for null', () => {
+      expect(isLineChecked(choices[0], ['5xx'])).toBe(true)
+      expect(isLineChecked(choices[0], ['reset'])).toBe(false)
+      expect(isLineChecked(choices[0], null)).toBe(false)
+    })
+  })
+
+  describe('toggleMultiValue', () => {
+    it("adds a checked item in the API's order, whatever the order it was picked in", () => {
+      const row = choiceRow(EKS_LOGS_TYPES, ['scheduler'])
+
+      expect(toggle(row, ['scheduler'], 'api')).toEqual(['api', 'scheduler'])
+      expect(toggle(row, ['scheduler', 'api'], 'audit')).toEqual(['api', 'audit', 'scheduler'])
+    })
+
+    it('removes an unchecked item, and gives [] on a list once none is left', () => {
+      const row = choiceRow(EKS_LOGS_TYPES, ['api'])
+
+      expect(toggle(row, ['api', 'audit'], 'audit')).toEqual(['api'])
+      expect(toggle(row, ['api'], 'api')).toEqual([])
+    })
+
+    it('gives null on a comma text once none is left', () => {
+      const row = choiceRow(RETRY_ON, 'reset')
+
+      expect(toggle(row, ['reset'], 'reset')).toBeNull()
+    })
+
+    it('puts unknown items after the known ones, in their stored order', () => {
+      const row = choiceRow(EKS_LOGS_TYPES, ['zeta', 'audit', 'alpha'])
+
+      expect(toggle(row, ['zeta', 'audit'], 'alpha')).toEqual(['audit', 'zeta', 'alpha'])
+      expect(toggle(row, ['alpha', 'audit'], 'zeta')).toEqual(['audit', 'zeta', 'alpha'])
+      expect(toggle(row, ['zeta', 'audit', 'alpha'], 'zeta')).toEqual(['audit', 'alpha'])
+    })
+
+    it('gives null for the "Not set" line, whatever was checked', () => {
+      const row = choiceRow(RETRY_ON, 'reset')
+
+      expect(toggle(row, ['reset', 'connect-failure'], null)).toBeNull()
+      expect(toggle(row, null, null)).toBeNull()
+    })
+
+    it('starts from none when the value was not set', () => {
+      const row = choiceRow(RETRY_ON, null)
+
+      expect(toggle(row, null, 'reset')).toEqual(['reset'])
+    })
+  })
+
+  describe('multiSummary', () => {
+    const lines = multiChoiceLines(choiceRow(EKS_LOGS_TYPES, ALL_LOG_TYPES))
+
+    it('reads "Not set" for null and "None" for []', () => {
+      expect(multiSummary(null, lines)).toBe('Not set')
+      expect(multiSummary([], lines)).toBe(NONE_SELECTED)
+    })
+
+    it('reads the title of the one checked choice', () => {
+      expect(multiSummary(['controllerManager'], lines)).toBe('Controller manager')
+    })
+
+    it('reads "All" when every line is checked, in any order', () => {
+      expect(multiSummary([...ALL_LOG_TYPES].reverse(), lines)).toBe(ALL_SELECTED)
+    })
+
+    it('counts the checked lines out of all lines', () => {
+      expect(multiSummary(['api', 'audit', 'scheduler'], lines)).toBe('3 of 5 selected')
+    })
+
+    it('counts unknown items in both numbers, and reads one alone as it is', () => {
+      const withExtra = multiChoiceLines(choiceRow(EKS_LOGS_TYPES, ['api', 'kube-proxy']))
+
+      expect(multiSummary(['api', 'kube-proxy'], withExtra)).toBe('2 of 6 selected')
+      expect(multiSummary(['kube-proxy'], withExtra)).toBe('kube-proxy')
+      expect(multiSummary([...ALL_LOG_TYPES, 'kube-proxy'], withExtra)).toBe(ALL_SELECTED)
+    })
+
+    it('leaves the "Not set" line out of the count', () => {
+      const retryLines = multiChoiceLines(choiceRow(RETRY_ON, 'reset'))
+
+      expect(multiSummary(['reset', '5xx'], retryLines)).toBe('2 of 7 selected')
+    })
   })
 })
