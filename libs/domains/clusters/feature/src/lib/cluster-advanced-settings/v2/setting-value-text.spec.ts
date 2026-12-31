@@ -1,4 +1,11 @@
-import { MASKED_SECRET, NOT_SET, maskSecretFields, settingValueText } from './setting-value-text'
+import {
+  MASKED_SECRET,
+  NOT_SET,
+  maskSecretFields,
+  settingSummaryText,
+  settingValueText,
+  textLines,
+} from './setting-value-text'
 
 describe('settingValueText', () => {
   it('shows a string as it comes, never truncated', () => {
@@ -80,6 +87,34 @@ describe('settingValueText', () => {
     expect(settingValueText({ tls_crt: '', tls_key: '' }, { secret_fields: ['tls_key'] })).toBe(
       '{"tls_crt":"","tls_key":""}'
     )
+  })
+})
+
+describe('textLines', () => {
+  it('splits a text on \\n and \\r\\n', () => {
+    expect(textLines('a\nb\r\nc')).toEqual(['a', 'b', 'c'])
+    expect(textLines('a\n')).toEqual(['a', ''])
+  })
+
+  it('leaves a one-line text and any other value alone', () => {
+    expect(textLines('one line')).toBeUndefined()
+    expect(textLines('')).toBeUndefined()
+    expect(textLines(['a\nb'])).toBeUndefined()
+    expect(textLines(null)).toBeUndefined()
+  })
+})
+
+describe('settingSummaryText', () => {
+  it('says how many lines a multi-line text has, never the text itself', () => {
+    expect(settingSummaryText('a\nb\nc')).toBe('3 lines')
+    expect(settingSummaryText('a\r\nb')).toBe('2 lines')
+  })
+
+  it('reads anything else as settingValueText does', () => {
+    expect(settingSummaryText('one line')).toBe('one line')
+    expect(settingSummaryText('')).toBe('""')
+    expect(settingSummaryText(null)).toBe(NOT_SET)
+    expect(settingSummaryText(12, { unit: 'weeks' })).toBe('12 weeks')
   })
 })
 

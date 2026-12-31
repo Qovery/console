@@ -26,6 +26,18 @@ const TAG: ClusterAdvancedSettingDefinition = {
   default: '1.10',
 }
 
+const COREDNS_EXTRA_CONFIG: ClusterAdvancedSettingDefinition = {
+  key: 'dns.coredns.extra_config',
+  label: 'CoreDNS extra config',
+  kind: 'LONG_TEXT',
+  stored_as: 'TEXT',
+  boolean_texts: null,
+  can_be_unset: false,
+  default: '',
+}
+
+const COREFILE = 'example.com:53 {\n  forward . 10.0.0.10\n}'
+
 function pageRow(definition: ClusterAdvancedSettingDefinition, saved: unknown): AdvancedSettingsPageRow {
   return {
     key: definition.key,
@@ -135,6 +147,62 @@ describe('SettingRow', () => {
     expect(instance('first').getByText('Enter a value')).toBeInTheDocument()
     expect(instance('first').getByText('Unsaved')).toBeInTheDocument()
     expect(instance('first').getByText('Was: x')).toBeInTheDocument()
+  })
+
+  describe('multi-line text', () => {
+    it('shows the first line and the line count as text, with no field to type in', async () => {
+      const { userEvent } = renderWithProviders(<TwoInstances row={pageRow(COREDNS_EXTRA_CONFIG, COREFILE)} />)
+
+      expect(instance('first').getByText('example.com:53 {')).toBeInTheDocument()
+      expect(instance('first').getByText('3 lines')).toBeInTheDocument()
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+
+      await userEvent.click(instance('first').getByText('example.com:53 {'))
+      await userEvent.keyboard('x')
+
+      expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
+    })
+
+    it('counts CRLF line breaks as lines', () => {
+      renderWithProviders(<TwoInstances row={pageRow(COREDNS_EXTRA_CONFIG, 'first\r\nsecond')} />)
+
+      expect(instance('first').getByText('first')).toBeInTheDocument()
+      expect(instance('first').getByText('2 lines')).toBeInTheDocument()
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    })
+
+    it('says "3 lines" after "Was:" and in the announcement, never the whole text', async () => {
+      const { userEvent } = renderWithProviders(<TwoInstances row={pageRow(COREDNS_EXTRA_CONFIG, COREFILE)} />)
+
+      await userEvent.click(instance('first').getByRole('button', { name: 'Reset' }))
+
+      expect(instance('first').getByText('Was: 3 lines')).toBeInTheDocument()
+
+      await userEvent.click(instance('first').getByRole('button', { name: 'Undo' }))
+
+      expect(screen.getByTestId('page-status')).toHaveTextContent(/^CoreDNS extra config: back to 3 lines$/)
+      expect(instance('first').getByText('3 lines')).toBeInTheDocument()
+    })
+
+    it('says "3 lines" after "Default:" and in the reset announcement', async () => {
+      const row = pageRow({ ...COREDNS_EXTRA_CONFIG, default: COREFILE }, 'one line')
+      const { userEvent } = renderWithProviders(<TwoInstances row={row} />)
+
+      expect(instance('first').getByText('Default: 3 lines')).toBeInTheDocument()
+
+      await userEvent.click(instance('first').getByRole('button', { name: 'Reset' }))
+
+      expect(screen.getByTestId('page-status')).toHaveTextContent(/^CoreDNS extra config: reset to 3 lines, unsaved$/)
+      expect(instance('first').getByText('3 lines')).toBeInTheDocument()
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    })
+
+    it('keeps the input for a one-line text', () => {
+      renderWithProviders(<TwoInstances row={pageRow(COREDNS_EXTRA_CONFIG, 'example.com:53')} />)
+
+      expect(instance('first').getByRole('textbox', { name: 'CoreDNS extra config' })).toHaveValue('example.com:53')
+      expect(screen.queryByText(/lines?$/)).not.toBeInTheDocument()
+    })
   })
 
   it('tabs from the field to Undo', async () => {
