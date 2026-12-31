@@ -538,6 +538,12 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
     const tabTexts = () => tabs().map(({ textContent }) => textContent)
     const categoryTitles = () => screen.queryAllByRole('heading', { level: 2 }).map(({ textContent }) => textContent)
 
+    // The catalog's top has scrolled past the stuck header's.
+    const stickHeader = () =>
+      jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        return { top: this.classList.contains('sticky') ? 45 : -600 } as DOMRect
+      })
+
     beforeEach(() => {
       mockNavigate.mockImplementation(navigateLikeTheRouter)
       mockUseClusterAdvancedSettings.mockReturnValue(query({ data: CUSTOMIZED_VALUES }))
@@ -750,14 +756,33 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
     })
 
     it('scrolls back to the top of the catalog when it turns on with the header stuck', async () => {
-      jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-        return { top: this.classList.contains('sticky') ? 45 : -600 } as DOMRect
-      })
+      stickHeader()
       const { userEvent } = renderPage()
 
       await userEvent.click(customizedButton())
 
       expect(scrolls).toEqual([{ id: '', options: { behavior: 'smooth', block: 'start' } }])
+    })
+
+    it('scrolls back to the top of the catalog when it turns off with the header stuck', async () => {
+      mockLocation.search = { customized: true }
+      stickHeader()
+      const { userEvent } = renderPage()
+
+      await userEvent.click(customizedButton())
+
+      expect(scrolls).toEqual([{ id: '', options: { behavior: 'smooth', block: 'start' } }])
+    })
+
+    it('scrolls back to the top of the catalog on a tab click while narrowed with the header stuck', async () => {
+      mockLocation.search = { customized: true }
+      stickHeader()
+      const { userEvent } = renderPage()
+
+      await userEvent.click(screen.getByRole('link', { name: /^Security and access/ }))
+
+      expect(scrolls).toEqual([{ id: '', options: { behavior: 'smooth', block: 'start' } }])
+      expect(categoryTitles()).toEqual(['Security and access'])
     })
 
     it("doesn't scroll when the catalog's top is in view", async () => {

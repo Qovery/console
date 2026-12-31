@@ -27,7 +27,7 @@ const POPULAR_CATEGORY_TITLE = 'Popular'
 const POPULAR_CATEGORY_DESCRIPTION = 'What Qovery customers change most often.'
 const ALL_TAB_LABEL = 'All'
 const ADVANCED_SETTINGS_PATH = '/organization/$organizationId/cluster/$clusterId/settings/advanced-settings'
-// Toggling the filter scrolls the catalog to just under the layout's tab bar.
+// Matches SettingsCatalog.Header's sticky `top`, so the catalog lands just under the layout's tab bar.
 const CATALOG_SCROLL_MARGIN_CLASS_NAME = 'scroll-mt-[calc(2.75rem+1px)]'
 
 type PageState = 'loading' | 'values-forbidden' | 'values-failed' | 'layout-failed' | 'empty' | 'ready'
@@ -77,7 +77,7 @@ function CustomizedButton({ on, count, onClick }: { on: boolean; count: number; 
       size="md"
       variant={on ? 'surface' : 'outline'}
       color={on ? 'brand' : 'neutral'}
-      className="whitespace-nowrap"
+      className="shrink-0 whitespace-nowrap"
       aria-pressed={on}
       onClick={onClick}
     >
