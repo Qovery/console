@@ -1,11 +1,12 @@
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import clsx from 'clsx'
 import { subDays, subHours } from 'date-fns'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useId, useMemo, useState } from 'react'
+import { EnableObservabilityButton } from '@qovery/domains/observability/feature'
 import { type NormalizedServiceLog } from '@qovery/domains/service-logs/data-access'
 import { useService } from '@qovery/domains/services/feature'
 import { type ServiceLogsParams } from '@qovery/shared/router'
-import { Button, DatePicker, DropdownMenu, Icon, Tooltip } from '@qovery/shared/ui'
+import { Button, DatePicker, DropdownMenu, Icon, Popover, Tooltip } from '@qovery/shared/ui'
 import { dateFullFormat, dateYearMonthDayHourMinuteSecond } from '@qovery/shared/util-dates'
 import { HeaderLogs } from '../../header-logs/header-logs'
 import { SearchServiceLogs } from '../../search-service-logs/search-service-logs'
@@ -16,9 +17,38 @@ export interface HeaderServiceLogsProps {
   logs: NormalizedServiceLog[]
   refetchHistoryLogs: () => void
   isLiveMode: boolean
+  isObserveOn: boolean
 }
 
-export function HeaderServiceLogs({ logs, isLiveMode, refetchHistoryLogs }: HeaderServiceLogsProps) {
+function TimeframeLock({ clusterId }: { clusterId: string }) {
+  const titleId = useId()
+
+  return (
+    <Popover.Root>
+      <Popover.Trigger>
+        <Button type="button" variant="outline" color="neutral" size="md" aria-label="Timeframe, requires Observe">
+          Timeframe
+          <Icon iconName="lock" iconStyle="regular" className="relative top-[1px]" />
+        </Button>
+      </Popover.Trigger>
+      <Popover.Content className="!z-header flex w-80 flex-col gap-3" aria-labelledby={titleId}>
+        <div className="flex flex-col gap-1 text-sm">
+          <p id={titleId} className="font-medium text-neutral">
+            Log history requires Observe
+          </p>
+          <p className="text-neutral-subtle">
+            Without Observe, you can only see live logs. Turn it on to filter by timeframe and go back up to 12 weeks.
+          </p>
+        </div>
+        <div>
+          <EnableObservabilityButton source="logs-timeframe-lock" clusterId={clusterId} />
+        </div>
+      </Popover.Content>
+    </Popover.Root>
+  )
+}
+
+export function HeaderServiceLogs({ logs, isLiveMode, isObserveOn, refetchHistoryLogs }: HeaderServiceLogsProps) {
   const {
     environment,
     serviceId,
@@ -106,7 +136,7 @@ export function HeaderServiceLogs({ logs, isLiveMode, refetchHistoryLogs }: Head
             onClick={() => {
               if (!isLiveMode) {
                 setQueryParams({ startDate: undefined, endDate: undefined, mode: 'live' })
-              } else {
+              } else if (isObserveOn) {
                 const now = new Date()
                 setQueryParams({
                   startDate: subHours(now, 1).toISOString(),
@@ -125,62 +155,66 @@ export function HeaderServiceLogs({ logs, isLiveMode, refetchHistoryLogs }: Head
             </span>
             Live
           </Button>
-          <DatePicker
-            onChange={(startDate, endDate) => {
-              setQueryParams({
-                startDate: startDate.toISOString(),
-                endDate: endDate.toISOString(),
-                mode: 'history',
-              })
-              setIsOpenDatePicker(false)
-            }}
-            isOpen={isOpenDatePicker}
-            maxDate={maxDate}
-            minDate={minDate}
-            defaultDates={defaultDates}
-            showDateTimeInputs
-            useLocalTime={!updateTimeContextValue.utc}
-            showTimezoneSelect
-            onTimezoneChange={(useLocalTime) => setUpdateTimeContext({ utc: !useLocalTime })}
-            onClickOutside={() => setIsOpenDatePicker(false)}
-          >
-            {!startDate && !endDate ? (
-              <Button
-                type="button"
-                variant="outline"
-                color="neutral"
-                size="md"
-                onClick={() => setIsOpenDatePicker(!isOpenDatePicker)}
-              >
-                Timeframe
-                <Icon iconName="clock" iconStyle="regular" className="relative top-[1px]" />
-              </Button>
-            ) : (
-              <Button type="button" size="md" onClick={() => setIsOpenDatePicker(!isOpenDatePicker)}>
-                <span className="inline-flex text-nowrap">
-                  {hasDeploymentId && startDate && !endDate ? (
-                    <>from: {formatTimeframeDate(startDate)}</>
-                  ) : (
-                    <>
-                      from: {formatTimeframeDate(startDate ?? new Date())} - to:{' '}
-                      {formatTimeframeDate(endDate ?? new Date())}
-                    </>
-                  )}
-                </span>
-                <span
-                  data-testid="clear-timestamp"
-                  className="relative left-1 px-1 py-1"
-                  role="button"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    clearDate()
-                  }}
+          {isObserveOn ? (
+            <DatePicker
+              onChange={(startDate, endDate) => {
+                setQueryParams({
+                  startDate: startDate.toISOString(),
+                  endDate: endDate.toISOString(),
+                  mode: 'history',
+                })
+                setIsOpenDatePicker(false)
+              }}
+              isOpen={isOpenDatePicker}
+              maxDate={maxDate}
+              minDate={minDate}
+              defaultDates={defaultDates}
+              showDateTimeInputs
+              useLocalTime={!updateTimeContextValue.utc}
+              showTimezoneSelect
+              onTimezoneChange={(useLocalTime) => setUpdateTimeContext({ utc: !useLocalTime })}
+              onClickOutside={() => setIsOpenDatePicker(false)}
+            >
+              {!startDate && !endDate ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  color="neutral"
+                  size="md"
+                  onClick={() => setIsOpenDatePicker(!isOpenDatePicker)}
                 >
-                  <Icon iconName="xmark" />
-                </span>
-              </Button>
-            )}
-          </DatePicker>
+                  Timeframe
+                  <Icon iconName="clock" iconStyle="regular" className="relative top-[1px]" />
+                </Button>
+              ) : (
+                <Button type="button" size="md" onClick={() => setIsOpenDatePicker(!isOpenDatePicker)}>
+                  <span className="inline-flex text-nowrap">
+                    {hasDeploymentId && startDate && !endDate ? (
+                      <>from: {formatTimeframeDate(startDate)}</>
+                    ) : (
+                      <>
+                        from: {formatTimeframeDate(startDate ?? new Date())} - to:{' '}
+                        {formatTimeframeDate(endDate ?? new Date())}
+                      </>
+                    )}
+                  </span>
+                  <span
+                    data-testid="clear-timestamp"
+                    className="relative left-1 px-1 py-1"
+                    role="button"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      clearDate()
+                    }}
+                  >
+                    <Icon iconName="xmark" />
+                  </span>
+                </Button>
+              )}
+            </DatePicker>
+          ) : (
+            <TimeframeLock clusterId={environment.cluster_id ?? ''} />
+          )}
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
               <Button size="md" variant="outline" color="neutral">
