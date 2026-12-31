@@ -1,3 +1,4 @@
+import clsx from 'clsx'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { useCopyToClipboard } from '@qovery/shared/util-hooks'
 import { Button } from '../button/button'
@@ -8,6 +9,8 @@ import { FIELD_SCROLL_MARGIN_CLASS_NAME, SCROLL_MARGIN_CLASS_NAME } from './sett
 export const COPIED_DURATION_MS = 2000
 
 export interface RowProps {
+  /** Makes the row a scroll target: it gets the header's scroll margin. */
+  id?: string
   label: string
   badge?: ReactNode
   settingKey?: string
@@ -18,6 +21,9 @@ export interface RowProps {
   docsUrl?: string
   field: ReactNode
   fieldNote?: ReactNode
+  notes?: ReactNode
+  /** Fades in and out on a row with an `id`; without one, pass `false` rather than `undefined`. */
+  highlighted?: boolean
 }
 
 function CopyKeyButton({ settingKey }: { settingKey: string }) {
@@ -114,32 +120,57 @@ function DetailsDisclosure({ details, useCase, docsUrl }: Pick<RowProps, 'detail
   )
 }
 
-export function Row({ label, badge, settingKey, description, details, useCase, docsUrl, field, fieldNote }: RowProps) {
+export function Row({
+  id,
+  label,
+  badge,
+  settingKey,
+  description,
+  details,
+  useCase,
+  docsUrl,
+  field,
+  fieldNote,
+  notes,
+  highlighted,
+}: RowProps) {
   const hasDetails = Boolean(details || useCase)
 
   return (
-    <li className="flex flex-col gap-3 px-4 py-3 text-sm lg:flex-row lg:items-start lg:gap-4">
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="font-medium text-neutral [overflow-wrap:anywhere]">{label}</span>
-          {badge}
-        </div>
-        {settingKey && <CopyKeyButton settingKey={settingKey} />}
-        {description && <p className="text-neutral-subtle">{description}</p>}
-        {hasDetails ? (
-          <DetailsDisclosure details={details} useCase={useCase} docsUrl={docsUrl} />
-        ) : (
-          docsUrl && <DocsLink href={docsUrl} />
-        )}
-      </div>
-      <div className={`w-full shrink-0 lg:w-72 ${FIELD_SCROLL_MARGIN_CLASS_NAME}`}>
-        <div className="text-neutral [overflow-wrap:anywhere]">{field}</div>
-        {fieldNote && (
-          <div className="mt-1 flex flex-wrap items-center gap-1 text-ssm text-neutral-subtle [overflow-wrap:anywhere]">
-            {fieldNote}
+    <li
+      id={id}
+      className={clsx('flex flex-col gap-3 px-4 py-3 text-sm', {
+        [SCROLL_MARGIN_CLASS_NAME]: id,
+        'transition-colors first:rounded-t-lg last:rounded-b-lg motion-reduce:transition-none':
+          id || highlighted !== undefined,
+        'bg-surface-neutral-subtle': highlighted,
+      })}
+    >
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-medium text-neutral [overflow-wrap:anywhere]">{label}</span>
+            {badge}
           </div>
-        )}
+          {settingKey && <CopyKeyButton settingKey={settingKey} />}
+          {description && <p className="text-neutral-subtle">{description}</p>}
+          {hasDetails ? (
+            <DetailsDisclosure details={details} useCase={useCase} docsUrl={docsUrl} />
+          ) : (
+            docsUrl && <DocsLink href={docsUrl} />
+          )}
+        </div>
+        <div className={`w-full shrink-0 lg:w-72 ${FIELD_SCROLL_MARGIN_CLASS_NAME}`}>
+          <div className="text-neutral [overflow-wrap:anywhere]">{field}</div>
+          {fieldNote && (
+            <div className="mt-1 flex flex-wrap items-center gap-1 text-ssm text-neutral-subtle [overflow-wrap:anywhere]">
+              {fieldNote}
+            </div>
+          )}
+        </div>
       </div>
+      {/* `empty:hidden`: a notes element that renders nothing adds no gap */}
+      {notes && <div className={`empty:hidden ${FIELD_SCROLL_MARGIN_CLASS_NAME}`}>{notes}</div>}
     </li>
   )
 }
