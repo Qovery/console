@@ -6,7 +6,7 @@ import {
   OrganizationEventTargetType,
 } from 'qovery-typescript-axios'
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
-import { P, match } from 'ts-pattern'
+import { match } from 'ts-pattern'
 import { Button, DropdownMenu, Icon, Tooltip, useModal, useModalConfirmation } from '@qovery/shared/ui'
 import { useCopyToClipboard } from '@qovery/shared/util-hooks'
 import {
@@ -476,17 +476,12 @@ export function ClusterActions({ cluster, clusterStatus, variant = 'default' }: 
     .with({ is_catalog_managed: true }, () => (
       <MenuManageDeployment cluster={cluster} clusterStatus={clusterStatus} variant={variant} />
     ))
-    .with({ cloud_provider: P.not('ON_PREMISE'), kubernetes: 'SELF_MANAGED' }, () => (
-      <Tooltip content="Installation guide">
-        <Button onClick={() => openInstallationGuideModal()} iconOnly size={variant === 'default' ? 'sm' : 'md'}>
-          <Icon iconName="circle-info" />
-        </Button>
-      </Tooltip>
-    ))
-    .with({ cloud_provider: 'ON_PREMISE', kubernetes: 'SELF_MANAGED' }, () => (
+    .with({ kubernetes: 'SELF_MANAGED' }, ({ cloud_provider }) => (
       <Tooltip content="Installation guide">
         <Button
-          onClick={() => openInstallationGuideModal({ type: 'ON_PREMISE' })}
+          onClick={() =>
+            openInstallationGuideModal({ type: cloud_provider === 'ON_PREMISE' ? 'ON_PREMISE' : 'MANAGED' })
+          }
           color={!runningStatus ? 'yellow' : 'neutral'}
           variant="outline"
           iconOnly
