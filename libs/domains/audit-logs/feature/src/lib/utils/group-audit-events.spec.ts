@@ -117,6 +117,17 @@ describe('groupAuditEvents', () => {
     ])
   })
 
+  it('should keep an agentic workflow outside a group of services', () => {
+    const events = makeEvents(4, (index) =>
+      index === 2 ? { target_type: OrganizationEventTargetType.AGENTIC_WORKFLOW } : {}
+    )
+
+    const rows = groupAuditEvents(events)
+
+    expect(shape(rows)).toEqual(['G3', 'E'])
+    expect(memberIds(rows)).toEqual([['event-0', 'event-1', 'event-3'], 'event-2'])
+  })
+
   it('should leave target, project, environment and user agent out of the key', () => {
     const [first, second] = makeEvents(2, (index) => ({
       target_id: `target-${index}`,

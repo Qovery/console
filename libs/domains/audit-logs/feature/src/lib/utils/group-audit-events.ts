@@ -9,7 +9,8 @@ import { getTargetTypeLabel } from './target-type-selection-utils'
 export const GROUP_MAX_GAP_MS = 10 * 60 * 1000
 export const GROUP_MIN_SIZE = 3
 
-const SERVICE_TARGET_TYPES = new Set<string>([
+// Not the lib's SERVICE_TARGET_TYPES: only the six deployable kinds fold together; an agentic workflow keeps its own class.
+const GROUPED_SERVICE_TARGET_TYPES = new Set<string>([
   OrganizationEventTargetType.APPLICATION,
   OrganizationEventTargetType.CONTAINER,
   OrganizationEventTargetType.JOB,
@@ -64,7 +65,7 @@ interface IndexedEvent {
 }
 
 const getTargetClass = (targetType?: string) =>
-  targetType && SERVICE_TARGET_TYPES.has(targetType) ? 'SERVICE' : targetType ?? ''
+  targetType && GROUPED_SERVICE_TARGET_TYPES.has(targetType) ? 'SERVICE' : targetType ?? ''
 
 const getActorKey = ({ triggered_by, origin }: OrganizationEventResponse) => JSON.stringify([triggered_by, origin])
 

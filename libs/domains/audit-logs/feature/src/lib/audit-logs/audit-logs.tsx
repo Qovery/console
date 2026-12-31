@@ -457,7 +457,6 @@ export function AuditLogs({
           <Checkbox
             name="group-similar-events"
             id="group-similar-events"
-            color="brand"
             checked={groupSimilar}
             onCheckedChange={(checked) => setGroupSimilar(checked === true)}
           />
