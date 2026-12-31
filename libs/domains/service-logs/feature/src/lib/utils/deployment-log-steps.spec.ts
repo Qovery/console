@@ -2,6 +2,7 @@ import { type EnvironmentLogs, type ServiceStepMetric } from 'qovery-typescript-
 import {
   filterDeploymentLogPhases,
   formatDeploymentLogDuration,
+  getDeploymentLogIconStatus,
   getDeploymentLogLineStep,
   getDeploymentLogPhaseLabel,
   getDeploymentLogPhases,
@@ -25,6 +26,15 @@ function createLog(message: string, stageStep: string, stepName?: string): Envir
 function createErrorLog(message: string, stageStep: string, stepName?: string): EnvironmentLogs {
   return { ...createLog(message, stageStep, stepName), type: 'error' }
 }
+
+describe('getDeploymentLogIconStatus', () => {
+  it('only uses the action on an ongoing deployment', () => {
+    expect(getDeploymentLogIconStatus('ONGOING', 'GIT_CHECK', 'STOP')).toBe('ONGOING')
+    expect(getDeploymentLogIconStatus('ERROR', 'DEPLOYMENT', 'DELETE')).toBe('ERROR')
+    expect(getDeploymentLogIconStatus('SUCCESS', 'BUILD_QUEUEING')).toBe('SUCCESS')
+    expect(getDeploymentLogIconStatus('ONGOING', 'STAGE_QUEUEING')).toBe('QUEUED')
+  })
+})
 
 describe('getDeploymentLogLineStep', () => {
   it('uses the step name of the line', () => {

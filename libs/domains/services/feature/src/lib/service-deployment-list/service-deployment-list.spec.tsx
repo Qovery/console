@@ -1,5 +1,6 @@
 import { type Environment } from 'qovery-typescript-axios'
 import { type ReactNode } from 'react'
+import { StatusChip } from '@qovery/shared/ui'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { ServiceDeploymentList } from './service-deployment-list'
 
@@ -144,6 +145,15 @@ describe('ServiceDeploymentList', () => {
     expect(screen.getByText('version')).toBeInTheDocument()
     expect(screen.getByText('John Doe')).toBeInTheDocument()
     expect(screen.getByText('Console')).toBeInTheDocument()
+  })
+
+  it('shows the red hammer for a build error even when the action only reports Error', () => {
+    const { container } = renderWithProviders(
+      <ServiceDeploymentList environment={mockEnvironment} serviceId="service-123" />
+    )
+    const expected = renderWithProviders(<StatusChip variant="deployment" status="BUILD_ERROR" />)
+
+    expect(container.querySelector('svg.text-negative')).toEqual(expected.container.querySelector('svg'))
   })
 
   it('shows a dashed queue indicator and keeps the clock on the deployment menu', () => {

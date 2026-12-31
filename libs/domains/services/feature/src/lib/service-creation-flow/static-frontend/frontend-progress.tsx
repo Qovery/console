@@ -53,6 +53,7 @@ export function FrontendProgress({
   const logParams = { organizationId, projectId, environmentId: created.environment_id }
   const published = state === 'published'
   const stopped = state === 'stopped'
+  const canceled = deployment?.status === 'CANCELED'
   const publisher = stack.data?.members?.find((member) => member.service_type === 'PUBLISHER')
   const feed = useFrontendLogs({
     clusterId,
@@ -66,7 +67,7 @@ export function FrontendProgress({
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const title = match(state)
     .with('published', () => 'Frontend published')
-    .with('stopped', () => (deployment?.status === 'CANCELED' ? 'Deployment canceled' : 'Deployment failed'))
+    .with('stopped', () => (canceled ? 'Deployment canceled' : 'Deployment failed'))
     .with('replaced', () => 'Deployment no longer current')
     .otherwise(() => (stack.isError ? 'Status unavailable' : 'Deploying ' + name))
   const steps = [
@@ -78,6 +79,7 @@ export function FrontendProgress({
     },
     {
       label: 'Build',
+      isBuild: true,
       info: 'Qovery runs your Dockerfile to generate the static files. Logs show the latest 500 lines.',
       complete: built,
       lines: feed.build,
@@ -165,20 +167,19 @@ export function FrontendProgress({
             ) : stack.isError ? (
               <p className="p-4">We couldn’t refresh the status. Trying again…</p>
             ) : (
-              steps.map(({ label, lines, info, complete }, i) => {
+              steps.map(({ label, lines, info, complete, isBuild }, i) => {
                 const active = i === current
-                const failed = active && stopped
                 const open = expanded[label] ?? (active && Boolean(lines))
-                const status = match({ complete, failed, active })
-                  .with({ complete: true }, () => 'DEPLOYED' as const)
-                  .with({ failed: true }, () => 'DEPLOYMENT_ERROR' as const)
-                  .with({ active: true }, () => 'DEPLOYING' as const)
-                  .otherwise(() => 'QUEUED' as const)
-                const caption = match(status)
-                  .with('DEPLOYED', () => 'Done')
-                  .with('DEPLOYMENT_ERROR', () => (deployment?.status === 'CANCELED' ? 'Canceled' : 'Failed'))
-                  .with('DEPLOYING', () => 'In progress')
-                  .otherwise(() => (stopped ? 'Skipped' : 'Waiting'))
+                const { status, caption } = match({ complete, active, stopped, canceled })
+                  .with({ complete: true }, () => ({ status: 'DEPLOYED', caption: 'Done' }) as const)
+                  .with({ active: true, canceled: true }, () => ({ status: 'CANCELED', caption: 'Canceled' }) as const)
+                  .with(
+                    { active: true, stopped: true },
+                    () => ({ status: isBuild ? 'BUILD_ERROR' : 'DEPLOYMENT_ERROR', caption: 'Failed' }) as const
+                  )
+                  .with({ active: true }, () => ({ status: 'ONGOING', caption: 'In progress' }) as const)
+                  .with({ stopped: true }, () => ({ status: 'SKIPPED', caption: 'Skipped' }) as const)
+                  .otherwise(() => ({ status: 'QUEUED', caption: 'Waiting' }) as const)
                 return (
                   <div key={label}>
                     <div className="relative flex items-center px-4">
@@ -213,7 +214,13 @@ export function FrontendProgress({
                         id={'frontend-status-' + i}
                         className="ml-auto flex shrink-0 items-center gap-2 text-xs font-normal text-neutral-subtle"
                       >
-                        <StatusChip disabledTooltip status={status} />
+                        <StatusChip
+                          disabledTooltip
+                          variant="deployment"
+                          status={status}
+                          isBuild={isBuild}
+                          className={status === 'CANCELED' ? '[&_svg]:text-negative' : undefined}
+                        />
                         {caption}
                       </span>
                     </div>
@@ -225,7 +232,7 @@ export function FrontendProgress({
                       >
                         {hosting.map(({ key, status, label }) => (
                           <li key={key} className="flex items-center gap-2">
-                            <StatusChip disabledTooltip status={status} />
+                            <StatusChip disabledTooltip variant="deployment" status={status} />
                             <span className={status === 'ONGOING' ? 'text-neutral' : undefined}>{label}</span>
                           </li>
                         ))}
@@ -276,7 +283,7 @@ export function FrontendProgress({
             {stopped && (
               <div className="flex flex-wrap items-center gap-3 p-4">
                 <p role="alert" className="min-w-0 flex-1 text-negative">
-                  {deployment?.status === 'CANCELED'
+                  {canceled
                     ? title
                     : checking
                       ? 'Checking S3 permissions…'
@@ -301,7 +308,7 @@ export function FrontendProgress({
                     Retry check
                   </Button>
                 )}
-                {execution && deployment?.phase === 'DEPLOYING_STAGES' && deployment.status !== 'CANCELED' && (
+                {execution && deployment?.phase === 'DEPLOYING_STAGES' && !canceled && (
                   <Link
                     as="button"
                     size="sm"

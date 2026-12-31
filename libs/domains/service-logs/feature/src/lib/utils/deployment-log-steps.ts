@@ -32,6 +32,7 @@ export interface DeploymentLogStep<T extends EnvironmentLogs = EnvironmentLogs> 
 export interface DeploymentLogPhase<T extends EnvironmentLogs = EnvironmentLogs> {
   id: DeploymentLogPhaseId
   status?: DeploymentLogStepStatus
+  queueingStep?: string
   durationSec?: number
   isLive: boolean
   steps: DeploymentLogStep<T>[]
@@ -57,6 +58,7 @@ const PHASE_IDS: DeploymentLogPhaseId[] = ['PRE_CHECK', 'BUILD', 'DEPLOY', 'EXEC
 // Wait of the deployment stage before the engine runs it. It's not the queue of the build or of the deployment
 // (`BUILD_QUEUEING`, `DEPLOYMENT_QUEUEING`), which the engine times inside the stage.
 const STAGE_QUEUEING_STEP_NAME = 'STAGE_QUEUEING'
+const QUEUEING_STEPS = new Set([STAGE_QUEUEING_STEP_NAME, 'BUILD_QUEUEING', 'DEPLOYMENT_QUEUEING'])
 
 // Display order of the steps of each phase. Step names the API adds later are shown after these ones.
 const PHASE_STEP_NAMES: Record<DeploymentLogPhaseId, string[]> = {
@@ -375,9 +377,22 @@ export function getDeploymentLogPhases<T extends EnvironmentLogs>({
         ? timedSteps.reduce((totalDurationSec, step) => totalDurationSec + (step.durationSec ?? 0), 0)
         : undefined
     const preCheckStageDurationSec = preCheckStageMetric?.total_duration_sec
+    // Derive the wait before a search can hide the queue row. Keep the metric ongoing for live timers.
+    const phaseStatus = getPhaseStatus(
+      preCheckStageMetric?.status ? [...steps, { status: preCheckStageMetric.status }] : steps
+    )
+    const activeSteps = steps.filter((step) => step.status === 'ONGOING')
+    const queueingStep =
+      phaseStatus === 'ONGOING' &&
+      activeSteps.length === 1 &&
+      QUEUEING_STEPS.has(activeSteps[0].name) &&
+      preCheckStageMetric?.status !== 'ONGOING'
+        ? activeSteps[0].name
+        : undefined
     const phase = {
       id: phaseId,
-      status: getPhaseStatus(preCheckStageMetric?.status ? [...steps, { status: preCheckStageMetric.status }] : steps),
+      queueingStep,
+      status: phaseStatus,
       durationSec:
         preCheckStageDurationSec !== undefined ? (stepsDurationSec ?? 0) + preCheckStageDurationSec : stepsDurationSec,
       isLive: steps.some((step) => step.isLive),
@@ -513,16 +528,30 @@ function getServiceNoun(serviceType?: AnyService['serviceType']) {
     .otherwise(() => 'application')
 }
 
+function getDeploymentLogAction(action?: ServiceActionEnum) {
+  return match(action)
+    .with('STOP', () => ({ phase: 'Stop', verb: 'Stopping', status: 'STOPPING' as const }))
+    .with('RESTART', () => ({ phase: 'Restart', verb: 'Restarting', status: 'RESTARTING' as const }))
+    .with('DELETE', () => ({ phase: 'Delete', verb: 'Deleting', status: 'DELETING' as const }))
+    .otherwise(() => ({ phase: 'Deploy', verb: 'Deploying', status: 'ONGOING' as const }))
+}
+
+export function getDeploymentLogIconStatus(status: StepMetricStatusEnum, name?: string, action?: ServiceActionEnum) {
+  if (status === 'SKIP') return 'SKIPPED'
+  if (status === 'ERROR' && name === 'BUILD') return 'BUILD_ERROR'
+  if (status !== 'ONGOING') return status
+  if (name && QUEUEING_STEPS.has(name)) return 'QUEUED'
+  if (name !== 'DEPLOYMENT' && name !== 'DEPLOY') return status
+
+  return getDeploymentLogAction(action).status
+}
+
 export function getDeploymentLogStepLabel(
   name: string,
   { action, serviceType }: { action?: ServiceActionEnum; serviceType?: AnyService['serviceType'] } = {}
 ) {
   if (name === 'DEPLOYMENT') {
-    const verb = match(action)
-      .with('STOP', () => 'Stopping')
-      .with('RESTART', () => 'Restarting')
-      .with('DELETE', () => 'Deleting')
-      .otherwise(() => 'Deploying')
+    const { verb } = getDeploymentLogAction(action)
     return `${verb} ${getServiceNoun(serviceType)}`
   }
 
@@ -545,12 +574,6 @@ export function getDeploymentLogPhaseLabel(id: DeploymentLogPhaseId, action?: Se
     .with('PRE_CHECK', () => 'Pre-check')
     .with('BUILD', () => 'Build')
     .with('EXECUTE', () => 'Execute')
-    .with('DEPLOY', () =>
-      match(action)
-        .with('STOP', () => 'Stop')
-        .with('RESTART', () => 'Restart')
-        .with('DELETE', () => 'Delete')
-        .otherwise(() => 'Deploy')
-    )
+    .with('DEPLOY', () => getDeploymentLogAction(action).phase)
     .exhaustive()
 }

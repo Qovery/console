@@ -1,4 +1,4 @@
-import { type Status } from 'qovery-typescript-axios'
+import { type ServiceActionStatusEnum, type StateEnum, type Status } from 'qovery-typescript-axios'
 import { type ServiceStateDto } from 'qovery-ws-typescript-axios'
 import { P, match } from 'ts-pattern'
 import { type AnyService, isManagedDatabase } from '@qovery/domains/services/data-access'
@@ -23,6 +23,17 @@ export function formatRunningStatusLabel(state?: ServiceStateDto) {
 
 function hasPreviousDeployment(deploymentStatus?: Status | null) {
   return Boolean(deploymentStatus?.last_deployment_date || deploymentStatus?.execution_id)
+}
+
+// Only refine matching action statuses. A queued or completed operation can still carry an earlier service state.
+export function getServiceOperationStatus(status?: ServiceActionStatusEnum, state?: StateEnum) {
+  return match({ status, state })
+    .with(
+      { status: 'ONGOING', state: P.union('BUILDING', 'STOPPING', 'RESTARTING', 'DELETING', 'CANCELING') },
+      ({ state }) => state
+    )
+    .with({ status: 'ERROR', state: 'BUILD_ERROR' }, () => 'BUILD_ERROR' as const)
+    .otherwise(() => status)
 }
 
 export function getServiceListStatus(service: ServiceWithStatuses): ServiceListStatus {

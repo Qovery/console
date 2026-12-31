@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { ServiceStepMetricNameEnum } from 'qovery-typescript-axios'
+import { type ServiceActionEnum } from 'qovery-typescript-axios'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { LogsType } from '@qovery/shared/enums'
 import { AnimatedGradientText, Ansi, Badge, Button, Icon, StatusChip, Tooltip } from '@qovery/shared/ui'
@@ -21,6 +21,7 @@ import {
   type DeploymentLogStep,
   type DeploymentLogStepStatus,
   formatDeploymentLogDuration,
+  getDeploymentLogIconStatus,
   getDeploymentLogLineMessage,
 } from '../utils/deployment-log-steps'
 
@@ -28,11 +29,12 @@ import {
 const MAX_VISIBLE_LINES = 1000
 
 interface DeploymentLogStatusIconProps {
-  isBuild?: boolean
+  name?: string
+  action?: ServiceActionEnum
   status?: DeploymentLogStepStatus
 }
 
-export function DeploymentLogStatusIcon({ status, isBuild }: DeploymentLogStatusIconProps) {
+export function DeploymentLogStatusIcon({ status, name, action }: DeploymentLogStatusIconProps) {
   if (!status) return null
 
   if (status === 'PENDING') {
@@ -45,7 +47,14 @@ export function DeploymentLogStatusIcon({ status, isBuild }: DeploymentLogStatus
     )
   }
 
-  return <StatusChip variant="deployment" status={status === 'SKIP' ? 'SKIPPED' : status} isBuild={isBuild} />
+  return (
+    <StatusChip
+      variant="deployment"
+      status={getDeploymentLogIconStatus(status, name, action)}
+      isBuild={name === 'BUILD'}
+      className={status === 'ONGOING' ? '[&>*]:text-neutral' : undefined}
+    />
+  )
 }
 
 // Highlights the matches the way `HighlightText` does, keeping the colors of the rest of the message
@@ -237,6 +246,8 @@ function DeploymentLogLines({
 
 export interface DeploymentLogStepRowProps extends DeploymentLogLineSelectionProps {
   step: DeploymentLogStep<EnvironmentLogIds>
+  action?: ServiceActionEnum
+  phaseName?: string
   label: string
   isOpen: boolean
   searchQuery: string
@@ -246,6 +257,8 @@ export interface DeploymentLogStepRowProps extends DeploymentLogLineSelectionPro
 
 export function DeploymentLogStepRow({
   step,
+  action,
+  phaseName,
   label,
   isOpen,
   searchQuery,
@@ -280,7 +293,11 @@ export function DeploymentLogStepRow({
             className={clsx('w-3.5 text-xs', hasLines && !isNotStarted ? 'text-neutral' : 'text-neutral-disabled')}
           />
           <span className={clsx('truncate', isNotStarted ? 'text-neutral-disabled' : 'text-neutral')}>{label}</span>
-          <DeploymentLogStatusIcon status={step.status} isBuild={step.name === ServiceStepMetricNameEnum.BUILD} />
+          <DeploymentLogStatusIcon
+            status={step.status}
+            name={step.isUngrouped ? phaseName : step.name}
+            action={action}
+          />
           {matchesCountLabel && <span className="shrink-0 text-neutral-subtle">{matchesCountLabel}</span>}
         </span>
         <span className="flex shrink-0 items-center gap-2">

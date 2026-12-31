@@ -1,5 +1,6 @@
 import { type Environment } from 'qovery-typescript-axios'
 import { type AnyService } from '@qovery/domains/services/data-access'
+import { StatusChip } from '@qovery/shared/ui'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { useServiceDeploymentAndRunningStatuses } from '../../hooks/use-service-deployment-and-running-statuses/use-service-deployment-and-running-statuses'
 import { ServiceLastDeploymentCell } from './service-last-deployment-cell'
@@ -34,6 +35,22 @@ const service = {
 } as AnyService
 
 describe('ServiceLastDeploymentCell', () => {
+  it.each([
+    ['DEPLOY', 'BUILDING'],
+    ['STOP', 'STOPPING'],
+    ['RESTART', 'RESTARTING'],
+    ['DELETE', 'DELETING'],
+  ] as const)('shows the monochrome %s operation in state %s', (action, state) => {
+    mockUseServiceDeploymentAndRunningStatuses.mockReturnValue({
+      data: { deploymentStatus: { state, status_details: { action, status: 'ONGOING', sub_action: 'NONE' } } },
+    })
+
+    const { container } = renderWithProviders(<ServiceLastDeploymentCell environment={environment} service={service} />)
+    const expected = renderWithProviders(<StatusChip variant="monochrome" status={state} />)
+
+    expect(container.querySelector('svg.text-neutral-subtle')).toEqual(expected.container.querySelector('svg'))
+  })
+
   it('keeps the deployment action icon neutral for failed deployments', () => {
     mockUseServiceDeploymentAndRunningStatuses.mockReturnValue({
       data: {

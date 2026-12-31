@@ -3,6 +3,7 @@ import { type ReactNode } from 'react'
 import { type AnyService } from '@qovery/domains/services/data-access'
 import { DevopsCopilotTroubleshootTrigger } from '@qovery/shared/devops-copilot/feature'
 import { DeploymentAction, Link, getTriggerAction } from '@qovery/shared/ui'
+import { getServiceOperationStatus } from '../../hooks/use-service-deployment-and-running-statuses/service-status-utils'
 import { useServiceDeploymentAndRunningStatuses } from '../../hooks/use-service-deployment-and-running-statuses/use-service-deployment-and-running-statuses'
 import { LastOperation, NoOperations } from './last-operation'
 
@@ -55,7 +56,7 @@ export function ServiceLastDeploymentCell({ service, environment, isSkipped = fa
   return (
     <LastOperation
       action={triggerAction}
-      status={deploymentStatus?.status_details?.status}
+      status={getServiceOperationStatus(deploymentStatus?.status_details?.status, deploymentStatus?.state)}
       date={deploymentStatus?.last_deployment_date}
       hasError={hasDeploymentError}
       wrapLink={wrapLink}

@@ -217,6 +217,7 @@ export function DeploymentLogsSteps({
           />
         )}
         {phases.map((phase) => {
+          const phaseName = phase.queueingStep ?? phase.id
           const isNotStarted = phase.status === 'PENDING' || phase.status === 'SKIP'
 
           return (
@@ -232,7 +233,7 @@ export function DeploymentLogsSteps({
                     <Heading level={3} className={clsx(isNotStarted && 'text-neutral-disabled')}>
                       {getDeploymentLogPhaseLabel(phase.id, action)}
                     </Heading>
-                    <DeploymentLogStatusIcon status={phase.status} isBuild={phase.id === 'BUILD'} />
+                    <DeploymentLogStatusIcon status={phase.status} name={phaseName} action={action} />
                   </div>
                   {phase.id === 'BUILD' && buildAnalysisServiceType && (
                     <BuildOptimizerButton
@@ -263,6 +264,8 @@ export function DeploymentLogsSteps({
                     <DeploymentLogStepRow
                       key={stepKey}
                       step={step}
+                      action={action}
+                      phaseName={phaseName}
                       label={
                         step.isUngrouped
                           ? getDeploymentLogUngroupedStepLabel(phase, action)

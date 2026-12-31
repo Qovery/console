@@ -1,6 +1,6 @@
 import { type Status } from 'qovery-typescript-axios'
 import { type AnyService } from '@qovery/domains/services/data-access'
-import { getServiceListStatus, getServiceRunningStatus } from './service-status-utils'
+import { getServiceListStatus, getServiceOperationStatus, getServiceRunningStatus } from './service-status-utils'
 
 const managedDatabase = {
   id: 'database-id',
@@ -62,5 +62,18 @@ describe('service status utils', () => {
     })
 
     expect(status).toBe('RUNNING')
+  })
+})
+
+describe('getServiceOperationStatus', () => {
+  it.each([
+    ['QUEUED', 'BUILDING'],
+    ['SUCCESS', 'BUILD_ERROR'],
+    ['CANCELED', 'STOPPING'],
+    ['ERROR', 'DEPLOYMENT_ERROR'],
+    ['ONGOING', 'DEPLOYED'],
+    ['ONGOING', undefined],
+  ] as const)('preserves %s for a service in state %s', (status, state) => {
+    expect(getServiceOperationStatus(status, state)).toBe(status)
   })
 })
