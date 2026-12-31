@@ -1,6 +1,7 @@
 import { act, renderWithProviders, screen, within } from '@qovery/shared/util-tests'
 import { FIELD_SCROLL_MARGIN_CLASS_NAME, SCROLL_MARGIN_CLASS_NAME } from './settings-catalog-category'
 import { COPIED_DURATION_MS, Row, type RowProps } from './settings-catalog-row'
+import { RowNotes } from './settings-catalog-row-notes'
 
 const mockCopyToClipboard = jest.fn()
 jest.mock('@qovery/shared/util-hooks', () => ({
@@ -67,7 +68,8 @@ describe('SettingsCatalog.Row', () => {
 
     const column = screen.getByText(LONG_VALUE).parentElement
     expect(column).toHaveClass('w-full', 'lg:w-72', 'shrink-0')
-    expect(screen.getByRole('listitem')).toHaveClass('flex-col', 'lg:flex-row')
+    expect(column?.parentElement).toHaveClass('flex-col', 'lg:flex-row')
+    expect(column?.parentElement?.parentElement).toBe(screen.getByRole('listitem'))
   })
 
   it('shows the badge it is given right after the label', () => {
@@ -295,11 +297,112 @@ describe('SettingsCatalog.Row', () => {
   it('gives the controls of the field and its note the same margin', () => {
     renderRow({ field: <input aria-label="Field" />, fieldNote: <button type="button">Undo</button> })
 
-    const fieldColumn = screen.getByRole('textbox', { name: 'Field' }).closest('li > div') as HTMLElement
+    const fieldColumn = screen.getByRole('textbox', { name: 'Field' }).closest('li > div > div') as HTMLElement
     expect(fieldColumn).toContainElement(screen.getByRole('button', { name: 'Undo' }))
     expect(fieldColumn.className).toContain(FIELD_SCROLL_MARGIN_CLASS_NAME)
     for (const element of ['a', 'button', 'input']) {
       expect(FIELD_SCROLL_MARGIN_CLASS_NAME).toContain(`[&_${element}]:${SCROLL_MARGIN_CLASS_NAME}`)
     }
+  })
+
+  describe('anchor, notes and highlight', () => {
+    it('keeps the row as it was without them: no id, no notes block, no background', () => {
+      renderRow()
+
+      const row = screen.getByRole('listitem')
+      expect(row).not.toHaveAttribute('id')
+      expect(row).toHaveClass('flex flex-col gap-3 px-4 py-3 text-sm', { exact: true })
+      expect(row.children).toHaveLength(1)
+    })
+
+    it('takes the id and keeps the row clear of the sticky header', () => {
+      renderRow({ id: `setting-${KEY}` })
+
+      const row = document.getElementById(`setting-${KEY}`)
+      expect(row).toBe(screen.getByRole('listitem'))
+      expect(row?.className).toContain(SCROLL_MARGIN_CLASS_NAME)
+    })
+
+    it('shows the notes across the full row, after the label and field columns', () => {
+      renderRow({
+        field: <input aria-label="Field" />,
+        notes: <RowNotes notes={[{ id: 'note', tone: 'warning', text: 'Needs Static IP turned on' }]} />,
+      })
+
+      const [row] = screen.getAllByRole('listitem')
+      const [columns, notesBlock] = Array.from(row.children)
+      expect(columns).toContainElement(screen.getByRole('textbox', { name: 'Field' }))
+      expect(notesBlock).toHaveTextContent('Needs Static IP turned on')
+      expect(notesBlock.className).toContain(FIELD_SCROLL_MARGIN_CLASS_NAME)
+    })
+
+    it('collapses the notes block when the notes render nothing', () => {
+      renderRow({ notes: <RowNotes notes={[]} /> })
+
+      const notesBlock = screen.getByRole('listitem').children[1]
+      expect(notesBlock).toBeEmptyDOMElement()
+      expect(notesBlock).toHaveClass('empty:hidden')
+    })
+
+    it('tabs to the note action after the field note', async () => {
+      const { userEvent } = renderRow({
+        field: <input aria-label="Field" />,
+        fieldNote: <button type="button">Undo</button>,
+        notes: (
+          <RowNotes
+            notes={[
+              { id: 'note', tone: 'warning', text: 'Needs it', action: { label: 'Go to setting', onClick: jest.fn() } },
+            ]}
+          />
+        ),
+      })
+
+      await userEvent.click(screen.getByRole('textbox', { name: 'Field' }))
+      await userEvent.tab()
+      expect(screen.getByRole('button', { name: 'Undo' })).toHaveFocus()
+      await userEvent.tab()
+      expect(screen.getByRole('button', { name: 'Go to setting' })).toHaveFocus()
+    })
+
+    it('lets a row with an id fade out when highlighted goes back to undefined', () => {
+      const { rerender } = renderRow({ id: `setting-${KEY}`, highlighted: true })
+
+      rerender(
+        <ul>
+          <Row id={`setting-${KEY}`} label="Allowed source ranges" field={LONG_VALUE} />
+        </ul>
+      )
+
+      const row = screen.getByRole('listitem')
+      expect(row).not.toHaveClass('bg-surface-neutral-subtle')
+      expect(row).toHaveClass(
+        'transition-colors',
+        'motion-reduce:transition-none',
+        'first:rounded-t-lg',
+        'last:rounded-b-lg'
+      )
+    })
+
+    it('highlights the row with a background that fades, rounded at the list ends', () => {
+      const { rerender } = renderRow({ highlighted: true })
+
+      expect(screen.getByRole('listitem')).toHaveClass(
+        'bg-surface-neutral-subtle',
+        'transition-colors',
+        'motion-reduce:transition-none',
+        'first:rounded-t-lg',
+        'last:rounded-b-lg'
+      )
+
+      rerender(
+        <ul>
+          <Row label="Allowed source ranges" field={LONG_VALUE} highlighted={false} />
+        </ul>
+      )
+
+      const row = screen.getByRole('listitem')
+      expect(row).not.toHaveClass('bg-surface-neutral-subtle')
+      expect(row).toHaveClass('transition-colors', 'motion-reduce:transition-none')
+    })
   })
 })

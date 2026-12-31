@@ -1,5 +1,5 @@
 import { type Meta, type StoryObj } from '@storybook/react-webpack5'
-import { type ReactNode, useRef } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { scrollToElement } from '@qovery/shared/util-js'
 import { Badge } from '../badge/badge'
 import { Button } from '../button/button'
@@ -398,6 +398,188 @@ export const RowNarrowWidth: Story = {
 }
 
 export const RowNarrowWidthDark = dark(RowNarrowWidth)
+
+const STATIC_IP_ROW: SettingsCatalog.RowProps = {
+  id: 'setting-aws.vpc.enable_static_ip',
+  label: 'Static IP',
+  settingKey: 'aws.vpc.enable_static_ip',
+  description: 'Send the cluster traffic out through fixed addresses.',
+  docsUrl: DOCS_URL,
+  badge: UNSAVED_BADGE,
+  field: <ToggleField label="Static IP" on />,
+  fieldNote: <FieldLine text="Was: Off" action="Undo" />,
+}
+
+const CUSTOM_VPC_ID = 'setting-network.vpc.custom'
+
+const NEEDS_NOTE: SettingsCatalog.RowNote = {
+  id: 'note-needs',
+  tone: 'warning',
+  text: (
+    <>
+      Needs <strong className="font-medium">Custom VPC</strong> turned on. The save is refused until it is.
+    </>
+  ),
+  action: { label: 'Go to setting', onClick: () => undefined },
+}
+
+const CONFLICT_NOTE: SettingsCatalog.RowNote = {
+  id: 'note-conflict',
+  tone: 'warning',
+  text: (
+    <>
+      Use one of the two: remove <strong className="font-medium">Existing VPC subnets</strong> first.
+    </>
+  ),
+  action: { label: 'Go to setting', onClick: () => undefined },
+}
+
+const TERRAFORM_NOTE: SettingsCatalog.RowNote = {
+  id: 'note-terraform',
+  tone: 'warning',
+  text: 'Last set with Terraform. Update your code too, or the next terraform apply reverts this change.',
+}
+
+const DOWNTIME_NOTE: SettingsCatalog.RowNote = {
+  id: 'note-downtime',
+  tone: 'warning',
+  text: 'The nodes are replaced: services are unavailable for a few minutes.',
+}
+
+const REDEPLOY_NOTE: SettingsCatalog.RowNote = {
+  id: 'note-redeploy',
+  tone: 'info',
+  text: 'Services use this value after their next deployment.',
+}
+
+const UNSUPPORTED_NOTE: SettingsCatalog.RowNote = {
+  id: 'note-unsupported',
+  tone: 'info',
+  text: 'Clusters on Karpenter place their nodes themselves.',
+}
+
+function notesStory(notes: SettingsCatalog.RowNote[], row: Partial<SettingsCatalog.RowProps> = {}): Story {
+  return rowStory({ ...STATIC_IP_ROW, ...row, notes: <SettingsCatalog.RowNotes notes={notes} /> })
+}
+
+export const RowNotesNone = notesStory([], { badge: undefined, fieldNote: undefined })
+
+export const RowNotesNoneDark = dark(RowNotesNone)
+
+export const RowNotesOneOfEachTone = notesStory([REDEPLOY_NOTE, TERRAFORM_NOTE])
+
+export const RowNotesOneOfEachToneDark = dark(RowNotesOneOfEachTone)
+
+// q-core's own texts (cluster advanced settings definitions), to show real API lengths
+const DOWNTIME_API_TEXT =
+  'Changing this setting may require Service and cloud Load Balancer re-creation before new IPs are effectively used. Plan a maintenance window: this operation can cause downtime, typically from tens of seconds to a few minutes (commonly around 1-3 minutes, sometimes longer depending on cloud LB provisioning and health checks).'
+
+const CLOUD_COST_API_TEXT =
+  'Enabling this setting creates 3 additional Elastic IPs in your AWS account. Each EIP incurs standard AWS charges. This setting only takes effect when the cluster uses NAT Gateways. Before enabling, verify that your AWS account has sufficient EIP quota (default is 5 per region). You can check and request an increase in the AWS Service Quotas console.'
+
+export const RowNotesEachKind: Story = {
+  render: () => (
+    <RowList>
+      <SettingsCatalog.Row
+        {...STATIC_IP_ROW}
+        notes={
+          <SettingsCatalog.RowNotes
+            max={Infinity}
+            notes={[
+              NEEDS_NOTE,
+              CONFLICT_NOTE,
+              TERRAFORM_NOTE,
+              { id: 'note-each-downtime', tone: 'warning', text: DOWNTIME_API_TEXT },
+              { id: 'note-each-cost', tone: 'warning', text: CLOUD_COST_API_TEXT },
+              { id: 'note-each-pending', tone: 'warning', text: 'Instances that cannot be placed stay pending.' },
+              REDEPLOY_NOTE,
+              UNSUPPORTED_NOTE,
+              { id: 'note-each-unknown', tone: 'info', text: 'The node pool labels change on the next deployment.' },
+            ]}
+          />
+        }
+      />
+    </RowList>
+  ),
+}
+
+export const RowNotesEachKindDark = dark(RowNotesEachKind)
+
+export const RowNotesWithAction = notesStory([NEEDS_NOTE])
+
+export const RowNotesWithActionDark = dark(RowNotesWithAction)
+
+export const RowNotesOverflow = notesStory([
+  REDEPLOY_NOTE,
+  NEEDS_NOTE,
+  UNSUPPORTED_NOTE,
+  CONFLICT_NOTE,
+  TERRAFORM_NOTE,
+  DOWNTIME_NOTE,
+])
+
+export const RowNotesOverflowDark = dark(RowNotesOverflow)
+
+export const RowNotesOverflowOpen: Story = {
+  ...RowNotesOverflow,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Show 3 more notes' }))
+  },
+}
+
+export const RowNotesOverflowOpenDark = dark(RowNotesOverflowOpen)
+
+export const RowNotesNarrowWidth: Story = {
+  ...notesStory([NEEDS_NOTE, TERRAFORM_NOTE, REDEPLOY_NOTE]),
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+}
+
+export const RowNotesNarrowWidthDark = dark(RowNotesNarrowWidth)
+
+function HighlightedRows() {
+  const [highlighted, setHighlighted] = useState<string | undefined>(CUSTOM_VPC_ID)
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  useEffect(() => {
+    timerRef.current = setTimeout(() => setHighlighted(undefined), 2000)
+    return () => clearTimeout(timerRef.current)
+  }, [])
+
+  const goTo = (id: string) => {
+    scrollToElement(document.getElementById(id), 'center')
+    setHighlighted(id)
+    clearTimeout(timerRef.current)
+    timerRef.current = setTimeout(() => setHighlighted(undefined), 2000)
+  }
+
+  return (
+    <RowList>
+      <SettingsCatalog.Row
+        id={CUSTOM_VPC_ID}
+        label="Custom VPC"
+        settingKey="network.vpc.custom"
+        description="Run the cluster in a VPC you manage."
+        field={<ToggleField label="Custom VPC" on={false} />}
+        highlighted={highlighted === CUSTOM_VPC_ID}
+      />
+      <SettingsCatalog.Row
+        {...STATIC_IP_ROW}
+        highlighted={highlighted === STATIC_IP_ROW.id}
+        notes={
+          <SettingsCatalog.RowNotes
+            notes={[{ ...NEEDS_NOTE, action: { label: 'Go to setting', onClick: () => goTo(CUSTOM_VPC_ID) } }]}
+          />
+        }
+      />
+    </RowList>
+  )
+}
+
+export const RowHighlighted: Story = {
+  render: () => <HighlightedRows />,
+}
+
+export const RowHighlightedDark = dark(RowHighlighted)
 
 export const Loading: Story = {
   render: () => <SettingsCatalog.Skeleton />,
