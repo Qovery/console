@@ -71,5 +71,13 @@ describe('Cluster advanced settings route', () => {
       expect(search).toEqual({ customized: undefined })
       expect(search).toHaveProperty('customized', undefined)
     })
+
+    it.each([
+      ['with', { q: 'timeout', customized: 'true' }, { q: 'timeout', customized: true }],
+      ['without', { q: 'timeout' }, { q: 'timeout', customized: undefined }],
+      ['with a dropped', { q: 'timeout', customized: 'yes' }, { q: 'timeout', customized: undefined }],
+    ])('keeps an unrelated parameter as it is, %s customized', (_, search, expected) => {
+      expect(validateSearch(search)).toStrictEqual(expected)
+    })
   })
 })

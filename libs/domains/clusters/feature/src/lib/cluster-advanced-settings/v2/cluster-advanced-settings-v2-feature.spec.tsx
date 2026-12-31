@@ -674,6 +674,42 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       expect(categoryTitles()).toEqual(['Traffic', 'Security and access'])
     })
 
+    it('focuses the heading of the category a tab shows, and of the first category for All', async () => {
+      mockLocation.search = { customized: true }
+      const { userEvent } = renderPage()
+
+      await userEvent.click(screen.getByRole('link', { name: /^Security and access/ }))
+
+      expect(screen.getByRole('heading', { level: 2, name: 'Security and access' })).toHaveFocus()
+
+      await userEvent.click(screen.getByRole('link', { name: /^All/ }))
+
+      expect(screen.getByRole('heading', { level: 2, name: 'Traffic' })).toHaveFocus()
+    })
+
+    it('leaves the focus on All when nothing is customized', async () => {
+      mockLocation.search = { customized: true }
+      mockUseClusterAdvancedSettings.mockReturnValue(query({ data: DEFAULT_VALUES }))
+      const { userEvent } = renderPage()
+
+      await userEvent.click(screen.getByRole('link', { name: /^All/ }))
+
+      expect(screen.getByRole('link', { name: /^All/ })).toHaveFocus()
+    })
+
+    it('keeps the other search parameters when it turns on and off', async () => {
+      mockLocation.search = { q: 'timeout' }
+      const { userEvent } = renderPage()
+
+      await userEvent.click(customizedButton())
+
+      expect(mockLocation.search).toEqual({ q: 'timeout', customized: true })
+
+      await userEvent.click(customizedButton())
+
+      expect(mockLocation.search).toEqual({ q: 'timeout' })
+    })
+
     it('opens on a category from the hash', () => {
       mockLocation.search = { customized: true }
       mockLocation.hash = 'traffic'

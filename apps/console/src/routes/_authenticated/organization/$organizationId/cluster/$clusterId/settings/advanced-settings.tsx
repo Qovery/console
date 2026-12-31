@@ -11,9 +11,9 @@ interface AdvancedSettingsSearch {
   customized?: boolean
 }
 
-function validateSearch(search: Record<string, unknown>): AdvancedSettingsSearch {
+function validateSearch({ customized, ...search }: Record<string, unknown>): AdvancedSettingsSearch {
   // An explicit undefined drops a stale `customized` that the router would otherwise keep from the raw URL.
-  return { customized: search['customized'] === true || search['customized'] === 'true' ? true : undefined }
+  return { ...search, customized: customized === true || customized === 'true' ? true : undefined }
 }
 
 export const Route = createFileRoute(

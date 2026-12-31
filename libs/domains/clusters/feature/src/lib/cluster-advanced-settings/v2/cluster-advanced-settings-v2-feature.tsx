@@ -148,6 +148,24 @@ function AdvancedSettingsCategories({
     if (isStaleHash) navigate({ search: true, replace: true, hashScrollIntoView: false, resetScroll: false })
   }, [isStaleHash, navigate])
 
+  // The router renders a narrowed tab after the click: a heading it brings back is focused once it is there.
+  const pendingFocusRef = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    const heading = pendingFocusRef.current && document.getElementById(pendingFocusRef.current)
+    if (!heading) return
+    pendingFocusRef.current = undefined
+    heading.focus({ preventScroll: true })
+  })
+
+  const focusNarrowedHeading = (hash: string) => {
+    const shownHash = hash === ALL_HASH ? customizedCategories[0]?.hash : hash
+    if (!shownHash) return
+    const headingId = `${shownHash}-heading`
+    const heading = document.getElementById(headingId)
+    if (heading) heading.focus({ preventScroll: true })
+    else pendingFocusRef.current = headingId
+  }
+
   const scrollToCatalogTop = () => {
     const catalog = catalogRef.current
     const header = headerRef.current
@@ -160,6 +178,7 @@ function AdvancedSettingsCategories({
     if (isCustomizedOn) {
       navigate({ hash, search: true, replace: true, hashScrollIntoView: false, resetScroll: false })
       scrollToCatalogTop()
+      focusNarrowedHeading(hash)
       return
     }
     setCurrentId(hash)
