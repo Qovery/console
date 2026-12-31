@@ -3709,6 +3709,19 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       expect(maxInput()).not.toHaveAttribute('aria-invalid')
     })
 
+    it('keeps a stored violation on both rows while a keystroke keeps it violated', async () => {
+      withValues({ [MIN_INSTANCES.key]: 30, [MAX_INSTANCES.key]: 25 })
+      const { userEvent } = renderPage()
+
+      await userEvent.type(minInput(), '5')
+
+      expect(minInput()).toHaveValue('305')
+      expect(rowWith(minInput()).getByText(ABOVE_MAX)).toBeInTheDocument()
+      expect(minInput()).toHaveAttribute('aria-invalid', 'true')
+      expect(rowWith(maxInput()).getByText('Must not be below the minimum (305).')).toBeInTheDocument()
+      expect(maxInput()).toHaveAttribute('aria-invalid', 'true')
+    })
+
     it('shows the error on both rows once the edited field is left', async () => {
       withValues({ [MIN_INSTANCES.key]: 30, [MAX_INSTANCES.key]: 40 })
       const { userEvent } = renderPage()

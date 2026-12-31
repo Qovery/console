@@ -3,13 +3,16 @@ import { useReducer } from 'react'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
 import { NUMBER_PAIRS } from './number-rules'
 import { type CodecDefinition, type FieldInput, type Parsed, decode, isSame, parse } from './setting-codec'
-import { aboveHighError, belowLowError, numberText, numberWithUnitText } from './setting-number'
+import { aboveHighError, belowLowError, numberText, numberWithUnitText, storedNumber } from './setting-number'
 
 export interface DraftEntry {
   base: unknown
   input: FieldInput
   parsed: Parsed
-  /** A number field shows its error, and its pair's, only once revealed: on blur, or after a pause in typing. */
+  /**
+   * Set on blur, or after a pause in typing. An own error shows once revealed while invalid; a pair error, once revealed,
+   * stays through valid edits while the pair stays violated.
+   */
   revealed?: boolean
 }
 
@@ -52,11 +55,11 @@ function without(drafts: Drafts, key: string): Drafts {
   return Object.fromEntries(Object.entries(drafts).filter(([draftKey]) => draftKey !== key))
 }
 
-// An error already shown stays shown while the text stays invalid; a valid text clears it at once.
+// An own error already shown stays while the text stays invalid; a text that turns invalid waits for the next reveal.
 function withEntry(drafts: Drafts, row: DraftRow, input: FieldInput, parsed: Parsed): Drafts {
   const previous = ownValue(drafts, row.key)
   const base = previous ? previous.base : row.saved
-  const revealed = previous?.revealed === true && !parsed.ok
+  const revealed = previous?.revealed === true && (parsed.ok || !previous.parsed.ok)
   return { ...drafts, [row.key]: revealed ? { base, input, parsed, revealed } : { base, input, parsed } }
 }
 
@@ -179,20 +182,28 @@ function pairSide(row: PairRow | undefined, drafts: Drafts): PairSide | undefine
   const draft = ownValue(drafts, row.key)
   const changedDraft = row.editable && hasChange(row, draft) ? draft : undefined
   if (changedDraft && !changedDraft.parsed.ok) return undefined
-  const value = changedDraft?.parsed.ok ? changedDraft.parsed.value : row.saved
-  if (typeof value !== 'number') return undefined
+  const value = storedNumber(changedDraft?.parsed.ok ? changedDraft.parsed.value : row.saved)
+  if (value === undefined) return undefined
   return { value, definition: row.definition, draft: changedDraft }
 }
 
-/** One error per row of a pair whose low side is above its high side. A stored violation shows on load. */
+function isStoredViolation(low: PairRow | undefined, high: PairRow | undefined): boolean {
+  const lowValue = storedNumber(low?.saved)
+  const highValue = storedNumber(high?.saved)
+  return lowValue !== undefined && highValue !== undefined && lowValue > highValue
+}
+
+/** One error per row of a pair whose low side is above its high side. A stored violation shows until it is fixed. */
 export function pairErrors(drafts: Drafts, rows: readonly PairRow[]): Record<string, PairError> {
   const rowsByKey = new Map(rows.map((row) => [row.key, row]))
   const errors: Record<string, PairError> = {}
   for (const { low: lowKey, high: highKey, lowName, highName } of NUMBER_PAIRS) {
-    const low = pairSide(rowsByKey.get(lowKey), drafts)
-    const high = pairSide(rowsByKey.get(highKey), drafts)
+    const lowRow = rowsByKey.get(lowKey)
+    const highRow = rowsByKey.get(highKey)
+    const low = pairSide(lowRow, drafts)
+    const high = pairSide(highRow, drafts)
     if (!low || !high || low.value <= high.value) continue
-    const shown = (!low.draft && !high.draft) || low.draft?.revealed === true || high.draft?.revealed === true
+    const shown = isStoredViolation(lowRow, highRow) || low.draft?.revealed === true || high.draft?.revealed === true
     errors[lowKey] = { text: aboveHighError(highName, numberWithUnitText(high.value, high.definition)), shown }
     errors[highKey] = { text: belowLowError(lowName, numberWithUnitText(low.value, low.definition)), shown }
   }

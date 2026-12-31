@@ -725,6 +725,14 @@ describe('number fields', () => {
       expect(rowState(row, invalidAgain[row.key]).error).toBeUndefined()
     })
 
+    it('waits for the next reveal when a revealed valid draft turns invalid', () => {
+      const typed = apply([edit(row, number('3')), { type: 'reveal', key: row.key }, edit(row, number('3.'))])
+      expect(rowState(row, typed[row.key]).error).toBeUndefined()
+
+      const revealed = apply([{ type: 'reveal', key: row.key }], typed)
+      expect(rowState(row, revealed[row.key]).error).toBe('Enter a whole number.')
+    })
+
     it('shows no error on a revealed valid draft, and reveals nothing on a row without a draft', () => {
       const drafts = apply([edit(row, number('3'))])
 
@@ -760,7 +768,7 @@ describe('number fields', () => {
       expect(pendingChanges(drafts, [row]).values).toEqual({})
 
       const reset = apply([{ type: 'reset', row }], drafts)
-      expect(reset[row.key]).toEqual({ base: 4, input: number('12'), parsed: { ok: true, value: 12 } })
+      expect(reset[row.key]).toEqual({ base: 4, input: number('12'), parsed: { ok: true, value: 12 }, revealed: true })
     })
 
     it('offers no Reset for a cleared setting whose default is not known', () => {
@@ -932,12 +940,39 @@ describe('pairs', () => {
     expect(pendingChanges(lowFixed, [low, high]).values).toEqual({ [low.key]: 20 })
   })
 
-  it('hides the error again on the next keystroke until the next reveal', () => {
+  it('keeps a shown error on both rows through a keystroke that keeps the pair violated', () => {
     const low = pageRow(MIN_INSTANCES, 3)
     const high = pageRow(MAX_INSTANCES, 25)
     const revealed = apply([edit(high, number('2')), blur(high)])
 
-    expect(shownErrors(apply([edit(high, number('1'))], revealed), [low, high])).toEqual([undefined, undefined])
+    expect(shownErrors(apply([edit(high, number('1'))], revealed), [low, high])).toEqual([
+      'Must not be above the maximum (1).',
+      'Must not be below the minimum (3).',
+    ])
+  })
+
+  it('keeps a stored violation shown on both rows through a keystroke that keeps it violated', () => {
+    const low = pageRow(MIN_INSTANCES, 30)
+    const high = pageRow(MAX_INSTANCES, 25)
+
+    expect(shownErrors(apply([edit(high, number('2'))]), [low, high])).toEqual([
+      'Must not be above the maximum (2).',
+      'Must not be below the minimum (30).',
+    ])
+    expect(shownErrors(apply([edit(low, number('305'))]), [low, high])).toEqual([
+      'Must not be above the maximum (25).',
+      'Must not be below the minimum (305).',
+    ])
+  })
+
+  it('shows a stored violation saved as text on load', () => {
+    const low = pageRow(MIN_INSTANCES, '30')
+    const high = pageRow(MAX_INSTANCES, '25')
+
+    expect(shownErrors({}, [low, high])).toEqual([
+      'Must not be above the maximum (25).',
+      'Must not be below the minimum (30).',
+    ])
   })
 
   it('reads the saved value of a locked side, and shows no error on it', () => {

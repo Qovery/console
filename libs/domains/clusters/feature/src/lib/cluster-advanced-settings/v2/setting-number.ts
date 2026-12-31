@@ -121,7 +121,7 @@ function withUnit(value: number, unit: string | null): string {
   return `${text} ${unitText(unit, value)}`
 }
 
-function storedNumber(value: unknown): number | undefined {
+export function storedNumber(value: unknown): number | undefined {
   if (typeof value === 'number') return Number.isFinite(value) ? value : undefined
   if (typeof value === 'string' && /^[-+]?\d+(\.\d+)?$/.test(value.trim())) return Number(value)
   return undefined
