@@ -85,4 +85,23 @@ describe('useServiceHistoryLogs', () => {
     expect(getClusterLogs).not.toHaveBeenCalled()
     expect(result.current.isLoading).toBe(false)
   })
+
+  it('should send no query when disabled while loadPreviousLogs waits to refetch', async () => {
+    Object.assign(mockSearch, { nginx: true, envoy: true })
+    getClusterLogs.mockResolvedValue(lokiResponse([['1767171600000000000', 'GET /health 200 1ms']]) as never)
+    const { result, rerender } = renderHistoryLogs(true)
+
+    await waitFor(() => expect(result.current.data).toHaveLength(1))
+
+    act(() => {
+      void result.current.loadPreviousLogs()
+    })
+    rerender({ enabled: false })
+    getClusterLogs.mockClear()
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)))
+
+    expect(getClusterLogs).not.toHaveBeenCalled()
+    expect(result.current.isLoading).toBe(false)
+  })
 })

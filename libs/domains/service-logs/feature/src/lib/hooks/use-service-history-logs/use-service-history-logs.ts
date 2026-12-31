@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearch } from '@tanstack/react-router'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type ServiceLog, normalizeServiceLog, serviceLogs } from '@qovery/domains/service-logs/data-access'
 import { queries } from '@qovery/state/util-queries'
 import { normalizeServiceHistoryDateRange } from './normalize-service-history-date-range'
@@ -60,6 +60,8 @@ export function useServiceHistoryLogs({ clusterId, serviceId, enabled = false }:
   )
 
   const isQueryEnabled = Boolean(clusterId) && Boolean(serviceId) && isHistoryMode && enabled
+  const isQueryEnabledRef = useRef(isQueryEnabled)
+  isQueryEnabledRef.current = isQueryEnabled
 
   const startTimestampNs = useMemo(() => toTimestampNs(startDate), [startDate])
   const endTimestampNsFromParams = useMemo(() => toTimestampNs(endDate), [endDate])
@@ -219,6 +221,11 @@ export function useServiceHistoryLogs({ clusterId, serviceId, enabled = false }:
       setCurrentEndTimestampNs(newEndTimestampNs.toString())
 
       setTimeout(() => {
+        // `refetch` was captured before the delay: the ref says whether the hook is still enabled
+        if (!isQueryEnabledRef.current) {
+          setIsPaginationLoading(false)
+          return
+        }
         refetch()
       }, 100)
     } catch (error) {
