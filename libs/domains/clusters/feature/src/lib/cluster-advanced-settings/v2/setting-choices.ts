@@ -31,6 +31,7 @@ export interface ChoiceLine {
   explanation?: string
   whenToUse?: string
   caution?: string
+  refused: boolean
   refusedReason?: string
   badges: string[]
 }
@@ -83,10 +84,17 @@ export function choiceTitle(value: unknown, row: Pick<ChoiceRow, 'key' | 'defini
   return choice?.title || rawValueText(value)
 }
 
-export function refusedReasonOf(value: unknown, row: Pick<ChoiceRow, 'key' | 'definition' | 'unsupportedChoices'>) {
+export function refusalOf(
+  value: unknown,
+  row: Pick<ChoiceRow, 'key' | 'definition' | 'unsupportedChoices'>
+): UnsupportedChoice | undefined {
   const { choice } = matchChoice(value, row.definition, row.key)
   const known = choice ? choice.value ?? null : value ?? null
-  return row.unsupportedChoices.find((refused) => equal(refused.value ?? null, known))?.reason || undefined
+  return row.unsupportedChoices.find((refused) => equal(refused.value ?? null, known))
+}
+
+export function refusedReasonOf(value: unknown, row: Pick<ChoiceRow, 'key' | 'definition' | 'unsupportedChoices'>) {
+  return textOrUndefined(refusalOf(value, row)?.reason)
 }
 
 function storedLine(row: ChoiceRow): ChoiceLine | undefined {
@@ -98,6 +106,7 @@ function storedLine(row: ChoiceRow): ChoiceLine | undefined {
     value: row.saved ?? null,
     title: text,
     explanation: other ? undefined : UNKNOWN_VALUE_HINT,
+    refused: false,
     badges: [],
   }
 }
@@ -111,6 +120,7 @@ export function allChoiceLines(row: ChoiceRow): ChoiceLine[] {
           value: null,
           title: NOT_SET,
           explanation: textOrUndefined(definition.when_unset),
+          refused: false,
           badges: choiceBadges(null, row),
         },
       ]
@@ -118,16 +128,17 @@ export function allChoiceLines(row: ChoiceRow): ChoiceLine[] {
   const stored = storedLine(row)
   const choices = (definition?.choices ?? []).map((choice): ChoiceLine => {
     const value = choice.value ?? null
-    const refusedReason = refusedReasonOf(value, row)
+    const refusal = refusalOf(value, row)
     return {
       kind: 'choice',
       value,
       title: choice.title || rawValueText(value),
       valueText: rawValueText(value),
       explanation: textOrUndefined(choice.explanation),
-      whenToUse: refusedReason ? undefined : textOrUndefined(choice.when_to_use),
+      whenToUse: refusal ? undefined : textOrUndefined(choice.when_to_use),
       caution: textOrUndefined(choice.caution),
-      refusedReason,
+      refused: refusal !== undefined,
+      refusedReason: textOrUndefined(refusal?.reason),
       badges: choiceBadges(value, row),
     }
   })

@@ -111,6 +111,7 @@ describe('choiceLines', () => {
       explanation: 'Fewer repositories. The registry must support lifecycle policies (EKS, GKE, AKS).',
       whenToUse: undefined,
       caution: 'Refused on Scaleway Kapsule.',
+      refused: false,
       refusedReason: undefined,
       badges: [],
     })
@@ -140,8 +141,19 @@ describe('choiceLines', () => {
       unsupportedChoices: [{ value: 'ExtraLarge', reason: 'Not on this plan.' }],
     })
 
-    expect(choiceLines(row)[3]).toMatchObject({ refusedReason: 'Not on this plan.', whenToUse: undefined })
-    expect(choiceLines(row)[0].refusedReason).toBeUndefined()
+    expect(choiceLines(row)[3]).toMatchObject({
+      refused: true,
+      refusedReason: 'Not on this plan.',
+      whenToUse: undefined,
+    })
+    expect(choiceLines(row)[0]).toMatchObject({ refused: false, refusedReason: undefined })
+  })
+
+  it('keeps a choice refused with an empty reason refused, without a reason', () => {
+    const row = choiceRow(CLUSTER_PROFILE, 'Small', { unsupportedChoices: [{ value: 'Large', reason: '' }] })
+
+    expect(choiceLines(row)[2]).toMatchObject({ refused: true, refusedReason: undefined, whenToUse: undefined })
+    expect(refusedReasonOf('Large', row)).toBeUndefined()
   })
 
   it('lists an unknown stored value first, with its hint, and keeps the choices', () => {
@@ -152,6 +164,7 @@ describe('choiceLines', () => {
       value: 'Forbidden',
       title: 'Forbidden',
       explanation: UNKNOWN_VALUE_HINT,
+      refused: false,
       badges: [],
     })
     expect(titles(lines.slice(1))).toEqual(['Small', 'Medium', 'Large', 'Extra large'])
@@ -165,7 +178,14 @@ describe('choiceLines', () => {
   it('lists a custom value on a key that accepts other values without the unknown hint', () => {
     const [first] = choiceLines(choiceRow(NODE_AMI, 'ami-0abc'))
 
-    expect(first).toEqual({ kind: 'other', value: 'ami-0abc', title: 'ami-0abc', explanation: undefined, badges: [] })
+    expect(first).toEqual({
+      kind: 'other',
+      value: 'ami-0abc',
+      title: 'ami-0abc',
+      explanation: undefined,
+      refused: false,
+      badges: [],
+    })
   })
 
   it('lists "Not set" first only when the setting can be unset, with when_unset as its explanation', () => {
@@ -177,6 +197,7 @@ describe('choiceLines', () => {
       value: null,
       title: 'Not set',
       explanation: 'Qovery picks the profile.',
+      refused: false,
       badges: [],
     })
     expect(choiceLines(choiceRow({ ...nullable, when_unset: '' }, null))[0].explanation).toBeUndefined()

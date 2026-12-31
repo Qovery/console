@@ -68,7 +68,7 @@ interface ChoiceOptionProps {
 }
 
 function ChoiceOption({ id, line, selected, active, onPick, onHover }: ChoiceOptionProps) {
-  const refused = line.refusedReason !== undefined
+  const refused = line.refused
 
   return (
     <li
@@ -115,11 +115,9 @@ function ChoiceOption({ id, line, selected, active, onPick, onHover }: ChoiceOpt
           )}
         </div>
         {line.explanation && <p className="text-ssm text-neutral-subtle">{line.explanation}</p>}
-        {refused ? (
-          <p className="text-ssm text-neutral-subtle">{line.refusedReason}</p>
-        ) : (
-          line.whenToUse && <p className="text-ssm text-neutral-subtle">Good for {line.whenToUse}</p>
-        )}
+        {refused
+          ? line.refusedReason && <p className="text-ssm text-neutral-subtle">{line.refusedReason}</p>
+          : line.whenToUse && <p className="text-ssm text-neutral-subtle">Good for {line.whenToUse}</p>}
         {line.caution && (
           <p className="flex gap-1.5 text-ssm text-neutral-subtle">
             <Icon iconName="triangle-exclamation" className="pt-0.5 text-warning" />
@@ -189,7 +187,7 @@ export function SettingChoiceField({
   }
 
   const pick = (line: ChoiceLine | undefined) => {
-    if (!line || line.refusedReason !== undefined) return
+    if (!line || line.refused) return
     setOpen(false)
     onPick(line.value)
   }
@@ -300,7 +298,7 @@ export function SettingChoiceField({
               ariaLabel="Search choices"
               value={query}
               onChange={onSearch}
-              isEmpty={!visibleLines.some(({ kind }) => kind === 'choice')}
+              isEmpty={visibleLines.length === 0}
             />
           </div>
         )}

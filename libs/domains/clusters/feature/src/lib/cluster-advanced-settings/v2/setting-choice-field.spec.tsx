@@ -2,7 +2,8 @@ import { type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
 import { useState } from 'react'
 import { renderWithProviders, screen, within } from '@qovery/shared/util-tests'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
-import { choiceTitle } from './setting-choices'
+import { SettingChoiceField } from './setting-choice-field'
+import { allChoiceLines, choiceTitle } from './setting-choices'
 import {
   CLUSTER_PROFILE,
   KAPSULE_ONLY_REASON,
@@ -17,6 +18,11 @@ import {
 import { defaultOf } from './setting-codec'
 import { pendingChanges, useAdvancedSettingsDrafts } from './setting-drafts'
 import { SettingRow } from './setting-row'
+import { NOT_SET } from './setting-value-text'
+
+const onPick = jest.fn()
+
+beforeEach(() => onPick.mockClear())
 
 function pageRow(
   definition: ClusterAdvancedSettingDefinition,
@@ -352,6 +358,23 @@ describe('SettingChoiceField', () => {
       expect(pending()).toEqual({})
     })
 
+    it('keeps a choice refused without a reason disabled and unpickable, with no empty reason line', async () => {
+      const { userEvent } = renderRows(
+        pageRow(MIRRORING_MODE, 'Service', { unsupportedChoices: [{ value: 'Cluster', reason: '' }] })
+      )
+
+      await userEvent.click(trigger('Image mirroring: One repository per service'))
+      const refused = option(/^One repository for the cluster/)
+      expect(refused).toHaveAttribute('aria-disabled', 'true')
+      expect(refused.querySelectorAll('p')).toHaveLength(2)
+
+      await userEvent.click(refused)
+      await userEvent.keyboard('{ArrowDown}{Enter}')
+
+      expect(listbox()).toBeInTheDocument()
+      expect(pending()).toEqual({})
+    })
+
     it('shows the reason of a refused saved value under the field, and never changes it', () => {
       renderRows(refusedRow('Disabled'))
 
@@ -424,7 +447,7 @@ describe('SettingChoiceField', () => {
       expect(screen.getByText('No result for this search')).toBeInTheDocument()
     })
 
-    it('keeps the unknown line through the search', async () => {
+    it('keeps the unknown line through the search, without the no-result text', async () => {
       const { userEvent } = renderRows(pageRow(LOGS_RETENTION, 42))
 
       await userEvent.click(trigger('Control plane log retention: 42, Unknown value'))
@@ -432,6 +455,7 @@ describe('SettingChoiceField', () => {
 
       expect(options()).toHaveLength(1)
       expect(options()[0]).toHaveAccessibleName(/^42/)
+      expect(screen.queryByText('No result for this search')).not.toBeInTheDocument()
     })
 
     it('has no search at 8 choices or fewer, and type-ahead moves by title', async () => {
@@ -500,6 +524,28 @@ describe('SettingChoiceField', () => {
       expect(pending()).toEqual({})
     })
 
+    it.each([
+      ['Tab, from the last control of the page', false],
+      ['Shift+Tab, from the first control of the page', true],
+    ])('closes on %s without a pick or a throw', async (_, shift) => {
+      const { userEvent } = renderWithProviders(
+        <SettingChoiceField
+          label="Cluster profile"
+          settingKey="cluster.profile"
+          lines={allChoiceLines(pageRow(CLUSTER_PROFILE, 'Large'))}
+          value="Large"
+          onPick={onPick}
+        />
+      )
+      trigger('Cluster profile: Large').focus()
+
+      await userEvent.keyboard('{ArrowDown}')
+      await userEvent.tab({ shift })
+
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+      expect(onPick).not.toHaveBeenCalled()
+    })
+
     it('closes on Shift+Tab without a pick and moves back to the control before the trigger', async () => {
       const { userEvent } = renderRows(pageRow(CLUSTER_PROFILE, 'Large'))
       trigger('Cluster profile: Large').focus()
@@ -514,6 +560,17 @@ describe('SettingChoiceField', () => {
   })
 
   describe('read-only rows', () => {
+    it('shows a locked choice row with no value as "Not set", in plain text', () => {
+      renderRows(
+        pageRow(CLUSTER_PROFILE, null, { editable: false, valueText: NOT_SET, lockedReason: 'Set at creation.' })
+      )
+
+      const row = rowOf('Cluster profile')
+      expect(screen.queryByRole('button', { name: /^Cluster profile:/ })).not.toBeInTheDocument()
+      expect(within(row).getByText(NOT_SET)).not.toHaveClass('font-code')
+      expect(within(row).getByText(NOT_SET).closest('.font-code')).toBeNull()
+    })
+
     it('shows a locked or unsupported choice row as its title, an unknown value raw in mono, with no trigger', () => {
       renderRows(
         pageRow(TRANSITION_TO_IA, 'AFTER_7_DAYS', { editable: false, lockedReason: 'Set at creation.' }),
