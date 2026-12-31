@@ -3,7 +3,7 @@ import { type ReactElement, useRef, useState } from 'react'
 import { twMerge } from '@qovery/shared/util-js'
 import Icon from '../../icon/icon'
 
-const inputSearchVariants = cva(
+export const inputSearchVariants = cva(
   'w-full rounded-md border border-neutral bg-surface-neutral pl-10 pr-6 leading-none text-neutral placeholder:text-neutral-subtle focus:border-brand-strong focus:outline-none focus:transition-[border-color]',
   {
     variants: {

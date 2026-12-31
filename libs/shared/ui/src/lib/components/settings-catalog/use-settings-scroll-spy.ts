@@ -21,7 +21,7 @@ function remInPx() {
   return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
 }
 
-function scrollParentOf(element: HTMLElement | null): HTMLElement | undefined {
+export function scrollParentOf(element: HTMLElement | null): HTMLElement | undefined {
   for (let node = element?.parentElement; node; node = node.parentElement) {
     if (/(auto|scroll|overlay)/.test(getComputedStyle(node).overflowY)) return node
   }

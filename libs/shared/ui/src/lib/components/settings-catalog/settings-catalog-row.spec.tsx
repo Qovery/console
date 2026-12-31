@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { act, renderWithProviders, screen, within } from '@qovery/shared/util-tests'
 import { FIELD_SCROLL_MARGIN_CLASS_NAME, SCROLL_MARGIN_CLASS_NAME } from './settings-catalog-category'
-import { COPIED_DURATION_MS, Row, type RowProps } from './settings-catalog-row'
+import { COPIED_DURATION_MS, FLASH_DURATION_MS, Row, type RowProps } from './settings-catalog-row'
 import { RowNotes } from './settings-catalog-row-notes'
 
 const mockCopyToClipboard = jest.fn()
@@ -403,6 +404,173 @@ describe('SettingsCatalog.Row', () => {
       const row = screen.getByRole('listitem')
       expect(row).not.toHaveClass('bg-surface-neutral-subtle')
       expect(row).toHaveClass('transition-colors', 'motion-reduce:transition-none')
+    })
+  })
+
+  describe('focus target', () => {
+    it('puts the id on the row and lets its label take focus without being in the tab order', () => {
+      renderRow({ id: 'setting-nginx' })
+
+      const row = screen.getByRole('listitem')
+      expect(row).toHaveAttribute('id', 'setting-nginx')
+      const label = document.getElementById('setting-nginx-label') as HTMLElement
+      expect(label).toHaveTextContent('Allowed source ranges')
+      expect(label).toHaveAttribute('tabindex', '-1')
+
+      act(() => label.focus({ preventScroll: true }))
+      expect(label).toHaveFocus()
+    })
+
+    it('leaves the label out of focus without an id', () => {
+      renderRow()
+
+      expect(screen.getByText('Allowed source ranges')).not.toHaveAttribute('tabindex')
+      expect(screen.getByRole('listitem')).not.toHaveAttribute('id')
+    })
+  })
+
+  describe('highlight', () => {
+    const marks = (element: HTMLElement) => Array.from(element.querySelectorAll('mark'), (mark) => mark.textContent)
+
+    it('marks the matched terms in the label, the key and the description', () => {
+      renderRow({ id: 'row', highlight: ['source', 'ranges'] })
+
+      expect(marks(document.getElementById('row-label') as HTMLElement)).toEqual(['source', 'ranges'])
+      expect(marks(screen.getByRole('button', { name: `Copy ${KEY}` }))).toEqual(['source', 'ranges'])
+      expect(marks(screen.getByText(/allowed to reach the load balancer/))).toEqual(['ranges'])
+    })
+
+    it('marks the open details and use case too, paragraph by paragraph', async () => {
+      const { userEvent } = renderRow({
+        highlight: ['cidr'],
+        details: 'Drops other addresses.\n\nRanges are written in CIDR notation.',
+        useCase: 'Allow only your CIDR ranges.',
+      })
+
+      await userEvent.click(screen.getByRole('button', { name: 'Details' }))
+
+      expect(marks(screen.getByText(/Ranges are written in/))).toEqual(['CIDR'])
+      expect(marks(screen.getByText(/Allow only your/))).toEqual(['CIDR'])
+      expect(marks(screen.getByText('Drops other addresses.'))).toEqual([])
+    })
+
+    it('leaves a description given as an element as it is', () => {
+      renderRow({ highlight: ['ranges'], description: <span>Address ranges, as an element</span> })
+
+      expect(marks(screen.getByText('Address ranges, as an element'))).toEqual([])
+    })
+
+    it.each([[undefined], [[]]])('marks nothing with highlight %p', (highlight) => {
+      const { container } = renderRow({ highlight })
+
+      expect(container.querySelector('mark')).toBeNull()
+      expect(screen.getByRole('button', { name: `Copy ${KEY}` })).toHaveTextContent(KEY)
+    })
+  })
+
+  describe('flash', () => {
+    function FlashHarness({ initialFlash }: { initialFlash: boolean }) {
+      const [flash, setFlash] = useState(initialFlash)
+      return (
+        <>
+          <button type="button" onClick={() => setFlash((on) => !on)}>
+            Toggle flash
+          </button>
+          <ul>
+            <Row label="Allowed source ranges" field="On" flash={flash} />
+          </ul>
+        </>
+      )
+    }
+
+    it('lights the row up for 2 s once flash turns on, then fades it back, also under reduced motion', async () => {
+      jest.useFakeTimers()
+      const { userEvent } = renderWithProviders(<FlashHarness initialFlash={false} />)
+      const row = screen.getByRole('listitem')
+      expect(row).not.toHaveClass('bg-surface-brand-subtle')
+      expect(row).toHaveClass('transition-colors', 'motion-reduce:transition-none')
+
+      await userEvent.click(screen.getByRole('button', { name: 'Toggle flash' }))
+      expect(row).toHaveClass('bg-surface-brand-subtle')
+
+      act(() => jest.advanceTimersByTime(FLASH_DURATION_MS - 1))
+      expect(row).toHaveClass('bg-surface-brand-subtle')
+
+      act(() => jest.advanceTimersByTime(1))
+      expect(row).not.toHaveClass('bg-surface-brand-subtle')
+      expect(screen.getByRole('listitem')).toBe(row)
+      expect(FLASH_DURATION_MS).toBe(2000)
+    })
+
+    it('lights up when it mounts with flash on, and again after flash turns off and on', async () => {
+      jest.useFakeTimers()
+      const { userEvent } = renderWithProviders(<FlashHarness initialFlash />)
+      const row = screen.getByRole('listitem')
+      expect(row).toHaveClass('bg-surface-brand-subtle')
+
+      act(() => jest.advanceTimersByTime(FLASH_DURATION_MS))
+      expect(row).not.toHaveClass('bg-surface-brand-subtle')
+
+      const toggle = screen.getByRole('button', { name: 'Toggle flash' })
+      await userEvent.click(toggle)
+      expect(row).not.toHaveClass('bg-surface-brand-subtle')
+      await userEvent.click(toggle)
+      expect(row).toHaveClass('bg-surface-brand-subtle')
+      expect(screen.getByRole('listitem')).toBe(row)
+    })
+
+    it('clears its timer on unmount', () => {
+      jest.useFakeTimers()
+      const { unmount } = renderRow({ flash: true })
+      expect(jest.getTimerCount()).toBeGreaterThan(0)
+
+      unmount()
+
+      expect(jest.getTimerCount()).toBe(0)
+    })
+  })
+
+  describe('controlled details', () => {
+    const DETAILS = 'Drops other addresses.'
+
+    it('opens the details when detailsOpen is true, and asks the caller to close them', async () => {
+      const onDetailsOpenChange = jest.fn()
+      const { userEvent } = renderRow({ details: DETAILS, detailsOpen: true, onDetailsOpenChange })
+
+      expect(screen.getByText(DETAILS)).toBeVisible()
+      await userEvent.click(screen.getByRole('button', { name: 'Hide details' }))
+
+      expect(onDetailsOpenChange).toHaveBeenCalledWith(false)
+      expect(screen.getByText(DETAILS)).toBeVisible()
+    })
+
+    it('follows the caller when detailsOpen changes', () => {
+      const draw = (detailsOpen: boolean) => (
+        <ul>
+          <Row label="Allowed source ranges" field="On" details={DETAILS} detailsOpen={detailsOpen} />
+        </ul>
+      )
+      const { rerender } = renderWithProviders(draw(false))
+      expect(screen.getByRole('button', { name: 'Details' })).toHaveAttribute('aria-expanded', 'false')
+
+      rerender(draw(true))
+      expect(screen.getByRole('button', { name: 'Hide details' })).toHaveAttribute('aria-expanded', 'true')
+      expect(screen.getByText(DETAILS)).toBeVisible()
+
+      rerender(draw(false))
+      expect(screen.queryByText(DETAILS)).not.toBeInTheDocument()
+    })
+
+    it('keeps its own state without detailsOpen, and still reports each toggle', async () => {
+      const onDetailsOpenChange = jest.fn()
+      const { userEvent } = renderRow({ details: DETAILS, onDetailsOpenChange })
+
+      await userEvent.click(screen.getByRole('button', { name: 'Details' }))
+      expect(screen.getByText(DETAILS)).toBeVisible()
+      await userEvent.click(screen.getByRole('button', { name: 'Hide details' }))
+
+      expect(screen.queryByText(DETAILS)).not.toBeInTheDocument()
+      expect(onDetailsOpenChange.mock.calls).toEqual([[true], [false]])
     })
   })
 })

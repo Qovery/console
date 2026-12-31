@@ -105,6 +105,137 @@ describe('SettingsCatalog', () => {
 
       expect(onItemClick).toHaveBeenCalledWith('security-and-access', expect.anything())
     })
+
+    describe('disabled tab', () => {
+      const DISABLED_ITEMS = [
+        { id: 'all', label: 'All', count: 1 },
+        { id: 'networking', label: 'Networking', count: 0, disabled: true },
+        { id: 'security-and-access', label: 'Security and access', count: 1 },
+      ]
+
+      it('stays focusable in the arrow-key order and is announced as disabled', async () => {
+        const { userEvent } = renderWithProviders(
+          <SettingsCatalog.Nav ariaLabel="Setting categories" items={DISABLED_ITEMS} currentId="all" />
+        )
+        const networking = screen.getByRole('link', { name: /^Networking/ })
+
+        expect(networking).toHaveAttribute('aria-disabled', 'true')
+        expect(networking).toHaveAttribute('tabindex', '0')
+        expect(networking).toHaveTextContent('Networking, 0 settings', { normalizeWhitespace: false })
+
+        await userEvent.click(screen.getByRole('link', { name: /^All/ }))
+        await userEvent.keyboard('{ArrowRight}')
+
+        expect(networking).toHaveFocus()
+      })
+
+      it('ignores a click or Enter, and never follows its anchor', async () => {
+        const onItemClick = jest.fn()
+        const { userEvent } = renderWithProviders(
+          <SettingsCatalog.Nav
+            ariaLabel="Setting categories"
+            items={DISABLED_ITEMS}
+            currentId="all"
+            onItemClick={onItemClick}
+          />
+        )
+        const networking = screen.getByRole('link', { name: /^Networking/ })
+        const clicks: boolean[] = []
+        // Read after React's root listener has handled the click.
+        const onClick = (event: MouseEvent) => clicks.push(event.defaultPrevented)
+        document.addEventListener('click', onClick)
+
+        await userEvent.click(networking)
+        networking.focus()
+        await userEvent.keyboard('{Enter}')
+        document.removeEventListener('click', onClick)
+
+        expect(onItemClick).not.toHaveBeenCalled()
+        expect(clicks).toEqual([true, true])
+        expect(window.location.hash).not.toBe('#networking')
+      })
+
+      it('draws a disabled tab in the disabled colour, count included', () => {
+        renderWithProviders(
+          <SettingsCatalog.Nav ariaLabel="Setting categories" items={DISABLED_ITEMS} currentId="all" />
+        )
+
+        const networking = screen.getByRole('link', { name: /^Networking/ })
+        expect(networking).toHaveClass('text-neutral-disabled', 'cursor-default')
+        expect(networking).not.toHaveClass('text-neutral-subtle')
+        expect(screen.getByText('0', { selector: 'span' })).not.toHaveClass('text-neutral-subtle')
+      })
+
+      it('leaves the other tabs as they are', async () => {
+        const onItemClick = jest.fn()
+        const { userEvent } = renderWithProviders(
+          <SettingsCatalog.Nav
+            ariaLabel="Setting categories"
+            items={DISABLED_ITEMS}
+            currentId="all"
+            onItemClick={onItemClick}
+          />
+        )
+        const security = screen.getByRole('link', { name: /^Security and access/ })
+
+        expect(security).not.toHaveAttribute('aria-disabled')
+        expect(security).not.toHaveClass('text-neutral-disabled')
+        await userEvent.click(security)
+        expect(onItemClick).toHaveBeenCalledWith('security-and-access', expect.anything())
+      })
+    })
+  })
+
+  describe('SearchSummary', () => {
+    it.each([
+      [1, false, '1 setting matches'],
+      [4, false, '4 settings match'],
+      [1, true, '1 setting matches some of your words'],
+      [4, true, '4 settings match some of your words'],
+    ])('reads %i match(es) (closest: %s) as "%s"', (count, closest, text) => {
+      renderWithProviders(<SettingsCatalog.SearchSummary count={count} closest={closest} onClear={jest.fn()} />)
+
+      expect(screen.getByText(text, { selector: 'p' })).toHaveTextContent(new RegExp(`^${text}$`))
+    })
+
+    it('clears the search', async () => {
+      const onClear = jest.fn()
+      const { userEvent } = renderWithProviders(<SettingsCatalog.SearchSummary count={2} onClear={onClear} />)
+
+      await userEvent.click(screen.getByRole('button', { name: 'Clear' }))
+
+      expect(onClear).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('NoResults', () => {
+    const DOCS = 'https://www.qovery.com/docs/configuration/cluster-advanced-settings'
+
+    it('says nothing matches, what to try, and links to the documentation', () => {
+      renderWithProviders(<SettingsCatalog.NoResults docsUrl={DOCS} />)
+
+      expect(screen.getByText('No setting matches your search')).toBeInTheDocument()
+      expect(screen.getByText('Try the error you see, or fewer words.')).toBeInTheDocument()
+      const link = screen.getByRole('link', { name: 'Open the documentation' })
+      expect(link).toHaveAttribute('href', DOCS)
+      expect(link).toHaveAttribute('target', '_blank')
+      expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    })
+
+    it('with the Customized filter on, says so and turns the filter off', async () => {
+      const onTurnOffFilter = jest.fn()
+      const { userEvent } = renderWithProviders(
+        <SettingsCatalog.NoResults docsUrl={DOCS} onTurnOffFilter={onTurnOffFilter} />
+      )
+
+      expect(screen.getByText('No customized setting matches your search')).toBeInTheDocument()
+      expect(screen.queryByText('No setting matches your search')).not.toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Open the documentation' })).toHaveAttribute('href', DOCS)
+
+      await userEvent.click(screen.getByRole('button', { name: 'Turn off the filter' }))
+
+      expect(onTurnOffFilter).toHaveBeenCalledTimes(1)
+    })
   })
 
   describe('Category and Topic', () => {
@@ -165,6 +296,14 @@ describe('SettingsCatalog', () => {
       for (const row of within(screen.getByTestId('settings-catalog-skeleton')).getAllByRole('listitem')) {
         expect(row.firstElementChild?.children).toHaveLength(4)
       }
+    })
+
+    it('reserves the search field above the tabs, at the field height', () => {
+      renderWithProviders(<SettingsCatalog.Skeleton />)
+
+      const search = screen.getByTestId('settings-catalog-skeleton-search')
+      expect(search.firstElementChild).toHaveStyle({ height: '32px' })
+      expect(search.nextElementSibling?.querySelector('.h-11')).not.toBeNull()
     })
 
     it('tells screen readers the settings are loading', () => {

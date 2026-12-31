@@ -1,15 +1,18 @@
 import clsx from 'clsx'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { useCopyToClipboard } from '@qovery/shared/util-hooks'
+import { highlightRanges } from '@qovery/shared/util-js'
 import { Button } from '../button/button'
+import { HighlightText } from '../highlight-text/highlight-text'
 import { Icon } from '../icon/icon'
 import { ExternalLink } from '../link/link'
 import { FIELD_SCROLL_MARGIN_CLASS_NAME, SCROLL_MARGIN_CLASS_NAME } from './settings-catalog-category'
 
 export const COPIED_DURATION_MS = 2000
+export const FLASH_DURATION_MS = 2000
 
 export interface RowProps {
-  /** Makes the row a scroll target: it gets the header's scroll margin. */
+  /** Makes the row a scroll target: it gets the header's scroll margin, and its label `${id}-label` can take focus. */
   id?: string
   label: string
   badge?: ReactNode
@@ -24,9 +27,38 @@ export interface RowProps {
   notes?: ReactNode
   /** Fades in and out on a row with an `id`; without one, pass `false` rather than `undefined`. */
   highlighted?: boolean
+  /** Search terms to mark in the label, the key, and the text props given as strings. */
+  highlight?: string[]
+  /** Controls the Details disclosure; it keeps its own state when unset. */
+  detailsOpen?: boolean
+  onDetailsOpenChange?: (open: boolean) => void
+  /** Lights the row up when it turns true, then fades back after `FLASH_DURATION_MS`. */
+  flash?: boolean
 }
 
-function CopyKeyButton({ settingKey }: { settingKey: string }) {
+function withHighlight(text: ReactNode, terms: string[] | undefined): ReactNode {
+  if (typeof text !== 'string' || !terms?.length) return text
+  return <HighlightText text={text} ranges={highlightRanges(text, terms)} />
+}
+
+function useFlash(flash: boolean) {
+  const [faded, setFaded] = useState(false)
+  const [previousFlash, setPreviousFlash] = useState(flash)
+  if (flash !== previousFlash) {
+    setPreviousFlash(flash)
+    setFaded(false)
+  }
+
+  useEffect(() => {
+    if (!flash) return
+    const timer = setTimeout(() => setFaded(true), FLASH_DURATION_MS)
+    return () => clearTimeout(timer)
+  }, [flash])
+
+  return flash && !faded
+}
+
+function CopyKeyButton({ settingKey, highlight }: { settingKey: string; highlight?: string[] }) {
   const [, copyToClipboard] = useCopyToClipboard()
   const [copied, setCopied] = useState(false)
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -51,7 +83,7 @@ function CopyKeyButton({ settingKey }: { settingKey: string }) {
         onClick={onClick}
         className={`h-auto min-h-6 max-w-full shrink select-text text-left font-code font-normal [overflow-wrap:anywhere] ${SCROLL_MARGIN_CLASS_NAME}`}
       >
-        {settingKey}
+        {withHighlight(settingKey, highlight)}
       </Button>
       <span role="status" className="inline-flex items-center gap-1 text-ssm text-positive">
         {copied && (
@@ -80,9 +112,22 @@ function paragraphs(text: string) {
     .filter(Boolean)
 }
 
-function DetailsDisclosure({ details, useCase, docsUrl }: Pick<RowProps, 'details' | 'useCase' | 'docsUrl'>) {
-  const [open, setOpen] = useState(false)
+function DetailsDisclosure({
+  details,
+  useCase,
+  docsUrl,
+  highlight,
+  detailsOpen,
+  onDetailsOpenChange,
+}: Pick<RowProps, 'details' | 'useCase' | 'docsUrl' | 'highlight' | 'detailsOpen' | 'onDetailsOpenChange'>) {
+  const [ownOpen, setOwnOpen] = useState(false)
+  const open = detailsOpen ?? ownOpen
   const regionId = useId()
+
+  const toggle = () => {
+    setOwnOpen(!open)
+    onDetailsOpenChange?.(!open)
+  }
 
   return (
     <>
@@ -93,7 +138,7 @@ function DetailsDisclosure({ details, useCase, docsUrl }: Pick<RowProps, 'detail
         size="xs"
         aria-expanded={open}
         aria-controls={regionId}
-        onClick={() => setOpen((isOpen) => !isOpen)}
+        onClick={toggle}
         className={`-ml-1.5 self-start ${SCROLL_MARGIN_CLASS_NAME}`}
       >
         {open ? 'Hide details' : 'Details'}
@@ -104,12 +149,12 @@ function DetailsDisclosure({ details, useCase, docsUrl }: Pick<RowProps, 'detail
         {open && (
           <div className="flex flex-col gap-2 text-neutral-subtle">
             {typeof details === 'string'
-              ? paragraphs(details).map((text, index) => <p key={index}>{text}</p>)
+              ? paragraphs(details).map((text, index) => <p key={index}>{withHighlight(text, highlight)}</p>)
               : details}
             {useCase && (
               <div>
                 <p className="font-medium text-neutral">When to change it</p>
-                <p>{useCase}</p>
+                <p>{withHighlight(useCase, highlight)}</p>
               </div>
             )}
             {docsUrl && <DocsLink href={docsUrl} />}
@@ -133,8 +178,13 @@ export function Row({
   fieldNote,
   notes,
   highlighted,
+  highlight,
+  detailsOpen,
+  onDetailsOpenChange,
+  flash,
 }: RowProps) {
   const hasDetails = Boolean(details || useCase)
+  const lit = useFlash(flash ?? false)
 
   return (
     <li
@@ -142,20 +192,35 @@ export function Row({
       className={clsx('flex flex-col gap-3 px-4 py-3 text-sm', {
         [SCROLL_MARGIN_CLASS_NAME]: id,
         'transition-colors first:rounded-t-lg last:rounded-b-lg motion-reduce:transition-none':
-          id || highlighted !== undefined,
-        'bg-surface-neutral-subtle': highlighted,
+          id || highlighted !== undefined || flash !== undefined,
+        'duration-500': flash !== undefined,
+        'bg-surface-neutral-subtle': highlighted && !lit,
+        'bg-surface-brand-subtle': lit,
       })}
     >
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="font-medium text-neutral [overflow-wrap:anywhere]">{label}</span>
+            <span
+              id={id && `${id}-label`}
+              tabIndex={id ? -1 : undefined}
+              className="font-medium text-neutral [overflow-wrap:anywhere] focus:outline-none"
+            >
+              {withHighlight(label, highlight)}
+            </span>
             {badge}
           </div>
-          {settingKey && <CopyKeyButton settingKey={settingKey} />}
-          {description && <p className="text-neutral-subtle">{description}</p>}
+          {settingKey && <CopyKeyButton settingKey={settingKey} highlight={highlight} />}
+          {description && <p className="text-neutral-subtle">{withHighlight(description, highlight)}</p>}
           {hasDetails ? (
-            <DetailsDisclosure details={details} useCase={useCase} docsUrl={docsUrl} />
+            <DetailsDisclosure
+              details={details}
+              useCase={useCase}
+              docsUrl={docsUrl}
+              highlight={highlight}
+              detailsOpen={detailsOpen}
+              onDetailsOpenChange={onDetailsOpenChange}
+            />
           ) : (
             docsUrl && <DocsLink href={docsUrl} />
           )}

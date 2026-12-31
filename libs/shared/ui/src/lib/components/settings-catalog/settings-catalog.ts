@@ -1,11 +1,15 @@
 export { Header, type HeaderProps } from './settings-catalog-header'
 export { Nav, type NavItem, type NavProps } from './settings-catalog-nav'
-export { Category, type CategoryProps } from './settings-catalog-category'
+export { Search, type CommonNeed, type PopularSetting, type SearchProps } from './settings-catalog-search'
+export { SearchSummary, type SearchSummaryProps } from './settings-catalog-search-summary'
+export { NoResults, type NoResultsProps } from './settings-catalog-no-results'
+export { Category, type CategoryProps, SCROLL_MARGIN_CLASS_NAME } from './settings-catalog-category'
 export { Topic, type TopicProps } from './settings-catalog-topic'
-export { Row, type RowProps } from './settings-catalog-row'
+export { FLASH_DURATION_MS, Row, type RowProps } from './settings-catalog-row'
 export { RowNotes, type RowNote, type RowNoteTone, type RowNotesProps } from './settings-catalog-row-notes'
 export { Skeleton } from './settings-catalog-skeleton'
 export {
+  scrollParentOf,
   useSettingsScrollSpy,
   type UseSettingsScrollSpyProps,
   type UseSettingsScrollSpyResult,
