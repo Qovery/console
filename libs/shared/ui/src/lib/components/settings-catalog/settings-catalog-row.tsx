@@ -43,7 +43,7 @@ function CopyKeyButton({ settingKey }: { settingKey: string }) {
         size="xs"
         aria-label={`Copy ${settingKey}`}
         onClick={onClick}
-        className={`h-auto min-h-6 max-w-full shrink text-left font-code font-normal [overflow-wrap:anywhere] ${SCROLL_MARGIN_CLASS_NAME}`}
+        className={`h-auto min-h-6 max-w-full shrink select-text text-left font-code font-normal [overflow-wrap:anywhere] ${SCROLL_MARGIN_CLASS_NAME}`}
       >
         {settingKey}
       </Button>
@@ -91,15 +91,22 @@ function DetailsDisclosure({ details, useCase, docsUrl }: Pick<RowProps, 'detail
         {open ? 'Hide details' : 'Details'}
         <Icon iconName={open ? 'chevron-up' : 'chevron-down'} iconStyle="regular" />
       </Button>
-      <div id={regionId} hidden={!open} className="flex flex-col gap-2 text-neutral-subtle">
-        {typeof details === 'string' ? paragraphs(details).map((text, index) => <p key={index}>{text}</p>) : details}
-        {useCase && (
-          <div>
-            <p className="font-medium text-neutral">When to change it</p>
-            <p>{useCase}</p>
+      {/* No display utility here: it would override the `hidden` attribute */}
+      <div id={regionId} hidden={!open}>
+        {open && (
+          <div className="flex flex-col gap-2 text-neutral-subtle">
+            {typeof details === 'string'
+              ? paragraphs(details).map((text, index) => <p key={index}>{text}</p>)
+              : details}
+            {useCase && (
+              <div>
+                <p className="font-medium text-neutral">When to change it</p>
+                <p>{useCase}</p>
+              </div>
+            )}
+            {docsUrl && <DocsLink href={docsUrl} />}
           </div>
         )}
-        {docsUrl && <DocsLink href={docsUrl} />}
       </div>
     </>
   )

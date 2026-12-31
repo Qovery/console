@@ -54,6 +54,14 @@ describe('SettingsCatalog.Row', () => {
     }
   })
 
+  it('lets the key text be selected', () => {
+    renderRow()
+
+    const key = screen.getByRole('button', { name: `Copy ${KEY}` })
+    expect(key).toHaveClass('select-text')
+    expect(key).not.toHaveClass('select-none')
+  })
+
   it('puts the field in a 288 px column from the lg breakpoint, full width below', () => {
     renderRow()
 
@@ -160,6 +168,7 @@ describe('SettingsCatalog.Row', () => {
       const region = document.getElementById(button.getAttribute('aria-controls') ?? '') as HTMLElement
       expect(button).toHaveAttribute('aria-expanded', 'false')
       expect(region).not.toBeVisible()
+      expect(region).toBeEmptyDOMElement()
       expect(screen.queryByRole('link')).not.toBeInTheDocument()
 
       await userEvent.click(button)
@@ -183,6 +192,7 @@ describe('SettingsCatalog.Row', () => {
       expect(button).toHaveAttribute('aria-expanded', 'false')
       expect(button).toHaveAccessibleName('Details')
       expect(region).not.toBeVisible()
+      expect(region).toBeEmptyDOMElement()
     })
 
     it.each([
