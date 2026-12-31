@@ -29,19 +29,57 @@ describe('settingValueText', () => {
     expect(settingValueText([{ name: 'a' }, { name: 'b' }])).toBe('[{"name":"a"},{"name":"b"}]')
   })
 
-  it.each([null, undefined, '', [], {}])('reads %p as Not set', (value) => {
+  it.each([null, undefined])('reads %p as Not set', (value) => {
     expect(settingValueText(value)).toBe(NOT_SET)
+  })
+
+  it.each([
+    ['', '""'],
+    [[], '[]'],
+    [{}, '{}'],
+    [0, '0'],
+  ])('reads %p as a value, never Not set', (value, text) => {
+    expect(settingValueText(value)).toBe(text)
+  })
+
+  describe('BOOLEAN_TEXT', () => {
+    const trueFalse = { stored_as: 'BOOLEAN_TEXT', boolean_texts: { on: 'true', off: 'false' } }
+    const onOff = { stored_as: 'BOOLEAN_TEXT', boolean_texts: { on: 'on', off: 'off' } }
+
+    it('reads the definition texts as On and Off', () => {
+      expect(settingValueText('true', trueFalse)).toBe('On')
+      expect(settingValueText('false', trueFalse)).toBe('Off')
+      expect(settingValueText('on', onOff)).toBe('On')
+      expect(settingValueText('off', onOff)).toBe('Off')
+    })
+
+    it('shows any other text as it is', () => {
+      expect(settingValueText('yes', trueFalse)).toBe('yes')
+      expect(settingValueText('on', trueFalse)).toBe('on')
+      expect(settingValueText('', trueFalse)).toBe('""')
+    })
+
+    it('leaves the same texts alone on another storage', () => {
+      expect(settingValueText('true', { stored_as: 'TEXT', boolean_texts: null })).toBe('true')
+      expect(settingValueText('on')).toBe('on')
+    })
   })
 
   it('masks every secret field before turning the value into text', () => {
     const fakeKey = 'fake-private-key-value'
     const text = settingValueText(
       { tls_crt: 'fake-certificate-value', tls_key: fakeKey },
-      { secretFields: ['tls_key'] }
+      { secret_fields: ['tls_key'] }
     )
 
     expect(text).not.toContain(fakeKey)
     expect(text).toBe(`{"tls_crt":"fake-certificate-value","tls_key":"${MASKED_SECRET}"}`)
+  })
+
+  it('leaves an empty secret field unmasked, so it reads as empty', () => {
+    expect(settingValueText({ tls_crt: '', tls_key: '' }, { secret_fields: ['tls_key'] })).toBe(
+      '{"tls_crt":"","tls_key":""}'
+    )
   })
 })
 
