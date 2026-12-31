@@ -87,10 +87,11 @@ export function rowState(
   draft?: DraftEntry
 ): RowState {
   if (row.unsupported) return { badge: null, line: null, canReset: false }
+  if (!row.editable) return { badge: isCustomized(row) ? 'customized' : null, line: null, canReset: false }
   if (draft) {
     return { badge: 'unsaved', line: 'was', canReset: false, error: draft.parsed.ok ? undefined : draft.parsed.error }
   }
-  if (isCustomized(row)) return { badge: 'customized', line: 'default', canReset: row.editable }
+  if (isCustomized(row)) return { badge: 'customized', line: 'default', canReset: true }
   const { default: settingDefault, saved, definition } = row
   const differsForNewClusters =
     settingDefault.known && settingDefault.uncertain && !isSame(saved, settingDefault.value, definition)

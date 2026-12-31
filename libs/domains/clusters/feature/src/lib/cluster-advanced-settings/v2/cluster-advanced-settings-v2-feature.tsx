@@ -1,15 +1,17 @@
 import { type UseQueryResult } from '@tanstack/react-query'
 import { useLocation, useNavigate, useParams } from '@tanstack/react-router'
-import { type MouseEvent, useEffect, useMemo, useRef } from 'react'
+import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { match } from 'ts-pattern'
-import { Badge, Button, Callout, EmptyState, Icon, SettingsCatalog } from '@qovery/shared/ui'
-import { generateAdvancedSettingDocUrl, isForbiddenError, scrollToElement } from '@qovery/shared/util-js'
+import { Button, Callout, EmptyState, Icon, SettingsCatalog } from '@qovery/shared/ui'
+import { isForbiddenError, scrollToElement } from '@qovery/shared/util-js'
 import { useClusterAdvancedSettingsContext } from '../../hooks/use-cluster-advanced-settings-context/use-cluster-advanced-settings-context'
 import { useClusterAdvancedSettingsDefinitions } from '../../hooks/use-cluster-advanced-settings-definitions/use-cluster-advanced-settings-definitions'
 import { useClusterAdvancedSettings } from '../../hooks/use-cluster-advanced-settings/use-cluster-advanced-settings'
 import { useCluster } from '../../hooks/use-cluster/use-cluster'
 import { ClusterAdvancedSettingsFeature } from '../cluster-advanced-settings-feature'
 import { type AdvancedSettingsPageCategory, buildAdvancedSettingsPage } from './build-advanced-settings-page'
+import { type DraftAction, type Drafts, useAdvancedSettingsDrafts } from './setting-drafts'
+import { SettingRow } from './setting-row'
 
 const OTHER_CATEGORY_DESCRIPTION = 'No description yet. Each one is listed by its key.'
 
@@ -37,13 +39,20 @@ function isFirstLoad(query: UseQueryResult) {
   return query.isLoading && !isRetryingAfterError(query)
 }
 
-function AdvancedSettingsCategories({ categories }: { categories: AdvancedSettingsPageCategory[] }) {
+interface AdvancedSettingsCategoriesProps {
+  categories: AdvancedSettingsPageCategory[]
+  drafts: Drafts
+  dispatch: (action: DraftAction) => void
+}
+
+function AdvancedSettingsCategories({ categories, drafts, dispatch }: AdvancedSettingsCategoriesProps) {
   const navigate = useNavigate()
   const locationHash = useLocation({ select: ({ hash }) => hash })
   const headerRef = useRef<HTMLDivElement>(null)
   const hashes = useMemo(() => categories.map(({ hash }) => hash), [categories])
   const { currentId, setCurrentId } = SettingsCatalog.useSettingsScrollSpy({ ids: hashes, headerRef })
   const initialHashRef = useRef(locationHash)
+  const [announcement, setAnnouncement] = useState('')
 
   // A passive effect, so it runs after the organization layout's scroll to top (a layout effect).
   useEffect(() => {
@@ -64,6 +73,9 @@ function AdvancedSettingsCategories({ categories }: { categories: AdvancedSettin
 
   return (
     <div className="flex flex-col gap-8">
+      <div role="status" className="sr-only">
+        {announcement}
+      </div>
       <SettingsCatalog.Header ref={headerRef}>
         <SettingsCatalog.Nav
           ariaLabel="Setting categories"
@@ -81,24 +93,13 @@ function AdvancedSettingsCategories({ categories }: { categories: AdvancedSettin
               description={category.isOther ? OTHER_CATEGORY_DESCRIPTION : topic.description}
             >
               {topic.rows.map((row) => (
-                <SettingsCatalog.Row
+                <SettingRow
                   key={row.key}
-                  label={row.label}
-                  settingKey={category.isOther ? undefined : row.key}
-                  description={row.description}
-                  details={row.details}
-                  useCase={row.useCase}
-                  field={row.valueText}
-                  fieldNote={row.unsupportedReason}
-                  badge={
-                    row.unsupported && (
-                      <Badge size="sm" variant="surface" color="neutral" className="font-medium">
-                        Not supported
-                      </Badge>
-                    )
-                  }
-                  // The API can send an empty `docs_url`: it falls back like a missing one.
-                  docsUrl={row.docsUrl || generateAdvancedSettingDocUrl(row.key, 'cluster')}
+                  row={row}
+                  draft={drafts[row.key]}
+                  showKey={!category.isOther}
+                  dispatch={dispatch}
+                  announce={setAnnouncement}
                 />
               ))}
             </SettingsCatalog.Topic>
@@ -116,6 +117,7 @@ export function ClusterAdvancedSettingsV2Feature() {
   const definitionsQuery = useClusterAdvancedSettingsDefinitions()
   const contextQuery = useClusterAdvancedSettingsContext({ organizationId, clusterId })
   const clusterQuery = useCluster({ organizationId, clusterId })
+  const [drafts, dispatch] = useAdvancedSettingsDrafts(clusterId)
 
   const { data: values } = valuesQuery
   const { data: definitions } = definitionsQuery
@@ -192,7 +194,9 @@ export function ClusterAdvancedSettingsV2Feature() {
       </div>
     ))
     .with('empty', () => <EmptyState icon="sliders" title="No advanced settings for this cluster" />)
-    .with('ready', () => <AdvancedSettingsCategories categories={categories ?? []} />)
+    .with('ready', () => (
+      <AdvancedSettingsCategories categories={categories ?? []} drafts={drafts} dispatch={dispatch} />
+    ))
     .exhaustive()
 }
 

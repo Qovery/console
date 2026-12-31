@@ -466,4 +466,205 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       expect(screen.queryByRole('navigation', { name: 'Setting categories' })).not.toBeInTheDocument()
     })
   })
+
+  describe('editing', () => {
+    const toggle = (key: string, overrides: Partial<ClusterAdvancedSettingDefinition> = {}) =>
+      definition(key, { kind: 'TOGGLE', stored_as: 'BOOLEAN', boolean_texts: null, can_be_unset: false, ...overrides })
+
+    const POLICY_EVENT_LOGS = 'aws.eks.vpc_cni.enable_policy_event_logs'
+    const DEFAULT_BACKEND = 'nginx.default_backend.enabled'
+    const API_GATEWAY = 'k8s.use_api_gateway'
+    const KARPENTER = 'karpenter.enabled'
+    const PROXY_BUFFERING = 'network.ingress.proxy_buffering'
+    const TIMEOUT = 'envoy.timeout'
+
+    const EDITING_DEFINITIONS: ClusterAdvancedSettingsDefinitionsResponse = {
+      categories: DEFINITIONS.categories,
+      settings: [
+        toggle(POLICY_EVENT_LOGS, { stored_as: 'BOOLEAN_TEXT', boolean_texts: { on: 'true', off: 'false' } }),
+        toggle(DEFAULT_BACKEND, { position: 2, can_be_unset: true }),
+        toggle(API_GATEWAY, { position: 3, default: false }),
+        toggle(KARPENTER, { position: 4, default: false }),
+        toggle(PROXY_BUFFERING, {
+          position: 5,
+          stored_as: 'BOOLEAN_TEXT',
+          boolean_texts: { on: 'on', off: 'off' },
+          default: 'off',
+        }),
+        definition(TIMEOUT, { position: 6, kind: 'NUMBER', stored_as: 'NUMBER', default: 60, can_be_unset: false }),
+      ],
+    }
+
+    const EDITING_CONTEXT: AdvancedSettingsContextResponse = {
+      settings: [
+        { key: POLICY_EVENT_LOGS, default: 'false' },
+        { key: API_GATEWAY, default: true, default_uncertain: true },
+        { key: KARPENTER, editable: false, locked_reason: 'Set when the cluster was created.' },
+      ],
+    }
+
+    const EDITING_VALUES = {
+      [POLICY_EVENT_LOGS]: 'false',
+      [DEFAULT_BACKEND]: true,
+      [API_GATEWAY]: false,
+      [KARPENTER]: true,
+      [PROXY_BUFFERING]: 'auto',
+      [TIMEOUT]: 60,
+    }
+
+    const label = (key: string) => `Label of ${key}`
+    const editingRow = (key: string) => screen.getAllByText(label(key))[0].closest('li') as HTMLElement
+    const switchOf = (key: string) => screen.getByRole('switch', { name: label(key) })
+
+    beforeEach(() => {
+      mockUseClusterAdvancedSettings.mockReturnValue(query({ data: EDITING_VALUES }))
+      mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(query({ data: EDITING_DEFINITIONS }))
+      mockUseClusterAdvancedSettingsContext.mockReturnValue(query({ data: EDITING_CONTEXT }))
+    })
+
+    it('has one page-level status region, outside the rows', () => {
+      renderPage()
+
+      expect(screen.getAllByRole('status').filter((status) => !status.closest('li'))).toHaveLength(1)
+      expect(pageStatus()).toBeEmptyDOMElement()
+    })
+
+    it('names the switch after the label and hides its On/Off text from screen readers', () => {
+      renderPage()
+
+      const row = editingRow(POLICY_EVENT_LOGS)
+      expect(switchOf(POLICY_EVENT_LOGS)).not.toBeChecked()
+      expect(switchOf(POLICY_EVENT_LOGS)).not.toHaveAccessibleDescription()
+      expect(within(row).getByText('Off')).toHaveAttribute('aria-hidden', 'true')
+      expect(within(row).queryByText('Unsaved')).not.toBeInTheDocument()
+      expect(within(row).queryByText('Customized')).not.toBeInTheDocument()
+    })
+
+    it('marks a switch turned on as Unsaved, and Undo restores it and focuses the switch', async () => {
+      const { userEvent } = renderPage()
+      const row = editingRow(POLICY_EVENT_LOGS)
+
+      await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+
+      expect(switchOf(POLICY_EVENT_LOGS)).toBeChecked()
+      expect(within(row).getByText('On')).toHaveAttribute('aria-hidden', 'true')
+      expect(within(row).getByText('Unsaved')).toBeInTheDocument()
+      expect(within(row).getByText('Was: Off')).toBeInTheDocument()
+      expect(pageStatus()).toHaveTextContent(`${label(POLICY_EVENT_LOGS)}: unsaved change`)
+
+      const undo = within(row).getByRole('button', { name: 'Undo' })
+      expect(undo).toHaveAccessibleDescription(`Was: Off ${label(POLICY_EVENT_LOGS)}`)
+      await userEvent.click(undo)
+
+      expect(switchOf(POLICY_EVENT_LOGS)).not.toBeChecked()
+      expect(switchOf(POLICY_EVENT_LOGS)).toHaveFocus()
+      expect(within(row).queryByText('Unsaved')).not.toBeInTheDocument()
+      expect(within(row).queryByText('Was: Off')).not.toBeInTheDocument()
+      expect(pageStatus()).toHaveTextContent(`${label(POLICY_EVENT_LOGS)}: back to Off`)
+    })
+
+    it('leaves nothing after turning a switch on then off', async () => {
+      const { userEvent } = renderPage()
+      const row = editingRow(POLICY_EVENT_LOGS)
+
+      await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+      await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+
+      expect(switchOf(POLICY_EVENT_LOGS)).not.toBeChecked()
+      expect(within(row).queryByText('Unsaved')).not.toBeInTheDocument()
+      expect(within(row).queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+      expect(pageStatus()).toHaveTextContent(`${label(POLICY_EVENT_LOGS)}: back to Off`)
+    })
+
+    it('resets a customized nullable switch to not set, as an unsaved change', async () => {
+      const { userEvent } = renderPage()
+      const row = editingRow(DEFAULT_BACKEND)
+      expect(within(row).getByText('Customized')).toBeInTheDocument()
+      expect(within(row).getByText('Default: Not set')).toBeInTheDocument()
+
+      await userEvent.click(within(row).getByRole('button', { name: 'Reset' }))
+
+      expect(switchOf(DEFAULT_BACKEND)).not.toBeChecked()
+      expect(switchOf(DEFAULT_BACKEND)).toHaveFocus()
+      expect(within(row).getByText('Unsaved')).toBeInTheDocument()
+      expect(within(row).queryByText('Customized')).not.toBeInTheDocument()
+      expect(within(row).getByText('Was: On')).toBeInTheDocument()
+      expect(within(row).queryByRole('button', { name: 'Reset' })).not.toBeInTheDocument()
+      expect(within(row).getByRole('button', { name: 'Undo' })).toBeInTheDocument()
+      expect(pageStatus()).toHaveTextContent(`${label(DEFAULT_BACKEND)}: reset to Not set, unsaved`)
+    })
+
+    it('shows only Undo for an unsaved change on a customized setting', async () => {
+      const { userEvent } = renderPage()
+      const row = editingRow(DEFAULT_BACKEND)
+
+      await userEvent.click(switchOf(DEFAULT_BACKEND))
+
+      expect(within(row).getByText('Unsaved')).toBeInTheDocument()
+      expect(within(row).queryByText('Customized')).not.toBeInTheDocument()
+      expect(within(row).getByText('Was: On')).toBeInTheDocument()
+      expect(within(row).queryByText(/^Default:/)).not.toBeInTheDocument()
+      expect(within(row).queryByRole('button', { name: 'Reset' })).not.toBeInTheDocument()
+    })
+
+    it('shows "Default for new clusters" without Customized or Reset when the default is uncertain', () => {
+      renderPage()
+
+      const row = editingRow(API_GATEWAY)
+      expect(within(row).getByText('Default for new clusters: On')).toBeInTheDocument()
+      expect(within(row).queryByText('Customized')).not.toBeInTheDocument()
+      expect(within(row).queryByRole('button', { name: 'Reset' })).not.toBeInTheDocument()
+    })
+
+    it('shows a read-only setting as text with its reason, never as a switch', () => {
+      renderPage()
+
+      const row = editingRow(KARPENTER)
+      expect(within(row).queryByRole('switch')).not.toBeInTheDocument()
+      expect(within(row).getByText('On')).toBeInTheDocument()
+      expect(within(row).getByText('Set when the cluster was created.')).toHaveClass('text-ssm', 'text-neutral-subtle')
+      expect(within(row).getByText('Customized')).toBeInTheDocument()
+      expect(within(row).queryByText(/^Default:/)).not.toBeInTheDocument()
+      expect(within(row).queryByRole('button', { name: /^(Reset|Undo)$/ })).not.toBeInTheDocument()
+    })
+
+    it('shows an unknown stored value beside an off switch, and on then off still counts as a change', async () => {
+      const { userEvent } = renderPage()
+      const row = editingRow(PROXY_BUFFERING)
+
+      expect(switchOf(PROXY_BUFFERING)).not.toBeChecked()
+      expect(within(row).getByText('auto')).not.toHaveAttribute('aria-hidden')
+      expect(switchOf(PROXY_BUFFERING)).toHaveAccessibleDescription('auto')
+      expect(within(row).queryByText('Unsaved')).not.toBeInTheDocument()
+      expect(within(row).queryByText(/^Enter/)).not.toBeInTheDocument()
+
+      await userEvent.click(switchOf(PROXY_BUFFERING))
+      await userEvent.click(switchOf(PROXY_BUFFERING))
+
+      expect(switchOf(PROXY_BUFFERING)).not.toBeChecked()
+      expect(within(row).getByText('Off')).toHaveAttribute('aria-hidden', 'true')
+      expect(within(row).getByText('Unsaved')).toBeInTheDocument()
+      expect(within(row).getByText('Was: auto')).toBeInTheDocument()
+    })
+
+    it('keeps an invalid number as typed, with its error under the field', async () => {
+      const { userEvent } = renderPage()
+      const row = editingRow(TIMEOUT)
+      const input = within(row).getByRole('textbox', { name: label(TIMEOUT) })
+
+      await userEvent.clear(input)
+      await userEvent.type(input, '6O')
+
+      expect(input).toHaveValue('6O')
+      expect(input).toHaveAttribute('aria-invalid', 'true')
+      expect(input).toHaveAccessibleDescription('Enter a number')
+      expect(within(row).getByText('Enter a number')).toHaveClass('text-negative')
+      expect(within(row).getByText('Unsaved')).toBeInTheDocument()
+      expect(within(row).getByText('Was: 60')).toBeInTheDocument()
+    })
+  })
 })
+
+function pageStatus() {
+  return screen.getAllByRole('status').find((status) => !status.closest('li')) as HTMLElement
+}

@@ -200,7 +200,7 @@ describe('buildAdvancedSettingsPage', () => {
     expect(row(page, 'envoy.retries')?.valueText).toBe('2')
   })
 
-  it('shows the locked reason, never the default, for a key with no value that cannot be edited', () => {
+  it('shows Not set with the locked reason, never the default, for a key with no value that cannot be edited', () => {
     const page = build({
       settings: [definition('loki.log_retention_in_week', { default: 12, unit: 'weeks' })],
       context: [
@@ -212,7 +212,10 @@ describe('buildAdvancedSettingsPage', () => {
       ],
     })
 
-    expect(row(page, 'loki.log_retention_in_week')?.valueText).toBe('Managed outside Qovery on this cluster')
+    expect(row(page, 'loki.log_retention_in_week')).toMatchObject({
+      valueText: NOT_SET,
+      lockedReason: 'Managed outside Qovery on this cluster',
+    })
     expect(JSON.stringify(page)).not.toContain('12 weeks')
   })
 

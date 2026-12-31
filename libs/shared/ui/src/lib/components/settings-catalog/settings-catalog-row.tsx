@@ -3,7 +3,7 @@ import { useCopyToClipboard } from '@qovery/shared/util-hooks'
 import { Button } from '../button/button'
 import { Icon } from '../icon/icon'
 import { ExternalLink } from '../link/link'
-import { SCROLL_MARGIN_CLASS_NAME } from './settings-catalog-category'
+import { FIELD_SCROLL_MARGIN_CLASS_NAME, SCROLL_MARGIN_CLASS_NAME } from './settings-catalog-category'
 
 export const COPIED_DURATION_MS = 2000
 
@@ -132,7 +132,7 @@ export function Row({ label, badge, settingKey, description, details, useCase, d
           docsUrl && <DocsLink href={docsUrl} />
         )}
       </div>
-      <div className="w-full shrink-0 lg:w-72">
+      <div className={`w-full shrink-0 lg:w-72 ${FIELD_SCROLL_MARGIN_CLASS_NAME}`}>
         <div className="text-neutral [overflow-wrap:anywhere]">{field}</div>
         {fieldNote && (
           <div className="mt-1 flex flex-wrap items-center gap-1 text-ssm text-neutral-subtle [overflow-wrap:anywhere]">
