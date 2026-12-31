@@ -10,6 +10,7 @@ import {
   type BuildAdvancedSettingsPageInput,
   buildAdvancedSettingsPage,
   categoryHash,
+  popularRows,
 } from './build-advanced-settings-page'
 import { MASKED_SECRET, NOT_SET } from './setting-value-text'
 
@@ -542,5 +543,126 @@ describe('categoryHash', () => {
     const page = build({ values: { 'unknown.key': 1 } })
 
     expect(page[0].hash).toBe('other')
+  })
+
+  it.each(['popular', 'all', 'other'])('suffixes a category id that would take the reserved %s hash', (id) => {
+    expect(categoryHash(id)).toBe(`${id}-category`)
+  })
+
+  it('leaves an id that only starts with a reserved hash alone', () => {
+    expect(categoryHash('popular_settings')).toBe('popular-settings')
+  })
+})
+
+describe('popularRows', () => {
+  const ranked = (
+    key: string,
+    popular_rank: number | null,
+    overrides: Partial<ClusterAdvancedSettingDefinition> = {}
+  ) => definition(key, { popular_rank, ...overrides })
+
+  it('lists the ranked rows of every category in rank order, with their topic title', () => {
+    const page = build({
+      settings: [
+        ranked('envoy.timeout', 3),
+        ranked('network.isolation.enabled', 1, { category: 'security_and_access', topic: 'network_isolation' }),
+        ranked('envoy.certificate', 2, { topic: 'certificates' }),
+        ranked('envoy.retries', null),
+        definition('envoy.buffering'),
+      ],
+    })
+
+    expect(popularRows(page).map(({ key, topicTitle }) => [key, topicTitle])).toEqual([
+      ['network.isolation.enabled', 'Network isolation'],
+      ['envoy.certificate', 'Certificates'],
+      ['envoy.timeout', 'Timeouts and retries'],
+    ])
+  })
+
+  it('takes the category title for a row with no known topic', () => {
+    const page = build({
+      settings: [ranked('envoy.a', 1), ranked('envoy.b', 2), ranked('envoy.untitled', 3, { topic: 'future_topic' })],
+    })
+
+    expect(popularRows(page).find(({ key }) => key === 'envoy.untitled')?.topicTitle).toBe('Traffic')
+  })
+
+  it('keeps the first ten by rank', () => {
+    const page = build({
+      settings: Array.from({ length: 12 }, (_, index) => ranked(`envoy.setting_${index}`, 12 - index)),
+    })
+
+    const rows = popularRows(page)
+    expect(rows).toHaveLength(10)
+    expect(rows.map(({ popularRank }) => popularRank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+  })
+
+  it('leaves out an unsupported ranked row whose value differs from the default, and nothing takes its place', () => {
+    const page = build({
+      settings: [
+        ...[1, 2, 3, 4, 5, 6, 7, 8, 10].map((rank) => ranked(`envoy.setting_${rank}`, rank)),
+        ranked('envoy.unsupported', 9, { default: false }),
+      ],
+      context: [{ key: 'envoy.unsupported', supported: false }],
+      values: { 'envoy.unsupported': true },
+    })
+
+    expect(row(page, 'envoy.unsupported')).toMatchObject({ unsupported: true, popularRank: 9 })
+    const rows = popularRows(page)
+    expect(rows.map(({ key }) => key)).not.toContain('envoy.unsupported')
+    expect(rows.map(({ popularRank }) => popularRank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 10])
+  })
+
+  it('leaves out a ranked key that lands in Other', () => {
+    const page = build({
+      settings: [
+        ranked('envoy.a', 1),
+        ranked('envoy.b', 2),
+        ranked('envoy.c', 3),
+        ranked('future.key', 4, { category: 'future_category' }),
+      ],
+    })
+
+    expect(page.find(({ isOther }) => isOther)?.topics[0].rows.map(({ key }) => key)).toEqual(['future.key'])
+    expect(popularRows(page).map(({ key }) => key)).toEqual(['envoy.a', 'envoy.b', 'envoy.c'])
+  })
+
+  describe('a ranked row for another cloud provider', () => {
+    const settings = [
+      ranked('envoy.a', 1),
+      ranked('envoy.b', 2),
+      ranked('envoy.c', 3),
+      ranked('gke.only', 4, { default: false, cluster_kinds: ['GKE'] }),
+    ]
+
+    it('is left out while its value is the default', () => {
+      const page = build({ settings, values: { 'gke.only': false } })
+
+      expect(row(page, 'gke.only')).toBeUndefined()
+      expect(popularRows(page).map(({ key }) => key)).toEqual(['envoy.a', 'envoy.b', 'envoy.c'])
+    })
+
+    it('is left out when its value differs from the default', () => {
+      const page = build({ settings, values: { 'gke.only': true } })
+
+      expect(row(page, 'gke.only')).toMatchObject({ unsupported: true })
+      expect(popularRows(page).map(({ key }) => key)).toEqual(['envoy.a', 'envoy.b', 'envoy.c'])
+    })
+  })
+
+  it('gives nothing when fewer than three ranked rows are left', () => {
+    const page = build({
+      settings: [ranked('envoy.a', 1), ranked('envoy.b', 2), ranked('envoy.unsupported', 3)],
+      context: [{ key: 'envoy.unsupported', supported: false }],
+      values: { 'envoy.unsupported': 'on' },
+    })
+
+    expect(popularRows(page)).toEqual([])
+  })
+
+  it('gives three ranked rows', () => {
+    const page = build({ settings: [ranked('envoy.a', 1), ranked('envoy.b', 2), ranked('envoy.c', 3)] })
+
+    expect(popularRows(page)).toHaveLength(3)
   })
 })

@@ -13,6 +13,12 @@ import { NOT_SET, maskSecretFields, settingValueText } from './setting-value-tex
 
 export const OTHER_CATEGORY_HASH = 'other'
 export const OTHER_CATEGORY_TITLE = 'Other'
+export const POPULAR_CATEGORY_HASH = 'popular'
+export const ALL_HASH = 'all'
+
+const RESERVED_HASHES = [POPULAR_CATEGORY_HASH, ALL_HASH, OTHER_CATEGORY_HASH]
+const MAX_POPULAR_ROWS = 10
+const MIN_POPULAR_ROWS = 3
 
 export interface AdvancedSettingsPageRow {
   key: string
@@ -29,6 +35,8 @@ export interface AdvancedSettingsPageRow {
   lockedReason?: string
   details?: string
   useCase?: string
+  topicTitle?: string
+  popularRank?: number
 }
 
 export interface AdvancedSettingsPageTopic {
@@ -60,7 +68,8 @@ interface PlacedRow {
 }
 
 export function categoryHash(categoryId: string): string {
-  return categoryId.replace(/_/g, '-')
+  const hash = categoryId.replace(/_/g, '-')
+  return RESERVED_HASHES.includes(hash) ? `${hash}-category` : hash
 }
 
 function topicKey(categoryId: string | undefined, topicId: string | undefined): string {
@@ -87,6 +96,7 @@ function buildRow({
   values,
   kind,
   inOther,
+  topicTitle,
 }: {
   key: string
   definition?: ClusterAdvancedSettingDefinition
@@ -94,6 +104,7 @@ function buildRow({
   values: Record<string, unknown>
   kind?: string
   inOther: boolean
+  topicTitle?: string
 }): AdvancedSettingsPageRow | undefined {
   const defaultValue = context?.default ?? definition?.default ?? null
   const hasValue = values[key] !== undefined
@@ -120,6 +131,8 @@ function buildRow({
     lockedReason: context?.locked_reason || undefined,
     details: definition?.details || undefined,
     useCase: definition?.use_case || undefined,
+    topicTitle,
+    popularRank: definition?.popular_rank ?? undefined,
   }
 }
 
@@ -164,6 +177,7 @@ export function buildAdvancedSettingsPage({
       values: valuesByKey,
       kind,
       inOther: !category,
+      topicTitle: topic?.title || category?.title || undefined,
     })
     if (!row) continue
 
@@ -194,4 +208,17 @@ export function buildAdvancedSettingsPage({
   return [...apiCategories, otherCategory].filter(
     (category): category is AdvancedSettingsPageCategory => category !== undefined
   )
+}
+
+export function popularRows(categories: AdvancedSettingsPageCategory[]): AdvancedSettingsPageRow[] {
+  const ranked = categories
+    .filter(({ isOther }) => !isOther)
+    .flatMap(({ topics }) => topics.flatMap(({ rows }) => rows))
+    .filter(
+      (row): row is AdvancedSettingsPageRow & { popularRank: number } =>
+        !row.unsupported && row.popularRank !== undefined
+    )
+    .sort((a, b) => a.popularRank - b.popularRank || a.key.localeCompare(b.key))
+    .slice(0, MAX_POPULAR_ROWS)
+  return ranked.length < MIN_POPULAR_ROWS ? [] : ranked
 }

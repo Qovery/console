@@ -9,11 +9,19 @@ import { useClusterAdvancedSettingsDefinitions } from '../../hooks/use-cluster-a
 import { useClusterAdvancedSettings } from '../../hooks/use-cluster-advanced-settings/use-cluster-advanced-settings'
 import { useCluster } from '../../hooks/use-cluster/use-cluster'
 import { ClusterAdvancedSettingsFeature } from '../cluster-advanced-settings-feature'
-import { type AdvancedSettingsPageCategory, buildAdvancedSettingsPage } from './build-advanced-settings-page'
+import {
+  type AdvancedSettingsPageCategory,
+  type AdvancedSettingsPageRow,
+  POPULAR_CATEGORY_HASH,
+  buildAdvancedSettingsPage,
+  popularRows,
+} from './build-advanced-settings-page'
 import { type DraftAction, type Drafts, discardedDraftMessage, useAdvancedSettingsDrafts } from './setting-drafts'
 import { SettingRow } from './setting-row'
 
 const OTHER_CATEGORY_DESCRIPTION = 'No description yet. Each one is listed by its key.'
+const POPULAR_CATEGORY_TITLE = 'Popular'
+const POPULAR_CATEGORY_DESCRIPTION = 'What Qovery customers change most often.'
 
 type PageState = 'loading' | 'values-forbidden' | 'values-failed' | 'layout-failed' | 'empty' | 'ready'
 
@@ -41,16 +49,32 @@ function isFirstLoad(query: UseQueryResult) {
 
 interface AdvancedSettingsCategoriesProps {
   categories: AdvancedSettingsPageCategory[]
+  popular: AdvancedSettingsPageRow[]
   drafts: Drafts
   dispatch: (action: DraftAction) => void
   announce: (message: string) => void
 }
 
-function AdvancedSettingsCategories({ categories, drafts, dispatch, announce }: AdvancedSettingsCategoriesProps) {
+function AdvancedSettingsCategories({
+  categories,
+  popular,
+  drafts,
+  dispatch,
+  announce,
+}: AdvancedSettingsCategoriesProps) {
   const navigate = useNavigate()
   const locationHash = useLocation({ select: ({ hash }) => hash })
   const headerRef = useRef<HTMLDivElement>(null)
-  const hashes = useMemo(() => categories.map(({ hash }) => hash), [categories])
+  const navItems = useMemo(
+    () => [
+      ...(popular.length > 0
+        ? [{ id: POPULAR_CATEGORY_HASH, label: POPULAR_CATEGORY_TITLE, count: popular.length }]
+        : []),
+      ...categories.map(({ hash, title, count }) => ({ id: hash, label: title, count })),
+    ],
+    [categories, popular]
+  )
+  const hashes = useMemo(() => navItems.map(({ id }) => id), [navItems])
   const { currentId, setCurrentId } = SettingsCatalog.useSettingsScrollSpy({ ids: hashes, headerRef })
   const initialHashRef = useRef(locationHash)
 
@@ -77,10 +101,26 @@ function AdvancedSettingsCategories({ categories, drafts, dispatch, announce }: 
         <SettingsCatalog.Nav
           ariaLabel="Setting categories"
           currentId={currentId}
-          items={categories.map(({ hash, title, count }) => ({ id: hash, label: title, count }))}
+          items={navItems}
           onItemClick={onTabClick}
         />
       </SettingsCatalog.Header>
+      {popular.length > 0 && (
+        <SettingsCatalog.Category id={POPULAR_CATEGORY_HASH} title={POPULAR_CATEGORY_TITLE}>
+          <SettingsCatalog.Topic description={POPULAR_CATEGORY_DESCRIPTION}>
+            {popular.map((row) => (
+              <SettingRow
+                key={row.key}
+                row={row}
+                draft={drafts[row.key]}
+                context={row.topicTitle}
+                dispatch={dispatch}
+                announce={announce}
+              />
+            ))}
+          </SettingsCatalog.Topic>
+        </SettingsCatalog.Category>
+      )}
       {categories.map((category) => (
         <SettingsCatalog.Category key={category.hash} id={category.hash} title={category.title}>
           {category.topics.map((topic, index) => (
@@ -130,6 +170,7 @@ export function ClusterAdvancedSettingsV2Feature() {
   )
   const rows = useMemo(() => categories?.flatMap(({ topics }) => topics.flatMap((topic) => topic.rows)), [categories])
   const [drafts, dispatch, discarded] = useAdvancedSettingsDrafts(clusterId, rows)
+  const popular = useMemo(() => (categories ? popularRows(categories) : []), [categories])
 
   const layoutQueries: UseQueryResult[] = [definitionsQuery, contextQuery, clusterQuery]
   const allQueries: UseQueryResult[] = [valuesQuery, ...layoutQueries]
@@ -185,6 +226,7 @@ export function ClusterAdvancedSettingsV2Feature() {
     .with('ready', () => (
       <AdvancedSettingsCategories
         categories={categories ?? []}
+        popular={popular}
         drafts={drafts}
         dispatch={dispatch}
         announce={setAnnouncement}

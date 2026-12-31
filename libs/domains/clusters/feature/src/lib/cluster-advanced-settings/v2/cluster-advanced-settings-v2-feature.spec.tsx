@@ -316,6 +316,135 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
     })
   })
 
+  describe('Popular', () => {
+    const TOGGLE = { kind: 'TOGGLE', stored_as: 'BOOLEAN', boolean_texts: null, can_be_unset: false } as const
+
+    const POPULAR_DEFINITIONS: ClusterAdvancedSettingsDefinitionsResponse = {
+      categories: DEFINITIONS.categories,
+      settings: [
+        definition('traffic.timeout', { default: 60, popular_rank: 2 }),
+        definition('traffic.retries', { position: 2, default: 3, popular_rank: 3 }),
+        definition('traffic.buffering', { position: 3, default: false, ...TOGGLE }),
+        definition('security.isolation', {
+          category: 'security_and_access',
+          topic: 'network_isolation',
+          default: false,
+          popular_rank: 1,
+          ...TOGGLE,
+        }),
+      ],
+    }
+
+    const popularSection = () => within(screen.getByRole('region', { name: 'Popular' }))
+    const categorySection = (name: string) => within(screen.getByRole('region', { name }))
+    const ISOLATION = 'Label of security.isolation'
+
+    beforeEach(() => {
+      mockUseClusterAdvancedSettings.mockReturnValue(
+        query({ data: { 'traffic.timeout': 30, 'security.isolation': false } })
+      )
+      mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(query({ data: POPULAR_DEFINITIONS }))
+      mockUseClusterAdvancedSettingsContext.mockReturnValue(query({ data: { settings: [] } }))
+    })
+
+    it('comes first in the tabs and on the page, with its sentence and the ranked rows in rank order', () => {
+      renderPage()
+
+      const tabs = within(screen.getByRole('navigation', { name: 'Setting categories' })).getAllByRole('link')
+      expect(tabs.map((tab) => [tab.textContent, tab.getAttribute('href')])).toEqual([
+        ['Popular, 3 settings', '#popular'],
+        ['Traffic, 3 settings', '#traffic'],
+        ['Security and access, 1 setting', '#security-and-access'],
+      ])
+      expect(tabs[0]).toHaveAttribute('aria-current', 'location')
+      expect(screen.getAllByRole('heading', { level: 2 }).map(({ textContent }) => textContent)).toEqual([
+        'Popular',
+        'Traffic',
+        'Security and access',
+      ])
+      expect(popularSection().getByText('What Qovery customers change most often.')).toBeInTheDocument()
+      expect(popularSection().queryByRole('heading', { level: 3 })).not.toBeInTheDocument()
+      expect(
+        popularSection()
+          .getAllByRole('listitem')
+          .map((item) => within(item).getByRole('button', { name: /^Copy/ }).textContent)
+      ).toEqual(['security.isolation', 'traffic.timeout', 'traffic.retries'])
+      expect(scrolls).toEqual([])
+    })
+
+    it('shows the topic name on the Popular copy of a row only', () => {
+      renderPage()
+
+      const popularRow = popularSection().getByText('Label of traffic.timeout').closest('li') as HTMLElement
+      expect(within(popularRow).getByText('Timeouts')).toHaveClass('text-neutral-subtle')
+      const categoryRow = categorySection('Traffic').getByText('Label of traffic.timeout').closest('li') as HTMLElement
+      expect(within(categoryRow).queryByText('Timeouts')).not.toBeInTheDocument()
+      expect(popularSection().getByRole('switch', { name: `${ISOLATION}, in Network isolation` })).toBeInTheDocument()
+      expect(categorySection('Security and access').getByRole('switch', { name: ISOLATION })).toBeInTheDocument()
+    })
+
+    it('marks a switch turned on in Popular as Unsaved in its category at once', async () => {
+      const { userEvent } = renderPage()
+
+      await userEvent.click(popularSection().getByRole('switch', { name: `${ISOLATION}, in Network isolation` }))
+
+      const categorySwitch = categorySection('Security and access').getByRole('switch', { name: ISOLATION })
+      const categoryRow = categorySwitch.closest('li') as HTMLElement
+      expect(categorySwitch).toBeChecked()
+      expect(within(categoryRow).getByText('Unsaved')).toBeInTheDocument()
+      expect(popularSection().getByText('Unsaved')).toBeInTheDocument()
+    })
+
+    it('marks a switch turned on in its category as Unsaved in Popular at once', async () => {
+      const { userEvent } = renderPage()
+
+      await userEvent.click(categorySection('Security and access').getByRole('switch', { name: ISOLATION }))
+
+      expect(popularSection().getByRole('switch', { name: `${ISOLATION}, in Network isolation` })).toBeChecked()
+      expect(popularSection().getByText('Unsaved')).toBeInTheDocument()
+    })
+
+    it('has no section or tab with two ranked rows, and the first tab is the first category', () => {
+      mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(
+        query({
+          data: {
+            ...POPULAR_DEFINITIONS,
+            settings: POPULAR_DEFINITIONS.settings?.map((setting) =>
+              setting.key === 'traffic.retries' ? { ...setting, popular_rank: null } : setting
+            ),
+          },
+        })
+      )
+
+      renderPage()
+
+      expect(screen.queryByRole('region', { name: 'Popular' })).not.toBeInTheDocument()
+      const tabs = within(screen.getByRole('navigation', { name: 'Setting categories' })).getAllByRole('link')
+      expect(tabs.map(({ textContent }) => textContent)).toEqual([
+        'Traffic, 3 settings',
+        'Security and access, 1 setting',
+      ])
+      expect(tabs[0]).toHaveAttribute('aria-current', 'location')
+    })
+
+    it('still scrolls to the category in the hash', () => {
+      mockHash = 'security-and-access'
+
+      renderPage()
+
+      expect(scrolls).toEqual([{ id: 'security-and-access', options: { behavior: 'instant', block: 'start' } }])
+    })
+
+    it('scrolls to Popular on its tab click', async () => {
+      const { userEvent } = renderPage()
+
+      await userEvent.click(screen.getByRole('link', { name: /^Popular/ }))
+
+      expect(scrolls).toEqual([{ id: 'popular', options: { behavior: 'smooth', block: 'start' } }])
+      expect(screen.getByRole('heading', { level: 2, name: 'Popular' })).toHaveFocus()
+    })
+  })
+
   describe('failure matrix', () => {
     it.each([
       ['values', mockUseClusterAdvancedSettings],
