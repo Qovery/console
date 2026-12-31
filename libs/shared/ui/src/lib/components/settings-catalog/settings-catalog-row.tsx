@@ -1,52 +1,145 @@
-import { type ReactNode } from 'react'
-import { Badge } from '../badge/badge'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { useCopyToClipboard } from '@qovery/shared/util-hooks'
+import { Button } from '../button/button'
 import { Icon } from '../icon/icon'
 import { ExternalLink } from '../link/link'
 import { SCROLL_MARGIN_CLASS_NAME } from './settings-catalog-category'
 
+export const COPIED_DURATION_MS = 2000
+
 export interface RowProps {
   label: string
+  badge?: ReactNode
   settingKey?: string
   description?: ReactNode
-  value: ReactNode
-  note?: ReactNode
-  badge?: ReactNode
+  /** A string is split into paragraphs on blank lines. */
+  details?: ReactNode
+  useCase?: ReactNode
   docsUrl?: string
+  field: ReactNode
+  fieldNote?: ReactNode
 }
 
-export function Row({ label, settingKey, description, value, note, badge, docsUrl }: RowProps) {
+function CopyKeyButton({ settingKey }: { settingKey: string }) {
+  const [, copyToClipboard] = useCopyToClipboard()
+  const [copied, setCopied] = useState(false)
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  useEffect(() => () => clearTimeout(timerRef.current), [])
+
+  const onClick = () => {
+    copyToClipboard(settingKey)
+    setCopied(true)
+    clearTimeout(timerRef.current)
+    timerRef.current = setTimeout(() => setCopied(false), COPIED_DURATION_MS)
+  }
+
   return (
-    <li className="flex items-start gap-4 px-4 py-3 text-sm">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <Button
+        type="button"
+        variant="surface"
+        color="neutral"
+        size="xs"
+        aria-label={`Copy ${settingKey}`}
+        onClick={onClick}
+        className={`h-auto min-h-6 max-w-full shrink select-text text-left font-code font-normal [overflow-wrap:anywhere] ${SCROLL_MARGIN_CLASS_NAME}`}
+      >
+        {settingKey}
+      </Button>
+      <span role="status" className="inline-flex items-center gap-1 text-ssm text-positive">
+        {copied && (
+          <>
+            <Icon iconName="check" iconStyle="regular" />
+            Copied
+          </>
+        )}
+      </span>
+    </div>
+  )
+}
+
+function DocsLink({ href }: { href: string }) {
+  return (
+    <ExternalLink href={href} size="sm" className={`self-start ${SCROLL_MARGIN_CLASS_NAME}`}>
+      Open the documentation
+    </ExternalLink>
+  )
+}
+
+function paragraphs(text: string) {
+  return text
+    .split(/\n\s*\n/)
+    .map((paragraph) => paragraph.trim())
+    .filter(Boolean)
+}
+
+function DetailsDisclosure({ details, useCase, docsUrl }: Pick<RowProps, 'details' | 'useCase' | 'docsUrl'>) {
+  const [open, setOpen] = useState(false)
+  const regionId = useId()
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="plain"
+        color="neutral"
+        size="xs"
+        aria-expanded={open}
+        aria-controls={regionId}
+        onClick={() => setOpen((isOpen) => !isOpen)}
+        className={`-ml-1.5 self-start ${SCROLL_MARGIN_CLASS_NAME}`}
+      >
+        {open ? 'Hide details' : 'Details'}
+        <Icon iconName={open ? 'chevron-up' : 'chevron-down'} iconStyle="regular" />
+      </Button>
+      {/* No display utility here: it would override the `hidden` attribute */}
+      <div id={regionId} hidden={!open}>
+        {open && (
+          <div className="flex flex-col gap-2 text-neutral-subtle">
+            {typeof details === 'string'
+              ? paragraphs(details).map((text, index) => <p key={index}>{text}</p>)
+              : details}
+            {useCase && (
+              <div>
+                <p className="font-medium text-neutral">When to change it</p>
+                <p>{useCase}</p>
+              </div>
+            )}
+            {docsUrl && <DocsLink href={docsUrl} />}
+          </div>
+        )}
+      </div>
+    </>
+  )
+}
+
+export function Row({ label, badge, settingKey, description, details, useCase, docsUrl, field, fieldNote }: RowProps) {
+  const hasDetails = Boolean(details || useCase)
+
+  return (
+    <li className="flex flex-col gap-3 px-4 py-3 text-sm lg:flex-row lg:items-start lg:gap-4">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="font-medium text-neutral [overflow-wrap:anywhere]">{label}</span>
-          {settingKey && (
-            <Badge
-              size="sm"
-              variant="surface"
-              color="neutral"
-              className="h-auto min-h-5 max-w-full shrink font-code font-medium [overflow-wrap:anywhere]"
-            >
-              {settingKey}
-            </Badge>
-          )}
           {badge}
-          {docsUrl && (
-            <ExternalLink
-              href={docsUrl}
-              color="subtle"
-              withIcon={false}
-              aria-label={`Documentation for ${settingKey ?? label}`}
-              className={`-m-1 size-6 justify-center ${SCROLL_MARGIN_CLASS_NAME}`}
-            >
-              <Icon iconName="book" iconStyle="regular" />
-            </ExternalLink>
-          )}
         </div>
+        {settingKey && <CopyKeyButton settingKey={settingKey} />}
         {description && <p className="text-neutral-subtle">{description}</p>}
-        {note && <p className="text-neutral-subtle">{note}</p>}
+        {hasDetails ? (
+          <DetailsDisclosure details={details} useCase={useCase} docsUrl={docsUrl} />
+        ) : (
+          docsUrl && <DocsLink href={docsUrl} />
+        )}
       </div>
-      <div className="w-2/5 max-w-sm shrink-0 text-right text-neutral [overflow-wrap:anywhere]">{value}</div>
+      <div className="w-full shrink-0 lg:w-72">
+        <div className="text-neutral [overflow-wrap:anywhere]">{field}</div>
+        {fieldNote && (
+          <div className="mt-1 flex flex-wrap items-center gap-1 text-ssm text-neutral-subtle [overflow-wrap:anywhere]">
+            {fieldNote}
+          </div>
+        )}
+      </div>
     </li>
   )
 }

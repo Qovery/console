@@ -73,7 +73,13 @@ const DEFINITIONS: ClusterAdvancedSettingsDefinitionsResponse = {
     },
   ],
   settings: [
-    definition('traffic.timeout', { unit: 'seconds', default: 60, docs_url: 'https://docs.example.com/timeout' }),
+    definition('traffic.timeout', {
+      unit: 'seconds',
+      default: 60,
+      docs_url: 'https://docs.example.com/timeout',
+      details: 'How long a request waits.\n\nApplies to every route.',
+      use_case: 'Raise it for slow uploads.',
+    }),
     definition('traffic.retries', { position: 2, default: 3 }),
     definition('security.isolation', { category: 'security_and_access', topic: 'network_isolation', docs_url: '' }),
     definition('security.mtls', {
@@ -149,6 +155,10 @@ function isLoadingButton(button: HTMLElement) {
   return within(button).queryByTestId('spinner') !== null
 }
 
+function rowOf(label: string) {
+  return screen.getByText(label).closest('li') as HTMLElement
+}
+
 describe('ClusterAdvancedSettingsV2Feature', () => {
   beforeEach(() => {
     mockHash = ''
@@ -180,46 +190,74 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
     ])
     expect(screen.getByRole('heading', { level: 3, name: 'Timeouts' })).toBeInTheDocument()
     expect(screen.getByText('30 seconds')).toBeInTheDocument()
-    expect(screen.getByText('traffic.timeout')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy traffic.timeout' })).toHaveTextContent('traffic.timeout')
   })
 
   it('flags an unsupported setting with the API reason', () => {
     renderPage()
 
-    const row = screen.getByText('Label of security.mtls').closest('li') as HTMLElement
+    const row = rowOf('Label of security.mtls')
     expect(within(row).getByText('Not supported')).toBeInTheDocument()
-    expect(within(row).getByText('Needs a newer cluster version.')).toBeInTheDocument()
+    expect(within(row).getByText('Needs a newer cluster version.')).toHaveClass('text-ssm', 'text-neutral-subtle')
     expect(within(row).getByText('On')).toBeInTheDocument()
   })
 
-  it('lists the settings with no category under "Other" by key, without a key badge', () => {
+  it('lists the settings with no category under "Other" by key, without a copy key button', () => {
     renderPage()
 
     const other = screen.getByRole('region', { name: 'Other' })
     expect(within(other).getByText('No description yet. Each one is listed by its key.')).toBeInTheDocument()
     expect(within(other).getAllByText('registry.mirroring_mode')).toHaveLength(1)
+    expect(within(other).queryByRole('button', { name: /^Copy/ })).not.toBeInTheDocument()
     expect(within(other).getByText('service')).toBeInTheDocument()
+  })
+
+  it('shows the details, the use case and the docs link of a setting under Details', async () => {
+    const { userEvent } = renderPage()
+    const row = rowOf('Label of traffic.timeout')
+
+    await userEvent.click(within(row).getByRole('button', { name: 'Details' }))
+
+    expect(within(row).getByText('How long a request waits.')).toBeVisible()
+    expect(within(row).getByText('Applies to every route.')).toBeVisible()
+    expect(within(row).getByText('When to change it')).toBeVisible()
+    expect(within(row).getByText('Raise it for slow uploads.')).toBeVisible()
+    expect(within(row).getByRole('link', { name: 'Open the documentation' })).toHaveAttribute(
+      'href',
+      'https://docs.example.com/timeout'
+    )
+  })
+
+  it('has no Details button for a setting without details and use case', () => {
+    renderPage()
+
+    expect(within(rowOf('Label of traffic.retries')).queryByRole('button', { name: 'Details' })).not.toBeInTheDocument()
   })
 
   describe('docs link', () => {
     it.each([
-      ['the API URL', 'traffic.timeout', 'https://docs.example.com/timeout'],
       [
         'the generated URL when the API sends none',
-        'traffic.retries',
+        'Label of traffic.retries',
         'https://www.qovery.com/docs/configuration/cluster-advanced-settings#traffic-retries',
       ],
       [
         'the generated URL when the API sends an empty one',
-        'security.isolation',
+        'Label of security.isolation',
         'https://www.qovery.com/docs/configuration/cluster-advanced-settings#security-isolation',
       ],
-    ])('opens %s in a new tab', (_, key, href) => {
+    ])('opens %s in a new tab, in place of Details', (_, label, href) => {
       renderPage()
 
-      const link = screen.getByRole('link', { name: `Documentation for ${key}` })
+      const link = within(rowOf(label)).getByRole('link', { name: 'Open the documentation' })
       expect(link).toHaveAttribute('href', href)
       expect(link).toHaveAttribute('target', '_blank')
+    })
+
+    it('has no icon link on the label line', () => {
+      renderPage()
+
+      expect(screen.queryByRole('link', { name: /^Documentation for/ })).not.toBeInTheDocument()
     })
   })
 
