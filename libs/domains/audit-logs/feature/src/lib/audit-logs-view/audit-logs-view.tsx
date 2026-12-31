@@ -1,4 +1,5 @@
-import { useParams } from '@tanstack/react-router'
+import { Navigate, useParams } from '@tanstack/react-router'
+import { useFeatureFlagEnabled } from 'posthog-js/react'
 import { useEffect, useRef, useState } from 'react'
 import {
   type AuditLogsScope,
@@ -94,6 +95,20 @@ function getScopeKey(scope: AuditLogsScope): string {
  * between resources never shows the previous one's selection.
  */
 export function AuditLogsView(props: AuditLogsViewProps) {
+  const isScopedAuditLogsEnabled = Boolean(useFeatureFlagEnabled('scoped-audit-logs'))
+  const { organizationId = '' } = useParams({ strict: false })
+
+  if (props.scope.type !== 'organization' && !isScopedAuditLogsEnabled) {
+    return (
+      <Navigate
+        to="/organization/$organizationId/audit-logs"
+        params={{ organizationId }}
+        search={{ ...props.search, ...getAuditLogsScopeQueryParams(props.scope) }}
+        replace
+      />
+    )
+  }
+
   return <ScopedAuditLogsView key={getScopeKey(props.scope)} {...props} />
 }
 

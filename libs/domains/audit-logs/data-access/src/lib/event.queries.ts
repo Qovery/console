@@ -41,10 +41,12 @@ export type AuditLogsScope =
   | { type: 'environment'; projectId: string; environmentId: string }
   | { type: 'service'; projectId: string; environmentId: string; serviceId: string }
 
-export type AuditLogsScopeQueryParams = Pick<
-  EventQueryParams,
-  'projectId' | 'environmentId' | 'targetId' | 'targetType'
->
+export interface AuditLogsScopeQueryParams {
+  projectId?: string
+  environmentId?: string
+  targetId?: string
+  targetType?: OrganizationEventTargetType
+}
 
 /**
  * The query params that pin the events to the scope. Spread them last: they override any search param.

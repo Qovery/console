@@ -423,6 +423,7 @@ function useNavigationContext(): NavigationContext | null {
   const params = useParams({ strict: false })
   const pathname = location.pathname
   const organizationId = typeof params.organizationId === 'string' ? params.organizationId : ''
+  const isScopedAuditLogsEnabled = Boolean(useFeatureFlagEnabled('scoped-audit-logs'))
   const isAgenticWorkflowEnabled = Boolean(useFeatureFlagEnabled('argentic-workflow'))
   const { data: service } = useServiceSummary({
     environmentId: params.environmentId,
@@ -479,7 +480,10 @@ function useNavigationContext(): NavigationContext | null {
         return {
           type: context.type,
           params: extractedParams,
-          tabs,
+          tabs:
+            context.type === 'organization' || isScopedAuditLogsEnabled
+              ? tabs
+              : tabs.filter((tab) => tab.id !== 'audit-logs'),
         }
       }
     }
