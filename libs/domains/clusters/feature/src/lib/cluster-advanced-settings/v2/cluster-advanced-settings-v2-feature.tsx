@@ -86,7 +86,10 @@ function AdvancedSettingsCategories({ categories }: { categories: AdvancedSettin
                   label={row.label}
                   settingKey={category.isOther ? undefined : row.key}
                   description={row.description}
-                  value={row.valueText}
+                  details={row.details}
+                  useCase={row.useCase}
+                  field={row.valueText}
+                  fieldNote={row.unsupportedReason}
                   badge={
                     row.unsupported && (
                       <Badge size="sm" variant="surface" color="neutral" className="font-medium">
@@ -94,7 +97,6 @@ function AdvancedSettingsCategories({ categories }: { categories: AdvancedSettin
                       </Badge>
                     )
                   }
-                  note={row.unsupportedReason}
                   // The API can send an empty `docs_url`: it falls back like a missing one.
                   docsUrl={row.docsUrl || generateAdvancedSettingDocUrl(row.key, 'cluster')}
                 />

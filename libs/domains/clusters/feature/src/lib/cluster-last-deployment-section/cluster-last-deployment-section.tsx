@@ -180,7 +180,7 @@ export function ClusterLastDeploymentSection({
                   operation={lastDeploymentOperation}
                 />
               </span>
-              <StatusChip status={clusterStatus.status} />
+              <StatusChip variant="deployment" status={clusterStatus.status} />
               {deploymentReasonLabel && (
                 <>
                   <DotSeparator />

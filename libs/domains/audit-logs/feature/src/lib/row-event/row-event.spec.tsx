@@ -10,6 +10,7 @@ import { upperCaseFirstLetter } from '@qovery/shared/util-js'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import RowEvent, { type RowEventProps } from './row-event'
 
+const mockLink = jest.fn()
 jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
   useParams: () => ({ organizationId: '1' }),
@@ -18,11 +19,14 @@ jest.mock('@tanstack/react-router', () => ({
   useRouter: () => ({
     buildLocation: () => ({ href: '/' }),
   }),
-  Link: ({ children, ...props }: { children?: ReactNode; [key: string]: unknown }) => (
-    <a {...props} href={`${props.to}`}>
-      {children}
-    </a>
-  ),
+  Link: ({ children, ...props }: { children?: ReactNode; [key: string]: unknown }) => {
+    mockLink(props)
+    return (
+      <a {...props} href={`${props.to}`}>
+        {children}
+      </a>
+    )
+  },
 }))
 
 const mockEvent: OrganizationEventResponse = eventsFactoryMock(1)[0]
@@ -282,5 +286,141 @@ describe('RowEvent without the target columns', () => {
     expect(screen.queryByText('Application')).not.toBeInTheDocument()
     screen.getByText(serviceEvent.triggered_by!)
     screen.getByText(upperCaseFirstLetter(serviceEvent.origin)!)
+  })
+})
+
+describe('RowEvent deployment logs link', () => {
+  const PROJECT_ID = '3f8c5e2a-1b4d-4c6e-9a7f-0d2e4b6c8a1f'
+  const ENVIRONMENT_ID = '7a1d9c3e-5f2b-4e8a-b6c4-2e9f1a3d5b7c'
+  const SERVICE_ID = 'c4e6a8b0-2d4f-4a6c-8e0b-4f6a8c0e2b4d'
+  const EXECUTION_ID = '0f2e4d6c-8b0a-4c2e-9f4d-6b8a0c2e4f6d-3'
+
+  const deployEvent = (overrides: Partial<OrganizationEventResponse> = {}): OrganizationEventResponse => ({
+    ...mockEvent,
+    event_type: OrganizationEventType.DEPLOYED,
+    sub_target_type: undefined,
+    target_type: OrganizationEventTargetType.APPLICATION,
+    target_id: SERVICE_ID,
+    target_name: 'front-end',
+    project_id: PROJECT_ID,
+    environment_id: ENVIRONMENT_ID,
+    change: JSON.stringify({ execution_id: EXECUTION_ID }),
+    ...overrides,
+  })
+
+  const validTargetIds = {
+    projects: new Set([PROJECT_ID]),
+    environments: new Set([ENVIRONMENT_ID]),
+    services: new Set([SERVICE_ID]),
+  }
+
+  const deploymentLogsLinkProps = () => {
+    const href = screen.getByRole('link', { name: 'Deployment logs' }).getAttribute('href')
+    return mockLink.mock.calls.map(([linkProps]) => linkProps).find(({ to }) => to === href)
+  }
+
+  beforeEach(() => {
+    mockLink.mockClear()
+  })
+
+  it.each([
+    OrganizationEventTargetType.APPLICATION,
+    OrganizationEventTargetType.CONTAINER,
+    OrganizationEventTargetType.JOB,
+    OrganizationEventTargetType.HELM,
+    OrganizationEventTargetType.TERRAFORM,
+    OrganizationEventTargetType.DATABASE,
+    OrganizationEventTargetType.AGENTIC_WORKFLOW,
+  ])('should open the deployment logs of a %s', (targetType) => {
+    renderWithProviders(
+      <RowEvent {...props} event={deployEvent({ target_type: targetType })} validTargetIds={validTargetIds} />
+    )
+
+    expect(screen.getByRole('link', { name: 'Deployment logs' })).toBeInTheDocument()
+    expect(deploymentLogsLinkProps()).toMatchObject({
+      to: '/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId',
+      params: {
+        organizationId: '1',
+        projectId: PROJECT_ID,
+        environmentId: ENVIRONMENT_ID,
+        serviceId: SERVICE_ID,
+        executionId: EXECUTION_ID,
+      },
+    })
+  })
+
+  it('should open the deployment of an environment', () => {
+    renderWithProviders(
+      <RowEvent
+        {...props}
+        event={deployEvent({
+          target_type: OrganizationEventTargetType.ENVIRONMENT,
+          target_id: ENVIRONMENT_ID,
+          environment_id: undefined,
+        })}
+        validTargetIds={validTargetIds}
+      />
+    )
+
+    expect(deploymentLogsLinkProps()).toMatchObject({
+      to: '/organization/$organizationId/project/$projectId/environment/$environmentId/deployment/$deploymentId',
+      params: {
+        organizationId: '1',
+        projectId: PROJECT_ID,
+        environmentId: ENVIRONMENT_ID,
+        deploymentId: EXECUTION_ID,
+      },
+    })
+  })
+
+  it.each([
+    ['a malformed execution id', deployEvent({ change: JSON.stringify({ execution_id: `${EXECUTION_ID}/../x` }) })],
+    [
+      'an execution id with no version',
+      deployEvent({ change: JSON.stringify({ execution_id: EXECUTION_ID.slice(0, -2) }) }),
+    ],
+    ['an execution id that is not a string', deployEvent({ change: JSON.stringify({ execution_id: 3 }) })],
+    ['no execution id', deployEvent({ change: JSON.stringify({ name: 'front-end' }) })],
+    ['a change that is not JSON', deployEvent({ change: 'not json' })],
+    ['a deleted target', deployEvent({ target_id: '6d8f0b2d-4f6b-4d8f-a0b2-8f0b2d4f6b8d' })],
+    ['a delete event', deployEvent({ event_type: OrganizationEventType.DELETE })],
+    ['a target type with no deployment', deployEvent({ target_type: OrganizationEventTargetType.CLUSTER })],
+    ['a project target', deployEvent({ target_type: OrganizationEventTargetType.PROJECT, target_id: PROJECT_ID })],
+    ['a service row with no environment', deployEvent({ environment_id: undefined })],
+  ])('should show no deployment logs link for %s', (_, event) => {
+    renderWithProviders(<RowEvent {...props} event={event} validTargetIds={validTargetIds} />)
+
+    expect(screen.queryByRole('link', { name: 'Deployment logs' })).not.toBeInTheDocument()
+  })
+
+  it('should keep the event name beside an icon link named by its tooltip', async () => {
+    const { userEvent } = renderWithProviders(
+      <RowEvent {...props} event={deployEvent()} validTargetIds={validTargetIds} />
+    )
+
+    const link = screen.getByRole('link', { name: 'Deployment logs' })
+    expect(link).not.toHaveTextContent('Deployment logs')
+    expect(screen.getByText('Deployed')).toBeInTheDocument()
+
+    await userEvent.hover(link)
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Deployment logs')
+  })
+
+  it('should open the logs without expanding the row', async () => {
+    const setExpanded = jest.fn()
+    const { userEvent } = renderWithProviders(
+      <RowEvent {...props} event={deployEvent()} setExpanded={setExpanded} validTargetIds={validTargetIds} />
+    )
+
+    await userEvent.click(screen.getByRole('link', { name: 'Deployment logs' }))
+
+    expect(setExpanded).not.toHaveBeenCalled()
+  })
+
+  it('should keep the link on a service tab, which has no target column', () => {
+    renderWithProviders(<RowEvent {...props} event={deployEvent()} validTargetIds={validTargetIds} hideTargetColumns />)
+
+    expect(screen.getByRole('link', { name: 'Deployment logs' })).toBeInTheDocument()
   })
 })

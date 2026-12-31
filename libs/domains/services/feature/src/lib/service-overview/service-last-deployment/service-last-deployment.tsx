@@ -19,7 +19,6 @@ import {
   Icon,
   Link,
   Skeleton,
-  StatusChip,
   Tooltip,
   getTriggerAction,
 } from '@qovery/shared/ui'
@@ -32,6 +31,7 @@ import { useDeploymentHistory } from '../../hooks/use-deployment-history/use-dep
 import { useServiceStack } from '../../hooks/use-service-stack/use-service-stack'
 import { LastCommitAuthor, type LastCommitAuthorProps } from '../../last-commit-author/last-commit-author'
 import { LastCommit, type LastCommitProps } from '../../last-commit/last-commit'
+import { ServiceDeploymentHistoryStatus } from '../../service-deployment-list/service-deployment-history-status'
 import { isDeploymentHistory } from '../../service-deployment-list/service-deployment-list'
 
 const DotSeparator = () => (
@@ -253,7 +253,7 @@ function ServiceLastDeploymentContent({ serviceId, serviceType, service }: Servi
           <span className="font-medium">
             <DeploymentAction status={triggerAction} />
           </span>
-          <StatusChip variant="deployment" status={lastDeployment.status_details.status} />
+          <ServiceDeploymentHistoryStatus deployment={lastDeployment} />
           {showGitCommit ? (
             gitBlock
           ) : versionPill ? (

@@ -12,9 +12,9 @@ import {
 import { useContext, useState } from 'react'
 import { P, match } from 'ts-pattern'
 import { type AnyService } from '@qovery/domains/services/data-access'
-import { ServiceAvatar } from '@qovery/domains/services/feature'
+import { ServiceAvatar, ServiceDeploymentHistoryStatus } from '@qovery/domains/services/feature'
 import { DevopsCopilotContext } from '@qovery/shared/devops-copilot/context'
-import { Indicator, StageStatusChip, StatusChip, Tooltip, TriggerActionIcon, Truncate } from '@qovery/shared/ui'
+import { Indicator, StageStatusChip, Tooltip, TriggerActionIcon, Truncate } from '@qovery/shared/ui'
 import { Icon } from '@qovery/shared/ui'
 import { dateUTCString, formatDurationMinutesSeconds } from '@qovery/shared/util-dates'
 import { twMerge, upperCaseFirstLetter } from '@qovery/shared/util-js'
@@ -367,7 +367,7 @@ export function DropdownServices({ environment, deploymentHistory, stages, size 
                                   </span>
                                   {service.status_details && (
                                     <span className="ml-auto">
-                                      <StatusChip variant="deployment" status={service.status_details.status} />
+                                      <ServiceDeploymentHistoryStatus deployment={service} />
                                     </span>
                                   )}
                                 </Link>

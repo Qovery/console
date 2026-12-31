@@ -1,44 +1,32 @@
+import { type AnyService, isManagedDatabase } from '@qovery/domains/services/data-access'
 import { StatusChip, type StatusChipProps } from '@qovery/shared/ui'
 import { useDeploymentStatus } from '../hooks/use-deployment-status/use-deployment-status'
 import { useRunningStatus } from '../hooks/use-running-status/use-running-status'
+import { useServiceDeploymentAndRunningStatuses } from '../hooks/use-service-deployment-and-running-statuses/use-service-deployment-and-running-statuses'
 
-export type ServiceStateChipProps = Omit<StatusChipProps, 'status'> &
-  (
-    | {
-        environmentId?: string
-        serviceId?: string
-        mode: 'deployment'
-      }
-    | {
-        environmentId?: string
-        serviceId?: string
-        mode: 'running'
-        withDeploymentFallback?: boolean
-      }
-  )
+interface StateChipProps extends Omit<StatusChipProps, 'status'> {
+  environmentId?: string
+  serviceId?: string
+}
 
-type DeploymentStateChipProps = Omit<ServiceStateChipProps, 'mode'>
+type RunningStateChipProps = Omit<StateChipProps, 'serviceId'> & { service: AnyService }
 
-function DeploymentStateChip({ environmentId, serviceId, ...props }: DeploymentStateChipProps) {
+export type ServiceStateChipProps =
+  | (StateChipProps & { mode: 'deployment' })
+  | (RunningStateChipProps & { mode: 'running' })
+
+function DeploymentStateChip({ environmentId, serviceId, ...props }: StateChipProps) {
   const { data: deploymentStatus } = useDeploymentStatus({ environmentId, serviceId })
   return <StatusChip status={deploymentStatus?.state ?? 'STOPPED'} {...props} />
 }
 
-interface RunningStateChipProps extends Omit<ServiceStateChipProps, 'mode'> {
-  withDeploymentFallback?: boolean
+function ManagedDatabaseStateChip({ environmentId, service, ...props }: RunningStateChipProps) {
+  const { data } = useServiceDeploymentAndRunningStatuses({ environmentId, service })
+  return <StatusChip status={data.runningStatus.state} {...props} />
 }
 
-function RunningStateChip({
-  environmentId,
-  serviceId,
-  withDeploymentFallback = false,
-  ...props
-}: RunningStateChipProps) {
+function RunningStateChip({ environmentId, serviceId, ...props }: StateChipProps) {
   const { data: runningStatus } = useRunningStatus({ environmentId, serviceId })
-  // NOTE: Some services don't have a live/running status like managed DB, we must fallback on the deployment status
-  if (withDeploymentFallback && !runningStatus?.state) {
-    return <DeploymentStateChip environmentId={environmentId} serviceId={serviceId} {...props} />
-  }
   return (
     <StatusChip
       status={runningStatus?.state ?? 'STOPPED'}
@@ -48,11 +36,17 @@ function RunningStateChip({
   )
 }
 
-export function ServiceStateChip({ mode, ...props }: ServiceStateChipProps) {
-  return mode === 'deployment' ? (
-    <DeploymentStateChip variant="deployment" {...props} />
+export function ServiceStateChip(props: ServiceStateChipProps) {
+  if (props.mode === 'deployment') {
+    const { mode, ...chipProps } = props
+    return <DeploymentStateChip variant="deployment" {...chipProps} />
+  }
+
+  const { mode, service, ...chipProps } = props
+  return isManagedDatabase(service) ? (
+    <ManagedDatabaseStateChip variant="deployment" service={service} {...chipProps} />
   ) : (
-    <RunningStateChip {...props} />
+    <RunningStateChip variant="deployment" serviceId={service.id} {...chipProps} />
   )
 }
 

@@ -106,7 +106,12 @@ function ScopedAuditLogsView({ scope, search: urlParams, navigate }: AuditLogsVi
   const [targetTypeSelectedItems, setTargetTypeSelectedItems] = useState<SelectedItem[]>([])
   const [targetTypeNavigationStack, setTargetTypeNavigationStack] = useState<NavigationLevel[] | undefined>(undefined)
   const [targetTypeLevel, setTargetTypeLevel] = useState<number | undefined>(undefined)
-  const { data: eventsData, isLoading } = useFetchEvents(organizationId, {
+  const {
+    data: eventsData,
+    isLoading,
+    isError,
+    refetch,
+  } = useFetchEvents(organizationId, {
     ...urlParams,
     ...getAuditLogsScopeQueryParams(scope),
   })
@@ -223,6 +228,9 @@ function ScopedAuditLogsView({ scope, search: urlParams, navigate }: AuditLogsVi
       events={eventsData?.events ?? []}
       organizationMaxLimitReached={eventsData?.organization_max_limit_reached ?? false}
       isLoading={isLoading}
+      isError={isError}
+      onRetry={refetch}
+      hasFilters={createFiltersFromUrlParams(urlParams).length > 0}
       onNext={onNext}
       onPrevious={onPrevious}
       previousDisabled={!eventsData?.links?.previous}

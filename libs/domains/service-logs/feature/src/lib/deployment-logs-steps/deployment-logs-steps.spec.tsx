@@ -458,17 +458,20 @@ describe('DeploymentLogsSteps', () => {
   })
 
   it.each([
-    { step: 'BUILD', phase: 'Build', row: /Building image/, isBuild: true },
-    { step: 'DEPLOYMENT', phase: 'Deploy', row: /Deploying application/, isBuild: false },
+    { step: 'BUILD', phase: 'Build', row: /Building image/, action: 'DEPLOY', icon: 'ONGOING' },
+    { step: 'DEPLOYMENT', phase: 'Deploy', row: /Deploying application/, action: 'DEPLOY', icon: 'ONGOING' },
+    { step: 'DEPLOYMENT', phase: 'Stop', row: /Stopping application/, action: 'STOP', icon: 'STOPPING' },
+    { step: 'DEPLOYMENT', phase: 'Restart', row: /Restarting application/, action: 'RESTART', icon: 'RESTARTING' },
+    { step: 'DEPLOYMENT', phase: 'Delete', row: /Deleting application/, action: 'DELETE', icon: 'DELETING' },
   ] as const)(
     'animates the $phase ring and its ongoing step with the same stationary glyph',
-    ({ step, phase, row, isBuild }) => {
+    ({ step, phase, row, action, icon }) => {
       renderWithProviders(
         <DeploymentLogsSteps
           environment={environment}
           serviceStatus={{
             ...serviceStatus,
-            status_details: { action: 'DEPLOY', status: 'ONGOING', sub_action: 'NONE' },
+            status_details: { action, status: 'ONGOING', sub_action: 'NONE' },
             steps: {
               total_duration_sec: null,
               total_computing_duration_sec: 20,
@@ -484,11 +487,70 @@ describe('DeploymentLogsSteps', () => {
       expect(phaseIcon?.firstElementChild).toHaveClass('motion-safe:animate-spin')
       expect(phaseIcon?.lastElementChild).not.toHaveClass('motion-safe:animate-spin')
       expect(phaseIcon).toEqual(stepIcon)
+      expect(phaseIcon?.parentElement).toHaveClass('[&>*]:text-neutral')
+      expect(stepIcon?.parentElement).toHaveClass('[&>*]:text-neutral')
 
-      const { container } = renderWithProviders(<StatusChip status="ONGOING" variant="deployment" isBuild={isBuild} />)
+      const { container } = renderWithProviders(
+        <StatusChip status={icon} variant="deployment" isBuild={step === 'BUILD'} />
+      )
       expect(phaseIcon).toEqual(container.querySelector('svg'))
     }
   )
+
+  it.each([
+    ['BUILD_QUEUEING', 'Build', 'Waiting for a builder'],
+    ['DEPLOYMENT_QUEUEING', 'Deploy', 'Waiting in deployment queue'],
+  ] as const)('shows a static queue on the %s row and phase while the timer runs', (step, phase, label) => {
+    mockLogs([createLog(1, 'Waiting', phase, step)])
+    renderWithProviders(
+      <DeploymentLogsSteps
+        environment={environment}
+        serviceStatus={{
+          ...serviceStatus,
+          status_details: { action: 'DEPLOY', status: 'ONGOING', sub_action: 'NONE' },
+          steps: {
+            total_duration_sec: null,
+            total_computing_duration_sec: 0,
+            details: [{ step_name: step, status: 'ONGOING', duration_sec: 20 }],
+          },
+        }}
+        deploymentHistory={[]}
+      />
+    )
+
+    const heading = screen.getByRole('heading', { name: phase }).parentElement
+    const row = screen.getByRole('button', { name: label + ' 20s' })
+    expect(heading?.querySelector('.fa-circle-dashed')).toBeInTheDocument()
+    expect(row.querySelector('.fa-circle-dashed')).toBeInTheDocument()
+    const spinSelector = '[class~="motion-safe:animate-spin"], .animate-spin'
+    expect(heading?.querySelector(spinSelector)).toBeNull()
+    expect(row.querySelector(spinSelector)).toBeNull()
+    expect(row).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('Streaming deployment logs…')).toBeInTheDocument()
+  })
+
+  it('keeps the generic error icon on both the failed build phase and its image step', () => {
+    renderWithProviders(
+      <DeploymentLogsSteps
+        environment={environment}
+        serviceStatus={{
+          ...serviceStatus,
+          status_details: { action: 'DEPLOY', status: 'ERROR', sub_action: 'NONE' },
+          steps: {
+            total_duration_sec: 20,
+            total_computing_duration_sec: 20,
+            details: [{ step_name: 'BUILD', status: 'ERROR', duration_sec: 20 }],
+          },
+        }}
+        deploymentHistory={[]}
+      />
+    )
+
+    const { container } = renderWithProviders(<StatusChip status="ERROR" variant="deployment" />)
+    const errorIcon = container.querySelector('svg')
+    expect(screen.getByRole('heading', { name: 'Build' }).parentElement?.querySelector('svg')).toEqual(errorIcon)
+    expect(screen.getByRole('button', { name: /Building image/ }).querySelector('svg')).toEqual(errorIcon)
+  })
 
   it('opens the running step and lists only the steps that started', () => {
     mockLogs(logs.slice(0, 3))

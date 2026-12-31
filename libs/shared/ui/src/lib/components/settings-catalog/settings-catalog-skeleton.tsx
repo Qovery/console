@@ -7,13 +7,15 @@ const ROW_COUNT = 4
 
 function SkeletonRow() {
   return (
-    <li className="flex items-start gap-4 px-4 py-3 text-sm">
+    <li className="flex flex-col gap-3 px-4 py-3 text-sm lg:flex-row lg:items-start lg:gap-4">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <SkeletonBlock width={192} height={20} />
+        <SkeletonBlock className="max-w-full" width={224} height={24} />
         <SkeletonBlock className="max-w-full" width={360} height={20} />
+        <SkeletonBlock width={64} height={24} />
       </div>
-      <div className="flex w-2/5 max-w-sm shrink-0 justify-end">
-        <SkeletonBlock width={96} height={20} />
+      <div className="w-full shrink-0 lg:w-72">
+        <SkeletonBlock className="w-full" height={24} />
       </div>
     </li>
   )

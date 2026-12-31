@@ -1,4 +1,4 @@
-import { type Status } from 'qovery-typescript-axios'
+import { type Status, type StatusDetails } from 'qovery-typescript-axios'
 import { type ServiceStateDto } from 'qovery-ws-typescript-axios'
 import { P, match } from 'ts-pattern'
 import { type AnyService, isManagedDatabase } from '@qovery/domains/services/data-access'
@@ -23,6 +23,15 @@ export function formatRunningStatusLabel(state?: ServiceStateDto) {
 
 function hasPreviousDeployment(deploymentStatus?: Status | null) {
   return Boolean(deploymentStatus?.last_deployment_date || deploymentStatus?.execution_id)
+}
+
+// Operation rows describe the requested action, even while a deployment is building its image.
+export function getServiceOperationStatus(details?: Pick<StatusDetails, 'action' | 'status'>) {
+  return match(details)
+    .with({ status: 'ONGOING', action: 'STOP' }, () => 'STOPPING' as const)
+    .with({ status: 'ONGOING', action: 'RESTART' }, () => 'RESTARTING' as const)
+    .with({ status: 'ONGOING', action: 'DELETE' }, () => 'DELETING' as const)
+    .otherwise(() => details?.status)
 }
 
 export function getServiceListStatus(service: ServiceWithStatuses): ServiceListStatus {

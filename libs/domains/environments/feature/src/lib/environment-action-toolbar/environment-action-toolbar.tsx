@@ -3,7 +3,6 @@ import {
   type Environment,
   EnvironmentDeploymentStatusEnum,
   type EnvironmentStatus,
-  OrganizationEventTargetType,
   StateEnum,
 } from 'qovery-typescript-axios'
 import { useState } from 'react'
@@ -399,14 +398,11 @@ export function MenuOtherActions({
         <DropdownMenu.Item icon={<Icon iconName="clock-rotate-left" />} asChild>
           <Link
             className="gap-0"
-            to="/organization/$organizationId/audit-logs"
+            to="/organization/$organizationId/project/$projectId/environment/$environmentId/audit-logs"
             params={{
               organizationId: environment.organization.id,
-            }}
-            search={{
-              targetType: OrganizationEventTargetType.ENVIRONMENT,
               projectId: environment.project.id,
-              targetId: environment.id,
+              environmentId: environment.id,
             }}
           >
             See audit logs

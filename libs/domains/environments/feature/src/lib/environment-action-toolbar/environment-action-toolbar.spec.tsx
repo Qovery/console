@@ -12,6 +12,7 @@ const mockOpenModal = jest.fn()
 const mockOpenModalConfirmation = jest.fn()
 const mockCopyToClipboard = jest.fn()
 const mockUseVariables = jest.fn()
+const mockLink = jest.fn()
 let mockVariables = [
   {
     key: 'QOVERY_KUBERNETES_NAMESPACE_NAME',
@@ -42,11 +43,14 @@ jest.mock('@tanstack/react-router', () => ({
       (
         { children, ...props }: { children?: ReactNode; [key: string]: unknown },
         ref: ForwardedRef<HTMLAnchorElement>
-      ) => (
-        <a {...props} ref={ref}>
-          {children}
-        </a>
-      )
+      ) => {
+        mockLink({ to: props['to'], params: props['params'], search: props['search'] })
+        return (
+          <a {...props} ref={ref}>
+            {children}
+          </a>
+        )
+      }
     ),
 }))
 
@@ -360,5 +364,29 @@ describe('EnvironmentActionToolbar', () => {
         name: 'ArgoCD environments cannot be cloned',
       })
     ).toBeInTheDocument()
+  })
+})
+
+describe('EnvironmentActionToolbar audit logs', () => {
+  it('should open the Audit Logs tab of the environment', async () => {
+    mockUseVariables.mockImplementation(() => ({ data: [] }))
+    mockLink.mockClear()
+    const { userEvent } = renderWithProviders(<EnvironmentActionToolbar environment={mockEnvironment} />)
+
+    await userEvent.click(screen.getByLabelText(/other actions/i))
+
+    expect(screen.getByRole('menuitem', { name: 'See audit logs' })).toHaveAttribute(
+      'to',
+      '/organization/$organizationId/project/$projectId/environment/$environmentId/audit-logs'
+    )
+    expect(mockLink).toHaveBeenCalledWith({
+      to: '/organization/$organizationId/project/$projectId/environment/$environmentId/audit-logs',
+      params: {
+        organizationId: mockEnvironment.organization.id,
+        projectId: mockEnvironment.project.id,
+        environmentId: mockEnvironment.id,
+      },
+      search: undefined,
+    })
   })
 })

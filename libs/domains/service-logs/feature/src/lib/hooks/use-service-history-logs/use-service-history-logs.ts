@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearch } from '@tanstack/react-router'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type ServiceLog, normalizeServiceLog, serviceLogs } from '@qovery/domains/service-logs/data-access'
 import { queries } from '@qovery/state/util-queries'
 import { normalizeServiceHistoryDateRange } from './normalize-service-history-date-range'
@@ -59,6 +59,10 @@ export function useServiceHistoryLogs({ clusterId, serviceId, enabled = false }:
     [queryParams.startDate, queryParams.endDate]
   )
 
+  const isQueryEnabled = Boolean(clusterId) && Boolean(serviceId) && isHistoryMode && enabled
+  const isQueryEnabledRef = useRef(isQueryEnabled)
+  isQueryEnabledRef.current = isQueryEnabled
+
   const startTimestampNs = useMemo(() => toTimestampNs(startDate), [startDate])
   const endTimestampNsFromParams = useMemo(() => toTimestampNs(endDate), [endDate])
 
@@ -98,7 +102,7 @@ export function useServiceHistoryLogs({ clusterId, serviceId, enabled = false }:
       direction: 'backward',
       limit: LOGS_PER_BATCH,
     }),
-    enabled: Boolean(clusterId) && Boolean(serviceId) && isHistoryMode && enabled,
+    enabled: isQueryEnabled,
   })
 
   const {
@@ -119,7 +123,7 @@ export function useServiceHistoryLogs({ clusterId, serviceId, enabled = false }:
       limit: LOGS_PER_BATCH,
       logType: 'nginx',
     }),
-    enabled: Boolean(clusterId) && Boolean(serviceId) && isHistoryMode && Boolean(queryParams.nginx) && enabled,
+    enabled: isQueryEnabled && Boolean(queryParams.nginx),
   })
 
   const {
@@ -140,7 +144,7 @@ export function useServiceHistoryLogs({ clusterId, serviceId, enabled = false }:
       limit: LOGS_PER_BATCH,
       logType: 'envoy',
     }),
-    enabled: Boolean(clusterId) && Boolean(serviceId) && isHistoryMode && Boolean(queryParams.envoy) && enabled,
+    enabled: isQueryEnabled && Boolean(queryParams.envoy),
   })
 
   const isFetched = useMemo(
@@ -183,7 +187,9 @@ export function useServiceHistoryLogs({ clusterId, serviceId, enabled = false }:
     }
   }, [isFetched, logs, nginxLogs, envoyLogs, accumulatedLogs, isPaginationLoading])
 
+  // React Query's refetch() ignores `enabled: false`
   const refetch = useCallback(() => {
+    if (!isQueryEnabled) return
     refetchLogs()
     if (queryParams.nginx) {
       refetchNginxLogs()
@@ -191,10 +197,10 @@ export function useServiceHistoryLogs({ clusterId, serviceId, enabled = false }:
     if (queryParams.envoy) {
       refetchEnvoyLogs()
     }
-  }, [refetchLogs, refetchNginxLogs, refetchEnvoyLogs, queryParams.nginx, queryParams.envoy])
+  }, [isQueryEnabled, refetchLogs, refetchNginxLogs, refetchEnvoyLogs, queryParams.nginx, queryParams.envoy])
 
   const loadPreviousLogs = useCallback(async () => {
-    if (accumulatedLogs.length === 0 || !hasMoreLogs || isPaginationLoading) return
+    if (!isQueryEnabled || accumulatedLogs.length === 0 || !hasMoreLogs || isPaginationLoading) return
 
     setIsPaginationLoading(true)
 
@@ -215,12 +221,17 @@ export function useServiceHistoryLogs({ clusterId, serviceId, enabled = false }:
       setCurrentEndTimestampNs(newEndTimestampNs.toString())
 
       setTimeout(() => {
+        // `refetch` was captured before the delay: the ref says whether the hook is still enabled
+        if (!isQueryEnabledRef.current) {
+          setIsPaginationLoading(false)
+          return
+        }
         refetch()
       }, 100)
     } catch (error) {
       setIsPaginationLoading(false)
     }
-  }, [accumulatedLogs, hasMoreLogs, isPaginationLoading, refetch])
+  }, [isQueryEnabled, accumulatedLogs, hasMoreLogs, isPaginationLoading, refetch])
 
   const normalizedLogs = useMemo(() => {
     const uniqLogsByTimestamp = Array.from(new Map(accumulatedLogs.map((log) => [getLogKey(log), log])).values())

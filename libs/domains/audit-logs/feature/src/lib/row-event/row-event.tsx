@@ -6,14 +6,23 @@ import {
   OrganizationEventTargetType,
   OrganizationEventType,
 } from 'qovery-typescript-axios'
-import { useState } from 'react'
+import { type MouseEvent, useState } from 'react'
 import { match } from 'ts-pattern'
 import { type ValidTargetIds } from '@qovery/domains/audit-logs/data-access'
-import { CodeDiffEditor, CodeEditor, type DiffStats, Icon, Skeleton, Tooltip, Truncate } from '@qovery/shared/ui'
+import {
+  CodeDiffEditor,
+  CodeEditor,
+  type DiffStats,
+  Icon,
+  Skeleton,
+  Tooltip,
+  Truncate,
+  Link as UiLink,
+} from '@qovery/shared/ui'
 import { dateFullFormat, dateUTCString } from '@qovery/shared/util-dates'
 import { EventOriginIcon } from '@qovery/shared/util-icons'
 import { twMerge, upperCaseFirstLetter } from '@qovery/shared/util-js'
-import { getTargetTypeLabel } from '../utils/target-type-selection-utils'
+import { SERVICE_TARGET_TYPES, getTargetTypeLabel } from '../utils/target-type-selection-utils'
 
 export interface RowEventProps {
   event: OrganizationEventResponse
@@ -25,12 +34,21 @@ export interface RowEventProps {
   hideTargetColumns?: boolean
 }
 
-const formatEventName = (eventType?: OrganizationEventType) =>
+export const formatEventName = (eventType?: OrganizationEventType) =>
   eventType === OrganizationEventType.SKILL_VIEW
     ? 'Viewed in the Console'
     : match(eventType)
         .with(OrganizationEventType.MAINTENANCE_OPERATOR, () => 'Maintenance · Operator Update')
         .otherwise((type) => (type ?? '').split('_').map(upperCaseFirstLetter).join(' '))
+
+export const formatSubTargetType = (subTargetType: OrganizationEventSubTargetType) =>
+  upperCaseFirstLetter(subTargetType)?.replace(/_/g, ' ')
+
+export const isFailedEventType = (eventType?: OrganizationEventType) =>
+  eventType === OrganizationEventType.ACCESS_DENIED ||
+  // A preset save the security review refused: nothing was saved.
+  eventType === OrganizationEventType.SKILL_PRESET_REJECTED ||
+  Boolean(eventType?.toLowerCase().includes('fail'))
 
 const serviceOverviewUrl = (organizationId: string, projectId: string, environmentId: string, serviceId: string) =>
   `/organization/${organizationId}/project/${projectId}/environment/${environmentId}/service/${serviceId}/overview`
@@ -78,6 +96,89 @@ const securityRejectionSummary = (event: OrganizationEventResponse) => {
 }
 
 const skillPresetsSettingsUrl = (organizationId: string) => `/organization/${organizationId}/agents/skill-presets`
+
+// A deployment's execution id: `<deployment request uuid>-<version>`, the id the deployment log routes take.
+const EXECUTION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-\d+$/i
+
+const getExecutionId = (change?: string): string | undefined => {
+  try {
+    const executionId: unknown = JSON.parse(change ?? '{}')?.execution_id
+    return typeof executionId === 'string' && EXECUTION_ID_PATTERN.test(executionId) ? executionId : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export const getEventIcon = (eventType?: OrganizationEventType) =>
+  match(eventType)
+    .with(
+      OrganizationEventType.CREATE,
+      OrganizationEventType.ACCEPT,
+      OrganizationEventType.DEPLOYED,
+      OrganizationEventType.STOPPED,
+      OrganizationEventType.RESTARTED,
+      OrganizationEventType.UPDATE,
+      OrganizationEventType.DEPLOYED,
+      OrganizationEventType.STOPPED,
+      OrganizationEventType.DEPLOYED_DRY_RUN,
+      OrganizationEventType.TERRAFORM_FORCE_UNLOCK_SUCCEEDED,
+      OrganizationEventType.TERRAFORM_MIGRATE_STATE_SUCCEEDED,
+      () => <Icon iconName="circle-check" className="text-positive" />
+    )
+    .with(
+      OrganizationEventType.DELETE_QUEUED,
+      OrganizationEventType.STOP_QUEUED,
+      OrganizationEventType.RESTART_QUEUED,
+      OrganizationEventType.DEPLOY_QUEUED,
+      OrganizationEventType.UNINSTALL_QUEUED,
+      OrganizationEventType.FORCE_RUN_QUEUED,
+      OrganizationEventType.FORCE_RUN_QUEUED_DELETE,
+      OrganizationEventType.FORCE_RUN_QUEUED_DEPLOY,
+      OrganizationEventType.FORCE_RUN_QUEUED_STOP,
+      () => <Icon iconName="hourglass-start" className="text-neutral-subtle" />
+    )
+    .with(
+      OrganizationEventType.TRIGGER_CANCEL,
+      OrganizationEventType.TRIGGER_DELETE,
+      OrganizationEventType.TRIGGER_CANCEL,
+      OrganizationEventType.TRIGGER_DEPLOY,
+      OrganizationEventType.TRIGGER_UNINSTALL,
+      OrganizationEventType.TRIGGER_DEPLOY_DRY_RUN,
+      OrganizationEventType.TRIGGER_FORCE_RUN,
+      OrganizationEventType.TRIGGER_FORCE_RUN_DELETE,
+      OrganizationEventType.TRIGGER_FORCE_RUN_DEPLOY,
+      OrganizationEventType.TRIGGER_FORCE_RUN_STOP,
+      OrganizationEventType.TRIGGER_REDEPLOY,
+      OrganizationEventType.TRIGGER_RESTART,
+      OrganizationEventType.TRIGGER_STOP,
+      OrganizationEventType.TRIGGER_TERRAFORM_FORCE_UNLOCK,
+      OrganizationEventType.TRIGGER_TERRAFORM_MIGRATE_STATE,
+      OrganizationEventType.OPERATOR_UPDATE,
+      () => <Icon iconName="rocket-launch" className="text-neutral-subtle" />
+    )
+    .with(OrganizationEventType.DELETE, OrganizationEventType.DELETED, () => (
+      <Icon iconName="trash-can" className="text-neutral-subtle" />
+    ))
+    .with(OrganizationEventType.CLONE, () => <Icon iconName="copy" className="text-neutral-subtle" />)
+    .with(OrganizationEventType.DRY_RUN, () => <Icon iconName="rotate-right" className="text-neutral-subtle" />)
+    .with(OrganizationEventType.MAINTENANCE, OrganizationEventType.MAINTENANCE_OPERATOR, () => (
+      <Icon iconName="wrench" className="text-neutral-subtle" />
+    ))
+    .with(OrganizationEventType.FORCE_RUN_SUCCEEDED, () => (
+      <Icon iconName="circle-check" className="text-neutral-subtle" />
+    ))
+    .with(OrganizationEventType.REMOTE_DEBUG, () => <Icon iconName="cloud-arrow-up" className="text-neutral-subtle" />)
+    .with(OrganizationEventType.SHELL, () => <Icon iconName="terminal" className="text-neutral-subtle" />)
+    .with(OrganizationEventType.SKILL_LOAD, () => <Icon iconName="file-import" className="text-neutral-subtle" />)
+    // Someone read a resolved skill in the Console. Audited, not an agent load.
+    .with(OrganizationEventType.SKILL_VIEW, () => <Icon iconName="eye" className="text-neutral-subtle" />)
+    // A skill preset save the security review refused: nothing was saved.
+    .with(OrganizationEventType.SKILL_PRESET_REJECTED, () => (
+      <Icon iconName="shield-exclamation" className="text-neutral-subtle" />
+    ))
+    .otherwise(() =>
+      isFailedEventType(eventType) ? <Icon iconName="circle-exclamation" className="text-negative" /> : null
+    )
 
 export function RowEvent(props: RowEventProps) {
   const { event, expanded, setExpanded, isPlaceholder, columnsWidth, validTargetIds, hideTargetColumns = false } = props
@@ -162,79 +263,59 @@ export function RowEvent(props: RowEventProps) {
     return <span className="truncate">{target_name}</span>
   }
 
-  const isEventTypeFailed =
-    event.event_type === OrganizationEventType.ACCESS_DENIED ||
-    // A preset save the security review refused: nothing was saved.
-    event.event_type === OrganizationEventType.SKILL_PRESET_REJECTED ||
-    event.event_type?.toLowerCase().includes('fail')
+  const renderDeploymentLogsLink = () => {
+    const { event_type, target_type, project_id, environment_id, target_id } = event
+    const executionId = getExecutionId(event.change)
+    const targetExists = target_type && event_type !== OrganizationEventType.DELETE && checkTargetExists(target_type)
+    if (!executionId || !targetExists || !project_id || !target_id) return null
 
-  const eventIcon = match(event.event_type)
-    .with(
-      OrganizationEventType.CREATE,
-      OrganizationEventType.ACCEPT,
-      OrganizationEventType.DEPLOYED,
-      OrganizationEventType.STOPPED,
-      OrganizationEventType.RESTARTED,
-      OrganizationEventType.UPDATE,
-      OrganizationEventType.DEPLOYED,
-      OrganizationEventType.STOPPED,
-      OrganizationEventType.DEPLOYED_DRY_RUN,
-      OrganizationEventType.TERRAFORM_FORCE_UNLOCK_SUCCEEDED,
-      OrganizationEventType.TERRAFORM_MIGRATE_STATE_SUCCEEDED,
-      () => <Icon iconName="circle-check" className="text-positive" />
-    )
-    .with(
-      OrganizationEventType.DELETE_QUEUED,
-      OrganizationEventType.STOP_QUEUED,
-      OrganizationEventType.RESTART_QUEUED,
-      OrganizationEventType.DEPLOY_QUEUED,
-      OrganizationEventType.UNINSTALL_QUEUED,
-      OrganizationEventType.FORCE_RUN_QUEUED,
-      OrganizationEventType.FORCE_RUN_QUEUED_DELETE,
-      OrganizationEventType.FORCE_RUN_QUEUED_DEPLOY,
-      OrganizationEventType.FORCE_RUN_QUEUED_STOP,
-      () => <Icon iconName="hourglass-start" className="text-neutral-subtle" />
-    )
-    .with(
-      OrganizationEventType.TRIGGER_CANCEL,
-      OrganizationEventType.TRIGGER_DELETE,
-      OrganizationEventType.TRIGGER_CANCEL,
-      OrganizationEventType.TRIGGER_DEPLOY,
-      OrganizationEventType.TRIGGER_UNINSTALL,
-      OrganizationEventType.TRIGGER_DEPLOY_DRY_RUN,
-      OrganizationEventType.TRIGGER_FORCE_RUN,
-      OrganizationEventType.TRIGGER_FORCE_RUN_DELETE,
-      OrganizationEventType.TRIGGER_FORCE_RUN_DEPLOY,
-      OrganizationEventType.TRIGGER_FORCE_RUN_STOP,
-      OrganizationEventType.TRIGGER_REDEPLOY,
-      OrganizationEventType.TRIGGER_RESTART,
-      OrganizationEventType.TRIGGER_STOP,
-      OrganizationEventType.TRIGGER_TERRAFORM_FORCE_UNLOCK,
-      OrganizationEventType.TRIGGER_TERRAFORM_MIGRATE_STATE,
-      OrganizationEventType.OPERATOR_UPDATE,
-      () => <Icon iconName="rocket-launch" className="text-neutral-subtle" />
-    )
-    .with(OrganizationEventType.DELETE, OrganizationEventType.DELETED, () => (
-      <Icon iconName="trash-can" className="text-neutral-subtle" />
-    ))
-    .with(OrganizationEventType.CLONE, () => <Icon iconName="copy" className="text-neutral-subtle" />)
-    .with(OrganizationEventType.DRY_RUN, () => <Icon iconName="rotate-right" className="text-neutral-subtle" />)
-    .with(OrganizationEventType.MAINTENANCE, OrganizationEventType.MAINTENANCE_OPERATOR, () => (
-      <Icon iconName="wrench" className="text-neutral-subtle" />
-    ))
-    .with(OrganizationEventType.FORCE_RUN_SUCCEEDED, () => (
-      <Icon iconName="circle-check" className="text-neutral-subtle" />
-    ))
-    .with(OrganizationEventType.REMOTE_DEBUG, () => <Icon iconName="cloud-arrow-up" className="text-neutral-subtle" />)
-    .with(OrganizationEventType.SHELL, () => <Icon iconName="terminal" className="text-neutral-subtle" />)
-    .with(OrganizationEventType.SKILL_LOAD, () => <Icon iconName="file-import" className="text-neutral-subtle" />)
-    // Someone read a resolved skill in the Console. Audited, not an agent load.
-    .with(OrganizationEventType.SKILL_VIEW, () => <Icon iconName="eye" className="text-neutral-subtle" />)
-    // A skill preset save the security review refused: nothing was saved.
-    .with(OrganizationEventType.SKILL_PRESET_REJECTED, () => (
-      <Icon iconName="shield-exclamation" className="text-neutral-subtle" />
-    ))
-    .otherwise(() => (isEventTypeFailed ? <Icon iconName="circle-exclamation" className="text-negative" /> : null))
+    const linkProps = {
+      color: 'subtle',
+      size: 'sm',
+      className: 'shrink-0',
+      'aria-label': 'Deployment logs',
+      onClick: (clickEvent: MouseEvent<HTMLAnchorElement>) => clickEvent.stopPropagation(),
+    } as const
+
+    if (SERVICE_TARGET_TYPES.has(target_type) && environment_id) {
+      return (
+        <Tooltip content="Deployment logs">
+          <UiLink
+            to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/deployments/logs/$executionId"
+            params={{
+              organizationId,
+              projectId: project_id,
+              environmentId: environment_id,
+              serviceId: target_id,
+              executionId,
+            }}
+            {...linkProps}
+          >
+            <Icon iconName="scroll" />
+          </UiLink>
+        </Tooltip>
+      )
+    }
+
+    if (target_type === OrganizationEventTargetType.ENVIRONMENT) {
+      return (
+        <Tooltip content="Deployment logs">
+          <UiLink
+            to="/organization/$organizationId/project/$projectId/environment/$environmentId/deployment/$deploymentId"
+            params={{ organizationId, projectId: project_id, environmentId: target_id, deploymentId: executionId }}
+            {...linkProps}
+          >
+            <Icon iconName="scroll" />
+          </UiLink>
+        </Tooltip>
+      )
+    }
+
+    return null
+  }
+
+  const isEventTypeFailed = isFailedEventType(event.event_type)
+  const eventIcon = getEventIcon(event.event_type)
 
   const isSuccess = match(event.event_type)
     .with(
@@ -280,20 +361,20 @@ export function RowEvent(props: RowEventProps) {
         </div>
         <div className="min-w-0 px-5" data-testid="tag">
           <Skeleton height={10} width={80} show={isPlaceholder}>
-            <span className="block truncate whitespace-nowrap">
-              <span className={isEventTypeFailed ? 'text-negative' : 'text-brand'}>
-                {formatEventName(event.event_type)}
-              </span>
-              {event.sub_target_type && (
-                <span className="text-neutral">
-                  {' '}
-                  : {upperCaseFirstLetter(event.sub_target_type)?.replace(/_/g, ' ')}
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="block truncate whitespace-nowrap">
+                <span className={isEventTypeFailed ? 'text-negative' : 'text-brand'}>
+                  {formatEventName(event.event_type)}
                 </span>
-              )}
-              {securityRejectionSummary(event) && (
-                <span className="text-neutral-subtle"> · {securityRejectionSummary(event)}</span>
-              )}
-            </span>
+                {event.sub_target_type && (
+                  <span className="text-neutral"> : {formatSubTargetType(event.sub_target_type)}</span>
+                )}
+                {securityRejectionSummary(event) && (
+                  <span className="text-neutral-subtle"> · {securityRejectionSummary(event)}</span>
+                )}
+              </span>
+              {renderDeploymentLogsLink()}
+            </div>
           </Skeleton>
         </div>
         {!hideTargetColumns && (

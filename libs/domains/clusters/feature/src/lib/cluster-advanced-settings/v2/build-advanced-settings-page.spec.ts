@@ -408,13 +408,110 @@ describe('buildAdvancedSettingsPage', () => {
     })
   })
 
-  it('reads an empty value as Not set', () => {
+  it('reads an empty text as a value, and only a missing one as Not set', () => {
     const page = build({
-      settings: [definition('envoy.default_backend.tag')],
+      settings: [definition('envoy.default_backend.tag'), definition('envoy.default_backend.image', { position: 2 })],
       values: { 'envoy.default_backend.tag': '' },
     })
 
-    expect(row(page, 'envoy.default_backend.tag')?.valueText).toBe(NOT_SET)
+    expect(row(page, 'envoy.default_backend.tag')?.valueText).toBe('""')
+    expect(row(page, 'envoy.default_backend.image')?.valueText).toBe(NOT_SET)
+  })
+
+  it('reads a BOOLEAN_TEXT value as On or Off', () => {
+    const page = build({
+      settings: [
+        definition('aws.eks.vpc_cni.enable_policy_event_logs', {
+          kind: 'TOGGLE',
+          stored_as: 'BOOLEAN_TEXT',
+          boolean_texts: { on: 'true', off: 'false' },
+        }),
+      ],
+      values: { 'aws.eks.vpc_cni.enable_policy_event_logs': 'true' },
+    })
+
+    expect(row(page, 'aws.eks.vpc_cni.enable_policy_event_logs')?.valueText).toBe('On')
+  })
+
+  describe('typed row model', () => {
+    const toggle = definition('nginx.default_backend.enabled', {
+      kind: 'TOGGLE',
+      stored_as: 'BOOLEAN',
+      can_be_unset: true,
+      default: null,
+      details: 'First paragraph.\n\nSecond paragraph.',
+      use_case: 'When the default backend is needed.',
+    })
+
+    it('carries the saved value, the default, the definition, the details and the use case', () => {
+      const page = build({ settings: [toggle], values: { 'nginx.default_backend.enabled': true } })
+
+      expect(row(page, 'nginx.default_backend.enabled')).toMatchObject({
+        saved: true,
+        default: { known: true, value: null, uncertain: false },
+        definition: toggle,
+        editable: true,
+        lockedReason: undefined,
+        details: 'First paragraph.\n\nSecond paragraph.',
+        useCase: 'When the default backend is needed.',
+      })
+    })
+
+    it('reads an empty details or use case as absent', () => {
+      const page = build({ settings: [definition('envoy.timeout', { details: '', use_case: '' })] })
+
+      expect(row(page, 'envoy.timeout')).toMatchObject({ details: undefined, useCase: undefined })
+    })
+
+    it('takes the saved value from the default while the key has none', () => {
+      const page = build({
+        settings: [definition('envoy.timeout', { stored_as: 'NUMBER', default: 60 })],
+        context: [{ key: 'envoy.timeout', default: 120, default_uncertain: true }],
+      })
+
+      expect(row(page, 'envoy.timeout')).toMatchObject({
+        saved: 120,
+        default: { known: true, value: 120, uncertain: true },
+      })
+    })
+
+    it('reads a null default on a key that cannot be unset as unknown', () => {
+      const page = build({ settings: [definition('envoy.replicas', { stored_as: 'NUMBER', can_be_unset: false })] })
+
+      expect(row(page, 'envoy.replicas')).toMatchObject({ saved: null, default: { known: false } })
+    })
+
+    it('makes a row read only when the context locks it, with its reason', () => {
+      const page = build({
+        settings: [toggle],
+        context: [{ key: 'nginx.default_backend.enabled', editable: false, locked_reason: 'Set at creation' }],
+        values: { 'nginx.default_backend.enabled': true },
+      })
+
+      expect(row(page, 'nginx.default_backend.enabled')).toMatchObject({
+        editable: false,
+        lockedReason: 'Set at creation',
+      })
+    })
+
+    it('makes unsupported, undescribed, list and object rows read only', () => {
+      const page = build({
+        settings: [
+          { ...toggle, default: false },
+          definition('aws.cloudwatch.eks_logs_types', { stored_as: 'TEXT_LIST', position: 2 }),
+          definition('nginx.controller.resources', { stored_as: 'OBJECT', position: 3 }),
+          definition('envoy.timeout', { stored_as: 'NUMBER', position: 4 }),
+        ],
+        context: [{ key: 'nginx.default_backend.enabled', supported: false }],
+        values: { 'nginx.default_backend.enabled': true, 'unknown.key': 'on' },
+      })
+
+      expect(row(page, 'nginx.default_backend.enabled')?.editable).toBe(false)
+      expect(row(page, 'aws.cloudwatch.eks_logs_types')?.editable).toBe(false)
+      expect(row(page, 'nginx.controller.resources')?.editable).toBe(false)
+      expect(row(page, 'unknown.key')).toMatchObject({ editable: false, definition: undefined })
+      expect(row(page, 'envoy.timeout')?.editable).toBe(true)
+    })
   })
 
   it('never puts a tls_key value in its output', () => {
@@ -428,6 +525,7 @@ describe('buildAdvancedSettingsPage', () => {
     expect(row(page, 'envoy.custom_certificate')?.valueText).toBe(
       `{"tls_crt":"fake-tls-crt","tls_key":"${MASKED_SECRET}"}`
     )
+    expect(row(page, 'envoy.custom_certificate')?.saved).toEqual({ tls_crt: 'fake-tls-crt', tls_key: MASKED_SECRET })
   })
 })
 

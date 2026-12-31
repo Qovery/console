@@ -235,9 +235,8 @@ exports[`ServiceActions should match other actions snapshot 1`] = `
         data-orientation="vertical"
         data-radix-collection-item=""
         role="menuitem"
-        search="[object Object]"
         tabindex="-1"
-        to="/organization/$organizationId/audit-logs"
+        to="/organization/$organizationId/project/$projectId/environment/$environmentId/service/$serviceId/audit-logs"
       >
         <i
           aria-hidden="true"

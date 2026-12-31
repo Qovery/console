@@ -182,6 +182,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
 
   const cleanupFailed = deployError instanceof HostingCleanupError
   const working = isDeploying && (replacing || retry?.hostingRemoved)
+  const removingHosting = cleanup && !retry?.hostingRemoved && !cleanupFailed
   if (accepted && submitted) {
     return (
       <FrontendProgress
@@ -380,7 +381,12 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
             {working || cleanupFailed ? (
               <div className="flex items-center justify-between gap-3 text-sm">
                 <div role={cleanupFailed ? 'alert' : 'status'} className="flex items-center gap-2">
-                  <StatusChip disabledTooltip status={cleanupFailed ? 'DEPLOYMENT_ERROR' : 'DEPLOYING'} />
+                  <StatusChip
+                    disabledTooltip
+                    variant="deployment"
+                    status={cleanupFailed ? 'DEPLOYMENT_ERROR' : removingHosting ? 'DELETING' : 'DEPLOYING'}
+                    className={removingHosting ? '[&_svg]:text-neutral' : undefined}
+                  />
                   {cleanupFailed ? (
                     deployError.message
                   ) : (
@@ -388,7 +394,7 @@ export function StaticFrontendCreationFlow({ onExit }: StaticFrontendCreationFlo
                       <p>
                         {retry?.hostingRemoved
                           ? 'Creating hosting…'
-                          : cleanup
+                          : removingHosting
                             ? 'Removing previous hosting…'
                             : 'Updating build settings…'}
                       </p>

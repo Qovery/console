@@ -1,6 +1,7 @@
 import { useParams } from '@tanstack/react-router'
 import { EnvironmentModeEnum, type EnvironmentOverviewResponse } from 'qovery-typescript-axios'
 import { Suspense, useCallback, useMemo, useState } from 'react'
+import { RecentActivitySection } from '@qovery/domains/audit-logs/feature'
 import { useEnvironmentsOverview, useProject } from '@qovery/domains/projects/feature'
 import { Button, EnvironmentMode, Heading, Icon, Section, Skeleton, TablePrimitives, useModal } from '@qovery/shared/ui'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
@@ -233,6 +234,7 @@ function EnvironmentsTableContent() {
               onSectionSelectionChange={handleSectionSelectionChange}
             />
           ))}
+          <RecentActivitySection scope={{ type: 'project', projectId }} />
         </div>
       </Section>
       <EnvironmentsTableActionBar

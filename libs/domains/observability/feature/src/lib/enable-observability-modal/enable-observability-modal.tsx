@@ -77,7 +77,7 @@ export function EnableObservabilityVideo() {
   )
 }
 
-export type EnableObservabilitySource = 'monitoring-teaser' | 'logs-placeholder'
+export type EnableObservabilitySource = 'monitoring-teaser' | 'logs-placeholder' | 'logs-timeframe-lock'
 
 export function EnableObservabilityButton({
   source,
