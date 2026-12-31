@@ -165,6 +165,30 @@ describe('edits that come back to the saved value', () => {
     expect(apply([edit(comma, text('a, b'))])['nginx.hsts_include_subdomains'].input).toEqual(text('a, b'))
   })
 
+  it('keeps a space typed after a saved text', () => {
+    const tag = pageRow(NULLABLE_TAG, 'nginx')
+    const drafts = apply([edit(tag, text('nginx '))])
+
+    expect(drafts['envoy.default_backend.image']).toEqual({
+      base: 'nginx',
+      input: text('nginx '),
+      parsed: { ok: true, value: 'nginx ' },
+    })
+  })
+
+  it('leaves no draft for a blank nullable number saved as null', () => {
+    const timeout = pageRow(NULLABLE_TIMEOUT, null)
+
+    expect(apply([edit(timeout, text(''))])).toEqual({})
+    expect(apply([edit(timeout, text('90')), edit(timeout, text('  '))])).toEqual({})
+  })
+
+  it('ignores an edit on a setting with no definition', () => {
+    const otherRow = pageRow(TAG, 'x', {}, { key: 'custom.setting', definition: undefined })
+
+    expect(apply([edit(otherRow, text('x'))])).toEqual({})
+  })
+
   it('keeps "1.1" as a change from "1.10" on a text', () => {
     const tag = pageRow(TAG, '1.10')
 
@@ -280,6 +304,24 @@ describe('Undo and Reset', () => {
     const drafts = apply([edit(row, text('90')), edit({ ...row, saved: 75 }, text('120'))])
 
     expect(drafts['envoy.timeout'].base).toBe(60)
+  })
+
+  it('keeps a saved null as the base across edits', () => {
+    const nullRow = pageRow(DEFAULT_BACKEND_ENABLED, null)
+    const trueRow = { ...nullRow, saved: true }
+    const drafts = apply([edit(nullRow, on), edit(trueRow, off)])
+
+    expect(drafts['nginx.default_backend.enabled'].base).toBeNull()
+    expect(pendingChanges(drafts, [trueRow]).stale).toEqual(['nginx.default_backend.enabled'])
+  })
+
+  it('keeps a saved null as the base when Reset follows an edit', () => {
+    const nullRow = pageRow(DEFAULT_BACKEND_ENABLED, null)
+    const trueRow = { ...nullRow, saved: true }
+    const drafts = apply([edit(nullRow, on), { type: 'reset', row: trueRow }])
+
+    expect(drafts['nginx.default_backend.enabled'].base).toBeNull()
+    expect(pendingChanges(drafts, [trueRow]).stale).toEqual(['nginx.default_backend.enabled'])
   })
 })
 

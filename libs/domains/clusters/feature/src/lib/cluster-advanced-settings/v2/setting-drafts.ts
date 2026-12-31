@@ -1,7 +1,7 @@
 import equal from 'fast-deep-equal'
 import { useReducer } from 'react'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
-import { type FieldInput, type Parsed, decode, isSame, parse } from './setting-codec'
+import { type CodecDefinition, type FieldInput, type Parsed, decode, isSame, parse } from './setting-codec'
 
 export interface DraftEntry {
   base: unknown
@@ -39,14 +39,21 @@ function without(drafts: Drafts, key: string): Drafts {
 }
 
 function withEntry(drafts: Drafts, row: DraftRow, input: FieldInput, parsed: Parsed): Drafts {
-  return { ...drafts, [row.key]: { base: drafts[row.key]?.base ?? row.saved, input, parsed } }
+  const base = row.key in drafts ? drafts[row.key].base : row.saved
+  return { ...drafts, [row.key]: { base, input, parsed } }
+}
+
+function textAsParsed(text: string | null, definition: CodecDefinition): string | null {
+  if (text === null || definition.stored_as !== 'NUMBER') return text
+  const trimmed = text.trim()
+  return trimmed === '' ? null : trimmed
 }
 
 // A typed text that parses back to the saved value ("60." for 60) is still being typed: only the shown text clears it.
 function isBackToSaved({ saved, definition }: DraftRow, input: FieldInput, parsed: Parsed): boolean {
   if (!definition) return false
   const shown = decode(saved, definition)
-  if (input.type === 'text') return shown.type === 'text' && (input.text?.trim() ?? null) === shown.text
+  if (input.type === 'text') return shown.type === 'text' && textAsParsed(input.text, definition) === shown.text
   return (parsed.ok && isSame(parsed.value, saved, definition)) || equal(input, shown)
 }
 
