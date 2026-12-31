@@ -36,17 +36,18 @@ const service = {
 
 describe('ServiceLastDeploymentCell', () => {
   it.each([
-    ['DEPLOY', 'BUILDING'],
-    ['STOP', 'STOPPING'],
-    ['RESTART', 'RESTARTING'],
-    ['DELETE', 'DELETING'],
-  ] as const)('shows the monochrome %s operation in state %s', (action, state) => {
+    ['DEPLOY', 'BUILDING', 'DEPLOYING'],
+    ['DEPLOY', 'DEPLOYING', 'DEPLOYING'],
+    ['STOP', 'STOPPING', 'STOPPING'],
+    ['RESTART', 'RESTARTING', 'RESTARTING'],
+    ['DELETE', 'DELETING', 'DELETING'],
+  ] as const)('shows the monochrome %s operation in state %s', (action, state, icon) => {
     mockUseServiceDeploymentAndRunningStatuses.mockReturnValue({
       data: { deploymentStatus: { state, status_details: { action, status: 'ONGOING', sub_action: 'NONE' } } },
     })
 
     const { container } = renderWithProviders(<ServiceLastDeploymentCell environment={environment} service={service} />)
-    const expected = renderWithProviders(<StatusChip variant="monochrome" status={state} />)
+    const expected = renderWithProviders(<StatusChip variant="monochrome" status={icon} />)
 
     expect(container.querySelector('svg.text-neutral-subtle')).toEqual(expected.container.querySelector('svg'))
   })

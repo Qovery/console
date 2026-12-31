@@ -147,6 +147,21 @@ describe('ServiceDeploymentList', () => {
     expect(screen.getByText('Console')).toBeInTheDocument()
   })
 
+  it('keeps the Deploy triangle while the service is building', () => {
+    mockDeploymentHistory = [
+      {
+        ...defaultDeploymentHistory[0],
+        status: 'BUILDING',
+        status_details: { action: 'DEPLOY', status: 'ONGOING', sub_action: 'NONE' },
+      },
+    ]
+    renderWithProviders(<ServiceDeploymentList environment={mockEnvironment} serviceId="service-123" />)
+    const row = screen.getByText('exec-123').closest('tr')
+    const expected = renderWithProviders(<StatusChip variant="deployment" status="DEPLOYING" />)
+
+    expect(row?.querySelector('svg.text-neutral')).toEqual(expected.container.querySelector('svg'))
+  })
+
   it('keeps the generic error icon for a failed build', () => {
     const { container } = renderWithProviders(
       <ServiceDeploymentList environment={mockEnvironment} serviceId="service-123" />

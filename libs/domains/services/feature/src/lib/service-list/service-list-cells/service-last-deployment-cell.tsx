@@ -56,7 +56,7 @@ export function ServiceLastDeploymentCell({ service, environment, isSkipped = fa
   return (
     <LastOperation
       action={triggerAction}
-      status={getServiceOperationStatus(deploymentStatus?.status_details?.status, deploymentStatus?.state)}
+      status={getServiceOperationStatus(deploymentStatus?.status_details)}
       date={deploymentStatus?.last_deployment_date}
       hasError={hasDeploymentError}
       wrapLink={wrapLink}

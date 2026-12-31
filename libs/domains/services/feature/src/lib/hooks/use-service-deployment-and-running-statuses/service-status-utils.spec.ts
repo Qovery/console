@@ -67,24 +67,23 @@ describe('service status utils', () => {
 
 describe('getServiceOperationStatus', () => {
   it.each([
-    ['ONGOING', 'BUILDING'],
-    ['ONGOING', 'STOPPING'],
-    ['ONGOING', 'RESTARTING'],
-    ['ONGOING', 'DELETING'],
-    ['ONGOING', 'CANCELING'],
-  ] as const)('refines %s to the matching service state %s', (status, state) => {
-    expect(getServiceOperationStatus(status, state)).toBe(state)
+    ['DEPLOY', 'ONGOING', 'ONGOING'],
+    ['STOP', 'ONGOING', 'STOPPING'],
+    ['RESTART', 'ONGOING', 'RESTARTING'],
+    ['DELETE', 'ONGOING', 'DELETING'],
+    ['UNKNOWN', 'ONGOING', 'ONGOING'],
+    ['DEPLOY', 'ERROR', 'ERROR'],
+    ['DELETE', 'QUEUED', 'QUEUED'],
+    ['RESTART', 'SUCCESS', 'SUCCESS'],
+    ['STOP', 'CANCELING', 'CANCELING'],
+    ['STOP', 'CANCELED', 'CANCELED'],
+    ['STOP', 'ERROR', 'ERROR'],
+    ['DEPLOY', 'NEVER', 'NEVER'],
+  ] as const)('maps %s with status %s to %s', (action, status, expected) => {
+    expect(getServiceOperationStatus({ action, status })).toBe(expected)
   })
 
-  it.each([
-    ['ERROR', 'BUILD_ERROR'],
-    ['QUEUED', 'BUILDING'],
-    ['SUCCESS', 'BUILD_ERROR'],
-    ['CANCELED', 'STOPPING'],
-    ['ERROR', 'DEPLOYMENT_ERROR'],
-    ['ONGOING', 'DEPLOYED'],
-    ['ONGOING', undefined],
-  ] as const)('preserves %s for a service in state %s', (status, state) => {
-    expect(getServiceOperationStatus(status, state)).toBe(status)
+  it('keeps a missing operation undefined', () => {
+    expect(getServiceOperationStatus(undefined)).toBeUndefined()
   })
 })

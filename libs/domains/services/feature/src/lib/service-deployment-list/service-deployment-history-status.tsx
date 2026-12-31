@@ -7,7 +7,7 @@ export function ServiceDeploymentHistoryStatus({ deployment }: { deployment: Dep
   return (
     <StatusChip
       variant="deployment"
-      status={getServiceOperationStatus(actionStatus, deployment.status)}
+      status={getServiceOperationStatus(deployment.status_details)}
       className={actionStatus === 'ONGOING' ? '[&_svg]:text-neutral' : undefined}
     />
   )
