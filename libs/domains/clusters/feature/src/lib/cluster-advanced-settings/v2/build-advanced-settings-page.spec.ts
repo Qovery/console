@@ -595,12 +595,13 @@ describe('popularRows', () => {
     const rows = popularRows(page)
     expect(rows).toHaveLength(10)
     expect(rows.map(({ popularRank }) => popularRank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    expect(row(page, 'envoy.setting_0')).toMatchObject({ popularRank: undefined })
   })
 
   it('leaves out an unsupported ranked row whose value differs from the default, and nothing takes its place', () => {
     const page = build({
       settings: [
-        ...[1, 2, 3, 4, 5, 6, 7, 8, 10].map((rank) => ranked(`envoy.setting_${rank}`, rank)),
+        ...[1, 2, 3, 4, 5, 6, 7, 8, 10, 11].map((rank) => ranked(`envoy.setting_${rank}`, rank)),
         ranked('envoy.unsupported', 9, { default: false }),
       ],
       context: [{ key: 'envoy.unsupported', supported: false }],
@@ -610,7 +611,23 @@ describe('popularRows', () => {
     expect(row(page, 'envoy.unsupported')).toMatchObject({ unsupported: true, popularRank: 9 })
     const rows = popularRows(page)
     expect(rows.map(({ key }) => key)).not.toContain('envoy.unsupported')
+    expect(rows.map(({ key }) => key)).not.toContain('envoy.setting_11')
     expect(rows.map(({ popularRank }) => popularRank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 10])
+  })
+
+  it('leaves the place of a ranked key for another provider, at its default, empty', () => {
+    const page = build({
+      settings: [
+        ...[1, 2, 3, 5, 6, 7, 8, 9, 10, 11].map((rank) => ranked(`envoy.setting_${rank}`, rank)),
+        ranked('gke.only', 4, { default: false, cluster_kinds: ['GKE'] }),
+      ],
+      values: { 'gke.only': false },
+    })
+
+    expect(row(page, 'gke.only')).toBeUndefined()
+    const rows = popularRows(page)
+    expect(rows.map(({ key }) => key)).not.toContain('envoy.setting_11')
+    expect(rows.map(({ popularRank }) => popularRank)).toEqual([1, 2, 3, 5, 6, 7, 8, 9, 10])
   })
 
   it('leaves out a ranked key that lands in Other', () => {

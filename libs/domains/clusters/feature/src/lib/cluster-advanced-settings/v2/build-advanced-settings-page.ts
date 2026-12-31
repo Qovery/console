@@ -97,6 +97,7 @@ function buildRow({
   kind,
   inOther,
   topicTitle,
+  popularRank,
 }: {
   key: string
   definition?: ClusterAdvancedSettingDefinition
@@ -105,6 +106,7 @@ function buildRow({
   kind?: string
   inOther: boolean
   topicTitle?: string
+  popularRank?: number
 }): AdvancedSettingsPageRow | undefined {
   const defaultValue = context?.default ?? definition?.default ?? null
   const hasValue = values[key] !== undefined
@@ -132,8 +134,19 @@ function buildRow({
     details: definition?.details || undefined,
     useCase: definition?.use_case || undefined,
     topicTitle,
-    popularRank: definition?.popular_rank ?? undefined,
+    popularRank,
   }
+}
+
+// The cap applies to the API's ranks: a ranked key this cluster doesn't show leaves its place empty.
+function topPopularRanks(definitions: ClusterAdvancedSettingDefinition[]): Map<string, number> {
+  return new Map(
+    definitions
+      .flatMap(({ key, popular_rank }) => (popular_rank == null ? [] : [{ key, rank: popular_rank }]))
+      .sort((a, b) => a.rank - b.rank || a.key.localeCompare(b.key))
+      .slice(0, MAX_POPULAR_ROWS)
+      .map(({ key, rank }) => [key, rank])
+  )
 }
 
 function toTopic(topic: Omit<AdvancedSettingsPageTopic, 'rows'>, placed: PlacedRow[]): AdvancedSettingsPageTopic {
@@ -161,6 +174,7 @@ export function buildAdvancedSettingsPage({
   const definitionsByKey = new Map((definitions.settings ?? []).map((definition) => [definition.key, definition]))
   const contextByKey = new Map((context.settings ?? []).map((setting) => [setting.key, setting]))
   const keys = new Set([...definitionsByKey.keys(), ...Object.keys(valuesByKey)])
+  const popularRanks = topPopularRanks(definitions.settings ?? [])
 
   const rowsByTopic = new Map<string, PlacedRow[]>()
   const untitledRowsByCategory = new Map<string, PlacedRow[]>()
@@ -178,6 +192,7 @@ export function buildAdvancedSettingsPage({
       kind,
       inOther: !category,
       topicTitle: topic?.title || category?.title || undefined,
+      popularRank: popularRanks.get(key),
     })
     if (!row) continue
 
@@ -219,6 +234,5 @@ export function popularRows(categories: AdvancedSettingsPageCategory[]): Advance
         !row.unsupported && row.popularRank !== undefined
     )
     .sort((a, b) => a.popularRank - b.popularRank || a.key.localeCompare(b.key))
-    .slice(0, MAX_POPULAR_ROWS)
   return ranked.length < MIN_POPULAR_ROWS ? [] : ranked
 }
