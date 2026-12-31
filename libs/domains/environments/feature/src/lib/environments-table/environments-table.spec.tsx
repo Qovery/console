@@ -20,6 +20,14 @@ jest.mock('@qovery/domains/projects/feature', () => ({
   useEnvironmentsOverview: (props: unknown) => mockUseEnvironmentsOverview(props),
 }))
 
+const mockRecentActivitySection = jest.fn()
+jest.mock('@qovery/domains/audit-logs/feature', () => ({
+  RecentActivitySection: (props: unknown) => {
+    mockRecentActivitySection(props)
+    return <div>recent-activity</div>
+  },
+}))
+
 jest.mock('../environment-action-toolbar/environment-action-toolbar', () => ({
   MenuManageDeployment: () => <button type="button">Manage deployment</button>,
   MenuOtherActions: () => <button type="button">Other actions</button>,
@@ -98,6 +106,21 @@ describe('EnvironmentsTable', () => {
       'Zulu',
       'Beta',
     ])
+  })
+
+  it('should render the recent activity of the project after its environments', () => {
+    mockUseProject.mockReturnValue({ data: { name: 'Project Alpha' } })
+    mockUseEnvironmentsOverview.mockReturnValue({
+      data: [environmentOverview('env-1', EnvironmentModeEnum.PRODUCTION, 'Alpha')],
+    })
+
+    renderWithProviders(<EnvironmentsTable />)
+
+    expect(mockRecentActivitySection).toHaveBeenCalledWith({ scope: { type: 'project', projectId: 'project-1' } })
+    expect(
+      screen.getByRole('heading', { name: 'Ephemeral' }).compareDocumentPosition(screen.getByText('recent-activity')) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
   })
 
   it('should sort ephemeral environments by last operation with newer environments first', () => {

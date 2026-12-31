@@ -3,6 +3,7 @@ import { Outlet, createFileRoute, useMatchRoute } from '@tanstack/react-router'
 import { Link as RouterLink } from '@tanstack/react-router'
 import posthog from 'posthog-js'
 import { useEffect, useMemo } from 'react'
+import { RecentActivitySection } from '@qovery/domains/audit-logs/feature'
 import {
   ClusterAvatar,
   ClusterRunningStatusIndicator,
@@ -196,6 +197,7 @@ function RouteComponent() {
               {shouldDisplayArgoCdServicesBelowQovery && <ArgoCdServiceList environment={environment} />}
             </div>
           </Section>
+          <RecentActivitySection scope={{ type: 'environment', projectId, environmentId }} />
         </div>
       </Section>
     </div>

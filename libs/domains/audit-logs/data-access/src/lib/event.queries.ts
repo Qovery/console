@@ -64,7 +64,15 @@ export function getAuditLogsScopeQueryParams(scope: AuditLogsScope): AuditLogsSc
     .exhaustive()
 }
 
-export const useFetchEvents = (organizationId: string, queryParams: EventQueryParams) => {
+export interface FetchEventsOptions {
+  toastOnError?: boolean
+}
+
+export const useFetchEvents = (
+  organizationId: string,
+  queryParams: EventQueryParams,
+  { toastOnError = true }: FetchEventsOptions = {}
+) => {
   queryParams.continueToken ??= undefined
   queryParams.stepBackToken ??= undefined
   queryParams.eventType ??= undefined
@@ -111,7 +119,9 @@ export const useFetchEvents = (organizationId: string, queryParams: EventQueryPa
       return response.data
     },
     {
-      onError: (err) => toastError(err),
+      onError: (err) => {
+        if (toastOnError) toastError(err)
+      },
     }
   )
 }
