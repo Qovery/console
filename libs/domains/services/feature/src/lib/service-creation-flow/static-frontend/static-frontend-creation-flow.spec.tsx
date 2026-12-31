@@ -8,6 +8,7 @@ import {
 import { useFormContext } from 'react-hook-form'
 import { mutations } from '@qovery/domains/services/data-access'
 import { mutations as variableMutations } from '@qovery/domains/variables/data-access'
+import { StatusChip } from '@qovery/shared/ui'
 import { renderWithProviders, screen, waitFor } from '@qovery/shared/util-tests'
 import { FrontendSettingsError } from '../../utils/deploy-static-frontend/deploy-static-frontend'
 import { StaticFrontendCreationFlow } from './static-frontend-creation-flow'
@@ -408,6 +409,8 @@ describe('StaticFrontendCreationFlow', () => {
       100
     )
     expect(screen.getByText(cdnLabel)).toBeVisible()
+    const ongoing = screen.getByText(storage === 'ONGOING' ? storageLabel : cdnLabel)
+    expect(ongoing.parentElement?.querySelector('svg')?.firstElementChild).toHaveClass('motion-safe:animate-spin')
     expect(screen.queryByRole('region', { name: 'Build logs' })).not.toBeInTheDocument()
   })
 
@@ -468,6 +471,8 @@ describe('StaticFrontendCreationFlow', () => {
     expect(screen.getByRole('img', { name: 'Dockerfile' })).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
     expect(await screen.findByRole('region', { name: 'Build logs' })).toBeInTheDocument()
+    const { container } = renderWithProviders(<StatusChip variant="deployment" status="ONGOING" isBuild />)
+    expect(screen.getByText('In progress').querySelector('svg')).toEqual(container.querySelector('svg'))
     expect(screen.queryByRole('button', { name: 'Open site' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Deploy' })).not.toBeInTheDocument()
     expect(onExit).not.toHaveBeenCalled()
@@ -533,6 +538,27 @@ describe('StaticFrontendCreationFlow', () => {
     expect(await screen.findByText(message)).toBeInTheDocument()
     await waitFor(() => expect(Boolean(screen.queryByRole('button', { name: /Open site/ }))).toBe(link))
   })
+  it('distinguishes the canceled step from skipped steps and keeps the cancellation color', async () => {
+    mockDeployment('CANCELED')
+    const { user, folder, deploy } = await setup()
+    await user.type(folder, '/dist')
+    await user.click(deploy)
+
+    const canceled = await screen.findByText('Canceled')
+    const { container } = renderWithProviders(
+      <>
+        <StatusChip variant="deployment" status="CANCELED" />
+        <StatusChip variant="deployment" status="SKIPPED" />
+      </>
+    )
+    const [cross, skip] = Array.from(container.querySelectorAll('svg'))
+    expect(canceled.querySelector('svg')).toEqual(cross)
+    expect(canceled.querySelector('svg')?.parentElement).toHaveClass('[&_svg]:text-negative')
+    const skipped = screen.getAllByText('Skipped')
+    expect(skipped).toHaveLength(2)
+    for (const step of skipped) expect(step.querySelector('svg')).toEqual(skip)
+  })
+
   it('waits for the storage diagnosis, retries failed checks and reads user-facing errors', async () => {
     mockDeployment('FAILED', 'dispatch', undefined, 'storage')
     let rejectLogs!: (error: Error) => void
@@ -713,6 +739,10 @@ describe('StaticFrontendCreationFlow', () => {
       await user.click(await screen.findByRole('button', { name: 'Confirm replacement' }))
       expect(confirm).not.toHaveBeenCalled()
       expect(await screen.findByText('Removing previous hosting…')).toBeVisible()
+      const { container } = renderWithProviders(<StatusChip variant="deployment" status="DELETING" />)
+      const removal = screen.getByText('Removing previous hosting…').closest('[role="status"]')?.querySelector('svg')
+      expect(removal).toEqual(container.querySelector('svg'))
+      expect(removal?.parentElement).toHaveClass('[&_svg]:text-neutral')
       expect(mutations.createBlueprintDeployment).toHaveBeenCalledTimes(1)
       finishCleanup()
       expect(await screen.findByText(success ? 'Deployment failed' : /Couldn’t remove the CDN/)).toBeVisible()
@@ -752,6 +782,8 @@ describe('StaticFrontendCreationFlow', () => {
     expect(screen.getByText('Set up hosting').closest('button')).toBeNull()
     expect(screen.queryByText(/Hosting is ready|View setup logs/)).not.toBeInTheDocument()
     expect(screen.getByText('Skipped')).toBeInTheDocument()
+    const { container } = renderWithProviders(<StatusChip variant="deployment" status="DEPLOYMENT_ERROR" />)
+    expect(screen.getByText('Failed').querySelector('svg')).toEqual(container.querySelector('svg'))
     await user.click(screen.getByRole('button', { name: 'Edit' }))
     expect(screen.getByLabelText('Output directory')).toHaveValue('/dist')
     expect(screen.getByText('1/2')).toBeVisible()

@@ -102,7 +102,7 @@ export function Breadcrumbs() {
       prefix: (
         <ServiceAvatar service={service} size="custom" className="h-5 w-5" serviceAvatarRadius="sm" radius="none" />
       ),
-      suffix: <ServiceStateChip mode="running" environmentId={service.environment?.id} serviceId={service.id} />,
+      suffix: <ServiceStateChip mode="running" environmentId={service.environment?.id} service={service} />,
     }))
 
   const currentCluster = useMemo(

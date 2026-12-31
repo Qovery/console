@@ -31,30 +31,35 @@ exports[`ServiceStateChip should match snapshot with running status 1`] = `
     class="h-[14px] w-[14px]"
     data-state="closed"
   >
-    <div
-      class="relative flex items-center justify-center text-neutral h-full w-full"
+    <svg
+      aria-hidden="true"
+      class="text-neutral h-full w-full"
+      fill="currentColor"
+      viewBox="0 0 24 24"
     >
-      <div
-        class="absolute left-0 top-0 h-full w-full animate-spin rounded-full border-[1.5px] border-current border-r-transparent"
+      <path
+        class="origin-center motion-safe:animate-spin motion-safe:[animation-duration:1.2s]"
+        d="M12 0A12 12 0 1 1 1.28 6.607l2.006 1.01A9.755 9.755 0 1 0 12 2.244V0Z"
       />
-      <div
-        class="p-1"
-      >
-        <svg
-          class="relative left-[1px] mx-auto scale-75"
-          fill="none"
-          height="100%"
-          viewBox="0 0 8 10"
-          width="100%"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <path
-            d="M8 5l-8 5V0l8 5z"
-            fill="currentColor"
-          />
-        </svg>
-      </div>
-    </div>
+      <path
+        d="M9 6.7 17.5 12 9 17.3Z"
+        fill-rule="evenodd"
+      />
+    </svg>
   </div>
 </div>
+`;
+
+exports[`ServiceStateChip shows the filled green check for a running service 1`] = `
+<svg
+  aria-hidden="true"
+  class="text-positive h-full w-full"
+  fill="currentColor"
+  viewBox="0 0 24 24"
+>
+  <path
+    d="M0 12C0 5.373 5.373 0 12 0s12 5.373 12 12-5.373 12-12 12S0 18.627 0 12Zm10.293 4.96 8.652-8.204-1.818-1.717-6.84 6.483-3.42-3.241-1.812 1.716 5.238 4.964Z"
+    fill-rule="evenodd"
+  />
+</svg>
 `;

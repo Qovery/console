@@ -111,7 +111,7 @@ export function AgenticWorkflowServiceList({ environment }: AgenticWorkflowServi
                   <div className="min-w-0 flex-1">
                     <ServiceNameCell service={service} environment={environment} />
                   </div>
-                  <ServiceStateChip mode="running" environmentId={environmentId} serviceId={service.id} />
+                  <ServiceStateChip mode="running" environmentId={environmentId} service={service} />
                 </Table.Cell>
                 <Table.Cell className="flex h-full items-center border-r border-neutral">
                   <ServiceLastDeploymentCell service={service} environment={environment} />

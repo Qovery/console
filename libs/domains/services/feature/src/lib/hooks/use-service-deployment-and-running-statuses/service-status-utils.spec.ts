@@ -1,6 +1,6 @@
 import { type Status } from 'qovery-typescript-axios'
 import { type AnyService } from '@qovery/domains/services/data-access'
-import { getServiceListStatus, getServiceRunningStatus } from './service-status-utils'
+import { getServiceListStatus, getServiceOperationStatus, getServiceRunningStatus } from './service-status-utils'
 
 const managedDatabase = {
   id: 'database-id',
@@ -62,5 +62,28 @@ describe('service status utils', () => {
     })
 
     expect(status).toBe('RUNNING')
+  })
+})
+
+describe('getServiceOperationStatus', () => {
+  it.each([
+    ['DEPLOY', 'ONGOING', 'ONGOING'],
+    ['STOP', 'ONGOING', 'STOPPING'],
+    ['RESTART', 'ONGOING', 'RESTARTING'],
+    ['DELETE', 'ONGOING', 'DELETING'],
+    ['UNKNOWN', 'ONGOING', 'ONGOING'],
+    ['DEPLOY', 'ERROR', 'ERROR'],
+    ['DELETE', 'QUEUED', 'QUEUED'],
+    ['RESTART', 'SUCCESS', 'SUCCESS'],
+    ['STOP', 'CANCELING', 'CANCELING'],
+    ['STOP', 'CANCELED', 'CANCELED'],
+    ['STOP', 'ERROR', 'ERROR'],
+    ['DEPLOY', 'NEVER', 'NEVER'],
+  ] as const)('maps %s with status %s to %s', (action, status, expected) => {
+    expect(getServiceOperationStatus({ action, status })).toBe(expected)
+  })
+
+  it('keeps a missing operation undefined', () => {
+    expect(getServiceOperationStatus(undefined)).toBeUndefined()
   })
 })

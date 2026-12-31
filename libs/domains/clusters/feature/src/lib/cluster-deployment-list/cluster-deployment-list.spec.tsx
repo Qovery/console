@@ -1,5 +1,6 @@
 import { type ClusterDeploymentHistory, ClusterDeploymentHistoryOperationEnum } from 'qovery-typescript-axios'
 import { type ReactNode } from 'react'
+import { StatusChip } from '@qovery/shared/ui'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { ClusterDeploymentList } from './cluster-deployment-list'
 
@@ -61,6 +62,10 @@ describe('ClusterDeploymentList', () => {
     expect(screen.getByText('John Doe')).toBeInTheDocument()
     expect(screen.getByText('Console')).toBeInTheDocument()
     expect(screen.queryByText('Dry run')).not.toBeInTheDocument()
+    const { container } = renderWithProviders(<StatusChip variant="deployment" status="SUCCESS" />)
+    expect(screen.getByText('Deploy').closest('tr')?.querySelector('svg.text-positive')).toEqual(
+      container.querySelector('svg')
+    )
   })
 
   it('should render a maintenance badge when reason is MAINTENANCE', () => {

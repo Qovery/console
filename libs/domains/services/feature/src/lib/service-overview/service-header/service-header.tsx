@@ -135,12 +135,7 @@ function ServiceHeaderIdentity({ environment, service }: ServiceHeaderIdentityPr
         <Tooltip content={service.name}>
           <Heading className="min-w-0 max-w-full truncate">{service.name}</Heading>
         </Tooltip>
-        <ServiceStateChip
-          className="ml-0.5 shrink-0"
-          mode="running"
-          environmentId={environment.id}
-          serviceId={service.id}
-        />
+        <ServiceStateChip className="ml-0.5 shrink-0" mode="running" environmentId={environment.id} service={service} />
         {isArgoCdService && (
           <>
             <span className="ml-0.5 mr-2 h-4 w-px shrink-0 bg-surface-neutral-component" />

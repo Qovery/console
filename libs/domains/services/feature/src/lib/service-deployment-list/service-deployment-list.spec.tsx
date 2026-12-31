@@ -1,5 +1,6 @@
 import { type Environment } from 'qovery-typescript-axios'
 import { type ReactNode } from 'react'
+import { StatusChip } from '@qovery/shared/ui'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { ServiceDeploymentList } from './service-deployment-list'
 
@@ -144,6 +145,30 @@ describe('ServiceDeploymentList', () => {
     expect(screen.getByText('version')).toBeInTheDocument()
     expect(screen.getByText('John Doe')).toBeInTheDocument()
     expect(screen.getByText('Console')).toBeInTheDocument()
+  })
+
+  it('keeps the Deploy triangle while the service is building', () => {
+    mockDeploymentHistory = [
+      {
+        ...defaultDeploymentHistory[0],
+        status: 'BUILDING',
+        status_details: { action: 'DEPLOY', status: 'ONGOING', sub_action: 'NONE' },
+      },
+    ]
+    renderWithProviders(<ServiceDeploymentList environment={mockEnvironment} serviceId="service-123" />)
+    const row = screen.getByText('exec-123').closest('tr')
+    const expected = renderWithProviders(<StatusChip variant="deployment" status="DEPLOYING" />)
+
+    expect(row?.querySelector('svg.text-neutral')).toEqual(expected.container.querySelector('svg'))
+  })
+
+  it('keeps the generic error icon for a failed build', () => {
+    const { container } = renderWithProviders(
+      <ServiceDeploymentList environment={mockEnvironment} serviceId="service-123" />
+    )
+    const expected = renderWithProviders(<StatusChip variant="deployment" status="ERROR" />)
+
+    expect(container.querySelector('svg.text-negative')).toEqual(expected.container.querySelector('svg'))
   })
 
   it('shows a dashed queue indicator and keeps the clock on the deployment menu', () => {

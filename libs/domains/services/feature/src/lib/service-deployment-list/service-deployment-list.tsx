@@ -44,6 +44,7 @@ import { useDeploymentHistory } from '../hooks/use-deployment-history/use-deploy
 import { useDeploymentQueue } from '../hooks/use-deployment-queue/use-deployment-queue'
 import { useService } from '../hooks/use-service/use-service'
 import { ServiceDeploymentDurationCell } from './service-deployment-duration-cell'
+import { ServiceDeploymentHistoryStatus } from './service-deployment-history-status'
 import { ServiceDeploymentListSkeleton } from './service-deployment-list-skeleton'
 import { TableFilterTriggerBy } from './table-filter-trigger-by/table-filter-trigger-by'
 
@@ -270,7 +271,7 @@ export function ServiceDeploymentList({ environment, serviceId }: ServiceDeploym
                         }
                       />
                     )}
-                    <StatusChip variant="deployment" status={actionStatus} />
+                    <ServiceDeploymentHistoryStatus deployment={d} />
                   </div>
                 </div>
               )

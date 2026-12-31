@@ -10,6 +10,7 @@ import {
 } from 'qovery-typescript-axios'
 import type { ReactNode } from 'react'
 import { DevopsCopilotContext } from '@qovery/shared/devops-copilot/context'
+import { StatusChip } from '@qovery/shared/ui'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { type UseClusterDeploymentHistoryProps } from '../hooks/use-cluster-deployment-history/use-cluster-deployment-history'
 import { ClusterLastDeploymentSection } from './cluster-last-deployment-section'
@@ -123,6 +124,8 @@ describe('ClusterLastDeploymentSection', () => {
     expect(screen.getByText('Last deployment')).toBeInTheDocument()
     expect(screen.getByText('mocked-time ago')).toBeInTheDocument()
     expect(link).toHaveAttribute('href', '/organization/org-1/cluster/cluster-1/deployments/logs/deployment-1')
+    const { container } = renderWithProviders(<StatusChip variant="deployment" status="DEPLOYED" />)
+    expect(link?.querySelector('svg.text-positive')).toEqual(container.querySelector('svg'))
   })
 
   it('renders a link to the deployments tab', () => {
@@ -157,6 +160,9 @@ describe('ClusterLastDeploymentSection', () => {
     )
 
     expect(mockClusterDeploymentHistoryProps?.refetchInterval).toBe(5000)
+    expect(screen.getByText('Deploy').closest('a')?.querySelector('svg')?.firstElementChild).toHaveClass(
+      'motion-safe:animate-spin'
+    )
   })
 
   it('uses the deployment type when it is returned by the API payload', () => {

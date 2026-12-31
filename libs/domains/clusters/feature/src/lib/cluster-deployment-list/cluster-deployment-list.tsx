@@ -174,7 +174,7 @@ export function ClusterDeploymentList({ organizationId, clusterId }: ClusterDepl
                     message={`Why did my cluster deployment fail? (deployment id: ${data.identifier.deployment_id})`}
                   />
                 )}
-                <StatusChip status={data.action_status} />
+                <StatusChip variant="deployment" status={data.action_status} />
               </div>
             </div>
           )
