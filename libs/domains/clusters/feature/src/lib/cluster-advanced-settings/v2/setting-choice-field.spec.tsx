@@ -214,6 +214,20 @@ describe('SettingChoiceField', () => {
       expect(screen.getByTestId('page-status')).toHaveTextContent('Cluster profile: reset to Medium, unsaved')
     })
 
+    it('shows the Default line and the Reset announcement with the default choice title', async () => {
+      const { userEvent } = renderRows(pageRow(TRANSITION_TO_IA, 'AFTER_7_DAYS'))
+      const row = rowOf('Move cold files to cheaper storage')
+
+      expect(within(row).getByText('Default: After 30 days')).toBeInTheDocument()
+      await userEvent.click(within(row).getByRole('button', { name: 'Reset' }))
+
+      expect(pending()).toEqual({ 'aws.eks.efs.transition_to_ia': 'AFTER_30_DAYS' })
+      expect(trigger('Move cold files to cheaper storage: After 30 days')).toHaveFocus()
+      expect(screen.getByTestId('page-status')).toHaveTextContent(
+        'Move cold files to cheaper storage: reset to After 30 days, unsaved'
+      )
+    })
+
     it('lists "Not set" first when the setting can be unset, and picking it drafts null', async () => {
       const nullable = { ...CLUSTER_PROFILE, can_be_unset: true, when_unset: 'Qovery picks the profile.' }
       const { userEvent } = renderRows(pageRow(nullable, 'Large'))
@@ -543,6 +557,7 @@ describe('SettingChoiceField', () => {
       await userEvent.tab({ shift })
 
       expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+      expect(trigger('Cluster profile: Large')).toHaveFocus()
       expect(onPick).not.toHaveBeenCalled()
     })
 

@@ -16,8 +16,17 @@ import {
 const LIST_KEYS: string[] = ['ArrowDown', 'ArrowUp', 'Home', 'End'] satisfies ListKey[]
 const CARET_KEYS = ['Home', 'End']
 const TYPE_AHEAD_PAUSE_MS = 500
-const TABBABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]'
+// Radix's focus guards are tabbable spans it removes on close: focusing one drops focus to the body.
+const TABBABLE = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]',
+]
+  .map((selector) => `${selector}:not([data-radix-focus-guard])`)
+  .join(', ')
 
 export interface SettingChoiceFieldProps {
   label: string
