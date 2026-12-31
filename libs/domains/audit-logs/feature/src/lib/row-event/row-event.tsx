@@ -1,5 +1,6 @@
 import { Link, useParams } from '@tanstack/react-router'
 import {
+  type OrganizationEventOrigin,
   type OrganizationEventResponse,
   OrganizationEventSubTargetType,
   OrganizationEventTargetType,
@@ -93,48 +94,51 @@ const getExecutionId = (change?: string): string | undefined => {
   }
 }
 
-export function RowEvent(props: RowEventProps) {
-  const {
-    event,
-    expanded,
-    setExpanded,
-    isPlaceholder,
-    columnsWidth,
-    validTargetIds,
-    hideTargetColumns = false,
-    className,
-  } = props
-  const { organizationId = '' } = useParams({ strict: false })
-  const [diffStats, setDiffStats] = useState<DiffStats>({ additions: 0, deletions: 0 })
+// Check if target still exists
+const checkTargetExists = (
+  event: OrganizationEventResponse,
+  targetType: OrganizationEventTargetType,
+  validTargetIds?: ValidTargetIds
+): boolean => {
+  const { target_id } = event
 
-  // Check if target still exists
-  const checkTargetExists = (targetType: OrganizationEventTargetType): boolean => {
-    const { target_id } = event
+  if (!validTargetIds || !target_id) return true // If no validation data, assume exists
 
-    if (!validTargetIds || !target_id) return true // If no validation data, assume exists
-
-    switch (targetType) {
-      case OrganizationEventTargetType.APPLICATION:
-      case OrganizationEventTargetType.CONTAINER:
-      case OrganizationEventTargetType.JOB:
-      case OrganizationEventTargetType.HELM:
-      case OrganizationEventTargetType.TERRAFORM:
-      case OrganizationEventTargetType.DATABASE:
-      case OrganizationEventTargetType.AGENTIC_WORKFLOW:
-        return validTargetIds.services.has(target_id)
-      case OrganizationEventTargetType.PROJECT:
-        return validTargetIds.projects.has(target_id)
-      case OrganizationEventTargetType.ENVIRONMENT:
-        return validTargetIds.environments.has(target_id)
-      default:
-        return true // For other types, assume they exist
-    }
+  switch (targetType) {
+    case OrganizationEventTargetType.APPLICATION:
+    case OrganizationEventTargetType.CONTAINER:
+    case OrganizationEventTargetType.JOB:
+    case OrganizationEventTargetType.HELM:
+    case OrganizationEventTargetType.TERRAFORM:
+    case OrganizationEventTargetType.DATABASE:
+    case OrganizationEventTargetType.AGENTIC_WORKFLOW:
+      return validTargetIds.services.has(target_id)
+    case OrganizationEventTargetType.PROJECT:
+      return validTargetIds.projects.has(target_id)
+    case OrganizationEventTargetType.ENVIRONMENT:
+      return validTargetIds.environments.has(target_id)
+    default:
+      return true // For other types, assume they exist
   }
+}
+
+export interface EventTargetProps {
+  event: OrganizationEventResponse
+  validTargetIds?: ValidTargetIds
+}
+
+export interface EventSourceProps {
+  origin?: OrganizationEventOrigin
+  userAgent?: string | null
+}
+
+export function EventTarget({ event, validTargetIds }: EventTargetProps) {
+  const { organizationId = '' } = useParams({ strict: false })
 
   const renderLink = (targetType: OrganizationEventTargetType) => {
     const { event_type, target_name, project_id, environment_id, target_id } = event
 
-    const targetExists = checkTargetExists(targetType)
+    const targetExists = checkTargetExists(event, targetType, validTargetIds)
 
     const customLink = (url: string, content = target_name) => (
       <Link
@@ -185,10 +189,80 @@ export function RowEvent(props: RowEventProps) {
     return <span className="truncate">{target_name}</span>
   }
 
+  const targetExists =
+    event.target_type &&
+    event.event_type !== OrganizationEventType.DELETE &&
+    checkTargetExists(event, event.target_type, validTargetIds)
+
+  return (
+    <Tooltip
+      content={
+        <div>
+          {event.project_name && (
+            <span>
+              Project: {event.project_name} <br />
+            </span>
+          )}
+          {event.environment_name && (
+            <span>
+              Environment: {event.environment_name} <br />
+            </span>
+          )}
+          Target: {event.target_name}
+        </div>
+      }
+    >
+      <div
+        className={`flex items-center gap-1 truncate pr-2 ${
+          targetExists
+            ? '-translate-x-5 transition-transform duration-200 hover:text-brand group-hover:translate-x-0'
+            : ''
+        }`}
+      >
+        {targetExists && (
+          <Icon iconName="arrow-right" className="opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
+        )}
+        {event.target_type && renderLink(event.target_type)}
+      </div>
+    </Tooltip>
+  )
+}
+
+export function EventSource({ origin, userAgent }: EventSourceProps) {
+  return (
+    <Tooltip content={userAgent} disabled={!userAgent} side="right">
+      <div className="truncate text-neutral-subtle">
+        {upperCaseFirstLetter(origin)?.replace('_', ' ')}
+        {userAgent && <Icon iconName="info-circle" iconStyle="regular" className="ml-1.5" />}
+        <span className="ml-1.5 inline-block">
+          <EventOriginIcon origin={origin} />
+        </span>
+      </div>
+    </Tooltip>
+  )
+}
+
+export function RowEvent(props: RowEventProps) {
+  const {
+    event,
+    expanded,
+    setExpanded,
+    isPlaceholder,
+    columnsWidth,
+    validTargetIds,
+    hideTargetColumns = false,
+    className,
+  } = props
+  const { organizationId = '' } = useParams({ strict: false })
+  const [diffStats, setDiffStats] = useState<DiffStats>({ additions: 0, deletions: 0 })
+
   const renderDeploymentLogsLink = () => {
     const { event_type, target_type, project_id, environment_id, target_id } = event
     const executionId = getExecutionId(event.change)
-    const targetExists = target_type && event_type !== OrganizationEventType.DELETE && checkTargetExists(target_type)
+    const targetExists =
+      target_type &&
+      event_type !== OrganizationEventType.DELETE &&
+      checkTargetExists(event, target_type, validTargetIds)
     if (!executionId || !targetExists || !project_id || !target_id) return null
 
     const linkProps = {
@@ -287,48 +361,7 @@ export function RowEvent(props: RowEventProps) {
           <>
             <div className="min-w-0 px-4">
               <Skeleton height={10} width={80} show={isPlaceholder}>
-                <Tooltip
-                  content={
-                    <div>
-                      {event.project_name && (
-                        <span>
-                          Project: {event.project_name} <br />
-                        </span>
-                      )}
-                      {event.environment_name && (
-                        <span>
-                          Environment: {event.environment_name} <br />
-                        </span>
-                      )}
-                      Target: {event.target_name}
-                    </div>
-                  }
-                >
-                  {(() => {
-                    const targetExists =
-                      event.target_type &&
-                      event.event_type !== OrganizationEventType.DELETE &&
-                      checkTargetExists(event.target_type)
-
-                    return (
-                      <div
-                        className={`flex items-center gap-1 truncate pr-2 ${
-                          targetExists
-                            ? '-translate-x-5 transition-transform duration-200 hover:text-brand group-hover:translate-x-0'
-                            : ''
-                        }`}
-                      >
-                        {targetExists && (
-                          <Icon
-                            iconName="arrow-right"
-                            className="opacity-0 transition-opacity duration-200 group-hover:opacity-100"
-                          />
-                        )}
-                        {event.target_type && renderLink(event.target_type)}
-                      </div>
-                    )
-                  })()}
-                </Tooltip>
+                <EventTarget event={event} validTargetIds={validTargetIds} />
               </Skeleton>
             </div>
             <div className="min-w-0 px-4 text-neutral-subtle">
@@ -345,15 +378,7 @@ export function RowEvent(props: RowEventProps) {
         </div>
         <div className="min-w-0 px-4">
           <Skeleton height={16} width={80} show={isPlaceholder} className="justify-end">
-            <Tooltip content={event.user_agent} disabled={!event.user_agent} side="right">
-              <div className="truncate text-neutral-subtle">
-                {upperCaseFirstLetter(event.origin)?.replace('_', ' ')}
-                {event.user_agent && <Icon iconName="info-circle" iconStyle="regular" className="ml-1.5" />}
-                <span className="ml-1.5 inline-block">
-                  <EventOriginIcon origin={event.origin} />
-                </span>
-              </div>
-            </Tooltip>
+            <EventSource origin={event.origin} userAgent={event.user_agent} />
           </Skeleton>
         </div>
       </div>
