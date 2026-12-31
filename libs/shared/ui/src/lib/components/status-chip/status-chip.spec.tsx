@@ -101,6 +101,20 @@ describe('deployment status icons', () => {
     expect(imageBuild.lastElementChild).not.toEqual(deployment.lastElementChild)
   })
 
+  it('keeps the build hammer white on a solid error background', () => {
+    const { container } = renderWithProviders(
+      <>
+        <StatusChip presentation="deployment" status="BUILDING" />
+        <StatusChip presentation="deployment" status="BUILD_ERROR" />
+      </>
+    )
+    const [building, failed] = Array.from(container.querySelectorAll('svg'))
+    expect(failed).toHaveClass('text-negative')
+    expect(failed.querySelector('circle')).toBeInTheDocument()
+    expect(failed.lastElementChild).toHaveAttribute('fill', '#fff')
+    expect(failed.lastElementChild?.getAttribute('d')).toEqual(building.lastElementChild?.getAttribute('d'))
+  })
+
   it('keeps a successful last operation outlined next to a filled running status', () => {
     const { container } = renderWithProviders(
       <>

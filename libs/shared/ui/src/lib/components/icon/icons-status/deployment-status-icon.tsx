@@ -1,6 +1,8 @@
 import { twMerge } from '@qovery/shared/util-js'
 
 const progressRing = 'M12 0A12 12 0 1 1 1.28 6.607l2.006 1.01A9.755 9.755 0 1 0 12 2.244V0Z'
+const hammer =
+  'm10.483 6.182-1.205.73 2.333 1.173V9.26L14.333 12l.584-.587.583.587-.583.587 1.166 1.175L19 10.825 17.833 9.65l-.583.588-.583-.588.583-.587-2.394-2.41a3.103 3.103 0 0 0-2.2-.917h-.57c-.565 0-1.119.154-1.603.445ZM5 15.914l2.333 2.35 5.705-6.46-1.621-1.632L5 15.914Z'
 const stop =
   'M16.088 7.5c.227 0 .412.185.412.412v8.175a.412.412 0 0 1-.412.413H7.913a.412.412 0 0 1-.413-.413V7.912c0-.227.185-.412.413-.412h8.175Z'
 const cancel =
@@ -10,11 +12,7 @@ const remove =
 
 const icons = {
   DeployingIcon: { ring: 'progress', color: 'text-neutral', path: 'M9 6.7 17.5 12 9 17.3Z' },
-  BuildingIcon: {
-    ring: 'progress',
-    color: 'text-brand',
-    path: 'm10.483 6.182-1.205.73 2.333 1.173V9.26L14.333 12l.584-.587.583.587-.583.587 1.166 1.175L19 10.825 17.833 9.65l-.583.588-.583-.588.583-.587-2.394-2.41a3.103 3.103 0 0 0-2.2-.917h-.57c-.565 0-1.119.154-1.603.445ZM5 15.914l2.333 2.35 5.705-6.46-1.621-1.632L5 15.914Z',
-  },
+  BuildingIcon: { ring: 'progress', color: 'text-brand', path: hammer },
   RestartingIcon: {
     ring: 'progress',
     color: 'text-brand',
@@ -51,11 +49,7 @@ const icons = {
     color: 'text-negative',
     path: 'M12 .458C18.374.458 23.542 5.626 23.542 12S18.374 23.542 12 23.542.458 18.374.458 12 5.626.458 12 .458Zm.758 5.917h-1.516a.367.367 0 0 0-.367.367v6.766c0 .203.164.367.367.367h1.516a.367.367 0 0 0 .367-.367V6.742a.367.367 0 0 0-.367-.367Zm-1.883 9.367v1.516c0 .203.164.367.367.367h1.516a.367.367 0 0 0 .367-.367v-1.516a.367.367 0 0 0-.367-.367h-1.516a.367.367 0 0 0-.367.367Z',
   },
-  BuildErrorIcon: {
-    ring: 'none',
-    color: 'text-negative',
-    path: 'M12 .458C18.374.458 23.542 5.626 23.542 12S18.374 23.542 12 23.542.458 18.374.458 12 5.626.458 12 .458Zm-1.517 5.724-1.205.73 2.333 1.173V9.26L14.334 12l.583-.587.583.587-.583.587 1.167 1.174L19 10.826 17.834 9.65l-.584.587-.583-.587.583-.587-2.394-2.41a3.103 3.103 0 0 0-2.2-.917h-.57c-.565 0-1.119.154-1.603.445ZM5 15.914l2.333 2.35 5.705-6.46-1.621-1.632L5 15.914Z',
-  },
+  BuildErrorIcon: { ring: 'solid', color: 'text-negative', path: hammer },
   WarningIcon: {
     ring: 'none',
     color: 'text-warning',
@@ -71,18 +65,19 @@ interface DeploymentStatusIconProps {
 
 export function DeploymentStatusIcon({ name, summary, className }: DeploymentStatusIconProps) {
   const { color, path, ring } = icons[name]
+  const outlined = ring === 'outline' || (ring === 'progress' && summary)
 
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={twMerge(color, className)}>
-      {ring === 'progress' && !summary ? (
+      {ring === 'progress' && !summary && (
         <path
           d={progressRing}
           className="origin-center motion-safe:animate-spin motion-safe:[animation-duration:1.2s]"
         />
-      ) : ring !== 'none' ? (
-        <circle cx="12" cy="12" r="10.875" fill="none" stroke="currentColor" strokeWidth="2.25" />
-      ) : null}
-      <path fillRule="evenodd" d={path} />
+      )}
+      {outlined && <circle cx="12" cy="12" r="10.875" fill="none" stroke="currentColor" strokeWidth="2.25" />}
+      {ring === 'solid' && <circle cx="12" cy="12" r="11.542" />}
+      <path fillRule="evenodd" fill={ring === 'solid' ? '#fff' : undefined} d={path} />
     </svg>
   )
 }

@@ -1,59 +1,22 @@
+import { type DeploymentHistoryEnvironmentV2 } from 'qovery-typescript-axios'
 import { type ReactNode } from 'react'
 import { renderWithProviders, screen } from '@qovery/shared/util-tests'
 import { HeaderEnvironmentStages, type HeaderEnvironmentStagesProps } from './header-environment-stages'
 
-const mockDeploymentHistory = [
-  {
-    identifier: {
-      execution_id: 'exec-123',
-    },
-    status: 'DEPLOYED',
-    action_status: 'SUCCESS',
-    trigger_action: 'DEPLOY',
-    total_duration: 'PT60M',
-    stages: [
-      {
-        name: 'build',
-        status: 'SUCCESS',
-        duration: 'PT60M',
-        services: [
-          {
-            identifier: {
-              name: 'web-service',
-              service_id: 'service-123',
-              execution_id: 'exec-123',
-              service_type: 'APPLICATION',
-            },
-            status_details: {
-              status: 'SUCCESS',
-            },
-            total_duration: 'PT60M',
-            auditing_data: {
-              created_at: '2024-01-30T12:00:00Z',
-              updated_at: '2024-01-30T12:01:00Z',
-              origin: 'CONSOLE',
-              triggered_by: 'User',
-            },
-          },
-        ],
-      },
-    ],
-    auditing_data: {
-      created_at: '2024-01-30T12:00:00Z',
-      updated_at: '2024-01-30T12:01:00Z',
-      origin: 'CONSOLE',
-      triggered_by: 'User',
-    },
+const deploymentHistory: DeploymentHistoryEnvironmentV2 = {
+  identifier: { execution_id: 'exec-123', environment_id: 'env-123' },
+  status: 'DEPLOYED',
+  action_status: 'SUCCESS',
+  trigger_action: 'DEPLOY',
+  total_duration: 'PT60M',
+  stages: [],
+  auditing_data: {
+    created_at: '2024-01-30T12:00:00Z',
+    updated_at: '2024-01-30T12:01:00Z',
+    origin: 'CONSOLE',
+    triggered_by: 'User',
   },
-]
-
-jest.mock('@qovery/domains/environments/feature', () => ({
-  ...jest.requireActual('@qovery/domains/environments/feature'),
-  useDeploymentHistory: () => ({
-    data: mockDeploymentHistory,
-    isFetched: true,
-  }),
-}))
+}
 
 jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
@@ -69,17 +32,18 @@ jest.mock('@tanstack/react-router', () => ({
 
 describe('HeaderEnvironmentStages', () => {
   const defaultProps: HeaderEnvironmentStagesProps = {
-    environment: {
-      name: 'Test Environment',
-      cloud_provider: {
-        provider: 'AWS',
-      },
-    },
+    deploymentHistory,
     environmentStatus: {
-      state: 'RUNNING',
+      id: 'env-123',
+      state: 'DEPLOYED',
       total_deployment_duration_in_seconds: 125,
       last_deployment_state: 'DEPLOYED',
     },
+  }
+
+  const deployingProps: HeaderEnvironmentStagesProps = {
+    environmentStatus: { ...defaultProps.environmentStatus, state: 'DEPLOYING' },
+    deploymentHistory: { ...deploymentHistory, status: 'DEPLOYING', action_status: 'ONGOING' },
   }
 
   it('renders the deployment duration when not deploying', () => {
@@ -88,15 +52,22 @@ describe('HeaderEnvironmentStages', () => {
   })
 
   it('does not render the deployment duration when deploying', () => {
-    const props = {
-      ...defaultProps,
-      environmentStatus: {
-        ...defaultProps.environmentStatus,
-        state: 'DEPLOYING',
-      },
-    }
-    renderWithProviders(<HeaderEnvironmentStages {...props} />)
+    renderWithProviders(<HeaderEnvironmentStages {...deployingProps} />)
     expect(screen.queryByText('2m : 5s')).not.toBeInTheDocument()
+  })
+
+  it('spins only the ring next to Deploy until the deployment finishes', () => {
+    const { container, rerender } = renderWithProviders(<HeaderEnvironmentStages {...deployingProps} />)
+
+    expect(screen.getByText('Deploy')).toBeInTheDocument()
+    const progress = container.querySelector('svg.text-neutral')
+    expect(progress?.firstElementChild).toHaveClass('motion-safe:animate-spin')
+    expect(progress?.lastElementChild).not.toHaveClass('motion-safe:animate-spin')
+    expect(progress).not.toHaveClass('motion-safe:animate-spin')
+
+    rerender(<HeaderEnvironmentStages {...defaultProps} />)
+    expect(container.querySelector('svg.text-positive')).toBeInTheDocument()
+    expect(container.querySelector('[class*="animate-spin"]')).toBeNull()
   })
 
   it('renders children when provided', () => {

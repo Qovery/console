@@ -1,5 +1,6 @@
 import { type ReactNode } from 'react'
-import { renderWithProviders, screen } from '@qovery/shared/util-tests'
+import { StageStatusChip } from '@qovery/shared/ui'
+import { renderWithProviders, screen, within } from '@qovery/shared/util-tests'
 import { EnvironmentDeploymentList } from './environment-deployment-list'
 
 const mockEnvironment = {
@@ -141,12 +142,19 @@ describe('EnvironmentDeploymentList', () => {
     expect(screen.getAllByText('User')[0]).toBeInTheDocument()
   })
 
-  it('shows a dashed queue indicator and keeps the clock on the deployment menu', () => {
+  it('shows a dashed queued status and keeps the clocks on the pipeline stage and deployment menu', () => {
     renderWithProviders(<EnvironmentDeploymentList />)
 
-    const queuedRow = screen.getByText('In queue...').closest('tr')
-    expect(queuedRow?.querySelector('.fa-circle-dashed')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Manage Deployment' }).querySelector('.fa-clock')).toBeInTheDocument()
+    const queuedRow = screen.getByRole('row', { name: /In queue/ })
+    const [dateCell, statusCell, pipelineCell] = within(queuedRow).getAllByRole('cell')
+    const menu = within(dateCell).getByRole('button', { name: 'Manage Deployment' })
+    const stage = within(pipelineCell).getByRole('button')
+    const { container: queuedStage } = renderWithProviders(<StageStatusChip status="QUEUED" />)
+
+    expect(statusCell.querySelector('.fa-regular.fa-circle-dashed')).toBeInTheDocument()
+    expect(stage.querySelector('svg')).toBeInTheDocument()
+    expect(stage.firstElementChild).toEqual(queuedStage.firstElementChild)
+    expect(menu.querySelector('.fa-clock')).toBeInTheDocument()
   })
 
   it('should navigate to deployment details when clicking a deployment row', async () => {
