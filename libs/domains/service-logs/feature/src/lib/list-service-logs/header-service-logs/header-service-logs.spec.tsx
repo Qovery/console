@@ -137,6 +137,33 @@ describe('HeaderServiceLogs', () => {
       expect(search.mode).toBe('history')
       expect(new Date(search.endDate).getTime() - new Date(search.startDate).getTime()).toBe(60 * 60 * 1000)
     })
+
+    it('should keep the date chip and its clear button on a history URL, and go live on Live', async () => {
+      Object.assign(mockSearch, {
+        startDate: '2026-12-31T08:00:00.000Z',
+        endDate: '2026-12-31T09:00:00.000Z',
+        mode: 'history',
+      })
+      const { userEvent } = renderHeader({ isObserveOn: true, isLiveMode: false })
+
+      expect(screen.getByText(/from:/)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Timeframe, requires Observe' })).not.toBeInTheDocument()
+
+      await userEvent.click(screen.getByTestId('clear-timestamp'))
+      expect(mockNavigate).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          search: expect.objectContaining({ startDate: undefined, endDate: undefined, mode: 'live' }),
+        })
+      )
+
+      mockNavigate.mockClear()
+      await userEvent.click(screen.getByRole('button', { name: 'Live' }))
+      expect(mockNavigate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          search: expect.objectContaining({ startDate: undefined, endDate: undefined, mode: 'live' }),
+        })
+      )
+    })
   })
 
   describe('without Observe', () => {
@@ -190,6 +217,9 @@ describe('HeaderServiceLogs', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Timeframe, requires Observe' }))
       await userEvent.click(await screen.findByRole('button', { name: 'Turn on Observe' }))
       await userEvent.type(await screen.findByPlaceholderText('Enter the current name'), 'my-cluster')
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog', { name: 'Log history requires Observe' })).not.toBeInTheDocument()
+      )
       await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
 
       await waitFor(() =>
@@ -221,6 +251,10 @@ describe('HeaderServiceLogs', () => {
       await userEvent.click(turnOn)
 
       expect(await screen.findByRole('heading', { level: 1, name: 'Qovery Observe' })).toBeInTheDocument()
+      // jsdom has no stacking: the class is what keeps the popover under the paywall's z-overlay
+      expect(screen.getByRole('dialog', { name: 'Log history requires Observe', hidden: true })).toHaveClass(
+        '!z-header'
+      )
       expect(screen.getByText(BODY)).toBeInTheDocument()
 
       await userEvent.click(screen.getByRole('button', { name: 'Not now' }))

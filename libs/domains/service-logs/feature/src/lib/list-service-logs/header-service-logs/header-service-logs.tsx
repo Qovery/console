@@ -31,7 +31,7 @@ function TimeframeLock({ clusterId }: { clusterId: string }) {
           <Icon iconName="lock" iconStyle="regular" className="relative top-[1px]" />
         </Button>
       </Popover.Trigger>
-      <Popover.Content className="flex w-80 flex-col gap-3" aria-labelledby={titleId}>
+      <Popover.Content className="!z-header flex w-80 flex-col gap-3" aria-labelledby={titleId}>
         <div className="flex flex-col gap-1 text-sm">
           <p id={titleId} className="font-medium text-neutral">
             Log history requires Observe
