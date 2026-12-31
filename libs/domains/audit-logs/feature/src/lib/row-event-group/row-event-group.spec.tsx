@@ -197,4 +197,16 @@ describe('RowEventGroup', () => {
     expect(members[0].parentElement).toHaveAttribute('id', button.getAttribute('aria-controls'))
     expect(members[0]).toHaveClass('bg-surface-neutral-subtle')
   })
+
+  it('should render neither the targets nor their types on the grid it is given, without the target columns', () => {
+    renderGroup({ columnsWidth: '25% 35% 25% 15%', hideTargetColumns: true })
+
+    const header = screen.getByTestId('row-event-group').firstElementChild as HTMLElement
+    expect(header).toHaveStyle({ gridTemplateColumns: '25% 35% 25% 15%' })
+    expect(header.children).toHaveLength(4)
+    expect(screen.queryByTestId('group-targets')).not.toBeInTheDocument()
+    expect(screen.queryByText('Application')).not.toBeInTheDocument()
+    expect(screen.getByText('3 times')).toBeInTheDocument()
+    expect(screen.getByText('Alice')).toBeInTheDocument()
+  })
 })

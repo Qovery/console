@@ -17,6 +17,7 @@ export interface RowEventGroupProps {
   onToggle: () => void
   renderMember: (event: OrganizationEventResponse, id: string, className: string) => ReactNode
   validTargetIds?: ValidTargetIds
+  hideTargetColumns?: boolean
 }
 
 const MEMBER_ROW_CLASSNAME = 'bg-surface-neutral-subtle hover:bg-surface-neutral-component [&>*:first-child]:pl-6'
@@ -94,6 +95,7 @@ export function RowEventGroup({
   onToggle,
   renderMember,
   validTargetIds,
+  hideTargetColumns = false,
 }: RowEventGroupProps) {
   const { summary, events, memberIds } = group
   const [first] = events
@@ -142,20 +144,24 @@ export function RowEventGroup({
             {summary.count} times
           </Badge>
         </div>
-        <div
-          className="min-w-0 px-4"
-          onClick={(event) => {
-            // The target link navigates; it must not also toggle the group.
-            if (event.target instanceof Element && event.target.closest('a')) event.stopPropagation()
-          }}
-        >
-          {summary.targets.length === 1 ? (
-            <EventTarget event={first} validTargetIds={validTargetIds} />
-          ) : (
-            <GroupTargets {...summary} />
-          )}
-        </div>
-        <div className="min-w-0 truncate px-4 text-neutral-subtle">{summary.targetTypeLabels.join(', ')}</div>
+        {!hideTargetColumns && (
+          <>
+            <div
+              className="min-w-0 px-4"
+              onClick={(event) => {
+                // The target link navigates; it must not also toggle the group.
+                if (event.target instanceof Element && event.target.closest('a')) event.stopPropagation()
+              }}
+            >
+              {summary.targets.length === 1 ? (
+                <EventTarget event={first} validTargetIds={validTargetIds} />
+              ) : (
+                <GroupTargets {...summary} />
+              )}
+            </div>
+            <div className="min-w-0 truncate px-4 text-neutral-subtle">{summary.targetTypeLabels.join(', ')}</div>
+          </>
+        )}
         <div className="min-w-0 truncate px-4 text-neutral-subtle">
           <Truncate truncateLimit={40} text={first.triggered_by ?? ''} />
         </div>

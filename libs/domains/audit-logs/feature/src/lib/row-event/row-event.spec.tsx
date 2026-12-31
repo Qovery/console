@@ -322,6 +322,16 @@ describe('RowEvent without the target columns', () => {
   })
 })
 
+describe('RowEvent className', () => {
+  it('should let the given classes override the default ones', () => {
+    renderWithProviders(<RowEvent {...props} className="h-10 bg-surface-neutral-subtle" />)
+
+    const row = screen.getByTestId('row-event')
+    expect(row).toHaveClass('h-10', 'bg-surface-neutral-subtle', 'border-b')
+    expect(row).not.toHaveClass('h-12')
+  })
+})
+
 describe('RowEvent deployment logs link', () => {
   const PROJECT_ID = '3f8c5e2a-1b4d-4c6e-9a7f-0d2e4b6c8a1f'
   const ENVIRONMENT_ID = '7a1d9c3e-5f2b-4e8a-b6c4-2e9f1a3d5b7c'

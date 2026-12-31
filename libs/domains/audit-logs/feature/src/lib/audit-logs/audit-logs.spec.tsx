@@ -484,6 +484,138 @@ describe('AuditLogs grouping', () => {
   })
 })
 
+describe('AuditLogs grouping in a scope', () => {
+  const PROJECT_ID = '3f8c5e2a-1b4d-4c6e-9a7f-0d2e4b6c8a1f'
+  const ENVIRONMENT_ID = '7a1d9c3e-5f2b-4e8a-b6c4-2e9f1a3d5b7c'
+  const SERVICE_ID = 'c4e6a8b0-2d4f-4a6c-8e0b-4f6a8c0e2b4d'
+  const START = Date.parse('2026-12-28T13:54:00Z')
+  const SERVICE_GRID = '25% 35% 25% 15%'
+
+  const scopes: Array<[string, AuditLogsProps['scope']]> = [
+    ['project', { type: 'project', projectId: PROJECT_ID }],
+    ['environment', { type: 'environment', projectId: PROJECT_ID, environmentId: ENVIRONMENT_ID }],
+    ['service', { type: 'service', projectId: PROJECT_ID, environmentId: ENVIRONMENT_ID, serviceId: SERVICE_ID }],
+  ]
+
+  // Newest first, as the API sends them.
+  const deploys = (targets: Array<Partial<OrganizationEventResponse>>): OrganizationEventResponse[] =>
+    targets.map((target, index) => ({
+      id: `event-${index}`,
+      timestamp: new Date(START - index * 1000).toISOString(),
+      event_type: OrganizationEventType.DEPLOY_QUEUED,
+      target_type: OrganizationEventTargetType.APPLICATION,
+      project_id: PROJECT_ID,
+      project_name: 'Shop',
+      environment_id: ENVIRONMENT_ID,
+      environment_name: 'production',
+      origin: OrganizationEventOrigin.CONSOLE,
+      triggered_by: 'Alice',
+      change: JSON.stringify({ index }),
+      ...target,
+    }))
+
+  const threeServices = () =>
+    deploys(['web', 'worker', 'postgres'].map((name) => ({ target_id: `${name}-id`, target_name: name })))
+
+  const oneServiceThreeTimes = () => deploys([1, 2, 3].map(() => ({ target_id: SERVICE_ID, target_name: 'web' })))
+
+  const renderScoped = (scope: AuditLogsProps['scope'], overrides: Partial<AuditLogsProps> = {}) =>
+    renderWithProviders(<AuditLogs {...props} scope={scope} {...overrides} />)
+
+  const expandButton = () => screen.getByRole('button', { name: /^(Expand|Collapse) 3 Deploy Queued events$/ })
+  const groupHeader = () => screen.getByTestId('row-event-group').firstElementChild as HTMLElement
+
+  it.each(scopes)('should fold 3 similar events into one row in a %s and open it on its events', async (_, scope) => {
+    const events = scope.type === 'service' ? oneServiceThreeTimes() : threeServices()
+    const { userEvent } = renderScoped(scope, { events })
+
+    expect(screen.getAllByTestId('row-event-group')).toHaveLength(1)
+    expect(screen.getByText('3 times')).toBeInTheDocument()
+    expect(screen.queryByTestId('row-event')).not.toBeInTheDocument()
+
+    await userEvent.click(expandButton())
+
+    expect(within(screen.getByTestId('row-event-group')).getAllByTestId('row-event')).toHaveLength(3)
+  })
+
+  it.each(scopes)('should offer the grouping toggle with the page size in a %s', async (_, scope) => {
+    const { userEvent } = renderScoped(scope, { events: threeServices(), pageSize: '50' })
+
+    expect(screen.getByRole('checkbox', { name: 'Group similar events' })).toBeChecked()
+    await userEvent.hover(screen.getByRole('button', { name: 'How grouping works' }))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('each page still holds 50 events.')
+  })
+
+  it('should give the group row and its events the service grid, without the target cells, on a service', async () => {
+    const { userEvent } = renderScoped(scopes[2][1], { events: oneServiceThreeTimes() })
+
+    expect(groupHeader()).toHaveStyle({ gridTemplateColumns: SERVICE_GRID })
+    expect(groupHeader().children).toHaveLength(4)
+    expect(screen.queryByText('web')).not.toBeInTheDocument()
+    expect(within(groupHeader()).queryByText('Application')).not.toBeInTheDocument()
+
+    await userEvent.click(expandButton())
+
+    const members = within(screen.getByTestId('row-event-group')).getAllByTestId('row-event')
+    for (const member of members) {
+      expect(member).toHaveStyle({ gridTemplateColumns: SERVICE_GRID })
+      expect(member.children).toHaveLength(4)
+    }
+    expect(screen.queryByText('web')).not.toBeInTheDocument()
+  })
+
+  it('should keep the environment-wide actions note above a grouped service tab', () => {
+    renderScoped(scopes[2][1], { events: oneServiceThreeTimes() })
+
+    expect(screen.getByText(/actions on the whole environment/i)).toBeInTheDocument()
+    expect(screen.getAllByTestId('row-event-group')).toHaveLength(1)
+  })
+
+  it.each(scopes.slice(0, 2))('should keep the target cells of the group row in a %s', (_, scope) => {
+    renderScoped(scope, { events: threeServices() })
+
+    expect(groupHeader()).toHaveStyle({ gridTemplateColumns: '18% 15% 25% 15% 15% 12%' })
+    expect(groupHeader().children).toHaveLength(6)
+    expect(screen.getByTestId('group-targets')).toHaveTextContent('web, worker, postgres')
+    expect(within(groupHeader()).getByText('Application')).toBeInTheDocument()
+  })
+
+  it('should name the project once in the targets of a project-wide group', async () => {
+    const events = deploys([
+      { target_id: 'web-production', target_name: 'web' },
+      { target_id: 'web-staging', target_name: 'web', environment_id: 'staging-id', environment_name: 'staging' },
+      { target_id: 'worker-production', target_name: 'worker' },
+    ])
+    const { userEvent } = renderScoped(scopes[0][1], { events })
+
+    await userEvent.hover(screen.getByTestId('group-targets'))
+
+    const tooltip = await screen.findByRole('tooltip')
+    expect(within(tooltip).getAllByText(/Project: Shop/)).toHaveLength(1)
+    expect(within(tooltip).queryByText(/Environment:/)).not.toBeInTheDocument()
+    expect(within(tooltip).getByText('web · production')).toBeInTheDocument()
+    expect(within(tooltip).getByText('web · staging')).toBeInTheDocument()
+  })
+
+  it('should name the project and the environment once in the targets of an environment group', async () => {
+    const { userEvent } = renderScoped(scopes[1][1], { events: threeServices() })
+
+    await userEvent.hover(screen.getByTestId('group-targets'))
+
+    const tooltip = await screen.findByRole('tooltip')
+    expect(within(tooltip).getAllByText(/Project: Shop/)).toHaveLength(1)
+    expect(within(tooltip).getAllByText(/Environment: production/)).toHaveLength(1)
+    expect(within(tooltip).getByText('worker')).toBeInTheDocument()
+  })
+
+  it('should keep the retry banner above the groups when a refresh fails', () => {
+    renderScoped(scopes[1][1], { events: threeServices(), isError: true })
+
+    expect(screen.getByTestId('error-banner')).toBeInTheDocument()
+    expect(screen.getAllByTestId('row-event-group')).toHaveLength(1)
+  })
+})
+
 describe('AuditLogs event filter', () => {
   it('should list the Operator update event types in the Event filter', async () => {
     const { userEvent } = renderWithProviders(<AuditLogs {...props} events={[]} isLoading={false} />)

@@ -430,6 +430,7 @@ export function AuditLogs({
         key={row.id}
         group={row}
         columnsWidth={columnsWidth}
+        hideTargetColumns={hideTargetColumns}
         isOpen={isGroupOpen(row)}
         onToggle={() => toggleGroup(row)}
         renderMember={(event, id, className) => renderEventRow(event, id, { className })}
