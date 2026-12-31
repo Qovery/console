@@ -233,6 +233,8 @@ function parseShown(text: string, unit: string | null): ShownParsed {
 
   // Kept as digits over a power of ten, so "1.5m" gives exactly 90 and "1.01m" is refused.
   const digits = Number(whole.replace(/[ ,]/g, '') + (fraction ?? '')) * factor
+  // Zero first: a huge exponent would turn it into 0 * Infinity, which is NaN.
+  if (digits === 0) return { ok: true, value: 0 }
   const places = (fraction ?? '').length - Number(exponent ?? 0)
   if (places > 0 && digits % 10 ** places !== 0) return { ok: false, error: NUMBER_ERRORS.notWhole }
   const magnitude = places > 0 ? digits / 10 ** places : digits * 10 ** -places

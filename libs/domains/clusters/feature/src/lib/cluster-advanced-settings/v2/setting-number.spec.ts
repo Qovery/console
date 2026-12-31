@@ -133,6 +133,14 @@ describe('parse', () => {
     expect(parseNumberText(text, definition)).toEqual(error(NUMBER_ERRORS.notWhole))
   })
 
+  it('reads zero with any exponent as 0, never NaN', () => {
+    expect(parseNumberText('0e400', REQUEST_TIMEOUT)).toEqual(ok(0))
+    expect(parseNumberText('-0e400', PLECO_TTL)).toEqual(ok(0))
+    expect(parseNumberText('0e-400', REQUEST_TIMEOUT)).toEqual(ok(0))
+    expect(parseNumberText('1e400', REQUEST_TIMEOUT)).toEqual(error('Must be 9007199254740991 seconds or less.'))
+    expect(parseNumberText('1e-400', REQUEST_TIMEOUT)).toEqual(error(NUMBER_ERRORS.notWhole))
+  })
+
   it('refuses a huge number with the maximum, also with no maximum from the API', () => {
     expect(parseNumberText('1e21', REQUEST_TIMEOUT)).toEqual(error('Must be 9007199254740991 seconds or less.'))
     expect(parseNumberText('9'.repeat(400), MIN_INSTANCES)).toEqual(error('Must be 9007199254740991 or less.'))
