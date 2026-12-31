@@ -242,6 +242,17 @@ describe('clearing and invalid text', () => {
     expect(pendingChanges(drafts, [tag])).toEqual({ values: {}, invalid: ['envoy.default_backend.tag'], stale: [] })
   })
 
+  it('lists a toggle whose BOOLEAN_TEXT definition lacks its texts as invalid, never as a value', () => {
+    const row = pageRow(definition('aws.eks.vpc_cni.enable_policy_event_logs', 'BOOLEAN_TEXT'), 'false')
+    const drafts = apply([edit(row, on)])
+
+    expect(pendingChanges(drafts, [row])).toEqual({
+      values: {},
+      invalid: ['aws.eks.vpc_cni.enable_policy_event_logs'],
+      stale: [],
+    })
+  })
+
   it('keeps invalid number text as typed, with "Enter a number", and lists it as invalid', () => {
     const timeout = pageRow(TIMEOUT, 60)
     const drafts = apply([edit(timeout, text('6o'))])

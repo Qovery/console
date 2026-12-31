@@ -44,11 +44,22 @@ export function decode(value: unknown, definition: CodecDefinition): FieldInput 
 
 function parseNumber(text: string): Parsed {
   const trimmed = text.trim()
-  return NUMBER_PATTERN.test(trimmed) ? { ok: true, value: Number(trimmed) } : { ok: false, error: ENTER_A_NUMBER }
+  const value = Number(trimmed)
+  return NUMBER_PATTERN.test(trimmed) && Number.isFinite(value)
+    ? { ok: true, value }
+    : { ok: false, error: ENTER_A_NUMBER }
+}
+
+function hasToggleTexts(definition: CodecDefinition): boolean {
+  if (definition.stored_as !== 'BOOLEAN_TEXT') return true
+  return (definition.boolean_texts?.on ?? null) !== null && (definition.boolean_texts?.off ?? null) !== null
 }
 
 export function parse(input: FieldInput, definition: CodecDefinition): Parsed {
-  if (input.type === 'toggle') return { ok: true, value: toggleValue(input.on, definition) }
+  if (input.type === 'toggle') {
+    if (!hasToggleTexts(definition)) return { ok: false, error: ENTER_A_VALUE }
+    return { ok: true, value: toggleValue(input.on, definition) }
+  }
   const isNumber = definition.stored_as === 'NUMBER'
   // A blank number field has nothing to parse: it reads as cleared, like a null text.
   const cleared = input.text === null || (isNumber && input.text.trim() === '')

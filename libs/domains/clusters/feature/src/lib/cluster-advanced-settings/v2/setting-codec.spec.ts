@@ -71,6 +71,15 @@ describe('storage table', () => {
     expect(parse(off, PROXY_BUFFERING)).toEqual({ ok: true, value: 'off' })
   })
 
+  it('BOOLEAN_TEXT without both texts stores nothing', () => {
+    const noTexts = storedAs('BOOLEAN_TEXT')
+    const onTextOnly = storedAs('BOOLEAN_TEXT', { boolean_texts: { on: 'on' } as CodecDefinition['boolean_texts'] })
+
+    expect(parse(on, noTexts)).toEqual({ ok: false, error: ENTER_A_VALUE })
+    expect(parse(off, noTexts)).toEqual({ ok: false, error: ENTER_A_VALUE })
+    expect(parse(on, onTextOnly)).toEqual({ ok: false, error: ENTER_A_VALUE })
+  })
+
   it('a nullable BOOLEAN reads null as off, with no unknown text', () => {
     expect(decode(null, DEFAULT_BACKEND_ENABLED)).toEqual(off)
     expect(decode(undefined, DEFAULT_BACKEND_ENABLED)).toEqual(off)
@@ -128,6 +137,10 @@ describe('rule 8: clearing and invalid text', () => {
 
   it.each(['abc', '12abc', '1e3', '.', '1,5'])('asks for a number for %p on NUMBER', (input) => {
     expect(parse(text(input), NUMBER)).toEqual({ ok: false, error: ENTER_A_NUMBER })
+  })
+
+  it('asks for a number when the digits overflow to Infinity', () => {
+    expect(parse(text('9'.repeat(400)), NUMBER)).toEqual({ ok: false, error: ENTER_A_NUMBER })
   })
 })
 
