@@ -115,7 +115,7 @@ export function EnvironmentStages({
                     </Tooltip>
                     <span className="flex items-center gap-2.5 text-xs text-neutral-subtle">
                       {dateYearMonthDayHourMinuteSecond(new Date(deployment.auditing_data.created_at))}
-                      <StatusChip status={deployment.status} />
+                      <StatusChip variant="deployment" status={deployment.status} />
                     </span>
                   </Link>
                 </DropdownMenu.Item>
@@ -172,7 +172,7 @@ export function EnvironmentStages({
                               <Icon iconName="list-check" iconStyle="solid" />
                             </span>
                             <span className="text-sm">Pre-check logs</span>
-                            <StatusChip className="ml-auto" status={preCheckStage.status} />
+                            <StatusChip variant="deployment" className="ml-auto" status={preCheckStage.status} />
                           </Link>
                         </div>
                       )}

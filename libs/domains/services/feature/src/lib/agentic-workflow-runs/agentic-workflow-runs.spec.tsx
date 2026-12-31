@@ -143,7 +143,7 @@ describe('AgenticWorkflowRuns', () => {
 
     const statusCell = screen.getByText(label).closest('td')
     expect(statusCell?.querySelector('[data-accent-color]')).not.toBeInTheDocument()
-    expect(statusCell?.querySelector('svg')).toBeInTheDocument()
+    expect(statusCell?.querySelector(status === 'QUEUED' ? '.fa-regular.fa-circle-dashed' : 'svg')).toBeInTheDocument()
   })
 
   it('shows a placeholder for an unknown run status', async () => {

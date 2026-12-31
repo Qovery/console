@@ -66,19 +66,14 @@ exports[`StatusChip should match snapshot for QUEUED status 1`] = `
     class="h-[14px] w-[14px]"
     data-state="closed"
   >
-    <svg
-      class="text-neutral-disabled h-full w-full"
-      fill="none"
-      height="16"
-      viewBox="0 0 16 16"
-      width="16"
-      xmlns="http://www.w3.org/2000/svg"
+    <span
+      class="flex items-center justify-center text-neutral-disabled [container-type:inline-size] h-full w-full"
     >
-      <path
-        d="M8 1.5V8H1.5c0-3.59 2.91-6.5 6.5-6.5zM16 8A8 8 0 100 8a8 8 0 0016 0z"
-        fill="currentColor"
+      <i
+        aria-hidden="true"
+        class="fa-regular fa-circle-dashed text-[length:100cqw]"
       />
-    </svg>
+    </span>
   </div>
 </div>
 `;
