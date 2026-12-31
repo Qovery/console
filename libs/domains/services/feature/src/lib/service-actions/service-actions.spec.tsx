@@ -533,6 +533,7 @@ describe('ServiceActions audit logs', () => {
     ['a database', () => databaseFactoryMock(1)[0]],
   ])('should open the Audit Logs tab of %s', async (_, createService) => {
     mockService = createService() as typeof mockService
+    mockServiceStack = { mayBeStackPart: false, isLoading: false }
     mockLink.mockClear()
     const { userEvent } = renderWithProviders(
       <ServiceActions serviceId={mockService.id} environment={mockEnvironment} />,
