@@ -151,6 +151,20 @@ describe('edits that come back to the saved value', () => {
     expect(apply([edit(tag, text('1.11')), edit(tag, text('1.10'))])).toEqual({})
   })
 
+  it('keeps a text still being typed that parses back to the saved value', () => {
+    const timeout = pageRow(TIMEOUT, 60)
+    const comma = pageRow(definition('nginx.hsts_include_subdomains', 'COMMA_TEXT'), 'a,b')
+
+    for (const typed of ['60.', '60.0', '060']) {
+      expect(apply([edit(timeout, text(typed))])['envoy.timeout']).toEqual({
+        base: 60,
+        input: text(typed),
+        parsed: { ok: true, value: 60 },
+      })
+    }
+    expect(apply([edit(comma, text('a, b'))])['nginx.hsts_include_subdomains'].input).toEqual(text('a, b'))
+  })
+
   it('keeps "1.1" as a change from "1.10" on a text', () => {
     const tag = pageRow(TAG, '1.10')
 
@@ -313,6 +327,15 @@ describe('Customized', () => {
     expect(rowState(row)).toEqual({ badge: null, line: null, canReset: false })
   })
 
+  it('leaves "Not supported" as the only badge of an unsupported row', () => {
+    const row = pageRow(TIMEOUT, 90, { supported: false }, { unsupported: true, editable: false })
+    const draft = { base: 90, input: text('120'), parsed: { ok: true, value: 120 } } as const
+
+    expect(isCustomized(row)).toBe(true)
+    expect(rowState(row)).toEqual({ badge: null, line: null, canReset: false })
+    expect(rowState(row, draft)).toEqual({ badge: null, line: null, canReset: false })
+  })
+
   it('offers no Reset on a read-only row', () => {
     const row = pageRow(TIMEOUT, 90, { editable: false }, { editable: false })
 
@@ -380,7 +403,7 @@ describe('pendingChanges', () => {
 })
 
 describe('useAdvancedSettingsDrafts', () => {
-  it('keeps one entry per key, and starts empty on another cluster', () => {
+  it('keeps one entry per key, and resets on another cluster', () => {
     const row = pageRow(BOOLEAN, false)
     const { result, rerender } = renderHook(({ clusterId }) => useAdvancedSettingsDrafts(clusterId), {
       initialProps: { clusterId: 'cluster-1' },
@@ -395,5 +418,18 @@ describe('useAdvancedSettingsDrafts', () => {
 
     act(() => result.current[1](edit(pageRow(TIMEOUT, 60), text('90'))))
     expect(Object.keys(result.current[0])).toEqual(['envoy.timeout'])
+  })
+
+  it("doesn't bring back a cluster's drafts after visiting another one", () => {
+    const row = pageRow(BOOLEAN, false)
+    const { result, rerender } = renderHook(({ clusterId }) => useAdvancedSettingsDrafts(clusterId), {
+      initialProps: { clusterId: 'cluster-1' },
+    })
+
+    act(() => result.current[1](edit(row, on)))
+    rerender({ clusterId: 'cluster-2' })
+    rerender({ clusterId: 'cluster-1' })
+
+    expect(result.current[0]).toEqual({})
   })
 })
