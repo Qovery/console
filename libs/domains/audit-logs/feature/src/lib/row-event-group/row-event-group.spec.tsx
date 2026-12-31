@@ -156,6 +156,18 @@ describe('RowEventGroup', () => {
     )
   })
 
+  it('should not toggle the group from a click on its target link', async () => {
+    const { userEvent, props } = renderGroup({
+      group: groupOf(
+        ['a', 'b', 'c'].map((id) => deployQueued(id, at(28, 13, 54), { target_id: 'web', target_name: 'web' }))
+      ),
+    })
+
+    await userEvent.click(screen.getByText('web'))
+
+    expect(props.onToggle).not.toHaveBeenCalled()
+  })
+
   it('should toggle once from the expand button and from the row', async () => {
     const { userEvent, props } = renderGroup()
 

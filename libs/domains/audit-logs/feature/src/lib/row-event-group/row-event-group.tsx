@@ -142,7 +142,13 @@ export function RowEventGroup({
             {summary.count} times
           </Badge>
         </div>
-        <div className="min-w-0 px-4">
+        <div
+          className="min-w-0 px-4"
+          onClick={(event) => {
+            // The target link navigates; it must not also toggle the group.
+            if (event.target instanceof Element && event.target.closest('a')) event.stopPropagation()
+          }}
+        >
           {summary.targets.length === 1 ? (
             <EventTarget event={first} validTargetIds={validTargetIds} />
           ) : (

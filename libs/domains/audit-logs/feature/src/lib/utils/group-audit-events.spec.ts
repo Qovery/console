@@ -271,9 +271,14 @@ describe('groupAuditEvents summary', () => {
   })
 
   it('should tell targets apart by type and name when they have no id', () => {
-    const events = makeEvents(3, (index) => ({ target_id: undefined, target_name: index === 2 ? 'worker' : 'web' }))
+    const names = ['web', 'worker', 'web']
+    const events = makeEvents(3, (index) => ({
+      target_id: undefined,
+      target_name: names[index],
+      target_type: index === 2 ? OrganizationEventTargetType.CONTAINER : OrganizationEventTargetType.APPLICATION,
+    }))
 
-    expect(summaryOf(events).targets.map(({ label }) => label)).toEqual(['web', 'worker'])
+    expect(summaryOf(events).targets.map(({ name }) => name)).toEqual(['web', 'worker', 'web'])
   })
 
   it('should add the environment to a name that two targets share', () => {
