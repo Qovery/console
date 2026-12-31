@@ -4,28 +4,32 @@ import RowEvent from '../row-event/row-event'
 
 export interface RowEventFeatureProps {
   event: OrganizationEventResponse
+  rowId: string
   columnsWidth: string
   isPlaceholder?: boolean
-  expandedEventTimestamp: string | null
-  setExpandedEventTimestamp: (timestamp: string | null) => void
+  expandedEventId: string | null
+  setExpandedEventId: (eventId: string | null) => void
   validTargetIds?: ValidTargetIds
   hideTargetColumns?: boolean
+  className?: string
 }
 
 export function RowEventFeature(props: RowEventFeatureProps) {
   const {
     event,
+    rowId,
     isPlaceholder = false,
     columnsWidth,
-    expandedEventTimestamp,
-    setExpandedEventTimestamp,
+    expandedEventId,
+    setExpandedEventId,
     validTargetIds,
     hideTargetColumns,
+    className,
   } = props
-  const expanded = expandedEventTimestamp === event.timestamp
+  const expanded = expandedEventId === rowId
 
   const handleSetExpanded = (shouldExpand: boolean) => {
-    setExpandedEventTimestamp(shouldExpand ? event.timestamp! : null)
+    setExpandedEventId(shouldExpand ? rowId : null)
   }
 
   return (
@@ -37,6 +41,7 @@ export function RowEventFeature(props: RowEventFeatureProps) {
       columnsWidth={columnsWidth}
       validTargetIds={validTargetIds}
       hideTargetColumns={hideTargetColumns}
+      className={className}
     />
   )
 }

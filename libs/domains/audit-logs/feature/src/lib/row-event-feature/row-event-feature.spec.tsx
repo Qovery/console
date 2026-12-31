@@ -6,9 +6,10 @@ const mockEvent = eventsFactoryMock(1)[0]
 
 const defaultProps = {
   event: mockEvent,
+  rowId: 'row-1',
   columnsWidth: '18% 15% 25% 15% 15% 12%',
-  expandedEventTimestamp: null,
-  setExpandedEventTimestamp: jest.fn(),
+  expandedEventId: null,
+  setExpandedEventId: jest.fn(),
 }
 
 describe.skip('RowEventFeature', () => {
@@ -28,35 +29,31 @@ describe.skip('RowEventFeature', () => {
     expect(baseElement).toBeTruthy()
   })
 
-  it('should be expanded when expandedEventTimestamp matches event timestamp', () => {
-    const { container } = render(<RowEventFeature {...defaultProps} expandedEventTimestamp={mockEvent.timestamp!} />)
+  it('should be expanded when expandedEventId matches the row id', () => {
+    const { container } = render(<RowEventFeature {...defaultProps} expandedEventId="row-1" />)
     // The expanded state should be true, which affects the RowEvent rendering
     expect(container).toBeTruthy()
   })
 
-  it('should not be expanded when expandedEventTimestamp does not match', () => {
-    const { container } = render(<RowEventFeature {...defaultProps} expandedEventTimestamp="different-timestamp" />)
+  it('should not be expanded when expandedEventId does not match', () => {
+    const { container } = render(<RowEventFeature {...defaultProps} expandedEventId="different-id" />)
     expect(container).toBeTruthy()
   })
 
-  it('should call setExpandedEventTimestamp with event timestamp when expanding', () => {
+  it('should call setExpandedEventId with the row id when expanding', () => {
     const mockSetExpanded = jest.fn()
     const { container } = render(
-      <RowEventFeature {...defaultProps} setExpandedEventTimestamp={mockSetExpanded} expandedEventTimestamp={null} />
+      <RowEventFeature {...defaultProps} setExpandedEventId={mockSetExpanded} expandedEventId={null} />
     )
 
     // Find the row and simulate expansion (this is testing the prop passing)
     expect(container).toBeTruthy()
   })
 
-  it('should call setExpandedEventTimestamp with null when collapsing', () => {
+  it('should call setExpandedEventId with null when collapsing', () => {
     const mockSetExpanded = jest.fn()
     const { container } = render(
-      <RowEventFeature
-        {...defaultProps}
-        setExpandedEventTimestamp={mockSetExpanded}
-        expandedEventTimestamp={mockEvent.timestamp!}
-      />
+      <RowEventFeature {...defaultProps} setExpandedEventId={mockSetExpanded} expandedEventId="row-1" />
     )
 
     expect(container).toBeTruthy()
@@ -75,9 +72,10 @@ describe.skip('RowEventFeature', () => {
   it('should handle missing optional props', () => {
     const minimalProps = {
       event: mockEvent,
+      rowId: 'row-1',
       columnsWidth: '18% 15% 25% 15% 15% 12%',
-      expandedEventTimestamp: null,
-      setExpandedEventTimestamp: jest.fn(),
+      expandedEventId: null,
+      setExpandedEventId: jest.fn(),
     }
     const { baseElement } = render(<RowEventFeature {...minimalProps} />)
     expect(baseElement).toBeTruthy()

@@ -258,6 +258,50 @@ describe('AuditLogs layering', () => {
   })
 })
 
+describe('AuditLogs event rows', () => {
+  const timestamp = '2026-12-28T13:54:00Z'
+  const sameSecondEvents = (ids: Array<string | undefined>): OrganizationEventResponse[] => [
+    {
+      id: ids[0],
+      timestamp,
+      event_type: OrganizationEventType.UPDATE,
+      target_type: OrganizationEventTargetType.APPLICATION,
+      target_name: 'web',
+      origin: OrganizationEventOrigin.CONSOLE,
+      triggered_by: 'Alice',
+      change: JSON.stringify({ name: 'web' }),
+    },
+    {
+      id: ids[1],
+      timestamp,
+      event_type: OrganizationEventType.DEPLOY_QUEUED,
+      target_type: OrganizationEventTargetType.APPLICATION,
+      target_name: 'worker',
+      origin: OrganizationEventOrigin.CONSOLE,
+      triggered_by: 'Alice',
+      change: JSON.stringify({ name: 'worker' }),
+    },
+  ]
+
+  it.each([
+    ['their ids', ['event-a', 'event-b']],
+    ['no ids', [undefined, undefined]],
+  ])('should open the details of two events with the same timestamp one at a time, with %s', async (_, ids) => {
+    const { userEvent } = renderWithProviders(<AuditLogs {...props} events={sameSecondEvents(ids)} />)
+
+    const rows = screen.getAllByTestId('row-event')
+    expect(rows).toHaveLength(2)
+
+    await userEvent.click(rows[0])
+    expect(screen.getAllByTestId('expanded-panel')).toHaveLength(1)
+    expect(rows[0].nextElementSibling).toHaveAttribute('data-testid', 'expanded-panel')
+
+    await userEvent.click(rows[1])
+    expect(screen.getAllByTestId('expanded-panel')).toHaveLength(1)
+    expect(rows[1].nextElementSibling).toHaveAttribute('data-testid', 'expanded-panel')
+  })
+})
+
 describe('AuditLogs event filter', () => {
   it('should list the Operator update event types in the Event filter', async () => {
     const { userEvent } = renderWithProviders(<AuditLogs {...props} events={[]} isLoading={false} />)
