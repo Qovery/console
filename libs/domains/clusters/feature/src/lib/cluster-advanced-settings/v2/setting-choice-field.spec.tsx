@@ -90,7 +90,7 @@ describe('SettingChoiceField', () => {
 
       expect(trigger('Cluster profile: Medium')).toHaveAttribute('aria-expanded', 'true')
       expect(trigger('Cluster profile: Medium')).toHaveAttribute('aria-controls', listbox().id)
-      const panel = screen.getByRole('dialog')
+      const panel = screen.getByRole('dialog', { name: 'Cluster profile' })
       expect(within(panel).getByText(CLUSTER_PROFILE.summary ?? '')).toHaveClass('text-sm', 'text-neutral')
       expect(within(panel).getByText('cluster.profile')).toHaveClass('font-code', 'text-ssm', 'text-neutral-subtle')
       expect(options()).toHaveLength(4)
@@ -112,7 +112,8 @@ describe('SettingChoiceField', () => {
       const caution = within(option(/^1/)).getByText(
         'Only on EKS with Karpenter, AKS and Kapsule, and refused on a production cluster.'
       )
-      expect(caution.closest('p')).toHaveClass('text-warning')
+      expect(caution.closest('p')).toHaveClass('text-neutral-subtle')
+      expect(caution.closest('p')?.querySelector('.fa-triangle-exclamation')).toHaveClass('text-warning')
       expect(option(/^3/).querySelectorAll('p')).toHaveLength(0)
     })
 
@@ -367,7 +368,7 @@ describe('SettingChoiceField', () => {
       const { userEvent } = renderRows(pageRow(LOGS_RETENTION, 90))
 
       await userEvent.click(trigger('Control plane log retention: 90 days'))
-      const search = screen.getByRole('textbox', { name: 'Search choices' })
+      const search = screen.getByRole('combobox', { name: 'Search choices' })
       expect(search).toHaveFocus()
       expect(search).toHaveAttribute('placeholder', 'Search')
       expect(options()).toHaveLength(22)
@@ -381,11 +382,53 @@ describe('SettingChoiceField', () => {
       expect(pending()).toEqual({ 'aws.cloudwatch.eks_logs_retention_days': 400 })
     })
 
+    it('names the selected line as active on the search input as soon as it opens', async () => {
+      const { userEvent } = renderRows(pageRow(LOGS_RETENTION, 90))
+
+      await userEvent.click(trigger('Control plane log retention: 90 days'))
+
+      const search = screen.getByRole('combobox', { name: 'Search choices' })
+      expect(search).toHaveFocus()
+      expect(search).toHaveAttribute('aria-expanded', 'true')
+      expect(search).toHaveAttribute('aria-controls', listbox().id)
+      expect(search).toHaveAttribute('aria-activedescendant', option(/^90 days/).id)
+      expect(listbox()).toHaveAttribute('aria-activedescendant', option(/^90 days/).id)
+    })
+
+    it('leaves Home and End to the typed search, and moves the line with them when the search is empty', async () => {
+      const { userEvent } = renderRows(pageRow(LOGS_RETENTION, 90))
+
+      await userEvent.click(trigger('Control plane log retention: 90 days'))
+      await userEvent.keyboard('{End}')
+      expect(activeOption()).toBe(option(/^3653 days/))
+
+      const search = screen.getByRole('combobox', { name: 'Search choices' }) as HTMLInputElement
+      await userEvent.type(search, 'year')
+      await userEvent.keyboard('{ArrowDown}')
+      const active = activeOption()
+      await userEvent.keyboard('{Home}')
+
+      expect(activeOption()).toBe(active)
+      expect(search.selectionStart).toBe(0)
+    })
+
+    it('draws no empty padded list when the search finds nothing', async () => {
+      const { userEvent } = renderRows(pageRow(LOGS_RETENTION, 90))
+
+      await userEvent.click(trigger('Control plane log retention: 90 days'))
+      expect(listbox()).toHaveClass('p-1')
+      await userEvent.type(screen.getByRole('combobox', { name: 'Search choices' }), 'zzz')
+
+      expect(within(listbox()).queryAllByRole('option')).toHaveLength(0)
+      expect(listbox()).not.toHaveClass('p-1')
+      expect(screen.getByText('No result for this search')).toBeInTheDocument()
+    })
+
     it('keeps the unknown line through the search', async () => {
       const { userEvent } = renderRows(pageRow(LOGS_RETENTION, 42))
 
       await userEvent.click(trigger('Control plane log retention: 42, Unknown value'))
-      await userEvent.type(screen.getByRole('textbox', { name: 'Search choices' }), 'zzz')
+      await userEvent.type(screen.getByRole('combobox', { name: 'Search choices' }), 'zzz')
 
       expect(options()).toHaveLength(1)
       expect(options()[0]).toHaveAccessibleName(/^42/)
@@ -396,8 +439,9 @@ describe('SettingChoiceField', () => {
 
       await userEvent.click(trigger('Move cold files to cheaper storage: After 30 days'))
 
-      expect(screen.queryByRole('textbox', { name: 'Search choices' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('combobox', { name: 'Search choices' })).not.toBeInTheDocument()
       expect(listbox()).toHaveFocus()
+      expect(listbox()).toHaveAttribute('aria-activedescendant', option(/^After 30 days/).id)
       await userEvent.keyboard('n')
       expect(activeOption()).toBe(option(/^Never/))
       await userEvent.keyboard('{Enter}')
@@ -444,7 +488,7 @@ describe('SettingChoiceField', () => {
       expect(pending()).toEqual({})
     })
 
-    it('closes on Tab without a pick', async () => {
+    it('closes on Tab without a pick and moves on to the control after the trigger', async () => {
       const { userEvent } = renderRows(pageRow(CLUSTER_PROFILE, 'Large'))
       trigger('Cluster profile: Large').focus()
 
@@ -452,6 +496,19 @@ describe('SettingChoiceField', () => {
       await userEvent.tab()
 
       expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Reset' })).toHaveFocus()
+      expect(pending()).toEqual({})
+    })
+
+    it('closes on Shift+Tab without a pick and moves back to the control before the trigger', async () => {
+      const { userEvent } = renderRows(pageRow(CLUSTER_PROFILE, 'Large'))
+      trigger('Cluster profile: Large').focus()
+
+      await userEvent.keyboard('{ArrowDown}')
+      await userEvent.tab({ shift: true })
+
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /Open the documentation/ })).toHaveFocus()
       expect(pending()).toEqual({})
     })
   })

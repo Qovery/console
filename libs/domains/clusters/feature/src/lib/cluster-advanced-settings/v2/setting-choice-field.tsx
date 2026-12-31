@@ -14,7 +14,10 @@ import {
 } from './setting-choices'
 
 const LIST_KEYS: string[] = ['ArrowDown', 'ArrowUp', 'Home', 'End'] satisfies ListKey[]
+const CARET_KEYS = ['Home', 'End']
 const TYPE_AHEAD_PAUSE_MS = 500
+const TABBABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]'
 
 export interface SettingChoiceFieldProps {
   label: string
@@ -29,6 +32,30 @@ export interface SettingChoiceFieldProps {
 
 function isStoredLine(line: ChoiceLine | undefined): boolean {
   return line?.kind === 'unknown' || line?.kind === 'other'
+}
+
+function isTabbable(element: HTMLElement): boolean {
+  if (element.tabIndex < 0 || element.closest('[hidden], [inert]')) return false
+  return typeof element.checkVisibility === 'function' ? element.checkVisibility() : true
+}
+
+// The control Tab would reach from the trigger, the panel left out: the panel is portaled at the end of the page.
+function tabNeighbour(trigger: HTMLElement, panel: HTMLElement | null, backward: boolean): HTMLElement | undefined {
+  const tabbables = Array.from(document.querySelectorAll<HTMLElement>(TABBABLE)).filter(
+    (element) => element === trigger || (!panel?.contains(element) && isTabbable(element))
+  )
+  const index = tabbables.indexOf(trigger)
+  return index === -1 ? undefined : tabbables[index + (backward ? -1 : 1)]
+}
+
+// InputSearch takes no aria props, so the combobox attributes go on its native input
+function setSearchAria(input: HTMLInputElement, listboxId: string, activeId: string | undefined) {
+  input.setAttribute('role', 'combobox')
+  input.setAttribute('aria-expanded', 'true')
+  input.setAttribute('aria-controls', listboxId)
+  input.setAttribute('aria-autocomplete', 'list')
+  if (activeId) input.setAttribute('aria-activedescendant', activeId)
+  else input.removeAttribute('aria-activedescendant')
 }
 
 interface ChoiceOptionProps {
@@ -94,8 +121,8 @@ function ChoiceOption({ id, line, selected, active, onPick, onHover }: ChoiceOpt
           line.whenToUse && <p className="text-ssm text-neutral-subtle">Good for {line.whenToUse}</p>
         )}
         {line.caution && (
-          <p className="flex gap-1.5 text-ssm text-warning">
-            <Icon iconName="triangle-exclamation" className="pt-0.5" />
+          <p className="flex gap-1.5 text-ssm text-neutral-subtle">
+            <Icon iconName="triangle-exclamation" className="pt-0.5 text-warning" />
             <span>{line.caution}</span>
           </p>
         )}
@@ -117,9 +144,12 @@ export function SettingChoiceField({
   const baseId = useId()
   const listboxId = `${baseId}-listbox`
   const optionId = (index: number) => `${baseId}-option-${index}`
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const searchRef = useRef<HTMLDivElement>(null)
   const typedRef = useRef({ letters: '', at: 0 })
+  const tabTargetRef = useRef<HTMLElement | undefined>(undefined)
 
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -132,14 +162,13 @@ export function SettingChoiceField({
   const unknown = current?.kind === 'unknown'
   const activeId = open && visibleLines[active] ? optionId(active) : undefined
 
-  // InputSearch takes no aria props, so the active option goes on its native input
+  const searchInput = () => searchRef.current?.querySelector('input') ?? undefined
+
+  // Follows the active line once the panel is open; onOpenAutoFocus sets it on the first frame
   useEffect(() => {
     const input = searchRef.current?.querySelector('input')
-    if (!input) return
-    input.setAttribute('aria-controls', listboxId)
-    if (activeId) input.setAttribute('aria-activedescendant', activeId)
-    else input.removeAttribute('aria-activedescendant')
-  }, [activeId, listboxId, open])
+    if (input) setSearchAria(input, listboxId, activeId)
+  }, [activeId, listboxId])
 
   const scrollToLine = (index: number) =>
     document.getElementById(optionId(index))?.scrollIntoView?.({ block: 'nearest' })
@@ -151,6 +180,7 @@ export function SettingChoiceField({
 
   const onOpenChange = (next: boolean) => {
     if (next) {
+      tabTargetRef.current = undefined
       setQuery('')
       setActive(Math.max(selectedLineIndex(lines, value, settingKey), 0))
       typedRef.current = { letters: '', at: 0 }
@@ -179,13 +209,17 @@ export function SettingChoiceField({
   }
 
   const onListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (LIST_KEYS.includes(event.key)) {
+    const editsSearch = CARET_KEYS.includes(event.key) && event.target === searchInput() && query !== ''
+    if (LIST_KEYS.includes(event.key) && !editsSearch) {
       event.preventDefault()
       moveTo(moveActive(visibleLines, active, event.key as ListKey))
     } else if (event.key === 'Enter') {
       event.preventDefault()
       pick(visibleLines[active])
     } else if (event.key === 'Tab') {
+      const trigger = triggerRef.current
+      tabTargetRef.current = trigger ? tabNeighbour(trigger, panelRef.current, event.shiftKey) : undefined
+      if (tabTargetRef.current) event.preventDefault()
       setOpen(false)
     } else if (!searchable && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault()
@@ -206,6 +240,7 @@ export function SettingChoiceField({
         {/* aria-invalid marks a refused saved value, whose reason is the button's description */}
         {/* eslint-disable-next-line jsx-a11y/role-supports-aria-props */}
         <button
+          ref={triggerRef}
           type="button"
           aria-haspopup="listbox"
           aria-controls={listboxId}
@@ -229,13 +264,24 @@ export function SettingChoiceField({
         </button>
       </Popover.Trigger>
       <Popover.Content
+        ref={panelRef}
+        aria-label={label}
         align="end"
         className="flex max-h-[min(32rem,var(--radix-popover-content-available-height))] w-[400px] max-w-[calc(100vw-32px)] flex-col overflow-hidden p-0 text-sm"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
-          const target = searchable ? searchRef.current?.querySelector('input') : listRef.current
+          const input = searchInput()
+          if (input) setSearchAria(input, listboxId, activeId)
+          const target = searchable ? input : listRef.current
           target?.focus()
           scrollToLine(active)
+        }}
+        onCloseAutoFocus={(event) => {
+          const target = tabTargetRef.current
+          tabTargetRef.current = undefined
+          if (!target) return
+          event.preventDefault()
+          target.focus()
         }}
         onKeyDown={onListKeyDown}
       >
@@ -265,7 +311,10 @@ export function SettingChoiceField({
           aria-label={label}
           aria-activedescendant={activeId}
           tabIndex={searchable ? -1 : 0}
-          className="flex min-h-0 flex-col gap-0.5 overflow-y-auto p-1 outline-none"
+          className={clsx(
+            'flex min-h-0 flex-col gap-0.5 overflow-y-auto outline-none',
+            visibleLines.length > 0 && 'p-1'
+          )}
         >
           {visibleLines.map((line, index) => (
             <ChoiceOption

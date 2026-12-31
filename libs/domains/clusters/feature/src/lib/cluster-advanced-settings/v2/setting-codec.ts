@@ -12,7 +12,7 @@ export type Parsed = { ok: true; value: unknown } | { ok: false; error: string }
 export type SettingDefault = { known: true; value: unknown; uncertain: boolean } | { known: false }
 
 export type CodecDefinition = Pick<ClusterAdvancedSettingDefinition, 'stored_as' | 'boolean_texts' | 'can_be_unset'> &
-  Partial<Pick<ClusterAdvancedSettingDefinition, 'key' | 'kind' | 'choices'>>
+  Partial<Pick<ClusterAdvancedSettingDefinition, 'kind' | 'choices'>>
 
 export type SameDefinition = Partial<Pick<ClusterAdvancedSettingDefinition, 'stored_as' | 'key'>>
 
