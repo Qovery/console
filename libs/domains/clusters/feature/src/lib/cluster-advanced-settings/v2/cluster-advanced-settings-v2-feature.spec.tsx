@@ -8,6 +8,7 @@ import { useState } from 'react'
 import { Section } from '@qovery/shared/ui'
 import { act, renderWithProviders, screen, within } from '@qovery/shared/util-tests'
 import { ClusterAdvancedSettingsV2Feature } from './cluster-advanced-settings-v2-feature'
+import { KAPSULE_ONLY_REASON, MIRRORING_MODE } from './setting-choices.fixtures'
 
 interface MockLocation {
   hash: string
@@ -1328,6 +1329,38 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
 
       expect(pageStatus()).toBeEmptyDOMElement()
+    })
+
+    it("picks a choice from the dropdown, with the context's refused choices greyed and explained", async () => {
+      const mirroring = { ...MIRRORING_MODE, category: 'traffic', topic: 'timeouts', position: 7 }
+      mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(
+        query({ data: { ...EDITING_DEFINITIONS, settings: [...(EDITING_DEFINITIONS.settings ?? []), mirroring] } })
+      )
+      mockUseClusterAdvancedSettingsContext.mockReturnValue(
+        query({
+          data: {
+            settings: [
+              ...(EDITING_CONTEXT.settings ?? []),
+              {
+                key: mirroring.key,
+                unsupported_choices: [{ value: 'Disabled', unsupported_reason: KAPSULE_ONLY_REASON }],
+              },
+            ],
+          },
+        })
+      )
+      mockUseClusterAdvancedSettings.mockReturnValue(query({ data: { ...EDITING_VALUES, [mirroring.key]: 'Service' } }))
+      const { userEvent } = renderPage()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Image mirroring: One repository per service' }))
+      const listbox = screen.getByRole('listbox', { name: 'Image mirroring' })
+      expect(within(listbox).getByRole('option', { name: /^No copy/ })).toHaveAttribute('aria-disabled', 'true')
+      await userEvent.click(within(listbox).getByRole('option', { name: /^One repository for the cluster/ }))
+
+      const row = screen.getAllByText('Image mirroring')[0].closest('li') as HTMLElement
+      expect(screen.getByRole('button', { name: 'Image mirroring: One repository for the cluster' })).toHaveFocus()
+      expect(within(row).getByText('Was: One repository per service')).toBeInTheDocument()
+      expect(pageStatus()).toHaveTextContent('Image mirroring: unsaved change')
     })
   })
 })

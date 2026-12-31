@@ -4,17 +4,31 @@ import { type AdvancedSettingContext, type ClusterAdvancedSettingDefinition } fr
 export const ENTER_A_VALUE = 'Enter a value'
 export const ENTER_A_NUMBER = 'Enter a number'
 
-export type FieldInput = { type: 'toggle'; on: boolean; unknownText?: string } | { type: 'text'; text: string | null }
+export type FieldInput =
+  | { type: 'toggle'; on: boolean; unknownText?: string }
+  | { type: 'text'; text: string | null }
+  | { type: 'choice'; value: unknown }
 export type Parsed = { ok: true; value: unknown } | { ok: false; error: string }
 export type SettingDefault = { known: true; value: unknown; uncertain: boolean } | { known: false }
 
-export type CodecDefinition = Pick<ClusterAdvancedSettingDefinition, 'stored_as' | 'boolean_texts' | 'can_be_unset'>
+export type CodecDefinition = Pick<ClusterAdvancedSettingDefinition, 'stored_as' | 'boolean_texts' | 'can_be_unset'> &
+  Partial<Pick<ClusterAdvancedSettingDefinition, 'key' | 'kind' | 'choices'>>
+
+export type SameDefinition = Partial<Pick<ClusterAdvancedSettingDefinition, 'stored_as' | 'key'>>
+
+// q-core accepts these keys in any case: a stored `LB-S` is the `lb-s` choice.
+export const CASE_FOLDED_KEYS = ['load_balancer.size']
 
 const TOGGLE_STORAGE = ['BOOLEAN', 'BOOLEAN_TEXT']
 const TEXT_STORAGE = ['NUMBER', 'TEXT', 'COMMA_TEXT']
 const NUMBER_PATTERN = /^[-+]?(\d+\.?\d*|\.\d+)$/
 
+export function isChoiceDefinition(definition: Pick<CodecDefinition, 'kind' | 'choices'> | undefined): boolean {
+  return definition?.kind === 'CHOICE' && (definition.choices?.length ?? 0) > 0
+}
+
 export function fieldTypeOf(definition: CodecDefinition | undefined): FieldInput['type'] | undefined {
+  if (isChoiceDefinition(definition)) return 'choice'
   const storedAs = definition?.stored_as ?? ''
   if (TOGGLE_STORAGE.includes(storedAs)) return 'toggle'
   if (TEXT_STORAGE.includes(storedAs)) return 'text'
@@ -38,7 +52,9 @@ function decodeToggle(value: unknown, definition: CodecDefinition): FieldInput {
 }
 
 export function decode(value: unknown, definition: CodecDefinition): FieldInput {
-  if (fieldTypeOf(definition) === 'toggle') return decodeToggle(value, definition)
+  const fieldType = fieldTypeOf(definition)
+  if (fieldType === 'toggle') return decodeToggle(value, definition)
+  if (fieldType === 'choice') return { type: 'choice', value: value ?? null }
   return { type: 'text', text: value === null || value === undefined ? null : rawText(value) }
 }
 
@@ -60,6 +76,10 @@ export function parse(input: FieldInput, definition: CodecDefinition): Parsed {
     if (!hasToggleTexts(definition)) return { ok: false, error: ENTER_A_VALUE }
     return { ok: true, value: toggleValue(input.on, definition) }
   }
+  if (input.type === 'choice') {
+    if (input.value === null && !definition.can_be_unset) return { ok: false, error: ENTER_A_VALUE }
+    return { ok: true, value: input.value }
+  }
   const isNumber = definition.stored_as === 'NUMBER'
   // A blank number field has nothing to parse: it reads as cleared, like a null text.
   const cleared = input.text === null || (isNumber && input.text.trim() === '')
@@ -75,8 +95,19 @@ function commaItems(value: unknown): unknown {
     .map((item) => item.trim())
 }
 
-export function isSame(a: unknown, b: unknown, definition: Pick<CodecDefinition, 'stored_as'> | undefined): boolean {
+export function isCaseFoldedMatch(a: unknown, b: unknown, key: string | undefined): boolean {
+  return (
+    key !== undefined &&
+    CASE_FOLDED_KEYS.includes(key) &&
+    typeof a === 'string' &&
+    typeof b === 'string' &&
+    a.toLowerCase() === b.toLowerCase()
+  )
+}
+
+export function isSame(a: unknown, b: unknown, definition: SameDefinition | undefined): boolean {
   if (definition?.stored_as === 'COMMA_TEXT') return equal(commaItems(a), commaItems(b))
+  if (isCaseFoldedMatch(a, b, definition?.key)) return true
   return equal(a ?? null, b ?? null)
 }
 

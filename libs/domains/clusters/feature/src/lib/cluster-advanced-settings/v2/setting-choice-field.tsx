@@ -1,0 +1,285 @@
+import clsx from 'clsx'
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
+import { Badge, Icon, InputSearch, Popover } from '@qovery/shared/ui'
+import {
+  type ChoiceLine,
+  type ListKey,
+  UNKNOWN_VALUE,
+  filterChoiceLines,
+  hasChoiceSearch,
+  moveActive,
+  rawValueText,
+  selectedLineIndex,
+  typeAhead,
+} from './setting-choices'
+
+const LIST_KEYS: string[] = ['ArrowDown', 'ArrowUp', 'Home', 'End'] satisfies ListKey[]
+const TYPE_AHEAD_PAUSE_MS = 500
+
+export interface SettingChoiceFieldProps {
+  label: string
+  settingKey: string
+  summary?: string
+  lines: ChoiceLine[]
+  value: unknown
+  invalid?: boolean
+  describedBy?: string
+  onPick: (value: unknown) => void
+}
+
+function isStoredLine(line: ChoiceLine | undefined): boolean {
+  return line?.kind === 'unknown' || line?.kind === 'other'
+}
+
+interface ChoiceOptionProps {
+  id: string
+  line: ChoiceLine
+  selected: boolean
+  active: boolean
+  onPick: () => void
+  onHover: () => void
+}
+
+function ChoiceOption({ id, line, selected, active, onPick, onHover }: ChoiceOptionProps) {
+  const refused = line.refusedReason !== undefined
+
+  return (
+    <li
+      id={id}
+      role="option"
+      aria-selected={selected}
+      aria-disabled={refused || undefined}
+      className={clsx(
+        'flex gap-2 rounded px-2 py-1.5',
+        refused ? 'cursor-not-allowed' : 'cursor-pointer',
+        active && 'bg-surface-brand-component'
+      )}
+      onClick={onPick}
+      onMouseMove={refused ? undefined : onHover}
+    >
+      <span className="w-4 shrink-0 pt-0.5">{selected && <Icon iconName="check" className="text-brand" />}</span>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex items-start gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+            <span
+              className={clsx(
+                'font-medium [overflow-wrap:anywhere]',
+                isStoredLine(line) && 'font-code',
+                refused ? 'text-neutral-disabled' : active ? 'text-brand' : 'text-neutral'
+              )}
+            >
+              {line.title}
+            </span>
+            {line.badges.map((badge) => (
+              <Badge key={badge} size="sm" variant="surface" color="neutral" className="font-medium">
+                {badge}
+              </Badge>
+            ))}
+          </div>
+          {line.valueText !== undefined && (
+            <span
+              className={clsx(
+                'max-w-[45%] shrink-0 text-right font-code text-ssm [overflow-wrap:anywhere]',
+                refused ? 'text-neutral-disabled' : 'text-neutral-subtle'
+              )}
+            >
+              {line.valueText}
+            </span>
+          )}
+        </div>
+        {line.explanation && <p className="text-ssm text-neutral-subtle">{line.explanation}</p>}
+        {refused ? (
+          <p className="text-ssm text-neutral-subtle">{line.refusedReason}</p>
+        ) : (
+          line.whenToUse && <p className="text-ssm text-neutral-subtle">Good for {line.whenToUse}</p>
+        )}
+        {line.caution && (
+          <p className="flex gap-1.5 text-ssm text-warning">
+            <Icon iconName="triangle-exclamation" className="pt-0.5" />
+            <span>{line.caution}</span>
+          </p>
+        )}
+      </div>
+    </li>
+  )
+}
+
+export function SettingChoiceField({
+  label,
+  settingKey,
+  summary,
+  lines,
+  value,
+  invalid,
+  describedBy,
+  onPick,
+}: SettingChoiceFieldProps) {
+  const baseId = useId()
+  const listboxId = `${baseId}-listbox`
+  const optionId = (index: number) => `${baseId}-option-${index}`
+  const listRef = useRef<HTMLUListElement>(null)
+  const searchRef = useRef<HTMLDivElement>(null)
+  const typedRef = useRef({ letters: '', at: 0 })
+
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [active, setActive] = useState(-1)
+
+  const searchable = hasChoiceSearch(lines)
+  const visibleLines = filterChoiceLines(lines, query)
+  const current = lines[selectedLineIndex(lines, value, settingKey)]
+  const currentTitle = current?.title ?? rawValueText(value)
+  const unknown = current?.kind === 'unknown'
+  const activeId = open && visibleLines[active] ? optionId(active) : undefined
+
+  // InputSearch takes no aria props, so the active option goes on its native input
+  useEffect(() => {
+    const input = searchRef.current?.querySelector('input')
+    if (!input) return
+    input.setAttribute('aria-controls', listboxId)
+    if (activeId) input.setAttribute('aria-activedescendant', activeId)
+    else input.removeAttribute('aria-activedescendant')
+  }, [activeId, listboxId, open])
+
+  const scrollToLine = (index: number) =>
+    document.getElementById(optionId(index))?.scrollIntoView?.({ block: 'nearest' })
+
+  const moveTo = (index: number) => {
+    setActive(index)
+    scrollToLine(index)
+  }
+
+  const onOpenChange = (next: boolean) => {
+    if (next) {
+      setQuery('')
+      setActive(Math.max(selectedLineIndex(lines, value, settingKey), 0))
+      typedRef.current = { letters: '', at: 0 }
+    }
+    setOpen(next)
+  }
+
+  const pick = (line: ChoiceLine | undefined) => {
+    if (!line || line.refusedReason !== undefined) return
+    setOpen(false)
+    onPick(line.value)
+  }
+
+  const onSearch = (text: string) => {
+    setQuery(text)
+    const filtered = filterChoiceLines(lines, text)
+    setActive(Math.max(selectedLineIndex(filtered, value, settingKey), 0))
+  }
+
+  const onTypeAhead = (letter: string) => {
+    const now = Date.now()
+    const typed = typedRef.current
+    const letters = now - typed.at < TYPE_AHEAD_PAUSE_MS ? typed.letters + letter : letter
+    typedRef.current = { letters, at: now }
+    moveTo(typeAhead(visibleLines, active, letters))
+  }
+
+  const onListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (LIST_KEYS.includes(event.key)) {
+      event.preventDefault()
+      moveTo(moveActive(visibleLines, active, event.key as ListKey))
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      pick(visibleLines[active])
+    } else if (event.key === 'Tab') {
+      setOpen(false)
+    } else if (!searchable && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault()
+      onTypeAhead(event.key)
+    }
+  }
+
+  const onTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === 'ArrowDown' && !open) {
+      event.preventDefault()
+      onOpenChange(true)
+    }
+  }
+
+  return (
+    <Popover.Root open={open} onOpenChange={onOpenChange}>
+      <Popover.Trigger>
+        {/* aria-invalid marks a refused saved value, whose reason is the button's description */}
+        {/* eslint-disable-next-line jsx-a11y/role-supports-aria-props */}
+        <button
+          type="button"
+          aria-haspopup="listbox"
+          aria-controls={listboxId}
+          aria-label={`${label}: ${currentTitle}${unknown ? `, ${UNKNOWN_VALUE}` : ''}`}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
+          className={clsx(
+            'group relative flex h-9 w-full items-center gap-2 rounded border bg-surface-neutral pl-3 pr-8 text-left text-sm text-neutral transition-colors hover:bg-surface-neutral-component focus-visible:border-brand-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-brand-outline data-[state=open]:border-brand-strong',
+            invalid ? 'border-negative' : 'border-neutral'
+          )}
+          onKeyDown={onTriggerKeyDown}
+        >
+          <span className={clsx('min-w-0 truncate', isStoredLine(current) && 'font-code text-ssm')}>
+            {currentTitle}
+          </span>
+          {unknown && <span className="shrink-0 text-ssm text-neutral-subtle">{UNKNOWN_VALUE}</span>}
+          <Icon
+            iconName="chevron-down"
+            className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs leading-3 text-neutral-subtle group-hover:text-neutral"
+          />
+        </button>
+      </Popover.Trigger>
+      <Popover.Content
+        align="end"
+        className="flex max-h-[min(32rem,var(--radix-popover-content-available-height))] w-[400px] max-w-[calc(100vw-32px)] flex-col overflow-hidden p-0 text-sm"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          const target = searchable ? searchRef.current?.querySelector('input') : listRef.current
+          target?.focus()
+          scrollToLine(active)
+        }}
+        onKeyDown={onListKeyDown}
+      >
+        <div className="flex flex-col gap-1 border-b border-neutral bg-surface-neutral-subtle px-3 py-2">
+          {summary ? (
+            <p className="text-sm text-neutral">{summary}</p>
+          ) : (
+            <p className="text-sm font-medium text-neutral">{label}</p>
+          )}
+          <p className="font-code text-ssm text-neutral-subtle [overflow-wrap:anywhere]">{settingKey}</p>
+        </div>
+        {searchable && (
+          <div ref={searchRef} className="border-b border-neutral p-2">
+            <InputSearch
+              placeholder="Search"
+              ariaLabel="Search choices"
+              value={query}
+              onChange={onSearch}
+              isEmpty={!visibleLines.some(({ kind }) => kind === 'choice')}
+            />
+          </div>
+        )}
+        <ul
+          ref={listRef}
+          id={listboxId}
+          role="listbox"
+          aria-label={label}
+          aria-activedescendant={activeId}
+          tabIndex={searchable ? -1 : 0}
+          className="flex min-h-0 flex-col gap-0.5 overflow-y-auto p-1 outline-none"
+        >
+          {visibleLines.map((line, index) => (
+            <ChoiceOption
+              key={`${line.kind}-${rawValueText(line.value)}`}
+              id={optionId(index)}
+              line={line}
+              selected={line === current}
+              active={index === active}
+              onPick={() => pick(line)}
+              onHover={() => setActive(index)}
+            />
+          ))}
+        </ul>
+      </Popover.Content>
+    </Popover.Root>
+  )
+}

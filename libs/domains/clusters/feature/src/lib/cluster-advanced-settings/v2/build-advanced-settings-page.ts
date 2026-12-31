@@ -7,8 +7,10 @@ import {
   type ClusterAdvancedSettings,
   type ClusterAdvancedSettingsDefinitionsResponse,
 } from 'qovery-typescript-axios'
+import { match } from 'ts-pattern'
 import { clusterKind } from './cluster-kind'
-import { type SettingDefault, defaultOf, fieldTypeOf } from './setting-codec'
+import { type UnsupportedChoice, choiceTitle } from './setting-choices'
+import { type SettingDefault, defaultOf, fieldTypeOf, isChoiceDefinition } from './setting-codec'
 import { NOT_SET, maskSecretFields, settingValueText } from './setting-value-text'
 
 export const OTHER_CATEGORY_HASH = 'other'
@@ -27,6 +29,7 @@ export interface AdvancedSettingsPageRow {
   valueText: string
   unsupported: boolean
   unsupportedReason?: string
+  unsupportedChoices: UnsupportedChoice[]
   docsUrl?: string
   saved: unknown
   default: SettingDefault
@@ -122,7 +125,10 @@ function buildRow({
 
   if (unsupported && equal(value, defaultValue)) return undefined
 
-  const valueText = !hasValue && context?.editable === false ? NOT_SET : settingValueText(value, definition)
+  const valueText = match({ locked: !hasValue && context?.editable === false, choice: isChoiceDefinition(definition) })
+    .with({ locked: true }, () => NOT_SET)
+    .with({ choice: true }, () => choiceTitle(value, { key, definition }))
+    .otherwise(() => settingValueText(value, definition))
 
   return {
     key,
@@ -131,6 +137,10 @@ function buildRow({
     valueText,
     unsupported,
     unsupportedReason: (unsupported && context?.unsupported_reason) || undefined,
+    unsupportedChoices: (context?.unsupported_choices ?? []).map(({ value: choice, unsupported_reason }) => ({
+      value: choice ?? null,
+      reason: unsupported_reason ?? '',
+    })),
     docsUrl: definition?.docs_url ?? undefined,
     // Secret fields only exist on object settings, which stay read only: the masked value is enough.
     saved: maskSecretFields(value, definition?.secret_fields ?? []),
