@@ -6,7 +6,7 @@ import {
 } from 'qovery-typescript-axios'
 import { useState } from 'react'
 import { Section } from '@qovery/shared/ui'
-import { renderWithProviders, screen, within } from '@qovery/shared/util-tests'
+import { act, renderWithProviders, screen, within } from '@qovery/shared/util-tests'
 import { ClusterAdvancedSettingsV2Feature } from './cluster-advanced-settings-v2-feature'
 
 interface MockLocation {
@@ -685,6 +685,41 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       await userEvent.click(screen.getByRole('link', { name: /^All/ }))
 
       expect(screen.getByRole('heading', { level: 2, name: 'Traffic' })).toHaveFocus()
+    })
+
+    describe('a heading still to come when another action follows', () => {
+      beforeEach(() => {
+        mockLocation.search = { customized: true }
+        mockLocation.hash = 'security-and-access'
+      })
+
+      // The router hasn't rendered "All" yet, so the Traffic heading waits to be focused.
+      const clickAllBeforeTheRouterRenders = async (userEvent: ReturnType<typeof renderPage>['userEvent']) => {
+        mockNavigate.mockImplementationOnce(() => undefined)
+        await userEvent.click(screen.getByRole('link', { name: /^All/ }))
+        expect(screen.queryByRole('heading', { level: 2, name: 'Traffic' })).not.toBeInTheDocument()
+      }
+
+      it('loses its focus to a later tab click', async () => {
+        const { userEvent } = renderPage()
+        await clickAllBeforeTheRouterRenders(userEvent)
+
+        await userEvent.click(screen.getByRole('link', { name: /^Security and access/ }))
+        act(() => setLocation({ hash: '' }))
+
+        expect(screen.getByRole('heading', { level: 2, name: 'Traffic' })).toBeInTheDocument()
+        expect(screen.getByRole('heading', { level: 2, name: 'Security and access' })).toHaveFocus()
+      })
+
+      it('loses its focus when the filter turns off', async () => {
+        const { userEvent } = renderPage()
+        await clickAllBeforeTheRouterRenders(userEvent)
+
+        await userEvent.click(customizedButton())
+
+        expect(screen.getByRole('heading', { level: 2, name: 'Traffic' })).toBeInTheDocument()
+        expect(customizedButton()).toHaveFocus()
+      })
     })
 
     it('leaves the focus on All when nothing is customized', async () => {

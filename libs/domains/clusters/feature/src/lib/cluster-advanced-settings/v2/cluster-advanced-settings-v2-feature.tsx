@@ -175,6 +175,7 @@ function AdvancedSettingsCategories({
 
   const onTabClick = (hash: string, event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault()
+    pendingFocusRef.current = undefined
     if (isCustomizedOn) {
       navigate({ hash, search: true, replace: true, hashScrollIntoView: false, resetScroll: false })
       scrollToCatalogTop()
@@ -189,6 +190,7 @@ function AdvancedSettingsCategories({
 
   const toggleCustomized = () => {
     const on = !isCustomizedOn
+    pendingFocusRef.current = undefined
     navigate({
       search: (search) => ({ ...search, customized: on ? true : undefined }),
       replace: true,
