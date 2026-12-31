@@ -109,8 +109,10 @@ describe('deployment status icons', () => {
       </>
     )
     const [building, failed] = Array.from(container.querySelectorAll('svg'))
+    const background = failed.querySelector('circle')
     expect(failed).toHaveClass('text-negative')
-    expect(failed.querySelector('circle')).toBeInTheDocument()
+    expect(background).toBeInTheDocument()
+    expect(background?.closest('[fill]')).toHaveAttribute('fill', 'currentColor')
     expect(failed.lastElementChild).toHaveAttribute('fill', '#fff')
     expect(failed.lastElementChild?.getAttribute('d')).toEqual(building.lastElementChild?.getAttribute('d'))
   })
