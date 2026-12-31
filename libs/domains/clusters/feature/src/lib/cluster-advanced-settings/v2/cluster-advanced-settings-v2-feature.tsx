@@ -1,5 +1,5 @@
 import { type UseQueryResult } from '@tanstack/react-query'
-import { useLocation, useNavigate, useParams } from '@tanstack/react-router'
+import { useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { match } from 'ts-pattern'
 import { Button, EmptyState, SettingsCatalog } from '@qovery/shared/ui'
@@ -10,18 +10,25 @@ import { useClusterAdvancedSettings } from '../../hooks/use-cluster-advanced-set
 import { useCluster } from '../../hooks/use-cluster/use-cluster'
 import { ClusterAdvancedSettingsFeature } from '../cluster-advanced-settings-feature'
 import {
+  ALL_HASH,
   type AdvancedSettingsPageCategory,
   type AdvancedSettingsPageRow,
   POPULAR_CATEGORY_HASH,
   buildAdvancedSettingsPage,
+  filterRows,
   popularRows,
 } from './build-advanced-settings-page'
+import { customizedCount, isShownWhenCustomized, noCustomizedDescription, uncertainDifferCount } from './customized'
 import { type DraftAction, type Drafts, discardedDraftMessage, useAdvancedSettingsDrafts } from './setting-drafts'
 import { SettingRow } from './setting-row'
 
 const OTHER_CATEGORY_DESCRIPTION = 'No description yet. Each one is listed by its key.'
 const POPULAR_CATEGORY_TITLE = 'Popular'
 const POPULAR_CATEGORY_DESCRIPTION = 'What Qovery customers change most often.'
+const ALL_TAB_LABEL = 'All'
+const ADVANCED_SETTINGS_PATH = '/organization/$organizationId/cluster/$clusterId/settings/advanced-settings'
+// Toggling the filter scrolls the catalog to just under the layout's tab bar.
+const CATALOG_SCROLL_MARGIN_CLASS_NAME = 'scroll-mt-[calc(2.75rem+1px)]'
 
 type PageState = 'loading' | 'values-forbidden' | 'values-failed' | 'layout-failed' | 'empty' | 'ready'
 
@@ -55,6 +62,35 @@ interface AdvancedSettingsCategoriesProps {
   announce: (message: string) => void
 }
 
+function totalCount(categories: AdvancedSettingsPageCategory[]) {
+  return categories.reduce((total, { count }) => total + count, 0)
+}
+
+function settingsText(count: number) {
+  return count === 1 ? ' setting' : ' settings'
+}
+
+function CustomizedButton({ on, count, onClick }: { on: boolean; count: number; onClick: () => void }) {
+  return (
+    <Button
+      type="button"
+      size="md"
+      variant={on ? 'surface' : 'outline'}
+      color={on ? 'brand' : 'neutral'}
+      className="whitespace-nowrap"
+      aria-pressed={on}
+      onClick={onClick}
+    >
+      Customized
+      <span className="sr-only">, </span>
+      <span className={on ? undefined : 'text-neutral-subtle'}>
+        {count}
+        <span className="sr-only">{settingsText(count)}</span>
+      </span>
+    </Button>
+  )
+}
+
 function AdvancedSettingsCategories({
   categories,
   popular,
@@ -62,50 +98,116 @@ function AdvancedSettingsCategories({
   dispatch,
   announce,
 }: AdvancedSettingsCategoriesProps) {
-  const navigate = useNavigate()
+  const navigate = useNavigate({ from: ADVANCED_SETTINGS_PATH })
   const locationHash = useLocation({ select: ({ hash }) => hash })
+  const isCustomizedOn = useSearch({ strict: false, select: ({ customized }) => customized === true })
+  const catalogRef = useRef<HTMLDivElement>(null)
   const headerRef = useRef<HTMLDivElement>(null)
+  const customizedTotal = useMemo(() => customizedCount(categories), [categories])
+  const customizedCategories = useMemo(
+    () => filterRows(categories, isShownWhenCustomized(drafts)),
+    [categories, drafts]
+  )
+  const shownCategories = isCustomizedOn ? customizedCategories : categories
   const navItems = useMemo(
-    () => [
-      ...(popular.length > 0
-        ? [{ id: POPULAR_CATEGORY_HASH, label: POPULAR_CATEGORY_TITLE, count: popular.length }]
-        : []),
-      ...categories.map(({ hash, title, count }) => ({ id: hash, label: title, count })),
-    ],
-    [categories, popular]
+    () =>
+      isCustomizedOn
+        ? [
+            { id: ALL_HASH, label: ALL_TAB_LABEL, count: totalCount(customizedCategories) },
+            ...customizedCategories.map(({ hash, title, count }) => ({ id: hash, label: title, count })),
+          ]
+        : [
+            ...(popular.length > 0
+              ? [{ id: POPULAR_CATEGORY_HASH, label: POPULAR_CATEGORY_TITLE, count: popular.length }]
+              : []),
+            ...categories.map(({ hash, title, count }) => ({ id: hash, label: title, count })),
+          ],
+    [isCustomizedOn, categories, customizedCategories, popular]
   )
   const hashes = useMemo(() => navItems.map(({ id }) => id), [navItems])
-  const { currentId, setCurrentId } = SettingsCatalog.useSettingsScrollSpy({ ids: hashes, headerRef })
+  const { currentId: spiedId, setCurrentId } = SettingsCatalog.useSettingsScrollSpy({
+    ids: isCustomizedOn ? [] : hashes,
+    headerRef,
+  })
+  const narrowedId = customizedCategories.some(({ hash }) => hash === locationHash) ? locationHash : ALL_HASH
+  const currentId = isCustomizedOn ? narrowedId : spiedId
   const initialHashRef = useRef(locationHash)
 
   // A passive effect, so it runs after the organization layout's scroll to top (a layout effect).
   useEffect(() => {
     const initialHash = initialHashRef.current
     initialHashRef.current = ''
-    if (initialHash && hashes.includes(initialHash)) {
+    if (!isCustomizedOn && initialHash && hashes.includes(initialHash)) {
       document.getElementById(initialHash)?.scrollIntoView({ behavior: 'instant', block: 'start' })
     }
-  }, [hashes])
+  }, [hashes, isCustomizedOn])
+
+  // A hash with no tab in the narrowed list leaves the URL: a reload must not land on a tab that isn't there.
+  const isStaleHash = isCustomizedOn && locationHash !== '' && locationHash !== narrowedId
+  useEffect(() => {
+    if (isStaleHash) navigate({ search: true, replace: true, hashScrollIntoView: false, resetScroll: false })
+  }, [isStaleHash, navigate])
+
+  const scrollToCatalogTop = () => {
+    const catalog = catalogRef.current
+    const header = headerRef.current
+    if (!catalog || !header) return
+    if (catalog.getBoundingClientRect().top < header.getBoundingClientRect().top) scrollToElement(catalog, 'start')
+  }
 
   const onTabClick = (hash: string, event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault()
+    if (isCustomizedOn) {
+      navigate({ hash, search: true, replace: true, hashScrollIntoView: false, resetScroll: false })
+      scrollToCatalogTop()
+      return
+    }
     setCurrentId(hash)
     scrollToElement(document.getElementById(hash), 'start')
     navigate({ hash, search: true, replace: true, hashScrollIntoView: false, resetScroll: false })
     document.getElementById(`${hash}-heading`)?.focus({ preventScroll: true })
   }
 
+  const toggleCustomized = () => {
+    const on = !isCustomizedOn
+    navigate({
+      search: (search) => ({ ...search, customized: on ? true : undefined }),
+      replace: true,
+      hashScrollIntoView: false,
+      resetScroll: false,
+    })
+    const shown = totalCount(customizedCategories)
+    announce(on ? `${shown} customized${settingsText(shown)} shown` : 'All settings shown')
+    scrollToCatalogTop()
+  }
+
+  const visibleCategories =
+    isCustomizedOn && narrowedId !== ALL_HASH
+      ? shownCategories.filter(({ hash }) => hash === narrowedId)
+      : shownCategories
+
   return (
-    <div className="flex flex-col gap-8">
+    <div ref={catalogRef} className={`flex flex-col gap-8 ${CATALOG_SCROLL_MARGIN_CLASS_NAME}`}>
       <SettingsCatalog.Header ref={headerRef}>
+        <div className="flex items-center justify-end gap-2 py-1.5">
+          <CustomizedButton on={isCustomizedOn} count={customizedTotal} onClick={toggleCustomized} />
+        </div>
         <SettingsCatalog.Nav
           ariaLabel="Setting categories"
           currentId={currentId}
           items={navItems}
           onItemClick={onTabClick}
+          itemAriaCurrent={isCustomizedOn ? 'true' : 'location'}
         />
       </SettingsCatalog.Header>
-      {popular.length > 0 && (
+      {isCustomizedOn && visibleCategories.length === 0 && (
+        <EmptyState
+          icon="sliders"
+          title="No customized setting"
+          description={noCustomizedDescription(uncertainDifferCount(categories))}
+        />
+      )}
+      {!isCustomizedOn && popular.length > 0 && (
         <SettingsCatalog.Category id={POPULAR_CATEGORY_HASH} title={POPULAR_CATEGORY_TITLE}>
           <SettingsCatalog.Topic description={POPULAR_CATEGORY_DESCRIPTION}>
             {popular.map((row) => (
@@ -113,7 +215,7 @@ function AdvancedSettingsCategories({
                 key={row.key}
                 row={row}
                 draft={drafts[row.key]}
-                context={row.topicTitle}
+                topicName={row.topicTitle}
                 dispatch={dispatch}
                 announce={announce}
               />
@@ -121,7 +223,7 @@ function AdvancedSettingsCategories({
           </SettingsCatalog.Topic>
         </SettingsCatalog.Category>
       )}
-      {categories.map((category) => (
+      {visibleCategories.map((category) => (
         <SettingsCatalog.Category key={category.hash} id={category.hash} title={category.title}>
           {category.topics.map((topic, index) => (
             <SettingsCatalog.Topic

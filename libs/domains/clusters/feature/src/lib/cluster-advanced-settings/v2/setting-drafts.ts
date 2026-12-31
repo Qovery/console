@@ -89,6 +89,10 @@ export function isCustomized({ saved, default: settingDefault, definition }: Dra
   return settingDefault.known && !settingDefault.uncertain && !isSame(saved, settingDefault.value, definition)
 }
 
+export function differsForNewClusters({ saved, default: settingDefault, definition }: DraftRow): boolean {
+  return settingDefault.known && settingDefault.uncertain && !isSame(saved, settingDefault.value, definition)
+}
+
 export function rowState(
   row: DraftRow & Pick<AdvancedSettingsPageRow, 'editable' | 'unsupported'>,
   draft?: DraftEntry
@@ -99,10 +103,7 @@ export function rowState(
     return { badge: 'unsaved', line: 'was', canReset: false, error: draft.parsed.ok ? undefined : draft.parsed.error }
   }
   if (isCustomized(row)) return { badge: 'customized', line: 'default', canReset: true }
-  const { default: settingDefault, saved, definition } = row
-  const differsForNewClusters =
-    settingDefault.known && settingDefault.uncertain && !isSame(saved, settingDefault.value, definition)
-  return { badge: null, line: differsForNewClusters ? 'new-clusters' : null, canReset: false }
+  return { badge: null, line: differsForNewClusters(row) ? 'new-clusters' : null, canReset: false }
 }
 
 export function pendingChanges(drafts: Drafts, rows: AdvancedSettingsPageRow[]): PendingChanges {

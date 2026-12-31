@@ -67,9 +67,16 @@ interface PlacedRow {
   position?: number
 }
 
-export function categoryHash(categoryId: string): string {
-  const hash = categoryId.replace(/_/g, '-')
-  return RESERVED_HASHES.includes(hash) ? `${hash}-category` : hash
+// Computed over every API category, so a category's hash doesn't change when another one has no rows.
+export function categoryHashes(categoryIds: string[]): string[] {
+  const taken = new Set(RESERVED_HASHES)
+  return categoryIds.map((categoryId) => {
+    const base = categoryId.replace(/_/g, '-')
+    let hash = base
+    for (let suffix = 2; taken.has(hash); suffix++) hash = `${base}-${suffix}`
+    taken.add(hash)
+    return hash
+  })
 }
 
 function topicKey(categoryId: string | undefined, topicId: string | undefined): string {
@@ -202,19 +209,17 @@ export function buildAdvancedSettingsPage({
     else pushTo(untitledRowsByCategory, category.id ?? '', placed)
   }
 
-  const apiCategories = categories.map((category) =>
-    toCategory(
-      { id: category.id, title: category.title ?? '', hash: categoryHash(category.id ?? ''), isOther: false },
-      [
-        ...(category.topics ?? []).map((topic) =>
-          toTopic(
-            { id: topic.id, title: topic.title, description: topic.description || undefined },
-            rowsByTopic.get(topicKey(category.id, topic.id)) ?? []
-          )
-        ),
-        toTopic({}, untitledRowsByCategory.get(category.id ?? '') ?? []),
-      ]
-    )
+  const hashes = categoryHashes(categories.map(({ id }) => id ?? ''))
+  const apiCategories = categories.map((category, index) =>
+    toCategory({ id: category.id, title: category.title ?? '', hash: hashes[index], isOther: false }, [
+      ...(category.topics ?? []).map((topic) =>
+        toTopic(
+          { id: topic.id, title: topic.title, description: topic.description || undefined },
+          rowsByTopic.get(topicKey(category.id, topic.id)) ?? []
+        )
+      ),
+      toTopic({}, untitledRowsByCategory.get(category.id ?? '') ?? []),
+    ])
   )
   const otherCategory = toCategory({ title: OTHER_CATEGORY_TITLE, hash: OTHER_CATEGORY_HASH, isOther: true }, [
     toTopic({}, otherRows),
@@ -222,6 +227,19 @@ export function buildAdvancedSettingsPage({
 
   return [...apiCategories, otherCategory].filter(
     (category): category is AdvancedSettingsPageCategory => category !== undefined
+  )
+}
+
+export function filterRows(
+  categories: AdvancedSettingsPageCategory[],
+  predicate: (row: AdvancedSettingsPageRow) => boolean
+): AdvancedSettingsPageCategory[] {
+  return categories.flatMap(
+    (category) =>
+      toCategory(
+        category,
+        category.topics.map((topic) => ({ ...topic, rows: topic.rows.filter(predicate) }))
+      ) ?? []
   )
 }
 

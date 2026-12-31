@@ -12,7 +12,7 @@ export interface SettingRowProps {
   draft?: DraftEntry
   showKey?: boolean
   /** Topic name shown after the label, for a copy of the row outside its category. */
-  context?: string
+  topicName?: string
   dispatch: (action: DraftAction) => void
   announce: (message: string) => void
 }
@@ -91,7 +91,7 @@ function MultiLineText({ lines }: { lines: string[] }) {
   )
 }
 
-export function SettingRow({ row, draft, showKey = true, context, dispatch, announce }: SettingRowProps) {
+export function SettingRow({ row, draft, showKey = true, topicName, dispatch, announce }: SettingRowProps) {
   const fieldRef = useRef<HTMLDivElement>(null)
   const fieldId = useId()
   const errorId = useId()
@@ -101,10 +101,11 @@ export function SettingRow({ row, draft, showKey = true, context, dispatch, anno
 
   const state = rowState(row, draft)
   const { definition } = row
-  const controlName = context ? `${row.label}, in ${context}` : row.label
+  const controlName = topicName ? `${row.label}, in ${topicName}` : row.label
   const shared = {
     label: row.label,
     settingKey: showKey ? row.key : undefined,
+    copyKeyLabel: topicName ? `Copy ${row.key}, in ${topicName}` : undefined,
     description: row.description,
     details: row.details,
     useCase: row.useCase,
@@ -112,10 +113,10 @@ export function SettingRow({ row, draft, showKey = true, context, dispatch, anno
     docsUrl: row.docsUrl || generateAdvancedSettingDocUrl(row.key, 'cluster'),
     badge: (
       <>
-        {context && (
+        {topicName && (
           <span className="text-sm font-normal text-neutral-subtle">
             <span className="sr-only">, in </span>
-            {context}
+            {topicName}
           </span>
         )}
         <RowBadge unsupported={row.unsupported} badge={state.badge} />

@@ -51,7 +51,7 @@ function pageRow(definition: ClusterAdvancedSettingDefinition, saved: unknown): 
   }
 }
 
-function TwoInstances({ row, firstContext }: { row: AdvancedSettingsPageRow; firstContext?: string }) {
+function TwoInstances({ row, firstTopicName }: { row: AdvancedSettingsPageRow; firstTopicName?: string }) {
   const [drafts, dispatch] = useAdvancedSettingsDrafts('cluster-id')
   const [announcement, setAnnouncement] = useState('')
 
@@ -65,7 +65,7 @@ function TwoInstances({ row, firstContext }: { row: AdvancedSettingsPageRow; fir
           <SettingRow
             row={row}
             draft={drafts[row.key]}
-            context={name === 'first' ? firstContext : undefined}
+            topicName={name === 'first' ? firstTopicName : undefined}
             dispatch={dispatch}
             announce={setAnnouncement}
           />
@@ -226,10 +226,10 @@ describe('SettingRow', () => {
     })
   })
 
-  describe('with a context', () => {
+  describe('with a topic name', () => {
     it('shows the topic name after the label and before the badge, in that copy only', async () => {
       const { userEvent } = renderWithProviders(
-        <TwoInstances row={pageRow(POLICY_EVENT_LOGS, 'false')} firstContext="Network policies" />
+        <TwoInstances row={pageRow(POLICY_EVENT_LOGS, 'false')} firstTopicName="Network policies" />
       )
 
       await userEvent.click(instance('first').getByRole('switch', { name: 'Policy event logs, in Network policies' }))
@@ -243,7 +243,7 @@ describe('SettingRow', () => {
     })
 
     it('names a text field after its label and topic, in that copy only', () => {
-      renderWithProviders(<TwoInstances row={pageRow(TAG, '1.10')} firstContext="Default backend" />)
+      renderWithProviders(<TwoInstances row={pageRow(TAG, '1.10')} firstTopicName="Default backend" />)
 
       expect(
         instance('first').getByRole('textbox', { name: 'Default backend tag, in Default backend' })
@@ -251,9 +251,18 @@ describe('SettingRow', () => {
       expect(instance('second').getByRole('textbox', { name: 'Default backend tag' })).toBeInTheDocument()
     })
 
+    it('names the copy key button after the key and topic, in that copy only', () => {
+      renderWithProviders(<TwoInstances row={pageRow(TAG, '1.10')} firstTopicName="Default backend" />)
+
+      expect(instance('first').getByRole('button', { name: `Copy ${TAG.key}, in Default backend` })).toHaveTextContent(
+        TAG.key
+      )
+      expect(instance('second').getByRole('button', { name: `Copy ${TAG.key}` })).toBeInTheDocument()
+    })
+
     it('shows the topic name on a read-only row', () => {
       const row = { ...pageRow(TAG, '1.10'), editable: false }
-      renderWithProviders(<TwoInstances row={row} firstContext="Default backend" />)
+      renderWithProviders(<TwoInstances row={row} firstTopicName="Default backend" />)
 
       expect(instance('first').getByText('Default backend')).toBeInTheDocument()
       expect(instance('second').queryByText('Default backend')).not.toBeInTheDocument()

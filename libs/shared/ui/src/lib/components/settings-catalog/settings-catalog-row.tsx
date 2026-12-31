@@ -17,6 +17,8 @@ export interface RowProps {
   label: string
   badge?: ReactNode
   settingKey?: string
+  /** Accessible name of the copy button, when the same key is listed twice on a page. */
+  copyKeyLabel?: string
   description?: ReactNode
   /** A string is split into paragraphs on blank lines. */
   details?: ReactNode
@@ -58,7 +60,15 @@ function useFlash(flash: boolean) {
   return flash && !faded
 }
 
-function CopyKeyButton({ settingKey, highlight }: { settingKey: string; highlight?: string[] }) {
+function CopyKeyButton({
+  settingKey,
+  highlight,
+  label = `Copy ${settingKey}`,
+}: {
+  settingKey: string
+  highlight?: string[]
+  label?: string
+}) {
   const [, copyToClipboard] = useCopyToClipboard()
   const [copied, setCopied] = useState(false)
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -79,7 +89,7 @@ function CopyKeyButton({ settingKey, highlight }: { settingKey: string; highligh
         variant="surface"
         color="neutral"
         size="xs"
-        aria-label={`Copy ${settingKey}`}
+        aria-label={label}
         onClick={onClick}
         className={`h-auto min-h-6 max-w-full shrink select-text text-left font-code font-normal [overflow-wrap:anywhere] ${SCROLL_MARGIN_CLASS_NAME}`}
       >
@@ -171,6 +181,7 @@ export function Row({
   label,
   badge,
   settingKey,
+  copyKeyLabel,
   description,
   details,
   useCase,
@@ -211,7 +222,7 @@ export function Row({
             </span>
             {badge}
           </div>
-          {settingKey && <CopyKeyButton settingKey={settingKey} highlight={highlight} />}
+          {settingKey && <CopyKeyButton settingKey={settingKey} highlight={highlight} label={copyKeyLabel} />}
           {description && <p className="text-neutral-subtle">{withHighlight(description, highlight)}</p>}
           {hasDetails ? (
             <DetailsDisclosure

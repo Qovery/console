@@ -9,15 +9,51 @@ import { Section } from '@qovery/shared/ui'
 import { renderWithProviders, screen, within } from '@qovery/shared/util-tests'
 import { ClusterAdvancedSettingsV2Feature } from './cluster-advanced-settings-v2-feature'
 
+interface MockLocation {
+  hash: string
+  search: Record<string, unknown>
+}
+
 const mockNavigate = jest.fn()
-let mockHash = ''
 let mockClusterId = 'cluster-id'
+let mockLocation: MockLocation = { hash: '', search: {} }
+const mockListeners = new Set<() => void>()
+
+function mockSubscribe(listener: () => void) {
+  mockListeners.add(listener)
+  return () => {
+    mockListeners.delete(listener)
+  }
+}
+
+function setLocation(location: Partial<MockLocation>) {
+  mockLocation = { ...mockLocation, ...location }
+  mockListeners.forEach((listener) => listener())
+}
+
+// Applies a navigation the way the router does, so the page reads the new hash and search.
+function navigateLikeTheRouter({
+  hash,
+  search,
+}: {
+  hash?: string | true
+  search?: true | ((search: Record<string, unknown>) => Record<string, unknown>)
+}) {
+  const nextSearch = search === true ? mockLocation.search : search ? search(mockLocation.search) : {}
+  setLocation({
+    hash: hash === true ? mockLocation.hash : hash ?? '',
+    search: Object.fromEntries(Object.entries(nextSearch).filter(([, value]) => value !== undefined)),
+  })
+}
 
 jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
   useParams: () => ({ organizationId: 'organization-id', clusterId: mockClusterId }),
   useNavigate: () => mockNavigate,
-  useLocation: ({ select }: { select: (location: { hash: string }) => unknown }) => select({ hash: mockHash }),
+  useLocation: ({ select }: { select: (location: MockLocation) => unknown }) =>
+    select(jest.requireActual('react').useSyncExternalStore(mockSubscribe, () => mockLocation)),
+  useSearch: ({ select }: { select: (search: Record<string, unknown>) => unknown }) =>
+    select(jest.requireActual('react').useSyncExternalStore(mockSubscribe, () => mockLocation).search),
 }))
 
 const mockUseClusterAdvancedSettings = jest.fn()
@@ -162,8 +198,9 @@ function rowOf(label: string) {
 
 describe('ClusterAdvancedSettingsV2Feature', () => {
   beforeEach(() => {
-    mockHash = ''
     mockClusterId = 'cluster-id'
+    mockLocation = { hash: '', search: {} }
+    mockListeners.clear()
     window.location.hash = ''
     mockNavigate.mockReset()
     scrolls.length = 0
@@ -298,7 +335,7 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
   describe('deep link', () => {
     it('scrolls once, instantly, to the category in the hash', async () => {
-      mockHash = 'security-and-access'
+      mockLocation.hash = 'security-and-access'
       // New values on each render rebuild the categories, as a refetch does.
       mockUseClusterAdvancedSettings.mockImplementation(() => query({ data: { ...VALUES } }))
       const { userEvent } = renderWithProviders(<PageWithRerender />)
@@ -309,7 +346,7 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
     })
 
     it('does nothing for an unknown hash', () => {
-      mockHash = 'unknown-category'
+      mockLocation.hash = 'unknown-category'
       renderPage()
 
       expect(scrolls).toEqual([])
@@ -381,6 +418,18 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       expect(within(categoryRow).queryByText('Timeouts')).not.toBeInTheDocument()
       expect(popularSection().getByRole('switch', { name: `${ISOLATION}, in Network isolation` })).toBeInTheDocument()
       expect(categorySection('Security and access').getByRole('switch', { name: ISOLATION })).toBeInTheDocument()
+      expect(popularSection().getByRole('button', { name: 'Copy traffic.timeout, in Timeouts' })).toBeInTheDocument()
+      expect(categorySection('Traffic').getByRole('button', { name: 'Copy traffic.timeout' })).toBeInTheDocument()
+    })
+
+    it('has no section or tab while the Customized filter is on', () => {
+      mockLocation.search = { customized: true }
+
+      renderPage()
+
+      expect(screen.queryByRole('region', { name: 'Popular' })).not.toBeInTheDocument()
+      const tabs = within(screen.getByRole('navigation', { name: 'Setting categories' })).getAllByRole('link')
+      expect(tabs.map(({ textContent }) => textContent)).toEqual(['All, 1 setting', 'Traffic, 1 setting'])
     })
 
     it('marks a switch turned on in Popular as Unsaved in its category at once', async () => {
@@ -428,7 +477,7 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
     })
 
     it('still scrolls to the category in the hash', () => {
-      mockHash = 'security-and-access'
+      mockLocation.hash = 'security-and-access'
 
       renderPage()
 
@@ -442,6 +491,281 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
       expect(scrolls).toEqual([{ id: 'popular', options: { behavior: 'smooth', block: 'start' } }])
       expect(screen.getByRole('heading', { level: 2, name: 'Popular' })).toHaveFocus()
+    })
+  })
+
+  describe('Customized filter', () => {
+    const toggle = (key: string, overrides: Partial<ClusterAdvancedSettingDefinition> = {}) =>
+      definition(key, { kind: 'TOGGLE', stored_as: 'BOOLEAN', boolean_texts: null, can_be_unset: false, ...overrides })
+
+    const BUFFERING = 'traffic.buffering'
+    const RETRIES = 'traffic.retries'
+    const MTLS = 'security.mtls'
+    const ISOLATION = 'security.isolation'
+    const NGINX_CPU = 'nginx.vcpu.request_in_milli_cpu'
+    const label = (key: string) => `Label of ${key}`
+
+    const CUSTOMIZED_DEFINITIONS: ClusterAdvancedSettingsDefinitionsResponse = {
+      categories: DEFINITIONS.categories,
+      settings: [
+        toggle(BUFFERING, { default: false }),
+        definition(RETRIES, { position: 2, kind: 'NUMBER', stored_as: 'NUMBER', default: 3, can_be_unset: false }),
+        definition(NGINX_CPU, { position: 3, kind: 'NUMBER', stored_as: 'NUMBER', default: 100, can_be_unset: false }),
+        toggle(MTLS, { category: 'security_and_access', topic: 'network_isolation', default: false }),
+        toggle(ISOLATION, { category: 'security_and_access', topic: 'network_isolation', position: 2, default: false }),
+      ],
+    }
+
+    const CUSTOMIZED_CONTEXT: AdvancedSettingsContextResponse = {
+      settings: [
+        { key: MTLS, supported: false, unsupported_reason: 'Needs a newer cluster version.' },
+        { key: NGINX_CPU, default: 100, default_uncertain: true },
+      ],
+    }
+
+    const DEFAULT_VALUES = { [BUFFERING]: false, [RETRIES]: 3, [NGINX_CPU]: 100, [MTLS]: false, [ISOLATION]: false }
+    const CUSTOMIZED_VALUES = {
+      ...DEFAULT_VALUES,
+      [BUFFERING]: true,
+      [MTLS]: true,
+      'registry.mirroring_mode': 'service',
+    }
+
+    const isShown = (key: string) => screen.queryAllByText(label(key)).length > 0
+    const customizedRow = (key: string) => screen.getAllByText(label(key))[0].closest('li') as HTMLElement
+    const customizedButton = () => screen.getByRole('button', { name: /^Customized/ })
+    const tabs = () => within(screen.getByRole('navigation', { name: 'Setting categories' })).getAllByRole('link')
+    const tabTexts = () => tabs().map(({ textContent }) => textContent)
+    const categoryTitles = () => screen.queryAllByRole('heading', { level: 2 }).map(({ textContent }) => textContent)
+
+    beforeEach(() => {
+      mockNavigate.mockImplementation(navigateLikeTheRouter)
+      mockUseClusterAdvancedSettings.mockReturnValue(query({ data: CUSTOMIZED_VALUES }))
+      mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(query({ data: CUSTOMIZED_DEFINITIONS }))
+      mockUseClusterAdvancedSettingsContext.mockReturnValue(query({ data: CUSTOMIZED_CONTEXT }))
+    })
+
+    afterEach(() => {
+      jest.restoreAllMocks()
+    })
+
+    it('counts the saved settings that differ from the default, an unsupported one included', () => {
+      renderPage()
+
+      // jsdom spaces every span out as a block; a browser reads the inline spans as this text.
+      const button = customizedButton()
+      expect(button).toHaveTextContent('Customized, 2 settings', { normalizeWhitespace: false })
+      expect(button).toHaveAttribute('aria-pressed', 'false')
+      expect(button).toBeEnabled()
+      expect(Array.from(button.querySelectorAll('.sr-only'), ({ textContent }) => textContent)).toEqual([
+        ', ',
+        ' settings',
+      ])
+      expect(within(button).getByText('2', { exact: false })).toHaveClass('text-neutral-subtle')
+    })
+
+    it.each([
+      ['0 settings', DEFAULT_VALUES],
+      ['1 setting', { ...DEFAULT_VALUES, [BUFFERING]: true }],
+    ])('says %s, still enabled', (name, values) => {
+      mockUseClusterAdvancedSettings.mockReturnValue(query({ data: values }))
+
+      renderPage()
+
+      expect(customizedButton()).toHaveTextContent(`Customized, ${name}`, { normalizeWhitespace: false })
+      expect(customizedButton()).toBeEnabled()
+    })
+
+    it("doesn't count an unsaved change", async () => {
+      const { userEvent } = renderPage()
+
+      await userEvent.click(screen.getByRole('switch', { name: label(ISOLATION) }))
+
+      expect(customizedButton()).toHaveTextContent('Customized, 2 settings', { normalizeWhitespace: false })
+    })
+
+    it('shows only the customized settings in their categories once on, and puts it in the URL', async () => {
+      const { userEvent } = renderPage()
+
+      await userEvent.click(customizedButton())
+
+      expect(mockNavigate).toHaveBeenCalledWith(
+        expect.objectContaining({ replace: true, hashScrollIntoView: false, resetScroll: false })
+      )
+      expect(mockLocation.search).toEqual({ customized: true })
+      expect(customizedButton()).toHaveAttribute('aria-pressed', 'true')
+      expect(customizedButton()).toHaveFocus()
+      expect(tabTexts()).toEqual(['All, 2 settings', 'Traffic, 1 setting', 'Security and access, 1 setting'])
+      expect(tabs()[0]).toHaveAttribute('aria-current', 'true')
+      expect(categoryTitles()).toEqual(['Traffic', 'Security and access'])
+      expect(isShown(BUFFERING)).toBe(true)
+      expect(isShown(MTLS)).toBe(true)
+      expect(isShown(RETRIES)).toBe(false)
+      expect(isShown(ISOLATION)).toBe(false)
+      expect(isShown(NGINX_CPU)).toBe(false)
+      expect(screen.queryByRole('region', { name: 'Other' })).not.toBeInTheDocument()
+      expect(pageStatus()).toHaveTextContent('2 customized settings shown')
+    })
+
+    it('opens filtered from ?customized=true', () => {
+      mockLocation.search = { customized: true }
+
+      renderPage()
+
+      expect(customizedButton()).toHaveAttribute('aria-pressed', 'true')
+      expect(tabTexts()).toEqual(['All, 2 settings', 'Traffic, 1 setting', 'Security and access, 1 setting'])
+      expect(isShown(RETRIES)).toBe(false)
+    })
+
+    it('shows every setting again once off, removes the parameter and the hash, and keeps the focus', async () => {
+      mockLocation.search = { customized: true }
+      mockLocation.hash = 'traffic'
+      const { userEvent } = renderPage()
+
+      await userEvent.click(customizedButton())
+
+      expect(mockLocation).toEqual({ hash: '', search: {} })
+      expect(customizedButton()).toHaveAttribute('aria-pressed', 'false')
+      expect(customizedButton()).toHaveFocus()
+      expect(tabTexts()).toEqual(['Traffic, 3 settings', 'Security and access, 2 settings', 'Other, 1 setting'])
+      expect(tabs()[0]).toHaveAttribute('aria-current', 'location')
+      expect(isShown(RETRIES)).toBe(true)
+      expect(pageStatus()).toHaveTextContent('All settings shown')
+    })
+
+    it('drops a category hash when it turns on, and selects All', async () => {
+      mockLocation.hash = 'security-and-access'
+      const { userEvent } = renderPage()
+
+      await userEvent.click(customizedButton())
+
+      expect(mockLocation.hash).toBe('')
+      expect(tabs()[0]).toHaveAttribute('aria-current', 'true')
+      expect(categoryTitles()).toEqual(['Traffic', 'Security and access'])
+    })
+
+    it('narrows to a category on its tab click, with the hash in the URL', async () => {
+      mockLocation.search = { customized: true }
+      const { userEvent } = renderPage()
+
+      await userEvent.click(screen.getByRole('link', { name: /^Security and access/ }))
+
+      expect(mockNavigate).toHaveBeenCalledWith({
+        hash: 'security-and-access',
+        search: true,
+        replace: true,
+        hashScrollIntoView: false,
+        resetScroll: false,
+      })
+      expect(mockLocation).toEqual({ hash: 'security-and-access', search: { customized: true } })
+      expect(categoryTitles()).toEqual(['Security and access'])
+      expect(screen.getByRole('link', { name: /^Security and access/ })).toHaveAttribute('aria-current', 'true')
+      expect(screen.getByRole('link', { name: /^All/ })).not.toHaveAttribute('aria-current')
+      expect(scrolls).toEqual([])
+
+      await userEvent.click(screen.getByRole('link', { name: /^All/ }))
+
+      expect(categoryTitles()).toEqual(['Traffic', 'Security and access'])
+    })
+
+    it('opens on a category from the hash', () => {
+      mockLocation.search = { customized: true }
+      mockLocation.hash = 'traffic'
+
+      renderPage()
+
+      expect(categoryTitles()).toEqual(['Traffic'])
+      expect(screen.getByRole('link', { name: /^Traffic/ })).toHaveAttribute('aria-current', 'true')
+      expect(mockNavigate).not.toHaveBeenCalled()
+      expect(scrolls).toEqual([])
+    })
+
+    it.each([
+      ['Popular', 'popular'],
+      ['an unknown hash', 'unknown-category'],
+      ['a category with no match', 'other'],
+    ])('falls back to All and drops the hash for %s', (_, hash) => {
+      mockLocation.search = { customized: true }
+      mockLocation.hash = hash
+
+      renderPage()
+
+      expect(tabs()[0]).toHaveTextContent('All')
+      expect(tabs()[0]).toHaveAttribute('aria-current', 'true')
+      expect(categoryTitles()).toEqual(['Traffic', 'Security and access'])
+      expect(mockNavigate).toHaveBeenCalledWith({
+        search: true,
+        replace: true,
+        hashScrollIntoView: false,
+        resetScroll: false,
+      })
+      expect(mockLocation).toEqual({ hash: '', search: { customized: true } })
+    })
+
+    it('keeps a row reset while on, with Undo, until the filter is off', async () => {
+      mockLocation.search = { customized: true }
+      const { userEvent } = renderPage()
+      const row = customizedRow(BUFFERING)
+
+      await userEvent.click(within(row).getByRole('button', { name: 'Reset' }))
+
+      expect(within(customizedRow(BUFFERING)).getByText('Unsaved')).toBeInTheDocument()
+      expect(within(customizedRow(BUFFERING)).getByRole('button', { name: 'Undo' })).toBeInTheDocument()
+      expect(screen.getByRole('switch', { name: label(BUFFERING) })).not.toBeChecked()
+      expect(customizedButton()).toHaveTextContent('Customized, 2 settings', { normalizeWhitespace: false })
+      expect(tabTexts()[0]).toBe('All, 2 settings')
+    })
+
+    it('shows a row with an unsaved change once on', async () => {
+      const { userEvent } = renderPage()
+
+      await userEvent.click(screen.getByRole('switch', { name: label(ISOLATION) }))
+      await userEvent.click(customizedButton())
+
+      expect(within(customizedRow(ISOLATION)).getByText('Unsaved')).toBeInTheDocument()
+      expect(tabTexts()).toEqual(['All, 3 settings', 'Traffic, 1 setting', 'Security and access, 2 settings'])
+      expect(pageStatus()).toHaveTextContent('3 customized settings shown')
+      expect(customizedButton()).toHaveTextContent('Customized, 2 settings', { normalizeWhitespace: false })
+    })
+
+    it.each([
+      ['no uncertain default differs', DEFAULT_VALUES, 'Every setting has its default value.'],
+      [
+        'one uncertain default differs',
+        { ...DEFAULT_VALUES, [NGINX_CPU]: 200 },
+        "No setting differs from this cluster's default. 1 setting differs from the default for new clusters.",
+      ],
+    ])('shows the empty state when nothing is customized and %s', async (_, values, description) => {
+      mockUseClusterAdvancedSettings.mockReturnValue(query({ data: values }))
+      const { userEvent } = renderPage()
+
+      await userEvent.click(customizedButton())
+
+      expect(tabTexts()).toEqual(['All, 0 settings'])
+      expect(screen.getByText('No customized setting')).toBeInTheDocument()
+      expect(screen.getByText(description)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Turn off the filter' })).not.toBeInTheDocument()
+      expect(categoryTitles()).toEqual([])
+      expect(pageStatus()).toHaveTextContent('0 customized settings shown')
+    })
+
+    it('scrolls back to the top of the catalog when it turns on with the header stuck', async () => {
+      jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        return { top: this.classList.contains('sticky') ? 45 : -600 } as DOMRect
+      })
+      const { userEvent } = renderPage()
+
+      await userEvent.click(customizedButton())
+
+      expect(scrolls).toEqual([{ id: '', options: { behavior: 'smooth', block: 'start' } }])
+    })
+
+    it("doesn't scroll when the catalog's top is in view", async () => {
+      const { userEvent } = renderPage()
+
+      await userEvent.click(customizedButton())
+
+      expect(scrolls).toEqual([])
     })
   })
 
