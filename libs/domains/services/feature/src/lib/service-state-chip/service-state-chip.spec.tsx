@@ -13,16 +13,11 @@ jest.mock('../hooks/use-deployment-status/use-deployment-status', () => {
   }
 })
 
-jest.mock('../hooks/use-running-status/use-running-status', () => {
-  return {
-    ...jest.requireActual('../hooks/use-running-status/use-running-status'),
-    useRunningStatus: () => ({
-      data: {
-        state: 'STARTING',
-      },
-    }),
-  }
-})
+const mockUseRunningStatus = jest.fn()
+
+jest.mock('../hooks/use-running-status/use-running-status', () => ({
+  useRunningStatus: () => mockUseRunningStatus(),
+}))
 
 describe('ServiceStateChip', () => {
   it('should render successfully', () => {
@@ -36,7 +31,17 @@ describe('ServiceStateChip', () => {
     expect(container).toMatchSnapshot()
   })
   it('should match snapshot with running status', () => {
+    mockUseRunningStatus.mockReturnValue({ data: { state: 'STARTING' } })
     const { container } = renderWithProviders(<ServiceStateChip mode="running" environmentId="123" serviceId="321" />)
     expect(container).toMatchSnapshot()
+  })
+
+  it('shows the filled green check for a running service', () => {
+    mockUseRunningStatus.mockReturnValue({ data: { state: 'RUNNING' } })
+    const { container } = renderWithProviders(<ServiceStateChip mode="running" environmentId="123" serviceId="321" />)
+
+    const health = container.querySelector('svg')
+    expect(health).toHaveClass('text-positive')
+    expect(health).toHaveAttribute('fill', 'currentColor')
   })
 })

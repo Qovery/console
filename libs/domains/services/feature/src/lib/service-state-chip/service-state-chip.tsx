@@ -52,7 +52,7 @@ export function ServiceStateChip({ mode, ...props }: ServiceStateChipProps) {
   return mode === 'deployment' ? (
     <DeploymentStateChip variant="deployment" {...props} />
   ) : (
-    <RunningStateChip {...props} />
+    <RunningStateChip variant="deployment" {...props} />
   )
 }
 
