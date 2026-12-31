@@ -147,11 +147,11 @@ describe('ServiceDeploymentList', () => {
     expect(screen.getByText('Console')).toBeInTheDocument()
   })
 
-  it('shows the red hammer for a build error even when the action only reports Error', () => {
+  it('keeps the generic error icon for a failed build', () => {
     const { container } = renderWithProviders(
       <ServiceDeploymentList environment={mockEnvironment} serviceId="service-123" />
     )
-    const expected = renderWithProviders(<StatusChip variant="deployment" status="BUILD_ERROR" />)
+    const expected = renderWithProviders(<StatusChip variant="deployment" status="ERROR" />)
 
     expect(container.querySelector('svg.text-negative')).toEqual(expected.container.querySelector('svg'))
   })

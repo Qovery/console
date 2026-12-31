@@ -782,7 +782,7 @@ describe('StaticFrontendCreationFlow', () => {
     expect(screen.getByText('Set up hosting').closest('button')).toBeNull()
     expect(screen.queryByText(/Hosting is ready|View setup logs/)).not.toBeInTheDocument()
     expect(screen.getByText('Skipped')).toBeInTheDocument()
-    const { container } = renderWithProviders(<StatusChip variant="deployment" status="BUILD_ERROR" />)
+    const { container } = renderWithProviders(<StatusChip variant="deployment" status="DEPLOYMENT_ERROR" />)
     expect(screen.getByText('Failed').querySelector('svg')).toEqual(container.querySelector('svg'))
     await user.click(screen.getByRole('button', { name: 'Edit' }))
     expect(screen.getByLabelText('Output directory')).toHaveValue('/dist')

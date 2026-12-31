@@ -538,7 +538,6 @@ function getDeploymentLogAction(action?: ServiceActionEnum) {
 
 export function getDeploymentLogIconStatus(status: StepMetricStatusEnum, name?: string, action?: ServiceActionEnum) {
   if (status === 'SKIP') return 'SKIPPED'
-  if (status === 'ERROR' && name === 'BUILD') return 'BUILD_ERROR'
   if (status !== 'ONGOING') return status
   if (name && QUEUEING_STEPS.has(name)) return 'QUEUED'
   if (name !== 'DEPLOYMENT' && name !== 'DEPLOY') return status

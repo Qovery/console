@@ -175,7 +175,7 @@ export function FrontendProgress({
                   .with({ active: true, canceled: true }, () => ({ status: 'CANCELED', caption: 'Canceled' }) as const)
                   .with(
                     { active: true, stopped: true },
-                    () => ({ status: isBuild ? 'BUILD_ERROR' : 'DEPLOYMENT_ERROR', caption: 'Failed' }) as const
+                    () => ({ status: 'DEPLOYMENT_ERROR', caption: 'Failed' }) as const
                   )
                   .with({ active: true }, () => ({ status: 'ONGOING', caption: 'In progress' }) as const)
                   .with({ stopped: true }, () => ({ status: 'SKIPPED', caption: 'Skipped' }) as const)

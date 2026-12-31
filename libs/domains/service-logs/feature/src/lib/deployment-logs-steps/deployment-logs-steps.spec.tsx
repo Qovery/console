@@ -529,7 +529,7 @@ describe('DeploymentLogsSteps', () => {
     expect(screen.getByText('Streaming deployment logs…')).toBeInTheDocument()
   })
 
-  it('shows the failed build hammer on the build phase and its image step', () => {
+  it('keeps the generic error icon on both the failed build phase and its image step', () => {
     renderWithProviders(
       <DeploymentLogsSteps
         environment={environment}
@@ -546,10 +546,10 @@ describe('DeploymentLogsSteps', () => {
       />
     )
 
-    const { container } = renderWithProviders(<StatusChip status="BUILD_ERROR" variant="deployment" />)
-    const hammer = container.querySelector('svg')
-    expect(screen.getByRole('heading', { name: 'Build' }).parentElement?.querySelector('svg')).toEqual(hammer)
-    expect(screen.getByRole('button', { name: /Building image/ }).querySelector('svg')).toEqual(hammer)
+    const { container } = renderWithProviders(<StatusChip status="ERROR" variant="deployment" />)
+    const errorIcon = container.querySelector('svg')
+    expect(screen.getByRole('heading', { name: 'Build' }).parentElement?.querySelector('svg')).toEqual(errorIcon)
+    expect(screen.getByRole('button', { name: /Building image/ }).querySelector('svg')).toEqual(errorIcon)
   })
 
   it('opens the running step and lists only the steps that started', () => {

@@ -25,14 +25,13 @@ function hasPreviousDeployment(deploymentStatus?: Status | null) {
   return Boolean(deploymentStatus?.last_deployment_date || deploymentStatus?.execution_id)
 }
 
-// Only refine matching action statuses. A queued or completed operation can still carry an earlier service state.
+// Only ongoing operations use the more specific service icon. All failures keep the same error indicator.
 export function getServiceOperationStatus(status?: ServiceActionStatusEnum, state?: StateEnum) {
   return match({ status, state })
     .with(
       { status: 'ONGOING', state: P.union('BUILDING', 'STOPPING', 'RESTARTING', 'DELETING', 'CANCELING') },
       ({ state }) => state
     )
-    .with({ status: 'ERROR', state: 'BUILD_ERROR' }, () => 'BUILD_ERROR' as const)
     .otherwise(() => status)
 }
 
