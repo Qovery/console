@@ -4,6 +4,7 @@ import posthog from 'posthog-js'
 import { useFeatureFlagEnabled } from 'posthog-js/react'
 import { type BlueprintDetailsResponse, type Cluster, type ServiceLightResponse } from 'qovery-typescript-axios'
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useScopedAuditLogsEnabled } from '@qovery/domains/audit-logs/feature'
 import { useClusters } from '@qovery/domains/clusters/feature'
 import { useEnvironment } from '@qovery/domains/environments/feature'
 import { useProject } from '@qovery/domains/projects/feature'
@@ -423,6 +424,7 @@ function useNavigationContext(): NavigationContext | null {
   const params = useParams({ strict: false })
   const pathname = location.pathname
   const organizationId = typeof params.organizationId === 'string' ? params.organizationId : ''
+  const isScopedAuditLogsEnabled = useScopedAuditLogsEnabled()
   const isAgenticWorkflowEnabled = Boolean(useFeatureFlagEnabled('argentic-workflow'))
   const { data: service } = useServiceSummary({
     environmentId: params.environmentId,
@@ -479,7 +481,10 @@ function useNavigationContext(): NavigationContext | null {
         return {
           type: context.type,
           params: extractedParams,
-          tabs,
+          tabs:
+            context.type === 'organization' || isScopedAuditLogsEnabled
+              ? tabs
+              : tabs.filter((tab) => tab.id !== 'audit-logs'),
         }
       }
     }

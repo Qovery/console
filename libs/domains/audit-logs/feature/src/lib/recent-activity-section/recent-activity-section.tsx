@@ -10,6 +10,7 @@ import {
 import { Button, EmptyState, Heading, Icon, Link, Section, Skeleton, Tooltip } from '@qovery/shared/ui'
 import { dateUTCString, timeAgo } from '@qovery/shared/util-dates'
 import { EnvironmentWideActionsNote } from '../environment-wide-actions-note/environment-wide-actions-note'
+import { useScopedAuditLogsEnabled } from '../hooks/use-scoped-audit-logs-enabled/use-scoped-audit-logs-enabled'
 import { formatEventName, formatSubTargetType, getEventIcon, isFailedEventType } from '../row-event/row-event'
 
 const RECENT_ACTIVITY_PAGE_SIZE = 5
@@ -123,7 +124,12 @@ function RecentActivitySkeleton() {
   )
 }
 
-export function RecentActivitySection({ scope }: RecentActivitySectionProps) {
+export function RecentActivitySection(props: RecentActivitySectionProps) {
+  const enabled = useScopedAuditLogsEnabled()
+  return enabled ? <RecentActivity {...props} /> : null
+}
+
+function RecentActivity({ scope }: RecentActivitySectionProps) {
   const { organizationId = '' } = useParams({ strict: false })
   const {
     data: eventsData,
