@@ -49,3 +49,17 @@ exports[`ServiceStateChip should match snapshot with running status 1`] = `
   </div>
 </div>
 `;
+
+exports[`ServiceStateChip shows the filled green check for a running service 1`] = `
+<svg
+  aria-hidden="true"
+  class="text-positive h-full w-full"
+  fill="currentColor"
+  viewBox="0 0 24 24"
+>
+  <path
+    d="M0 12C0 5.373 5.373 0 12 0s12 5.373 12 12-5.373 12-12 12S0 18.627 0 12Zm10.293 4.96 8.652-8.204-1.818-1.717-6.84 6.483-3.42-3.241-1.812 1.716 5.238 4.964Z"
+    fill-rule="evenodd"
+  />
+</svg>
+`;

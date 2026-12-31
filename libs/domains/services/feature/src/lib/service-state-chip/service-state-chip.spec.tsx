@@ -43,5 +43,6 @@ describe('ServiceStateChip', () => {
     const health = container.querySelector('svg')
     expect(health).toHaveClass('text-positive')
     expect(health).toHaveAttribute('fill', 'currentColor')
+    expect(health).toMatchSnapshot()
   })
 })
