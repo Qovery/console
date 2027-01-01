@@ -9,7 +9,7 @@ export interface DraftEntry {
   base: unknown
   input: FieldInput
   parsed: Parsed
-  /** Set on blur, or after a pause in typing. An own error shows once revealed while invalid. */
+  /** Set on blur, or after a pause in typing, while the text is invalid. */
   revealed?: boolean
   /** Set by a reveal while the row's pair is violated; cleared by any change that leaves the pair not violated. */
   pairShown?: boolean
@@ -69,7 +69,7 @@ function without(drafts: Drafts, key: string): Drafts {
 function withEntry(drafts: Drafts, row: DraftRow, input: FieldInput, parsed: Parsed): Drafts {
   const previous = ownValue(drafts, row.key)
   const base = previous ? previous.base : row.saved
-  const revealed = previous?.revealed === true && (parsed.ok || !previous.parsed.ok)
+  const revealed = previous?.revealed === true && !parsed.ok
   const entry: DraftEntry = { base, input, parsed }
   if (revealed) entry.revealed = true
   if (previous?.pairShown) entry.pairShown = true
@@ -153,7 +153,7 @@ function changedDrafts(drafts: Drafts, action: DraftAction): Drafts {
     }
     case 'reveal': {
       const draft = ownValue(drafts, action.key)
-      if (!draft || draft.revealed) return drafts
+      if (!draft || draft.parsed.ok || draft.revealed) return drafts
       return { ...drafts, [action.key]: { ...draft, revealed: true } }
     }
     case 'blur': {

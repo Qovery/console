@@ -734,10 +734,10 @@ describe('number fields', () => {
       expect(rowState(row, revealed[row.key]).error).toBe('Enter a whole number.')
     })
 
-    it('shows no error on a revealed valid draft, and reveals nothing on a row without a draft', () => {
+    it('reveals nothing on a valid draft, or on a row without a draft', () => {
       const drafts = apply([edit(row, number('3'))])
 
-      expect(rowState(row, apply([{ type: 'reveal', key: row.key }], drafts)[row.key]).error).toBeUndefined()
+      expect(apply([{ type: 'reveal', key: row.key }], drafts)).toBe(drafts)
       expect(apply([{ type: 'reveal', key: 'other.key' }], drafts)).toBe(drafts)
       expect(apply([{ type: 'blur', row: pageRow(RETRY_TIMEOUT, 15) }], drafts)).toBe(drafts)
     })
@@ -769,7 +769,7 @@ describe('number fields', () => {
       expect(pendingChanges(drafts, [row]).values).toEqual({})
 
       const reset = apply([{ type: 'reset', row }], drafts)
-      expect(reset[row.key]).toEqual({ base: 4, input: number('12'), parsed: { ok: true, value: 12 }, revealed: true })
+      expect(reset[row.key]).toEqual({ base: 4, input: number('12'), parsed: { ok: true, value: 12 } })
     })
 
     it('offers no Reset for a cleared setting whose default is not known', () => {
