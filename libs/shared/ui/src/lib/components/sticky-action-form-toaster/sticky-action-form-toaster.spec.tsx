@@ -118,4 +118,44 @@ describe('StickyActionFormToaster', () => {
 
     expect(onReset).toHaveBeenCalledTimes(1)
   })
+
+  it('disables the reset button while loading', async () => {
+    const onReset = jest.fn()
+    const { userEvent } = renderWithProviders(
+      <StickyActionFormToaster visible resetLabel="Discard" onReset={onReset} loading />
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled()
+    expect(onReset).not.toHaveBeenCalled()
+  })
+
+  it('keeps the reset button enabled when not loading', async () => {
+    const onReset = jest.fn()
+    const { userEvent } = renderWithProviders(
+      <StickyActionFormToaster visible resetLabel="Discard" onReset={onReset} loading={false} />
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeEnabled()
+    expect(onReset).toHaveBeenCalledTimes(1)
+  })
+
+  it('renders a node as its description', () => {
+    renderWithProviders(
+      <StickyActionFormToaster
+        visible
+        description={
+          <>
+            <strong>2</strong> unsaved changes
+          </>
+        }
+      />
+    )
+
+    expect(screen.getByText('2', { selector: 'strong' })).toBeInTheDocument()
+    expect(screen.getByTestId('sticky-action-form-toaster')).toHaveTextContent('2 unsaved changes')
+  })
 })

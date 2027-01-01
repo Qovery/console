@@ -577,6 +577,23 @@ describe('useAdvancedSettingsDrafts', () => {
     expect(result.current[0]).toEqual({})
   })
 
+  it("clears a cluster's saved drafts, and never those of the cluster shown once the save ends", () => {
+    const row = pageRow(TIMEOUT, 60)
+    const { result, rerender } = renderHook(({ clusterId }) => useAdvancedSettingsDrafts(clusterId), {
+      initialProps: { clusterId: 'cluster-1' },
+    })
+    act(() => result.current[1](edit(row, text('90'))))
+    const sent = result.current[0]
+
+    rerender({ clusterId: 'cluster-2' })
+    act(() => result.current[1](edit(row, text('90'))))
+    act(() => result.current[1]({ type: 'saved', clusterId: 'cluster-1', sent, stored: { 'envoy.timeout': 90 } }))
+    expect(Object.keys(result.current[0])).toEqual(['envoy.timeout'])
+
+    act(() => result.current[1]({ type: 'saved', clusterId: 'cluster-2', sent, stored: { 'envoy.timeout': 90 } }))
+    expect(result.current[0]).toEqual({})
+  })
+
   describe('a draft whose row no longer takes a change', () => {
     const timeout = pageRow(TIMEOUT, 60)
     const tag = pageRow(TAG, '1.10')

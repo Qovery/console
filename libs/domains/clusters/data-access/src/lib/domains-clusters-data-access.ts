@@ -1,6 +1,7 @@
 import { createQueryKeys } from '@lukemorales/query-key-factory'
 import {
   AdvancedSettingsApi,
+  type AdvancedSettingsPatchRequest,
   ArgoCDApi,
   type ArgoCdCredentialsRequest,
   CloudVendorEnum,
@@ -344,6 +345,18 @@ export const mutations = {
     clusterAdvancedSettings: ClusterAdvancedSettings
   }) {
     const response = await clusterApi.editClusterAdvancedSettings(organizationId, clusterId, clusterAdvancedSettings)
+    return response.data
+  },
+  async patchAdvancedSettings({
+    organizationId,
+    clusterId,
+    patchRequest,
+  }: {
+    organizationId: string
+    clusterId: string
+    patchRequest: AdvancedSettingsPatchRequest
+  }) {
+    const response = await clusterApi.patchClusterAdvancedSettings(organizationId, clusterId, patchRequest)
     return response.data
   },
   async editCloudProviderInfo({

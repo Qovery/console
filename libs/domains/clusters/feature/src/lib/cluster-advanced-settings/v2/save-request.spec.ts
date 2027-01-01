@@ -1,0 +1,183 @@
+import { type AdvancedSettingContext, type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
+import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
+import { buildSaveRequest } from './save-request'
+import { type FieldInput, defaultOf } from './setting-codec'
+import { type DraftAction, type Drafts, draftsReducer } from './setting-drafts'
+
+function definition(
+  key: string,
+  stored_as: string,
+  overrides: Partial<ClusterAdvancedSettingDefinition> = {}
+): ClusterAdvancedSettingDefinition {
+  return { key, stored_as, boolean_texts: null, can_be_unset: false, default: null, secret_fields: [], ...overrides }
+}
+
+function pageRow(
+  settingDefinition: ClusterAdvancedSettingDefinition,
+  saved: unknown,
+  overrides: Partial<AdvancedSettingsPageRow> = {},
+  context: Partial<AdvancedSettingContext> = {}
+): AdvancedSettingsPageRow {
+  return {
+    key: settingDefinition.key,
+    label: settingDefinition.key,
+    valueText: '',
+    unsupported: false,
+    saved,
+    default: defaultOf(settingDefinition, context),
+    definition: settingDefinition,
+    editable: true,
+    ...overrides,
+  }
+}
+
+const edit = (row: AdvancedSettingsPageRow, input: FieldInput): DraftAction => ({ type: 'edit', row, input })
+const text = (value: string | null) => ({ type: 'text', text: value }) as const
+
+function apply(actions: DraftAction[], drafts: Drafts = {}): Drafts {
+  return actions.reduce(draftsReducer, drafts)
+}
+
+const TIMEOUT_DEFINITION = definition('envoy.timeout', 'NUMBER', { default: 60 })
+const TIMEOUT = pageRow(TIMEOUT_DEFINITION, 30)
+const RETRIES = pageRow(definition('envoy.retries', 'NUMBER', { default: 3 }), 3)
+const MTLS = pageRow(definition('security.mtls', 'BOOLEAN', { default: false }), false)
+const TAG = pageRow(definition('envoy.default_backend.tag', 'TEXT', { default: '1.10' }), '1.12')
+
+describe('buildSaveRequest', () => {
+  it('sends exactly the two edited keys, with the same two in expected, each at its draft base', () => {
+    const drafts = apply([edit(TIMEOUT, text('90')), edit(MTLS, { type: 'toggle', on: true })])
+
+    const request = buildSaveRequest(drafts, [TIMEOUT, RETRIES, MTLS, TAG])
+
+    expect(request).toEqual({
+      type: 'send',
+      patchRequest: {
+        changes: { 'envoy.timeout': 90, 'security.mtls': true },
+        expected: { 'envoy.timeout': 30, 'security.mtls': false },
+      },
+      sent: drafts,
+    })
+    expect(request).not.toHaveProperty('patchRequest.reset')
+  })
+
+  it('keeps the base a draft started from when the rows now carry another saved value', () => {
+    const drafts = apply([edit(TIMEOUT, text('90'))])
+    const refetched = { ...TIMEOUT, saved: 45 }
+
+    const request = buildSaveRequest(drafts, [refetched])
+
+    expect(request).toMatchObject({
+      patchRequest: { changes: { 'envoy.timeout': 90 }, expected: { 'envoy.timeout': 30 } },
+    })
+  })
+
+  it('sends a reset in changes, with the default the page showed, never in reset', () => {
+    const drafts = apply([{ type: 'reset', row: TAG }])
+
+    const request = buildSaveRequest(drafts, [TAG])
+
+    expect(request).toEqual({
+      type: 'send',
+      patchRequest: {
+        changes: { 'envoy.default_backend.tag': '1.10' },
+        expected: { 'envoy.default_backend.tag': '1.12' },
+      },
+      sent: drafts,
+    })
+  })
+
+  it.each([
+    ['read-only', { editable: false }],
+    ['unsupported', { unsupported: true }],
+    ['secret-field', { definition: { ...TIMEOUT_DEFINITION, secret_fields: ['tls_key'] } }],
+    ['without a toggle or text field', { definition: { ...TIMEOUT_DEFINITION, stored_as: 'OBJECT' } }],
+  ] as [string, Partial<AdvancedSettingsPageRow>][])('never sends a %s setting, even with a draft', (_, overrides) => {
+    const drafts = apply([edit(TIMEOUT, text('90')), edit(RETRIES, text('5'))])
+
+    const request = buildSaveRequest(drafts, [{ ...TIMEOUT, ...overrides }, RETRIES])
+
+    expect(request).toMatchObject({
+      patchRequest: { changes: { 'envoy.retries': 5 }, expected: { 'envoy.retries': 3 } },
+      sent: { 'envoy.retries': drafts['envoy.retries'] },
+    })
+  })
+
+  it("never sends a key that isn't among this cluster's rows", () => {
+    const drafts = apply([edit(TIMEOUT, text('90')), edit(RETRIES, text('5'))])
+
+    const request = buildSaveRequest(drafts, [RETRIES])
+
+    expect(request).toMatchObject({ patchRequest: { changes: { 'envoy.retries': 5 } } })
+    expect(request).not.toHaveProperty(['patchRequest', 'changes', 'envoy.timeout'])
+    expect(request).not.toHaveProperty(['patchRequest', 'expected', 'envoy.timeout'])
+  })
+
+  it('sends nothing and names the invalid settings, in page order, while one has a local error', () => {
+    const drafts = apply([edit(TAG, text('1.13')), edit(RETRIES, text('five')), edit(TIMEOUT, text('abc'))])
+
+    expect(buildSaveRequest(drafts, [TIMEOUT, RETRIES, TAG])).toEqual({
+      type: 'fix',
+      keys: ['envoy.timeout', 'envoy.retries'],
+    })
+  })
+
+  it('has nothing to send without a draft', () => {
+    expect(buildSaveRequest({}, [TIMEOUT, RETRIES])).toEqual({ type: 'nothing' })
+  })
+})
+
+describe('clearing saved drafts', () => {
+  const saved = (sent: Drafts, stored: Record<string, unknown> = {}): DraftAction => ({
+    type: 'saved',
+    clusterId: 'cluster-id',
+    sent,
+    stored,
+  })
+
+  it('clears exactly the drafts that were sent, matched by key and value', () => {
+    const drafts = apply([edit(TIMEOUT, text('90')), edit(RETRIES, text('5')), edit(TAG, text('1.13'))])
+    const sent = { 'envoy.timeout': { ...drafts['envoy.timeout'] }, 'envoy.retries': { ...drafts['envoy.retries'] } }
+
+    expect(draftsReducer(drafts, saved(sent, { 'envoy.timeout': 90, 'envoy.retries': 5 }))).toEqual({
+      'envoy.default_backend.tag': drafts['envoy.default_backend.tag'],
+    })
+  })
+
+  it('clears a draft edited during the save and then back to the value sent', () => {
+    const sentDrafts = apply([edit(TIMEOUT, text('90'))])
+    const current = apply([edit(TIMEOUT, text('95')), edit(TIMEOUT, text('90'))], sentDrafts)
+
+    expect(draftsReducer(current, saved(sentDrafts, { 'envoy.timeout': 90 }))).toEqual({})
+  })
+
+  it('keeps a draft edited again while its save was in flight, based on the value that save stored', () => {
+    const sentDrafts = apply([edit(TIMEOUT, text('90'))])
+    const current = apply([edit(TIMEOUT, text('95')), edit(RETRIES, text('5'))], sentDrafts)
+
+    const next = draftsReducer(current, saved(sentDrafts, { 'envoy.timeout': 90, 'envoy.retries': 3 }))
+
+    expect(next).toEqual({
+      'envoy.timeout': { ...current['envoy.timeout'], base: 90 },
+      'envoy.retries': current['envoy.retries'],
+    })
+    expect(buildSaveRequest(next, [{ ...TIMEOUT, saved: 90 }, RETRIES])).toMatchObject({
+      patchRequest: { expected: { 'envoy.timeout': 90, 'envoy.retries': 3 } },
+    })
+  })
+
+  it('bases a draft edited during a reset on the default that reset sent, when the stored settings omit it', () => {
+    const sentDrafts = apply([{ type: 'reset', row: TAG }])
+    const current = apply([edit(TAG, text('1.14'))], sentDrafts)
+
+    const next = draftsReducer(current, saved(sentDrafts))
+
+    expect(next['envoy.default_backend.tag'].base).toBe('1.10')
+  })
+
+  it('discards every draft named', () => {
+    const drafts = apply([edit(TIMEOUT, text('90')), edit(RETRIES, text('5'))])
+
+    expect(draftsReducer(drafts, { type: 'discard', keys: Object.keys(drafts) })).toEqual({})
+  })
+})
