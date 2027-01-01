@@ -11,6 +11,8 @@ export interface SettingRowProps {
   row: AdvancedSettingsPageRow
   draft?: DraftEntry
   showKey?: boolean
+  /** Topic name shown after the label, for a copy of the row outside its category. */
+  context?: string
   dispatch: (action: DraftAction) => void
   announce: (message: string) => void
 }
@@ -89,7 +91,7 @@ function MultiLineText({ lines }: { lines: string[] }) {
   )
 }
 
-export function SettingRow({ row, draft, showKey = true, dispatch, announce }: SettingRowProps) {
+export function SettingRow({ row, draft, showKey = true, context, dispatch, announce }: SettingRowProps) {
   const fieldRef = useRef<HTMLDivElement>(null)
   const fieldId = useId()
   const errorId = useId()
@@ -99,6 +101,7 @@ export function SettingRow({ row, draft, showKey = true, dispatch, announce }: S
 
   const state = rowState(row, draft)
   const { definition } = row
+  const controlName = context ? `${row.label}, in ${context}` : row.label
   const shared = {
     label: row.label,
     settingKey: showKey ? row.key : undefined,
@@ -107,7 +110,17 @@ export function SettingRow({ row, draft, showKey = true, dispatch, announce }: S
     useCase: row.useCase,
     // The API can send an empty `docs_url`: it falls back like a missing one.
     docsUrl: row.docsUrl || generateAdvancedSettingDocUrl(row.key, 'cluster'),
-    badge: <RowBadge unsupported={row.unsupported} badge={state.badge} />,
+    badge: (
+      <>
+        {context && (
+          <span className="text-sm font-normal text-neutral-subtle">
+            <span className="sr-only">, in </span>
+            {context}
+          </span>
+        )}
+        <RowBadge unsupported={row.unsupported} badge={state.badge} />
+      </>
+    ),
   }
 
   if (!row.editable || !definition) {
@@ -168,7 +181,7 @@ export function SettingRow({ row, draft, showKey = true, dispatch, announce }: S
           small
           value={input.on}
           onChange={(on) => edit({ type: 'toggle', on })}
-          ariaLabel={row.label}
+          ariaLabel={controlName}
           ariaDescribedBy={describedBy(input.unknownText !== undefined && unknownTextId, state.error && errorId)}
           ariaInvalid={state.error ? true : undefined}
         />
@@ -188,7 +201,7 @@ export function SettingRow({ row, draft, showKey = true, dispatch, announce }: S
       <SettingTextField
         id={fieldId}
         name={row.key}
-        label={row.label}
+        label={controlName}
         text={input.text}
         error={state.error}
         errorId={errorId}

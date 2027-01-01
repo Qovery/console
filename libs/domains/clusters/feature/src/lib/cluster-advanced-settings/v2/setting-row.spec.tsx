@@ -51,7 +51,7 @@ function pageRow(definition: ClusterAdvancedSettingDefinition, saved: unknown): 
   }
 }
 
-function TwoInstances({ row }: { row: AdvancedSettingsPageRow }) {
+function TwoInstances({ row, firstContext }: { row: AdvancedSettingsPageRow; firstContext?: string }) {
   const [drafts, dispatch] = useAdvancedSettingsDrafts('cluster-id')
   const [announcement, setAnnouncement] = useState('')
 
@@ -62,7 +62,13 @@ function TwoInstances({ row }: { row: AdvancedSettingsPageRow }) {
       </div>
       {['first', 'second'].map((name) => (
         <ul key={name} aria-label={name}>
-          <SettingRow row={row} draft={drafts[row.key]} dispatch={dispatch} announce={setAnnouncement} />
+          <SettingRow
+            row={row}
+            draft={drafts[row.key]}
+            context={name === 'first' ? firstContext : undefined}
+            dispatch={dispatch}
+            announce={setAnnouncement}
+          />
         </ul>
       ))}
     </>
@@ -217,6 +223,40 @@ describe('SettingRow', () => {
 
       expect(instance('first').getByRole('textbox', { name: 'CoreDNS extra config' })).toHaveValue('example.com:53')
       expect(screen.queryByText(/lines?$/)).not.toBeInTheDocument()
+    })
+  })
+
+  describe('with a context', () => {
+    it('shows the topic name after the label and before the badge, in that copy only', async () => {
+      const { userEvent } = renderWithProviders(
+        <TwoInstances row={pageRow(POLICY_EVENT_LOGS, 'false')} firstContext="Network policies" />
+      )
+
+      await userEvent.click(instance('first').getByRole('switch', { name: 'Policy event logs, in Network policies' }))
+
+      const topicName = instance('first').getByText('Network policies')
+      expect(topicName).toHaveClass('text-sm', 'font-normal', 'text-neutral-subtle')
+      expect(topicName.parentElement).toHaveTextContent(/^Policy event logs, in Network policiesUnsaved$/)
+      expect(instance('first').getByText(', in')).toHaveClass('sr-only')
+      expect(instance('second').queryByText('Network policies')).not.toBeInTheDocument()
+      expect(instance('second').getByRole('switch', { name: 'Policy event logs' })).toBeChecked()
+    })
+
+    it('names a text field after its label and topic, in that copy only', () => {
+      renderWithProviders(<TwoInstances row={pageRow(TAG, '1.10')} firstContext="Default backend" />)
+
+      expect(
+        instance('first').getByRole('textbox', { name: 'Default backend tag, in Default backend' })
+      ).toBeInTheDocument()
+      expect(instance('second').getByRole('textbox', { name: 'Default backend tag' })).toBeInTheDocument()
+    })
+
+    it('shows the topic name on a read-only row', () => {
+      const row = { ...pageRow(TAG, '1.10'), editable: false }
+      renderWithProviders(<TwoInstances row={row} firstContext="Default backend" />)
+
+      expect(instance('first').getByText('Default backend')).toBeInTheDocument()
+      expect(instance('second').queryByText('Default backend')).not.toBeInTheDocument()
     })
   })
 
