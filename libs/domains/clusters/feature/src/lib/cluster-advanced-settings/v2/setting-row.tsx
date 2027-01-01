@@ -226,7 +226,14 @@ export function SettingRow({
   const otherValueText = (value: unknown) =>
     valueText(value, savedInput.type === 'multi' ? multiChoiceLines({ ...row, saved: value }) : [])
   const defaultText = row.default.known ? otherValueText(row.default.value) : undefined
-  const conflictLine = shownConflict && conflictText(shownConflict, otherValueText)
+  // A count or "All" would hide what the other value holds from the person choosing between the two.
+  const conflictValueText = (value: unknown) => {
+    if (savedInput.type !== 'multi') return otherValueText(value)
+    const items = multiItemTexts(value, row)
+    if (items === null) return NOT_SET
+    return items.length === 0 ? NONE_SELECTED : items.map(({ text }) => text).join(', ')
+  }
+  const conflictLine = shownConflict && conflictText(shownConflict, conflictValueText)
   // Only a saved value can be refused: the field never lets a refused choice be picked.
   const refusedReason = isChoice && !draft ? refusedReasonOf(row.saved, row) : undefined
   const error = state.error ?? apiError ?? refusedReason

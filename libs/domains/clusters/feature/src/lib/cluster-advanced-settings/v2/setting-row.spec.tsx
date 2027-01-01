@@ -389,6 +389,36 @@ describe('SettingRow', () => {
         expect(trigger()).toHaveClass('border-negative')
       })
     })
+
+    it.each([
+      { currentValue: ['api', 'audit'], changed: 'Changed to API server, Audit by Terraform.' },
+      {
+        currentValue: ['api', 'audit', 'authenticator', 'controllerManager', 'scheduler'],
+        changed: 'Changed to API server, Audit, Authentication, Controller manager, Scheduler by Terraform.',
+      },
+      { currentValue: ['api', 'kube-proxy'], changed: 'Changed to API server, kube-proxy by Terraform.' },
+      { currentValue: [], changed: 'Changed to None by Terraform.' },
+      { currentValue: null, changed: 'Changed to Not set by Terraform.' },
+    ])('names each item of a multi-choice conflict set to $currentValue', ({ currentValue, changed }) => {
+      const multiDraft: DraftEntry = {
+        input: { type: 'multi', values: ['api'] },
+        base: ['scheduler'],
+        parsed: { ok: true, value: ['api'] },
+      }
+      renderWithProviders(
+        <ul>
+          <SettingRow
+            row={pageRow(EKS_LOGS_TYPES, ['scheduler'])}
+            draft={multiDraft}
+            conflict={{ currentValue, changedAt: null, origin: 'TERRAFORM_PROVIDER', input: multiDraft.input }}
+            dispatch={jest.fn()}
+            announce={jest.fn()}
+          />
+        </ul>
+      )
+
+      expect(screen.getByText(changed)).toBeInTheDocument()
+    })
   })
 
   it('tabs from the field to Undo', async () => {
