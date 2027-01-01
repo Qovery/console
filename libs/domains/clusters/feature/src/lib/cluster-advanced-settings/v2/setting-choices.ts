@@ -1,6 +1,6 @@
 import equal from 'fast-deep-equal'
 import { type AdvancedSettingChoice, type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
-import { type SettingDefault, isCaseFoldedMatch } from './setting-codec'
+import { type SettingDefault, isCaseFoldedMatch, multiItems } from './setting-codec'
 import { NOT_SET } from './setting-value-text'
 
 export const UNKNOWN_VALUE = 'Unknown value'
@@ -8,6 +8,8 @@ export const UNKNOWN_VALUE_HINT = 'Not one of the known values. Pick one below.'
 export const DEFAULT_BADGE = 'Default'
 export const MOST_CHOSEN_BADGE = 'Most chosen'
 export const SEARCH_ABOVE_CHOICES = 8
+export const ALL_SELECTED = 'All'
+export const NONE_SELECTED = 'None'
 
 export interface UnsupportedChoice {
   value: unknown
@@ -111,22 +113,23 @@ function storedLine(row: ChoiceRow): ChoiceLine | undefined {
   }
 }
 
-export function allChoiceLines(row: ChoiceRow): ChoiceLine[] {
+function unsetLines(row: ChoiceRow): ChoiceLine[] {
   const definition = row.definition
-  const unset: ChoiceLine[] = definition?.can_be_unset
-    ? [
-        {
-          kind: 'unset',
-          value: null,
-          title: NOT_SET,
-          explanation: textOrUndefined(definition.when_unset),
-          refused: false,
-          badges: choiceBadges(null, row),
-        },
-      ]
-    : []
-  const stored = storedLine(row)
-  const choices = (definition?.choices ?? []).map((choice): ChoiceLine => {
+  if (!definition?.can_be_unset) return []
+  return [
+    {
+      kind: 'unset',
+      value: null,
+      title: NOT_SET,
+      explanation: textOrUndefined(definition.when_unset),
+      refused: false,
+      badges: choiceBadges(null, row),
+    },
+  ]
+}
+
+function knownChoiceLines(row: ChoiceRow): ChoiceLine[] {
+  return (row.definition?.choices ?? []).map((choice): ChoiceLine => {
     const value = choice.value ?? null
     const refusal = refusalOf(value, row)
     return {
@@ -142,7 +145,95 @@ export function allChoiceLines(row: ChoiceRow): ChoiceLine[] {
       badges: choiceBadges(value, row),
     }
   })
-  return [...unset, ...(stored ? [stored] : []), ...choices]
+}
+
+export function allChoiceLines(row: ChoiceRow): ChoiceLine[] {
+  const stored = storedLine(row)
+  return [...unsetLines(row), ...(stored ? [stored] : []), ...knownChoiceLines(row)]
+}
+
+function includesValue(values: unknown[], value: unknown): boolean {
+  return values.some((item) => equal(item, value))
+}
+
+function uniqueValues(values: unknown[]): unknown[] {
+  return values.filter((value, index) => values.findIndex((item) => equal(item, value)) === index)
+}
+
+// Saved items that are no choice stay as lines of their own, so unchecking one can be undone.
+export function multiChoiceLines(row: ChoiceRow): ChoiceLine[] {
+  const choiceValues = (row.definition?.choices ?? []).map((choice) => choice.value ?? null)
+  const extras = uniqueValues(multiItems(row.saved, row.definition) ?? []).filter(
+    (item) => !includesValue(choiceValues, item)
+  )
+  const extraLines = extras.map(
+    (value): ChoiceLine => ({
+      kind: 'unknown',
+      value,
+      title: rawValueText(value),
+      explanation: UNKNOWN_VALUE,
+      refused: false,
+      badges: [],
+    })
+  )
+  return [...unsetLines(row), ...extraLines, ...knownChoiceLines(row)]
+}
+
+export function isLineChecked(line: ChoiceLine, values: unknown[] | null): boolean {
+  if (line.kind === 'unset') return values === null
+  return values !== null && includesValue(values, line.value)
+}
+
+// Known items go in the API's order, then the other items in their stored order.
+export function toggleMultiValue(values: unknown[] | null, line: ChoiceLine, row: ChoiceRow): unknown[] | null {
+  if (line.kind === 'unset') return null
+  const current = values ?? []
+  const next = includesValue(current, line.value)
+    ? current.filter((item) => !equal(item, line.value))
+    : [...current, line.value]
+  const lines = multiChoiceLines(row)
+  const order = [...lines.filter(({ kind }) => kind === 'choice'), ...lines.filter(({ kind }) => kind === 'unknown')]
+  const rank = (value: unknown) => {
+    const index = order.findIndex((orderLine) => equal(orderLine.value, value))
+    return index === -1 ? order.length : index
+  }
+  const ordered = [...next].sort((a, b) => rank(a) - rank(b))
+  if (ordered.length > 0 || row.definition?.stored_as !== 'COMMA_TEXT') return ordered
+  // A saved `""` reads as none: unchecking back to it must give the saved value, not a `null` draft.
+  return multiItems(row.saved, row.definition)?.length === 0 ? [] : null
+}
+
+export interface MultiItemText {
+  text: string
+  unknown: boolean
+}
+
+export function multiItemTexts(value: unknown, row: Pick<ChoiceRow, 'key' | 'definition'>): MultiItemText[] | null {
+  const items = multiItems(value, row.definition)
+  if (items === null) return null
+  return items.map((item) => {
+    const { choice } = matchChoice(item, row.definition, row.key)
+    return { text: choice?.title || rawValueText(item), unknown: choice === undefined }
+  })
+}
+
+export function isRawMultiSummary(values: unknown[] | null, lines: ChoiceLine[]): boolean {
+  const unique = uniqueValues(values ?? [])
+  if (unique.length !== 1) return false
+  return lines.find((line) => line.kind !== 'unset' && equal(line.value, unique[0]))?.kind !== 'choice'
+}
+
+export function multiSummary(values: unknown[] | null, lines: ChoiceLine[]): string {
+  if (values === null) return NOT_SET
+  if (values.length === 0) return NONE_SELECTED
+  const items = lines.filter(({ kind }) => kind !== 'unset')
+  const checked = items.filter((line) => includesValue(values, line.value))
+  const outside = uniqueValues(values).filter((value) => !items.some((line) => equal(line.value, value)))
+  const count = checked.length + outside.length
+  const total = items.length + outside.length
+  if (count === 1) return checked[0]?.title ?? rawValueText(outside[0])
+  if (count === total) return ALL_SELECTED
+  return `${count} of ${total} selected`
 }
 
 export function filterChoiceLines(lines: ChoiceLine[], query: string): ChoiceLine[] {
@@ -167,6 +258,12 @@ export function selectedLineIndex(lines: ChoiceLine[], value: unknown, key: stri
   const exact = lines.findIndex((line) => equal(line.value, value ?? null))
   if (exact !== -1) return exact
   return lines.findIndex((line) => line.kind === 'choice' && isCaseFoldedMatch(line.value, value, key))
+}
+
+// After a search, Enter must land on a match, never on "Not set" or a stored line the search always keeps.
+export function searchStartLine(lines: ChoiceLine[], isSelected: (line: ChoiceLine) => boolean): number {
+  const selected = lines.findIndex((line) => line.kind === 'choice' && isSelected(line))
+  return selected !== -1 ? selected : lines.findIndex((line) => line.kind === 'choice')
 }
 
 export function moveActive(lines: ChoiceLine[], active: number, key: ListKey): number {

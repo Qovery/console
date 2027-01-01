@@ -8,7 +8,7 @@ import { useState } from 'react'
 import { Section } from '@qovery/shared/ui'
 import { act, renderWithProviders, screen, within } from '@qovery/shared/util-tests'
 import { ClusterAdvancedSettingsV2Feature } from './cluster-advanced-settings-v2-feature'
-import { KAPSULE_ONLY_REASON, MIRRORING_MODE } from './setting-choices.fixtures'
+import { KAPSULE_ONLY_REASON, MIRRORING_MODE, RETRY_ON, STATUS_CODES } from './setting-choices.fixtures'
 
 interface MockLocation {
   hash: string
@@ -1363,6 +1363,32 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       expect(screen.getByRole('button', { name: 'Image mirroring: One repository for the cluster' })).toHaveFocus()
       expect(within(row).getByText('Was: One repository per service')).toBeInTheDocument()
       expect(pageStatus()).toHaveTextContent('Image mirroring: unsaved change')
+    })
+
+    it('edits the retry conditions with check boxes, pointing to the status codes until codes are set', async () => {
+      const inTimeouts = { category: 'traffic', topic: 'timeouts' }
+      const retryOn = { ...RETRY_ON, ...inTimeouts, position: 7 }
+      const statusCodes = { ...STATUS_CODES, ...inTimeouts, position: 8 }
+      mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(
+        query({
+          data: { ...EDITING_DEFINITIONS, settings: [...(EDITING_DEFINITIONS.settings ?? []), retryOn, statusCodes] },
+        })
+      )
+      mockUseClusterAdvancedSettings.mockReturnValue(query({ data: { ...EDITING_VALUES, [retryOn.key]: 'reset' } }))
+      const { userEvent } = renderPage()
+      const note = 'Add the codes in Status codes to retry'
+
+      await userEvent.click(screen.getByRole('button', { name: 'Retry when: reset' }))
+      await userEvent.click(screen.getByRole('option', { name: /^retriable-status-codes\s/ }))
+
+      expect(screen.getByRole('listbox', { name: 'Retry when' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Retry when: 2 of 13 selected' })).toBeInTheDocument()
+      expect(screen.getByText(note)).toBeInTheDocument()
+
+      await userEvent.keyboard('{Escape}')
+      await userEvent.type(screen.getByRole('textbox', { name: 'Status codes to retry' }), '503')
+
+      expect(screen.queryByText(note)).not.toBeInTheDocument()
     })
   })
 })

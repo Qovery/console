@@ -20,6 +20,7 @@ import {
 } from './build-advanced-settings-page'
 import { customizedCount, isShownWhenCustomized, noCustomizedDescription, uncertainDifferCount } from './customized'
 import { type DraftAction, type Drafts, discardedDraftMessage, useAdvancedSettingsDrafts } from './setting-drafts'
+import { settingFieldNotes } from './setting-field-notes'
 import { SettingRow } from './setting-row'
 
 const OTHER_CATEGORY_DESCRIPTION = 'No description yet. Each one is listed by its key.'
@@ -132,6 +133,10 @@ function AdvancedSettingsCategories({
   const narrowedId = customizedCategories.some(({ hash }) => hash === locationHash) ? locationHash : ALL_HASH
   const currentId = isCustomizedOn ? narrowedId : spiedId
   const initialHashRef = useRef(locationHash)
+  const notes = settingFieldNotes(
+    categories.flatMap(({ topics }) => topics.flatMap(({ rows }) => rows)),
+    drafts
+  )
 
   // A passive effect, so it runs after the organization layout's scroll to top (a layout effect).
   useEffect(() => {
@@ -258,6 +263,7 @@ function AdvancedSettingsCategories({
                   row={row}
                   draft={drafts[row.key]}
                   showKey={!category.isOther}
+                  note={notes[row.key]}
                   dispatch={dispatch}
                   announce={announce}
                 />

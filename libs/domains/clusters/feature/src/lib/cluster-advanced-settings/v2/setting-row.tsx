@@ -1,11 +1,23 @@
-import { useEffect, useId, useRef } from 'react'
+import { Fragment, useEffect, useId, useRef } from 'react'
 import { match } from 'ts-pattern'
 import { Badge, Button, InputTextSmall, InputToggle, SettingsCatalog } from '@qovery/shared/ui'
 import { generateAdvancedSettingDocUrl } from '@qovery/shared/util-js'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
 import { SettingChoiceField } from './setting-choice-field'
-import { allChoiceLines, choiceTitle, isKnownChoiceValue, refusedReasonOf } from './setting-choices'
-import { type FieldInput, decode, isChoiceDefinition } from './setting-codec'
+import {
+  type ChoiceLine,
+  type MultiItemText,
+  NONE_SELECTED,
+  allChoiceLines,
+  choiceTitle,
+  isKnownChoiceValue,
+  multiChoiceLines,
+  multiItemTexts,
+  multiSummary,
+  refusedReasonOf,
+  toggleMultiValue,
+} from './setting-choices'
+import { type FieldInput, decode, isChoiceDefinition, isMultiChoiceDefinition, multiItems } from './setting-codec'
 import { type DraftAction, type DraftEntry, type RowState, draftsReducer, rowState } from './setting-drafts'
 import { NOT_SET, linesText, settingSummaryText, textLines } from './setting-value-text'
 
@@ -15,6 +27,7 @@ export interface SettingRowProps {
   showKey?: boolean
   /** Topic name shown after the label, for a copy of the row outside its category. */
   topicName?: string
+  note?: string
   dispatch: (action: DraftAction) => void
   announce: (message: string) => void
 }
@@ -93,7 +106,21 @@ function MultiLineText({ lines }: { lines: string[] }) {
   )
 }
 
-export function SettingRow({ row, draft, showKey = true, topicName, dispatch, announce }: SettingRowProps) {
+function MultiItemsText({ items }: { items: MultiItemText[] }) {
+  if (items.length === 0) return NONE_SELECTED
+  return (
+    <span>
+      {items.map((item, index) => (
+        <Fragment key={index}>
+          {index > 0 && ', '}
+          <span className={item.unknown ? 'font-code' : undefined}>{item.text}</span>
+        </Fragment>
+      ))}
+    </span>
+  )
+}
+
+export function SettingRow({ row, draft, showKey = true, topicName, note, dispatch, announce }: SettingRowProps) {
   const fieldRef = useRef<HTMLDivElement>(null)
   const fieldId = useId()
   const errorId = useId()
@@ -129,10 +156,20 @@ export function SettingRow({ row, draft, showKey = true, topicName, dispatch, an
   if (!row.editable || !definition) {
     const unknownChoice =
       isChoiceDefinition(definition) && row.valueText !== NOT_SET && !isKnownChoiceValue(row.saved, row)
+    const multiTexts =
+      isMultiChoiceDefinition(definition) && row.valueText !== NOT_SET ? multiItemTexts(row.saved, row) : null
     return (
       <SettingsCatalog.Row
         {...shared}
-        field={unknownChoice ? <span className="font-code">{row.valueText}</span> : row.valueText}
+        field={
+          unknownChoice ? (
+            <span className="font-code">{row.valueText}</span>
+          ) : multiTexts ? (
+            <MultiItemsText items={multiTexts} />
+          ) : (
+            row.valueText
+          )
+        }
         fieldNote={row.unsupported ? row.unsupportedReason : row.lockedReason}
       />
     )
@@ -143,9 +180,20 @@ export function SettingRow({ row, draft, showKey = true, topicName, dispatch, an
   // An empty field reads as the saved `""` when that is what is saved, so retyping it clears the draft.
   const emptyText = savedInput.type === 'text' && savedInput.text === '' ? '' : null
   const isChoice = savedInput.type === 'choice'
-  const valueText = (value: unknown) => (isChoice ? choiceTitle(value, row) : settingSummaryText(value, definition))
-  const savedText = valueText(row.saved)
-  const defaultText = row.default.known ? valueText(row.default.value) : undefined
+  const choiceMultiLines = savedInput.type === 'multi' ? multiChoiceLines(row) : []
+  const valueText = (value: unknown, multiLines: ChoiceLine[]) =>
+    match(savedInput.type)
+      .with('choice', () => choiceTitle(value, row))
+      .with('multi', () => multiSummary(multiItems(value, definition), multiLines))
+      .otherwise(() => settingSummaryText(value, definition))
+  const savedText = valueText(row.saved, choiceMultiLines)
+  // The saved value's unknown items are no lines of the default's summary.
+  const defaultText = row.default.known
+    ? valueText(
+        row.default.value,
+        savedInput.type === 'multi' ? multiChoiceLines({ ...row, saved: row.default.value }) : []
+      )
+    : undefined
   // Only a saved value can be refused: the field never lets a refused choice be picked.
   const refusedReason = isChoice && !draft ? refusedReasonOf(row.saved, row) : undefined
   const error = state.error ?? refusedReason
@@ -221,6 +269,19 @@ export function SettingRow({ row, draft, showKey = true, topicName, dispatch, an
           onPick={(next) => edit({ type: 'choice', value: next })}
         />
       ))
+      .with({ type: 'multi' }, ({ values }) => (
+        <SettingChoiceField
+          label={controlName}
+          settingKey={row.key}
+          summary={row.description}
+          lines={choiceMultiLines}
+          value={values}
+          multiple
+          invalid={Boolean(error)}
+          describedBy={error ? errorId : undefined}
+          onPick={(_, picked) => edit({ type: 'multi', values: toggleMultiValue(values, picked, row) })}
+        />
+      ))
       .with({ type: 'text' }, ({ text }) => (
         <SettingTextField
           id={fieldId}
@@ -236,13 +297,14 @@ export function SettingRow({ row, draft, showKey = true, topicName, dispatch, an
       .exhaustive()
   )
 
-  const fieldNote = (error || line) && (
+  const fieldNote = (error || note || line) && (
     <>
       {error && (
         <p id={errorId} className="w-full text-xs text-negative">
           {error}
         </p>
       )}
+      {note && <p className="w-full">{note}</p>}
       {line && (
         <>
           <span id={lineId}>{line.text}</span>

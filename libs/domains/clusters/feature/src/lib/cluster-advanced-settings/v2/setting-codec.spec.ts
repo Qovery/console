@@ -57,11 +57,17 @@ describe('fieldTypeOf', () => {
     expect(fieldTypeOf(storedAs('TEXT', { kind: 'CHOICE' }))).toBe('text')
   })
 
-  it('keeps MULTI_CHOICE as its storage maps it', () => {
+  it('gives a MULTI_CHOICE with choices the multi field on a list or comma text storage', () => {
     const choices = [{ value: 'api', title: 'api' }]
 
-    expect(fieldTypeOf(storedAs('TEXT_LIST', { kind: 'MULTI_CHOICE', choices }))).toBeUndefined()
-    expect(fieldTypeOf(storedAs('COMMA_TEXT', { kind: 'MULTI_CHOICE', choices }))).toBe('text')
+    expect(fieldTypeOf(storedAs('TEXT_LIST', { kind: 'MULTI_CHOICE', choices }))).toBe('multi')
+    expect(fieldTypeOf(storedAs('COMMA_TEXT', { kind: 'MULTI_CHOICE', choices }))).toBe('multi')
+  })
+
+  it('keeps a MULTI_CHOICE without choices, or on a storage it cannot write, as its storage maps it', () => {
+    expect(fieldTypeOf(storedAs('TEXT_LIST', { kind: 'MULTI_CHOICE', choices: [] }))).toBeUndefined()
+    expect(fieldTypeOf(storedAs('COMMA_TEXT', { kind: 'MULTI_CHOICE' }))).toBe('text')
+    expect(fieldTypeOf(storedAs('NUMBER_LIST', { kind: 'MULTI_CHOICE', choices: [{ value: 1 }] }))).toBeUndefined()
   })
 })
 
@@ -94,6 +100,56 @@ describe('choice storage', () => {
     expect(decode(undefined, TRANSITION)).toEqual(choice(null))
     expect(parse(choice(null), TRANSITION)).toEqual({ ok: false, error: ENTER_A_VALUE })
     expect(parse(choice(null), NULLABLE)).toEqual({ ok: true, value: null })
+  })
+})
+
+describe('multi-choice storage', () => {
+  const choices = [{ value: 'connect-failure' }, { value: 'reset' }]
+  const LOG_TYPES = storedAs('TEXT_LIST', { kind: 'MULTI_CHOICE', choices: [{ value: 'api' }, { value: 'audit' }] })
+  const NULLABLE_LIST = { ...LOG_TYPES, can_be_unset: true }
+  const RETRY_ON = storedAs('COMMA_TEXT', { kind: 'MULTI_CHOICE', can_be_unset: true, choices })
+  const REQUIRED_COMMA = { ...RETRY_ON, can_be_unset: false }
+  const multi = (values: unknown[] | null) => ({ type: 'multi', values }) as const
+
+  it('TEXT_LIST reads the list and sends an array, [] for none', () => {
+    expect(decode(['audit', 'api'], LOG_TYPES)).toEqual(multi(['audit', 'api']))
+    expect(decode([], LOG_TYPES)).toEqual(multi([]))
+    expect(parse(multi(['api', 'audit']), LOG_TYPES)).toEqual({ ok: true, value: ['api', 'audit'] })
+    expect(parse(multi([]), LOG_TYPES)).toEqual({ ok: true, value: [] })
+  })
+
+  it('TEXT_LIST keeps null apart from [], and takes null only when the setting can be unset', () => {
+    expect(decode(null, NULLABLE_LIST)).toEqual(multi(null))
+    expect(parse(multi(null), NULLABLE_LIST)).toEqual({ ok: true, value: null })
+    expect(parse(multi(null), LOG_TYPES)).toEqual({ ok: false, error: ENTER_A_VALUE })
+  })
+
+  it('COMMA_TEXT reads the items and sends them joined with no space, null for none', () => {
+    expect(decode('connect-failure, reset', RETRY_ON)).toEqual(multi(['connect-failure', 'reset']))
+    expect(decode('', RETRY_ON)).toEqual(multi([]))
+    expect(decode(null, RETRY_ON)).toEqual(multi(null))
+    expect(parse(multi(['connect-failure', 'reset']), RETRY_ON)).toEqual({ ok: true, value: 'connect-failure,reset' })
+    expect(parse(multi([]), RETRY_ON)).toEqual({ ok: true, value: null })
+    expect(parse(multi(null), RETRY_ON)).toEqual({ ok: true, value: null })
+  })
+
+  it('COMMA_TEXT asks for a value when none is checked and the setting cannot be unset', () => {
+    expect(parse(multi([]), REQUIRED_COMMA)).toEqual({ ok: false, error: ENTER_A_VALUE })
+    expect(parse(multi(null), REQUIRED_COMMA)).toEqual({ ok: false, error: ENTER_A_VALUE })
+  })
+
+  it('compares as sets: the same items in another order are the same value', () => {
+    expect(isSame(['api', 'audit'], ['audit', 'api'], LOG_TYPES)).toBe(true)
+    expect(isSame('reset,connect-failure', 'connect-failure, reset', RETRY_ON)).toBe(true)
+    expect(isSame(['api'], ['api', 'audit'], LOG_TYPES)).toBe(false)
+    expect(isSame('reset', 'reset,connect-failure', RETRY_ON)).toBe(false)
+  })
+
+  it('keeps null and [] different on both storages', () => {
+    expect(isSame(null, [], NULLABLE_LIST)).toBe(false)
+    expect(isSame([], [], LOG_TYPES)).toBe(true)
+    expect(isSame(null, '', RETRY_ON)).toBe(false)
+    expect(isSame(null, undefined, RETRY_ON)).toBe(true)
   })
 })
 
