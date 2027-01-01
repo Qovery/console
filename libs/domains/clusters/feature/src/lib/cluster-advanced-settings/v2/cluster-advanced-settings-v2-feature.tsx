@@ -43,17 +43,10 @@ interface AdvancedSettingsCategoriesProps {
   categories: AdvancedSettingsPageCategory[]
   drafts: Drafts
   dispatch: (action: DraftAction) => void
-  announcement: string
   announce: (message: string) => void
 }
 
-function AdvancedSettingsCategories({
-  categories,
-  drafts,
-  dispatch,
-  announcement,
-  announce,
-}: AdvancedSettingsCategoriesProps) {
+function AdvancedSettingsCategories({ categories, drafts, dispatch, announce }: AdvancedSettingsCategoriesProps) {
   const navigate = useNavigate()
   const locationHash = useLocation({ select: ({ hash }) => hash })
   const headerRef = useRef<HTMLDivElement>(null)
@@ -80,9 +73,6 @@ function AdvancedSettingsCategories({
 
   return (
     <div className="flex flex-col gap-8">
-      <div role="status" className="sr-only">
-        {announcement}
-      </div>
       <SettingsCatalog.Header ref={headerRef}>
         <SettingsCatalog.Nav
           ariaLabel="Setting categories"
@@ -161,7 +151,7 @@ export function ClusterAdvancedSettingsV2Feature() {
     settledStateRef.current = state
   }, [state])
 
-  return match(state)
+  const content = match(state)
     .with('loading', () => <SettingsCatalog.Skeleton />)
     .with('values-forbidden', () => <ClusterAdvancedSettingsFeature />)
     .with('values-failed', 'layout-failed', () => (
@@ -187,11 +177,20 @@ export function ClusterAdvancedSettingsV2Feature() {
         categories={categories ?? []}
         drafts={drafts}
         dispatch={dispatch}
-        announcement={announcement}
         announce={setAnnouncement}
       />
     ))
     .exhaustive()
+
+  return (
+    <>
+      {/* Outside the state match: a dropped draft can empty the page, and its announcement must still be read. */}
+      <div role="status" className="sr-only">
+        {announcement}
+      </div>
+      {content}
+    </>
+  )
 }
 
 export default ClusterAdvancedSettingsV2Feature

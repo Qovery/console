@@ -689,6 +689,24 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
         expect(within(editingRow(TIMEOUT)).queryByText('Unsaved')).not.toBeInTheDocument()
       }
     )
+
+    it('says a change is discarded when its setting was the last one shown and leaves the page', async () => {
+      const onlyTimeout = { ...EDITING_DEFINITIONS, settings: EDITING_DEFINITIONS.settings.slice(-1) }
+      mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(query({ data: onlyTimeout }))
+      mockUseClusterAdvancedSettings.mockReturnValue(query({ data: { [TIMEOUT]: 60 } }))
+      let context: AdvancedSettingsContextResponse = { settings: [] }
+      mockUseClusterAdvancedSettingsContext.mockImplementation(() => query({ data: context }))
+      const { userEvent } = renderWithProviders(<PageWithRerender />)
+      const input = within(editingRow(TIMEOUT)).getByRole('textbox', { name: label(TIMEOUT) })
+      await userEvent.clear(input)
+      await userEvent.type(input, '90')
+
+      context = { settings: [{ key: TIMEOUT, supported: false }] }
+      await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+
+      expect(screen.getByText('No advanced settings for this cluster')).toBeInTheDocument()
+      expect(pageStatus()).toHaveTextContent(`${label(TIMEOUT)}: change discarded, the setting is no longer supported`)
+    })
   })
 })
 
