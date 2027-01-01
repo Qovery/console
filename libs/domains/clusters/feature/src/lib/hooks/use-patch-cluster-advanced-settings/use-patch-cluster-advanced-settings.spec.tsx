@@ -1,7 +1,7 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import axios from 'axios'
 import { type PropsWithChildren } from 'react'
-import { act, renderHook } from '@qovery/shared/util-tests'
+import { act, renderHook, waitFor } from '@qovery/shared/util-tests'
 import { queries } from '@qovery/state/util-queries'
 import { usePatchClusterAdvancedSettings } from './use-patch-cluster-advanced-settings'
 
@@ -32,7 +32,7 @@ function setup(respond: () => Promise<unknown>) {
   )
   const { result: mutation } = renderHook(() => usePatchClusterAdvancedSettings(), { wrapper })
 
-  return { requestSpy, queryClient, invalidateSpy, mutation }
+  return { requestSpy, queryClient, invalidateSpy, wrapper, mutation }
 }
 
 describe('usePatchClusterAdvancedSettings', () => {
@@ -82,6 +82,47 @@ describe('usePatchClusterAdvancedSettings', () => {
     expect(requestSpy).toHaveBeenCalledTimes(1)
     expect(queryClient.getQueryData(valuesKey)).toEqual({ 'traffic.timeout': 60, 'traffic.retries': 3 })
     expect(invalidateSpy).not.toHaveBeenCalled()
+  })
+
+  it('after a conflict, refetches only the values of the cluster saved, and keeps them until they come back', async () => {
+    const { requestSpy, queryClient, invalidateSpy, wrapper, mutation } = setup(() =>
+      Promise.reject({ response: { status: 409, data: { conflicts: [] } } })
+    )
+    const theirs = { 'traffic.timeout': 120, 'traffic.retries': 3 }
+    let resolveValues: (values: typeof theirs) => void = () => undefined
+    const fetchValues = jest.fn(() => new Promise<typeof theirs>((resolve) => (resolveValues = resolve)))
+    const fetchOtherValues = jest.fn(async () => ({ 'traffic.timeout': 30 }))
+    // staleTime keeps the seeded data on mount, so only the invalidation can start a fetch.
+    const { result: values } = renderHook(
+      () => useQuery({ queryKey: valuesKey, queryFn: fetchValues, staleTime: Infinity }),
+      { wrapper }
+    )
+    const { result: otherValues } = renderHook(
+      () => useQuery({ queryKey: otherValuesKey, queryFn: fetchOtherValues, staleTime: Infinity }),
+      { wrapper }
+    )
+    expect(fetchValues).not.toHaveBeenCalled()
+
+    await act(async () => {
+      await expect(mutation.current.mutateAsync({ organizationId, clusterId, patchRequest })).rejects.toBeDefined()
+    })
+
+    expect(requestSpy).toHaveBeenCalledTimes(1)
+    expect(invalidateSpy.mock.calls).toEqual([[{ queryKey: valuesKey }]])
+    expect(fetchValues).toHaveBeenCalledTimes(1)
+    expect(queryClient.getQueryState(valuesKey)?.fetchStatus).toBe('fetching')
+    expect(queryClient.getQueryData(valuesKey)).toEqual({ 'traffic.timeout': 60, 'traffic.retries': 3 })
+
+    await act(async () => {
+      resolveValues(theirs)
+    })
+
+    await waitFor(() => expect(values.current.isFetching).toBe(false))
+    expect(values.current.data).toEqual(theirs)
+    expect(queryClient.getQueryData(valuesKey)).toEqual(theirs)
+    expect(fetchOtherValues).not.toHaveBeenCalled()
+    expect(otherValues.current.data).toEqual({ 'traffic.timeout': 60 })
+    expect(queryClient.getQueryData(otherValuesKey)).toEqual({ 'traffic.timeout': 60 })
   })
 
   it('asks the shared mutation cache for no toast and sets no retry', async () => {

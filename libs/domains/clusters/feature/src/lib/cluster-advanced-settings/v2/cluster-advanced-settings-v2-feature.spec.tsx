@@ -1,3 +1,5 @@
+import { type QueryClient, onlineManager, useQuery, useQueryClient } from '@tanstack/react-query'
+import { MotionGlobalConfig } from 'framer-motion'
 import {
   type AdvancedSettingsContextResponse,
   type Cluster,
@@ -7,6 +9,7 @@ import {
 import { useState } from 'react'
 import { Section } from '@qovery/shared/ui'
 import { act, renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
+import { queries } from '@qovery/state/util-queries'
 import { ClusterAdvancedSettingsV2Feature } from './cluster-advanced-settings-v2-feature'
 import { KAPSULE_ONLY_REASON, MIRRORING_MODE, RETRY_ON, STATUS_CODES } from './setting-choices.fixtures'
 
@@ -83,7 +86,7 @@ const mockUseClusterAdvancedSettingsContext = jest.fn()
 const mockUseCluster = jest.fn()
 
 jest.mock('../../hooks/use-cluster-advanced-settings/use-cluster-advanced-settings', () => ({
-  useClusterAdvancedSettings: () => mockUseClusterAdvancedSettings(),
+  useClusterAdvancedSettings: (props: unknown) => mockUseClusterAdvancedSettings(props),
 }))
 jest.mock('../../hooks/use-cluster-advanced-settings-definitions/use-cluster-advanced-settings-definitions', () => ({
   useClusterAdvancedSettingsDefinitions: () => mockUseClusterAdvancedSettingsDefinitions(),
@@ -222,6 +225,7 @@ function answerSave(error: unknown, call = 0) {
 }
 
 const refusal = (errors: unknown[]) => ({ response: { status: 400, data: { detail: 'Nothing was saved.', errors } } })
+const conflictOn = (conflicts: unknown[]) => ({ response: { status: 409, data: { conflicts } } })
 
 function isLoadingButton(button: HTMLElement) {
   return within(button).queryByTestId('spinner') !== null
@@ -232,6 +236,15 @@ function rowOf(label: string) {
 }
 
 describe('ClusterAdvancedSettingsV2Feature', () => {
+  // The bar's exit sets `pointer-events: none`: a bar hidden and shown again at once stays unclickable until it ends.
+  beforeAll(() => {
+    MotionGlobalConfig.skipAnimations = true
+  })
+
+  afterAll(() => {
+    MotionGlobalConfig.skipAnimations = false
+  })
+
   beforeEach(() => {
     mockClusterId = 'cluster-id'
     mockLocation = { hash: '', search: {} }
@@ -543,6 +556,82 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       expect(popularSection().getByRole('switch', { name: `${ISOLATION}, in Network isolation` })).toHaveFocus()
     })
 
+    describe('with a conflict', () => {
+      const ISOLATION_CHANGED = 'Changed to On by Terraform.'
+      const popularSwitch = () => popularSection().getByRole('switch', { name: `${ISOLATION}, in Network isolation` })
+      const categorySwitch = () => categorySection('Security and access').getByRole('switch', { name: ISOLATION })
+      const popularRow = () => popularSwitch().closest('li') as HTMLElement
+      const categoryRow = () => categorySwitch().closest('li') as HTMLElement
+
+      async function saveIsolationIntoConflict(userEvent: ReturnType<typeof renderPage>['userEvent']) {
+        await userEvent.click(categorySwitch())
+        await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+        answerSave(
+          conflictOn([
+            { key: 'security.isolation', current_value: true, changed_at: null, origin: 'TERRAFORM_PROVIDER' },
+          ])
+        )
+      }
+
+      it('shows the conflict and its choices in every copy, and focuses its first copy on the page, in Popular', async () => {
+        const { userEvent } = renderPage()
+
+        await saveIsolationIntoConflict(userEvent)
+
+        for (const row of [popularRow(), categoryRow()]) {
+          expect(within(row).getByText(ISOLATION_CHANGED)).toBeInTheDocument()
+          expect(within(row).getByRole('button', { name: 'Keep mine' })).toBeInTheDocument()
+          expect(within(row).getByRole('button', { name: 'Use theirs' })).toBeInTheDocument()
+        }
+        expect(popularSwitch()).toHaveAttribute('aria-invalid', 'true')
+        expect(categorySwitch()).toHaveAttribute('aria-invalid', 'true')
+        expect(popularSwitch()).toHaveFocus()
+      })
+
+      it('with Use theirs on the Popular copy, clears it in both and keeps the focus on that copy', async () => {
+        const { userEvent } = renderPage()
+        await saveIsolationIntoConflict(userEvent)
+
+        await userEvent.click(within(popularRow()).getByRole('button', { name: 'Use theirs' }))
+
+        expect(screen.queryByText(ISOLATION_CHANGED)).not.toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Keep mine' })).not.toBeInTheDocument()
+        expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
+        expect(popularSwitch()).not.toHaveAttribute('aria-invalid')
+        expect(categorySwitch()).not.toHaveAttribute('aria-invalid')
+        expect(popularSwitch()).toHaveFocus()
+      })
+
+      it('with Keep mine on the category copy, clears it in both and keeps the focus on that copy', async () => {
+        const { userEvent } = renderPage()
+        await saveIsolationIntoConflict(userEvent)
+
+        await userEvent.click(within(categoryRow()).getByRole('button', { name: 'Keep mine' }))
+
+        expect(screen.queryByText(ISOLATION_CHANGED)).not.toBeInTheDocument()
+        expect(within(popularRow()).getByText('Unsaved')).toBeInTheDocument()
+        expect(within(categoryRow()).getByText('Unsaved')).toBeInTheDocument()
+        expect(categorySwitch()).toHaveFocus()
+      })
+
+      it('turns the Customized filter off to show a conflict its tab hides, then focuses the Popular copy', async () => {
+        mockNavigate.mockImplementation(navigateLikeTheRouter)
+        const { userEvent } = renderPage()
+        await userEvent.click(categorySection('Traffic').getByRole('switch', { name: 'Label of traffic.buffering' }))
+        await userEvent.click(categorySwitch())
+        await userEvent.click(screen.getByRole('button', { name: /^Customized/ }))
+        await userEvent.click(screen.getByRole('link', { name: /^Traffic/ }))
+        expect(screen.queryByText(ISOLATION)).not.toBeInTheDocument()
+        await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+        answerSave(conflictOn([{ key: 'security.isolation', current_value: true, changed_at: null, origin: 'CLI' }]))
+
+        expect(mockLocation.search).toEqual({})
+        expect(popularSwitch()).toHaveFocus()
+        expect(screen.getAllByText('Changed to On by the Qovery CLI.')).toHaveLength(2)
+      })
+    })
+
     it('scrolls to Popular on its tab click', async () => {
       const { userEvent } = renderPage()
 
@@ -736,6 +825,48 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
             expected: { [BUFFERING]: true, [ISOLATION]: false },
           },
         })
+      })
+    })
+
+    describe('with a conflict', () => {
+      const saveButton = () => screen.getByRole('button', { name: 'Save' })
+      const bufferingConflict = { key: BUFFERING, current_value: false, changed_at: null, origin: 'API' }
+
+      async function editTwoAndFilter(userEvent: ReturnType<typeof renderPage>['userEvent']) {
+        await userEvent.click(screen.getByRole('switch', { name: label(BUFFERING) }))
+        await userEvent.click(screen.getByRole('switch', { name: label(ISOLATION) }))
+        await userEvent.click(customizedButton())
+      }
+
+      it('turns the filter off to show a conflict its tab hides, then focuses it', async () => {
+        const { userEvent } = renderPage()
+        await editTwoAndFilter(userEvent)
+        await userEvent.click(screen.getByRole('link', { name: /^Security and access/ }))
+        expect(isShown(BUFFERING)).toBe(false)
+        await userEvent.click(saveButton())
+
+        answerSave(conflictOn([bufferingConflict]))
+
+        expect(mockLocation.search).toEqual({})
+        expect(customizedButton()).toHaveAttribute('aria-pressed', 'false')
+        expect(within(customizedRow(BUFFERING)).getByText('Changed to Off by the API.')).toBeInTheDocument()
+        expect(screen.getByRole('switch', { name: label(BUFFERING) })).toHaveFocus()
+      })
+
+      it('turns the filter off when Save goes to an unanswered conflict its tab hides, and sends nothing', async () => {
+        const { userEvent } = renderPage()
+        await editTwoAndFilter(userEvent)
+        await userEvent.click(saveButton())
+        answerSave(conflictOn([bufferingConflict]))
+        expect(mockLocation.search).toEqual({ customized: true })
+        await userEvent.click(screen.getByRole('link', { name: /^Security and access/ }))
+        expect(isShown(BUFFERING)).toBe(false)
+
+        await userEvent.click(saveButton())
+
+        expect(mockMutate).toHaveBeenCalledTimes(1)
+        expect(mockLocation.search).toEqual({})
+        expect(screen.getByRole('switch', { name: label(BUFFERING) })).toHaveFocus()
       })
     })
 
@@ -1697,7 +1828,10 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       it.each([
         ['a server error', { response: { status: 500 } }],
         ['a network failure', { message: 'Network Error' }],
-        ['a conflict', { response: { status: 409, data: { detail: 'Refused by the API', conflicts: [] } } }],
+        [
+          'a conflict on no setting it sent',
+          { response: { status: 409, data: { detail: 'Refused by the API', conflicts: [] } } },
+        ],
       ])('after %s, keeps the changes and offers Try again, which sends them as they are now', async (_, error) => {
         const { userEvent } = renderPage()
         await userEvent.click(switchOf(POLICY_EVENT_LOGS))
@@ -2296,6 +2430,16 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
             { status: 400, data: { detail: 'Nothing was saved.', errors: [{ key: '', message: 'Bad.' }] } },
           ],
           ['a lost right', { status: 403, data: { detail: 'Forbidden.' } }],
+          [
+            'a conflict',
+            {
+              status: 409,
+              data: {
+                detail: 'Conflict.',
+                conflicts: [{ key: POLICY_EVENT_LOGS, current_value: null, changed_at: null, origin: 'UNKNOWN' }],
+              },
+            },
+          ],
           ['a busy lock', { status: 503, data: { detail: 'Busy.' } }],
           ['a server error', { status: 500, data: { detail: 'Internal error.' } }],
           ['a network failure', undefined],
@@ -2319,6 +2463,517 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
           } finally {
             consoleError.mockRestore()
           }
+        })
+      })
+
+      describe('conflicts', () => {
+        const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+        const conflict = (conflicts: unknown[], call = 0) =>
+          act(() => {
+            callbacksOf(call).onError({
+              response: { status: 409, data: { detail: 'Someone else changed these settings.', conflicts } },
+            })
+            callbacksOf(call).onSettled()
+          })
+        const timeoutConflict = () => ({
+          key: TIMEOUT,
+          current_value: 75,
+          changed_at: minutesAgo(2),
+          origin: 'TERRAFORM_PROVIDER',
+        })
+        const policyConflict = { key: POLICY_EVENT_LOGS, current_value: null, changed_at: null, origin: 'MCP' }
+        const TIMEOUT_CHANGED = 'Changed to 75 by Terraform, 2 minutes ago.'
+        const POLICY_CHANGED = 'Changed to Not set by someone else.'
+        const choice = (key: string, name: 'Keep mine' | 'Use theirs') =>
+          within(editingRow(key)).getByRole('button', { name })
+        const rerender = (userEvent: ReturnType<typeof renderPage>['userEvent']) =>
+          userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+        const focused = () => document.activeElement
+        const expectFocusOnPage = () => {
+          expect(focused()).not.toBeNull()
+          expect(focused()).not.toBe(document.body)
+        }
+
+        async function editTimeoutAndSave(userEvent: ReturnType<typeof renderPage>['userEvent']) {
+          await userEvent.clear(timeoutInput())
+          await userEvent.type(timeoutInput(), '90')
+          await userEvent.click(saveButton())
+        }
+
+        it('shows who changed each setting and when on its row, with the choices, and focuses the first field', async () => {
+          const { userEvent } = renderPage()
+          await editTwoSettings(userEvent)
+          await userEvent.click(saveButton())
+          const scrolled = jest.fn()
+          switchOf(POLICY_EVENT_LOGS).scrollIntoView = scrolled
+
+          conflict([timeoutConflict(), policyConflict])
+
+          const timeoutRow = editingRow(TIMEOUT)
+          expect(within(timeoutRow).getByText(TIMEOUT_CHANGED)).toBeInTheDocument()
+          expect(within(editingRow(POLICY_EVENT_LOGS)).getByText(POLICY_CHANGED)).toBeInTheDocument()
+          expect(timeoutInput()).toHaveAttribute('aria-invalid', 'true')
+          expect(timeoutInput()).toHaveAccessibleDescription(TIMEOUT_CHANGED)
+          expect(switchOf(POLICY_EVENT_LOGS)).toHaveAttribute('aria-invalid', 'true')
+          expect(choice(TIMEOUT, 'Keep mine')).toHaveAccessibleDescription(`${TIMEOUT_CHANGED} ${label(TIMEOUT)}`)
+          expect(choice(TIMEOUT, 'Use theirs')).toBeInTheDocument()
+          expect(within(timeoutRow).queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+          expect(timeoutInput()).toHaveValue('90')
+          expect(screen.getAllByText('Unsaved')).toHaveLength(2)
+          expect(bar()).toHaveTextContent('2 settings to fix')
+          expect(pageStatus()).toHaveTextContent('2 settings to fix')
+          expect(switchOf(POLICY_EVENT_LOGS)).toHaveFocus()
+          expect(scrolled).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' })
+          expect(screen.queryByText(/Someone else changed these settings/)).not.toBeInTheDocument()
+          expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+          expect(mockToast).not.toHaveBeenCalled()
+        })
+
+        it('renders the value found as text', async () => {
+          withExtraConfig({ defaultValue: '', saved: 'mine' })
+          const { userEvent } = renderPage()
+          const extraConfig = () => within(editingRow(EXTRA_CONFIG)).getByRole('textbox')
+          await userEvent.type(extraConfig(), '-too')
+          await userEvent.click(saveButton())
+
+          conflict([{ key: EXTRA_CONFIG, current_value: '<b>theirs</b>', changed_at: null, origin: 'API' }])
+
+          expect(within(editingRow(EXTRA_CONFIG)).getByText('Changed to <b>theirs</b> by the API.')).toBeInTheDocument()
+          expect(editingRow(EXTRA_CONFIG).querySelector('b')).toBeNull()
+        })
+
+        it('with Keep mine, keeps the change and sends the value found as the one it started from', async () => {
+          const { userEvent } = renderPage()
+          await editTimeoutAndSave(userEvent)
+          conflict([timeoutConflict()])
+
+          await userEvent.click(choice(TIMEOUT, 'Keep mine'))
+
+          expect(screen.queryByText(TIMEOUT_CHANGED)).not.toBeInTheDocument()
+          expect(timeoutInput()).not.toHaveAttribute('aria-invalid')
+          expect(timeoutInput()).toHaveValue('90')
+          expect(timeoutInput()).toHaveFocus()
+          expectFocusOnPage()
+          expect(within(editingRow(TIMEOUT)).getByText('Unsaved')).toBeInTheDocument()
+          expect(pageStatus()).toHaveTextContent(`${label(TIMEOUT)}: your change is kept, unsaved`)
+          expect(bar()).toHaveTextContent('1 unsaved change')
+
+          await userEvent.click(saveButton())
+
+          expect(sentRequests()[1]).toMatchObject({
+            patchRequest: { changes: { [TIMEOUT]: 90 }, expected: { [TIMEOUT]: 75 } },
+          })
+        })
+
+        it('with Use theirs, drops the change and shows the value found once it is fetched again', async () => {
+          const { userEvent } = renderWithProviders(<PageWithRerender />)
+          await editTimeoutAndSave(userEvent)
+          conflict([timeoutConflict()])
+          mockUseClusterAdvancedSettings.mockReturnValue(query({ data: { ...EDITING_VALUES, [TIMEOUT]: 75 } }))
+          await rerender(userEvent)
+
+          await userEvent.click(choice(TIMEOUT, 'Use theirs'))
+
+          expect(screen.queryByText(TIMEOUT_CHANGED)).not.toBeInTheDocument()
+          expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
+          expect(timeoutInput()).toHaveValue('75')
+          expect(timeoutInput()).toHaveFocus()
+          expectFocusOnPage()
+          expect(pageStatus()).toHaveTextContent(`${label(TIMEOUT)}: back to 75`)
+          await waitFor(() => expect(bar()).not.toBeInTheDocument())
+          expect(mockMutate).toHaveBeenCalledTimes(1)
+        })
+
+        describe("with Use theirs while the 409's refetch is on its way", () => {
+          type Ids = { organizationId: string; clusterId: string }
+          const valuesKey = (ids: Ids) => queries.clusters.advancedSettings(ids).queryKey
+          let client: QueryClient
+          let answerFetch: ((values: Record<string, unknown>) => void)[]
+          let failFetch: ((error: Error) => void)[]
+
+          beforeEach(() => {
+            answerFetch = []
+            failFetch = []
+            mockUseClusterAdvancedSettings.mockImplementation(function useValues(ids: Ids) {
+              client = useQueryClient()
+              return useQuery({
+                queryKey: valuesKey(ids),
+                queryFn: () =>
+                  new Promise<Record<string, unknown>>((resolve, reject) => {
+                    answerFetch.push(resolve)
+                    failFetch.push(reject)
+                  }),
+              })
+            })
+          })
+
+          afterEach(() => {
+            onlineManager.setOnline(undefined)
+          })
+
+          async function saveIntoConflict(userEvent: ReturnType<typeof renderPage>['userEvent']) {
+            act(() => answerFetch[0](EDITING_VALUES))
+            await screen.findByRole('textbox', { name: label(TIMEOUT) })
+            await editTimeoutAndSave(userEvent)
+            act(() => {
+              // What the mutation hook does on a 409.
+              client.invalidateQueries({ queryKey: valuesKey(sentRequests()[0]) })
+            })
+            conflict([timeoutConflict()])
+          }
+
+          it('shows their value for each setting answered with Use theirs', async () => {
+            const { userEvent } = renderPage()
+            act(() => answerFetch[0](EDITING_VALUES))
+            await screen.findByRole('textbox', { name: label(TIMEOUT) })
+            await editTwoSettings(userEvent)
+            await userEvent.click(saveButton())
+            act(() => {
+              client.invalidateQueries({ queryKey: valuesKey(sentRequests()[0]) })
+            })
+            conflict([
+              timeoutConflict(),
+              { key: POLICY_EVENT_LOGS, current_value: 'true', changed_at: null, origin: 'CLI' },
+            ])
+
+            await userEvent.click(choice(TIMEOUT, 'Use theirs'))
+            await userEvent.click(choice(POLICY_EVENT_LOGS, 'Use theirs'))
+
+            expect(client.getQueryData(valuesKey(sentRequests()[0]))).toEqual({
+              ...EDITING_VALUES,
+              [TIMEOUT]: 75,
+              [POLICY_EVENT_LOGS]: 'true',
+            })
+            expect(timeoutInput()).toHaveValue('75')
+            expect(switchOf(POLICY_EVENT_LOGS)).toBeChecked()
+          })
+
+          it('shows their value when the refetch failed', async () => {
+            const { userEvent } = renderPage()
+            await saveIntoConflict(userEvent)
+            act(() => failFetch[1](new Error('offline')))
+            await waitFor(() => expect(client.getQueryState(valuesKey(sentRequests()[0]))?.status).toBe('error'))
+
+            await userEvent.click(choice(TIMEOUT, 'Use theirs'))
+
+            expect(timeoutInput()).toHaveValue('75')
+            expect(pageStatus()).toHaveTextContent(`${label(TIMEOUT)}: back to 75`)
+            expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
+          })
+
+          it('shows their value while the refetch waits for the network, then the value it brings', async () => {
+            const { userEvent } = renderPage()
+            act(() => answerFetch[0](EDITING_VALUES))
+            await screen.findByRole('textbox', { name: label(TIMEOUT) })
+            await editTimeoutAndSave(userEvent)
+            act(() => {
+              onlineManager.setOnline(false)
+              client.invalidateQueries({ queryKey: valuesKey(sentRequests()[0]) })
+            })
+            conflict([timeoutConflict()])
+            expect(client.getQueryState(valuesKey(sentRequests()[0]))?.fetchStatus).toBe('paused')
+
+            await userEvent.click(choice(TIMEOUT, 'Use theirs'))
+
+            expect(timeoutInput()).toHaveValue('75')
+            expect(pageStatus()).toHaveTextContent(`${label(TIMEOUT)}: back to 75`)
+
+            act(() => onlineManager.setOnline(true))
+            await waitFor(() => expect(answerFetch).toHaveLength(2))
+            act(() => answerFetch[1]({ ...EDITING_VALUES, [TIMEOUT]: 80 }))
+
+            await waitFor(() => expect(timeoutInput()).toHaveValue('80'))
+            expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
+          })
+
+          it('shows their value at once, then the value the refetch brings', async () => {
+            const { userEvent } = renderPage()
+            act(() => answerFetch[0](EDITING_VALUES))
+            await screen.findByRole('textbox', { name: label(TIMEOUT) })
+            await editTimeoutAndSave(userEvent)
+            act(() => {
+              // What the mutation hook does on a 409.
+              client.invalidateQueries({ queryKey: valuesKey(sentRequests()[0]) })
+            })
+            conflict([timeoutConflict()])
+            expect(answerFetch).toHaveLength(2)
+
+            await userEvent.click(choice(TIMEOUT, 'Use theirs'))
+
+            expect(timeoutInput()).toHaveValue('75')
+            expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
+            expect(client.getQueryData(valuesKey(sentRequests()[0]))).toEqual({ ...EDITING_VALUES, [TIMEOUT]: 75 })
+
+            act(() => answerFetch[1]({ ...EDITING_VALUES, [TIMEOUT]: 80 }))
+
+            await waitFor(() => expect(timeoutInput()).toHaveValue('80'))
+            expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
+          })
+
+          it('keeps the value the refetch brought when it landed first', async () => {
+            const { userEvent } = renderPage()
+            act(() => answerFetch[0](EDITING_VALUES))
+            await screen.findByRole('textbox', { name: label(TIMEOUT) })
+            await editTimeoutAndSave(userEvent)
+            act(() => {
+              client.invalidateQueries({ queryKey: valuesKey(sentRequests()[0]) })
+            })
+            conflict([timeoutConflict()])
+            const refetched = { ...EDITING_VALUES, [TIMEOUT]: 80 }
+            act(() => answerFetch[1](refetched))
+            await waitFor(() => expect(client.getQueryState(valuesKey(sentRequests()[0]))?.fetchStatus).toBe('idle'))
+
+            await userEvent.click(choice(TIMEOUT, 'Use theirs'))
+
+            expect(timeoutInput()).toHaveValue('80')
+            expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
+            expect(client.getQueryData(valuesKey(sentRequests()[0]))).toEqual(refetched)
+          })
+        })
+
+        it('with Use theirs on a value found on several lines, which has no field, focuses the next setting with one', async () => {
+          withExtraConfig({ defaultValue: '', saved: 'mine' })
+          const { userEvent } = renderWithProviders(<PageWithRerender />)
+          await userEvent.type(within(editingRow(EXTRA_CONFIG)).getByRole('textbox'), '-too')
+          await userEvent.click(saveButton())
+          conflict([{ key: EXTRA_CONFIG, current_value: 'one\ntwo', changed_at: null, origin: 'GIT' }])
+          expect(within(editingRow(EXTRA_CONFIG)).getByText('Changed to 2 lines by Git.')).toBeInTheDocument()
+          mockUseClusterAdvancedSettings.mockReturnValue(
+            query({ data: { ...EDITING_VALUES, [EXTRA_CONFIG]: 'one\ntwo' } })
+          )
+          await rerender(userEvent)
+
+          await userEvent.click(choice(EXTRA_CONFIG, 'Use theirs'))
+
+          expect(within(editingRow(EXTRA_CONFIG)).queryByRole('textbox')).not.toBeInTheDocument()
+          expect(switchOf(POLICY_EVENT_LOGS)).toHaveFocus()
+          expectFocusOnPage()
+        })
+
+        it('sends nothing until each conflict is answered, and scrolls to the first one left', async () => {
+          const { userEvent } = renderPage()
+          await editTwoSettings(userEvent)
+          await userEvent.click(saveButton())
+          conflict([timeoutConflict(), policyConflict])
+
+          await userEvent.click(choice(TIMEOUT, 'Keep mine'))
+          expect(bar()).toHaveTextContent('1 setting to fix')
+          const scrolled = jest.fn()
+          switchOf(POLICY_EVENT_LOGS).scrollIntoView = scrolled
+          await userEvent.click(saveButton())
+          await userEvent.keyboard('{Control>}s{/Control}')
+
+          expect(mockMutate).toHaveBeenCalledTimes(1)
+          expect(switchOf(POLICY_EVENT_LOGS)).toHaveFocus()
+          expect(scrolled).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' })
+
+          await userEvent.click(choice(POLICY_EVENT_LOGS, 'Use theirs'))
+          await userEvent.click(saveButton())
+
+          expect(sentRequests()[1]).toMatchObject({
+            patchRequest: { changes: { [TIMEOUT]: 90 }, expected: { [TIMEOUT]: 75 } },
+          })
+        })
+
+        it('counts a new edit as an answer, which keeps the value it started from', async () => {
+          const { userEvent } = renderPage()
+          await editTimeoutAndSave(userEvent)
+          conflict([timeoutConflict()])
+
+          await userEvent.clear(timeoutInput())
+          await userEvent.type(timeoutInput(), '95')
+
+          expect(screen.queryByText(TIMEOUT_CHANGED)).not.toBeInTheDocument()
+          await userEvent.click(saveButton())
+          expect(sentRequests()[1]).toMatchObject({
+            patchRequest: { changes: { [TIMEOUT]: 95 }, expected: { [TIMEOUT]: 60 } },
+          })
+        })
+
+        it('ignores a conflict on a setting the save did not send', async () => {
+          const { userEvent } = renderPage()
+          await editTimeoutAndSave(userEvent)
+
+          conflict([{ key: PROXY_BUFFERING, current_value: 'on', changed_at: null, origin: 'CLI' }, timeoutConflict()])
+
+          expect(screen.queryByText(/by the Qovery CLI/)).not.toBeInTheDocument()
+          expect(
+            within(editingRow(PROXY_BUFFERING)).queryByRole('button', { name: 'Keep mine' })
+          ).not.toBeInTheDocument()
+          expect(bar()).toHaveTextContent('1 setting to fix')
+        })
+
+        it('shows a conflict as a warning, not as a refused value, still tied to its field', async () => {
+          const { userEvent } = renderPage()
+          await editTwoSettings(userEvent)
+          await userEvent.click(saveButton())
+
+          conflict([timeoutConflict(), policyConflict])
+
+          for (const [key, text, field] of [
+            [TIMEOUT, TIMEOUT_CHANGED, timeoutInput()],
+            [POLICY_EVENT_LOGS, POLICY_CHANGED, switchOf(POLICY_EVENT_LOGS)],
+          ] as const) {
+            const line = within(editingRow(key)).getByText(text).closest('p') as HTMLElement
+            expect(line).toHaveClass('text-warning')
+            expect(line).not.toHaveClass('text-negative')
+            expect(line.querySelector('.fa-triangle-exclamation')).not.toBeNull()
+            expect(line.id).not.toBe('')
+            expect(field.getAttribute('aria-describedby')?.split(' ')).toContain(line.id)
+            expect(field).toHaveAttribute('aria-invalid', 'true')
+          }
+          expect(timeoutInput().closest('[data-testid="input"]')).not.toHaveClass('input--error')
+        })
+
+        it('announces only the conflicts still shown when a change was edited again during the save', async () => {
+          const { userEvent } = renderPage()
+          await editTwoSettings(userEvent)
+          await userEvent.click(saveButton())
+          await userEvent.type(timeoutInput(), '5')
+
+          conflict([timeoutConflict(), policyConflict])
+
+          expect(screen.queryByText(TIMEOUT_CHANGED)).not.toBeInTheDocument()
+          expect(bar()).toHaveTextContent('1 setting to fix')
+          expect(pageStatus()).toHaveTextContent(/^1 setting to fix$/)
+        })
+
+        describe('on settings named like Object.prototype members', () => {
+          const PROTOTYPE_NAMES = ['__proto__', 'toString', 'constructor']
+
+          beforeEach(() => {
+            mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(
+              query({
+                data: {
+                  ...EDITING_DEFINITIONS,
+                  settings: [
+                    ...(EDITING_DEFINITIONS.settings ?? []),
+                    ...PROTOTYPE_NAMES.map((key, index) => toggle(key, { position: 10 + index, default: false })),
+                  ],
+                },
+              })
+            )
+            mockUseClusterAdvancedSettings.mockReturnValue(
+              query({ data: { ...EDITING_VALUES, ...Object.fromEntries(PROTOTYPE_NAMES.map((key) => [key, false])) } })
+            )
+          })
+
+          const expectNoConflict = (key: string) => {
+            expect(within(editingRow(key)).queryByRole('button', { name: 'Keep mine' })).not.toBeInTheDocument()
+            expect(within(editingRow(key)).queryByRole('button', { name: 'Use theirs' })).not.toBeInTheDocument()
+            expect(within(editingRow(key)).queryByText(/^Changed to/)).not.toBeInTheDocument()
+            expect(switchOf(key)).not.toHaveAttribute('aria-invalid')
+          }
+
+          it('shows no conflict on toString or constructor, with no 409 open or with one on another setting', async () => {
+            const { userEvent } = renderPage()
+            expectNoConflict('toString')
+            expectNoConflict('constructor')
+
+            await editTimeoutAndSave(userEvent)
+            conflict([timeoutConflict()])
+
+            expectNoConflict('toString')
+            expectNoConflict('constructor')
+            expect(bar()).toHaveTextContent('1 setting to fix')
+          })
+
+          it('shows the conflict on __proto__ it sent, and Keep mine resends it with the value found', async () => {
+            const { userEvent } = renderPage()
+            await userEvent.click(switchOf('__proto__'))
+            await userEvent.click(saveButton())
+            expect(Object.entries(sentRequests()[0].patchRequest.changes)).toEqual([['__proto__', true]])
+            expect(Object.entries(sentRequests()[0].patchRequest.expected)).toEqual([['__proto__', false]])
+
+            conflict([{ key: '__proto__', current_value: null, changed_at: null, origin: 'CLI' }])
+
+            expect(
+              within(editingRow('__proto__')).getByText('Changed to Not set by the Qovery CLI.')
+            ).toBeInTheDocument()
+            expect(bar()).toHaveTextContent('1 setting to fix')
+            await userEvent.click(choice('__proto__', 'Keep mine'))
+            await userEvent.click(saveButton())
+
+            expect(Object.entries(sentRequests()[1].patchRequest.changes)).toEqual([['__proto__', true]])
+            expect(Object.entries(sentRequests()[1].patchRequest.expected)).toEqual([['__proto__', null]])
+          })
+        })
+
+        it('clears the conflicts on Discard', async () => {
+          const { userEvent } = renderPage()
+          await editTimeoutAndSave(userEvent)
+          conflict([timeoutConflict()])
+
+          await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+          await editTimeoutAndSave(userEvent)
+
+          expect(screen.queryByText(TIMEOUT_CHANGED)).not.toBeInTheDocument()
+          expect(mockMutate).toHaveBeenCalledTimes(2)
+        })
+
+        it('clears the conflicts on another cluster: nothing of them comes back on the way back', async () => {
+          const { userEvent } = renderWithProviders(<PageWithRerender />)
+          await editTimeoutAndSave(userEvent)
+          conflict([timeoutConflict()])
+
+          mockClusterId = 'other-cluster-id'
+          await rerender(userEvent)
+          expect(screen.queryByText(TIMEOUT_CHANGED)).not.toBeInTheDocument()
+          expect(screen.queryByRole('button', { name: 'Use theirs' })).not.toBeInTheDocument()
+          mockClusterId = 'cluster-id'
+          await rerender(userEvent)
+          await editTimeoutAndSave(userEvent)
+
+          expect(screen.queryByText(TIMEOUT_CHANGED)).not.toBeInTheDocument()
+          expect(sentRequests()[1]).toMatchObject({ patchRequest: { expected: { [TIMEOUT]: 60 } } })
+        })
+
+        it('neither shows nor announces a conflict that comes after a switch to another cluster', async () => {
+          const { userEvent } = renderWithProviders(<PageWithRerender />)
+          await editTimeoutAndSave(userEvent)
+          mockClusterId = 'other-cluster-id'
+          await rerender(userEvent)
+          await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+
+          conflict([timeoutConflict()])
+
+          expect(screen.queryByText(TIMEOUT_CHANGED)).not.toBeInTheDocument()
+          expect(pageStatus()).not.toHaveTextContent('to fix')
+          expect(bar()).toHaveTextContent('1 unsaved change')
+          expect(mockToast).not.toHaveBeenCalled()
+        })
+      })
+
+      describe('a background refresh', () => {
+        it('never moves a change or the value it started from, and a setting changed elsewhere shows after the 200', async () => {
+          const { userEvent } = renderWithProviders(<PageWithRerender />)
+          await userEvent.clear(timeoutInput())
+          await userEvent.type(timeoutInput(), '90')
+
+          mockUseClusterAdvancedSettings.mockReturnValue(
+            query({ data: { ...EDITING_VALUES, [TIMEOUT]: 75, [DEFAULT_BACKEND]: false } })
+          )
+          await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+
+          expect(timeoutInput()).toHaveValue('90')
+          expect(within(editingRow(TIMEOUT)).getByText('Unsaved')).toBeInTheDocument()
+          expect(switchOf(DEFAULT_BACKEND)).not.toBeChecked()
+
+          await userEvent.click(saveButton())
+          expect(sentRequests()).toEqual([
+            expect.objectContaining({ patchRequest: { changes: { [TIMEOUT]: 90 }, expected: { [TIMEOUT]: 60 } } }),
+          ])
+
+          const stored = { ...EDITING_VALUES, [TIMEOUT]: 90, [DEFAULT_BACKEND]: null, [API_GATEWAY]: true }
+          mockUseClusterAdvancedSettings.mockReturnValue(query({ data: stored }))
+          act(() => {
+            callbacksOf().onSuccess(stored)
+            callbacksOf().onSettled()
+          })
+
+          expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
+          expect(timeoutInput()).toHaveValue('90')
+          expect(switchOf(API_GATEWAY)).toBeChecked()
         })
       })
 

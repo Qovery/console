@@ -1,8 +1,10 @@
 import { Fragment, useEffect, useId, useRef } from 'react'
 import { match } from 'ts-pattern'
-import { Badge, Button, InputTextSmall, InputToggle, SettingsCatalog } from '@qovery/shared/ui'
+import { Badge, Button, Icon, InputTextSmall, InputToggle, SettingsCatalog } from '@qovery/shared/ui'
+import { useIntervalTick } from '@qovery/shared/util-hooks'
 import { generateAdvancedSettingDocUrl } from '@qovery/shared/util-js'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
+import { type RowConflict, conflictText } from './save-problem'
 import { SettingChoiceField } from './setting-choice-field'
 import {
   type ChoiceLine,
@@ -21,10 +23,16 @@ import { type FieldInput, decode, isChoiceDefinition, isMultiChoiceDefinition, m
 import { type DraftAction, type DraftEntry, type RowState, draftsReducer, rowState } from './setting-drafts'
 import { NOT_SET, linesText, settingSummaryText, textLines } from './setting-value-text'
 
+const CONFLICT_TIME_TICK_MS = 60_000
+
 export interface SettingRowProps {
   row: AdvancedSettingsPageRow
   draft?: DraftEntry
   apiError?: string
+  conflict?: RowConflict
+  /** `copy` wraps this row's field: a setting shown twice keeps the focus on the copy the person used. */
+  onConflictAnswered?: (key: string, copy: HTMLElement | null) => void
+  onUseTheirs?: (key: string, currentValue: unknown) => void
   showKey?: boolean
   /** Topic name shown after the label, for a copy of the row outside its category. */
   topicName?: string
@@ -63,26 +71,37 @@ interface SettingTextFieldProps {
   label: string
   text: string | null
   error?: string
+  invalid: boolean
   errorId: string
   emptyText: '' | null
   onChange: (text: string | null) => void
 }
 
-function SettingTextField({ id, name, label, text, error, errorId, emptyText, onChange }: SettingTextFieldProps) {
+function SettingTextField({
+  id,
+  name,
+  label,
+  text,
+  error,
+  invalid,
+  errorId,
+  emptyText,
+  onChange,
+}: SettingTextFieldProps) {
   const inputRef = useRef<HTMLInputElement>(null)
 
   // InputTextSmall takes no aria props, so they go on its native input
   useEffect(() => {
     const input = inputRef.current
     if (!input) return
-    if (error) {
+    if (invalid) {
       input.setAttribute('aria-invalid', 'true')
       input.setAttribute('aria-describedby', errorId)
     } else {
       input.removeAttribute('aria-invalid')
       input.removeAttribute('aria-describedby')
     }
-  }, [error, errorId])
+  }, [invalid, errorId])
 
   return (
     <InputTextSmall
@@ -125,6 +144,9 @@ export function SettingRow({
   row,
   draft,
   apiError,
+  conflict,
+  onConflictAnswered,
+  onUseTheirs,
   showKey = true,
   topicName,
   note,
@@ -141,6 +163,9 @@ export function SettingRow({
   const state = rowState(row, draft)
   const { definition } = row
   const controlName = topicName ? `${row.label}, in ${topicName}` : row.label
+  const shownConflict = conflict && !state.error && !apiError ? conflict : undefined
+  // Keeps "2 minutes ago" true while the choice waits.
+  useIntervalTick(Boolean(shownConflict?.changedAt), CONFLICT_TIME_TICK_MS)
   const shared = {
     label: row.label,
     settingKey: showKey ? row.key : undefined,
@@ -197,16 +222,22 @@ export function SettingRow({
       .with('multi', () => multiSummary(multiItems(value, definition), multiLines))
       .otherwise(() => settingSummaryText(value, definition))
   const savedText = valueText(row.saved, choiceMultiLines)
-  // The saved value's unknown items are no lines of the default's summary.
-  const defaultText = row.default.known
-    ? valueText(
-        row.default.value,
-        savedInput.type === 'multi' ? multiChoiceLines({ ...row, saved: row.default.value }) : []
-      )
-    : undefined
+  // The saved value's unknown items are no lines of another value's summary.
+  const otherValueText = (value: unknown) =>
+    valueText(value, savedInput.type === 'multi' ? multiChoiceLines({ ...row, saved: value }) : [])
+  const defaultText = row.default.known ? otherValueText(row.default.value) : undefined
+  // A count or "All" would hide what the other value holds from the person choosing between the two.
+  const conflictValueText = (value: unknown) => {
+    if (savedInput.type !== 'multi') return otherValueText(value)
+    const items = multiItemTexts(value, row)
+    if (items === null) return NOT_SET
+    return items.length === 0 ? NONE_SELECTED : items.map(({ text }) => text).join(', ')
+  }
+  const conflictLine = shownConflict && conflictText(shownConflict, conflictValueText)
   // Only a saved value can be refused: the field never lets a refused choice be picked.
   const refusedReason = isChoice && !draft ? refusedReasonOf(row.saved, row) : undefined
   const error = state.error ?? apiError ?? refusedReason
+  const invalid = Boolean(error || conflictLine)
 
   const focusField = () => fieldRef.current?.querySelector<HTMLElement>('button, input')?.focus()
 
@@ -230,7 +261,26 @@ export function SettingRow({
     focusField()
   }
 
-  const line = match(state.line)
+  const keepMine = (chosen: RowConflict) => {
+    dispatch({ type: 'keep-mine', key: row.key, base: chosen.currentValue })
+    announce(`${row.label}: your change is kept, unsaved`)
+    onConflictAnswered?.(row.key, fieldRef.current)
+  }
+
+  const takeTheirs = (chosen: RowConflict) => {
+    dispatch({ type: 'undo', key: row.key })
+    onUseTheirs?.(row.key, chosen.currentValue)
+    announce(`${row.label}: back to ${conflictValueText(chosen.currentValue)}`)
+    onConflictAnswered?.(row.key, fieldRef.current)
+  }
+
+  const choices = shownConflict && [
+    { name: 'Keep mine', onClick: () => keepMine(shownConflict) },
+    { name: 'Use theirs', onClick: () => takeTheirs(shownConflict) },
+  ]
+
+  // The choices replace Undo, which would do what Use theirs does.
+  const line = match(shownConflict ? null : state.line)
     .with('was', () => ({ text: `Was: ${savedText}`, action: { name: 'Undo', onClick: undo } }))
     .with('default', () => ({
       text: `Default: ${defaultText}`,
@@ -253,8 +303,8 @@ export function SettingRow({
             value={on}
             onChange={(next) => edit({ type: 'toggle', on: next })}
             ariaLabel={controlName}
-            ariaDescribedBy={describedBy(unknownText !== undefined && unknownTextId, error && errorId)}
-            ariaInvalid={error ? true : undefined}
+            ariaDescribedBy={describedBy(unknownText !== undefined && unknownTextId, invalid && errorId)}
+            ariaInvalid={invalid || undefined}
           />
           {unknownText !== undefined ? (
             <span id={unknownTextId} className="text-sm text-neutral">
@@ -274,8 +324,9 @@ export function SettingRow({
           summary={row.description}
           lines={allChoiceLines(row)}
           value={value}
-          invalid={Boolean(error)}
-          describedBy={error ? errorId : undefined}
+          invalid={invalid}
+          hasError={Boolean(error)}
+          describedBy={invalid ? errorId : undefined}
           onPick={(next) => edit({ type: 'choice', value: next })}
         />
       ))
@@ -287,8 +338,9 @@ export function SettingRow({
           lines={choiceMultiLines}
           value={values}
           multiple
-          invalid={Boolean(error)}
-          describedBy={error ? errorId : undefined}
+          invalid={invalid}
+          hasError={Boolean(error)}
+          describedBy={invalid ? errorId : undefined}
           onPick={(_, picked) => edit({ type: 'multi', values: toggleMultiValue(values, picked, row) })}
         />
       ))
@@ -299,6 +351,7 @@ export function SettingRow({
           label={controlName}
           text={text}
           error={error}
+          invalid={invalid}
           errorId={errorId}
           emptyText={emptyText}
           onChange={(next) => edit({ type: 'text', text: next })}
@@ -307,36 +360,46 @@ export function SettingRow({
       .exhaustive()
   )
 
-  const fieldNote = (error || note || line) && (
+  const noteButton = ({ name, onClick }: { name: string; onClick: () => void }, describedById: string) => (
+    <Button
+      key={name}
+      type="button"
+      variant="plain"
+      color="brand"
+      size="xs"
+      className="px-0"
+      aria-describedby={`${describedById} ${labelId}`}
+      onClick={onClick}
+    >
+      {name}
+    </Button>
+  )
+
+  const fieldNote = (error || conflictLine || note || line) && (
     <>
       {error && (
         <p id={errorId} className="w-full text-xs text-negative">
           {error}
         </p>
       )}
+      {conflictLine && (
+        <p id={errorId} className="flex w-full items-baseline gap-1.5 text-xs text-warning">
+          <Icon iconName="triangle-exclamation" className="shrink-0" />
+          <span>{conflictLine}</span>
+        </p>
+      )}
+      {choices && <div className="flex items-center gap-3">{choices.map((choice) => noteButton(choice, errorId))}</div>}
       {note && <p className="w-full">{note}</p>}
       {line && (
         <>
           <span id={lineId}>{line.text}</span>
-          {line.action && (
-            <>
-              <Button
-                type="button"
-                variant="plain"
-                color="brand"
-                size="xs"
-                className="px-0"
-                aria-describedby={`${lineId} ${labelId}`}
-                onClick={line.action.onClick}
-              >
-                {line.action.name}
-              </Button>
-              <span id={labelId} hidden>
-                {row.label}
-              </span>
-            </>
-          )}
+          {line.action && noteButton(line.action, lineId)}
         </>
+      )}
+      {(choices || line?.action) && (
+        <span id={labelId} hidden>
+          {row.label}
+        </span>
       )}
     </>
   )

@@ -45,6 +45,8 @@ export interface SettingChoiceFieldProps {
   value: unknown
   multiple?: boolean
   invalid?: boolean
+  // The red border, for a value that is wrong; `invalid` alone also marks a conflict, which is no error.
+  hasError?: boolean
   describedBy?: string
   onPick: (value: unknown, line: ChoiceLine) => void
 }
@@ -233,6 +235,7 @@ export function SettingChoiceField({
   value,
   multiple = false,
   invalid,
+  hasError = invalid,
   describedBy,
   onPick,
 }: SettingChoiceFieldProps) {
@@ -392,7 +395,7 @@ export function SettingChoiceField({
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
       <Popover.Trigger>
-        {/* aria-invalid marks a refused saved value, whose reason is the button's description */}
+        {/* aria-invalid marks a refused value or a conflict, whose line is the button's description */}
         {/* eslint-disable-next-line jsx-a11y/role-supports-aria-props */}
         <button
           ref={triggerRef}
@@ -404,7 +407,7 @@ export function SettingChoiceField({
           aria-describedby={describedBy}
           className={clsx(
             'group relative flex h-9 w-full items-center gap-2 rounded border bg-surface-neutral pl-3 pr-8 text-left text-sm text-neutral transition-colors hover:bg-surface-neutral-component focus-visible:border-brand-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-brand-outline data-[state=open]:border-brand-strong',
-            invalid ? 'border-negative' : 'border-neutral'
+            hasError ? 'border-negative' : 'border-neutral'
           )}
           onKeyDown={onTriggerKeyDown}
         >

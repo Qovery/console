@@ -1,9 +1,11 @@
 import { type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
 import { useState } from 'react'
-import { renderWithProviders, screen, within } from '@qovery/shared/util-tests'
+import { act, renderWithProviders, screen, within } from '@qovery/shared/util-tests'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
+import { type RowConflict } from './save-problem'
+import { CLUSTER_PROFILE, EKS_LOGS_TYPES } from './setting-choices.fixtures'
 import { defaultOf } from './setting-codec'
-import { useAdvancedSettingsDrafts } from './setting-drafts'
+import { type DraftEntry, useAdvancedSettingsDrafts } from './setting-drafts'
 import { SettingRow } from './setting-row'
 
 const POLICY_EVENT_LOGS: ClusterAdvancedSettingDefinition = {
@@ -267,6 +269,185 @@ describe('SettingRow', () => {
 
       expect(instance('first').getByText('Default backend')).toBeInTheDocument()
       expect(instance('second').queryByText('Default backend')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('a conflict', () => {
+    const NOW = new Date('2027-01-01T12:00:00Z')
+    const row = pageRow(TAG, '1.10')
+    const draft: DraftEntry = {
+      input: { type: 'text', text: '1.11' },
+      base: '1.10',
+      parsed: { ok: true, value: '1.11' },
+    }
+    const theirs = (changedAt: string | null): RowConflict => ({
+      currentValue: '1.12',
+      changedAt,
+      origin: 'TERRAFORM_PROVIDER',
+      input: draft.input,
+    })
+    const renderRow = (conflict?: RowConflict) =>
+      renderWithProviders(
+        <ul>
+          <SettingRow row={row} draft={draft} conflict={conflict} dispatch={jest.fn()} announce={jest.fn()} />
+        </ul>
+      )
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now: NOW })
+    })
+
+    afterEach(() => {
+      jest.useRealTimers()
+    })
+
+    it('keeps its time current while the choice waits, as a description, never a live region', () => {
+      renderRow(theirs(new Date(NOW.getTime() - 2 * 60_000).toISOString()))
+
+      expect(screen.getByText('Changed to 1.12 by Terraform, 2 minutes ago.')).toBeInTheDocument()
+
+      act(() => jest.advanceTimersByTime(60_000))
+
+      const line = screen.getByText('Changed to 1.12 by Terraform, 3 minutes ago.')
+      expect(screen.getByRole('textbox', { name: 'Default backend tag' })).toHaveAccessibleDescription(line.textContent)
+      expect(line.closest('[aria-live], [role="status"], [role="alert"]')).toBeNull()
+    })
+
+    it('runs no timer without a conflict, or for a conflict without a date', () => {
+      renderRow()
+      expect(jest.getTimerCount()).toBe(0)
+
+      renderRow(theirs(null))
+      expect(screen.getByText('Changed to 1.12 by Terraform.')).toBeInTheDocument()
+      expect(jest.getTimerCount()).toBe(0)
+    })
+
+    describe.each([
+      {
+        kind: 'choice',
+        row: pageRow(CLUSTER_PROFILE, 'Small'),
+        draft: { input: { type: 'choice', value: 'Large' }, base: 'Small', parsed: { ok: true, value: 'Large' } },
+        currentValue: 'ExtraLarge',
+        changed: 'Changed to Extra large by Terraform.',
+      },
+      {
+        kind: 'multi-choice',
+        row: pageRow(EKS_LOGS_TYPES, ['api']),
+        draft: {
+          input: { type: 'multi', values: ['api', 'audit'] },
+          base: ['api'],
+          parsed: { ok: true, value: ['api', 'audit'] },
+        },
+        currentValue: ['scheduler'],
+        changed: 'Changed to Scheduler by Terraform.',
+      },
+    ] satisfies {
+      kind: string
+      row: AdvancedSettingsPageRow
+      draft: DraftEntry
+      currentValue: unknown
+      changed: string
+    }[])('on a $kind field', ({ row: choiceRow, draft: choiceDraft, currentValue, changed }) => {
+      const trigger = () => screen.getByRole('button', { name: new RegExp(`^${choiceRow.label}: `) })
+
+      it('shows a warning tied to the field, with the titles the list shows, and no red border', () => {
+        renderWithProviders(
+          <ul>
+            <SettingRow
+              row={choiceRow}
+              draft={choiceDraft}
+              conflict={{ currentValue, changedAt: null, origin: 'TERRAFORM_PROVIDER', input: choiceDraft.input }}
+              dispatch={jest.fn()}
+              announce={jest.fn()}
+            />
+          </ul>
+        )
+
+        const line = screen.getByText(changed).closest('p') as HTMLElement
+        expect(line).toHaveClass('text-warning')
+        expect(line.querySelector('.fa-triangle-exclamation')).not.toBeNull()
+        expect(trigger()).toHaveAttribute('aria-invalid', 'true')
+        expect(trigger()).toHaveAccessibleDescription(changed)
+        expect(trigger()).not.toHaveClass('border-negative')
+      })
+
+      it('keeps the red border for a refused value', () => {
+        renderWithProviders(
+          <ul>
+            <SettingRow
+              row={choiceRow}
+              draft={choiceDraft}
+              apiError="Not on this plan."
+              dispatch={jest.fn()}
+              announce={jest.fn()}
+            />
+          </ul>
+        )
+
+        expect(trigger()).toHaveAttribute('aria-invalid', 'true')
+        expect(trigger()).toHaveAccessibleDescription('Not on this plan.')
+        expect(trigger()).toHaveClass('border-negative')
+      })
+    })
+
+    it.each([
+      { currentValue: ['api', 'audit'], changed: 'Changed to API server, Audit by Terraform.' },
+      {
+        currentValue: ['api', 'audit', 'authenticator', 'controllerManager', 'scheduler'],
+        changed: 'Changed to API server, Audit, Authentication, Controller manager, Scheduler by Terraform.',
+      },
+      { currentValue: ['api', 'kube-proxy'], changed: 'Changed to API server, kube-proxy by Terraform.' },
+      { currentValue: [], changed: 'Changed to None by Terraform.' },
+      { currentValue: null, changed: 'Changed to Not set by Terraform.' },
+    ])('names each item of a multi-choice conflict set to $currentValue', ({ currentValue, changed }) => {
+      const multiDraft: DraftEntry = {
+        input: { type: 'multi', values: ['api'] },
+        base: ['scheduler'],
+        parsed: { ok: true, value: ['api'] },
+      }
+      renderWithProviders(
+        <ul>
+          <SettingRow
+            row={pageRow(EKS_LOGS_TYPES, ['scheduler'])}
+            draft={multiDraft}
+            conflict={{ currentValue, changedAt: null, origin: 'TERRAFORM_PROVIDER', input: multiDraft.input }}
+            dispatch={jest.fn()}
+            announce={jest.fn()}
+          />
+        </ul>
+      )
+
+      expect(screen.getByText(changed)).toBeInTheDocument()
+    })
+
+    it('announces with Use theirs the items the conflict line names', async () => {
+      const multiDraft: DraftEntry = {
+        input: { type: 'multi', values: ['api'] },
+        base: ['scheduler'],
+        parsed: { ok: true, value: ['api'] },
+      }
+      const row = pageRow(EKS_LOGS_TYPES, ['scheduler'])
+      const announce = jest.fn()
+      const { userEvent } = renderWithProviders(
+        <ul>
+          <SettingRow
+            row={row}
+            draft={multiDraft}
+            conflict={{
+              currentValue: ['api', 'audit'],
+              changedAt: null,
+              origin: 'TERRAFORM_PROVIDER',
+              input: multiDraft.input,
+            }}
+            dispatch={jest.fn()}
+            announce={announce}
+          />
+        </ul>
+      )
+
+      await userEvent.click(screen.getByRole('button', { name: 'Use theirs' }))
+
+      expect(announce).toHaveBeenCalledWith(`${row.label}: back to API server, Audit`)
     })
   })
 
