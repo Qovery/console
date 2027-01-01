@@ -3686,7 +3686,7 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
   })
 
   describe('pairs', () => {
-    const minInput = () => screen.getByRole('textbox', { name: 'Minimum gateway instances' })
+    const minInput = () => screen.getByRole('combobox', { name: 'Minimum gateway instances' })
     const maxInput = () => screen.getByRole('textbox', { name: 'Maximum gateway instances' })
     const rowWith = (input: HTMLElement) => within(input.closest('li') as HTMLElement)
     const ABOVE_MAX = 'Must not be above the maximum (25).'

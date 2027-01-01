@@ -54,7 +54,7 @@ function Page({ rows }: { rows: AdvancedSettingsPageRow[] }) {
 }
 
 const renderRows = (...rows: AdvancedSettingsPageRow[]) => renderWithProviders(<Page rows={rows} />)
-const field = (label: string) => screen.getByRole('textbox', { name: label })
+const field = (label: string) => screen.getByLabelText(label, { selector: 'input' })
 const rowOf = (label: string) => field(label).closest('li') as HTMLElement
 const pending = () => JSON.parse(screen.getByTestId('pending').textContent ?? '{}')
 const NOTHING_PENDING = { values: {}, invalid: [], stale: [] }
@@ -116,6 +116,9 @@ describe('SettingNumberField', () => {
   })
 
   it('changes nothing on the wheel or the arrow keys', async () => {
+    const elementScrollIntoView = Element.prototype.scrollIntoView
+    // jsdom has no scrollIntoView, which the Common values menu that Down opens calls
+    Element.prototype.scrollIntoView = jest.fn()
     const { userEvent } = renderRows(pageRow(REQUEST_TIMEOUT, 300))
     const input = field('Request timeout')
 
@@ -127,6 +130,7 @@ describe('SettingNumberField', () => {
     expect(input).toHaveValue('300')
     expect(within(rowOf('Request timeout')).queryByText('Unsaved')).not.toBeInTheDocument()
     expect(pending()).toEqual(NOTHING_PENDING)
+    Element.prototype.scrollIntoView = elementScrollIntoView
   })
 
   describe('error timing', () => {

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { InputTextSmall } from '@qovery/shared/ui'
+import { type CommonValueOption, NumberCommonValues, useCommonValuesMenu } from './number-common-values'
 
 export const REVEAL_DELAY_MS = 500
 
@@ -16,6 +17,7 @@ export interface SettingNumberFieldProps {
   // Also set for a conflict, which is no error: it marks the field without the red border.
   invalid?: boolean
   describedBy?: string
+  commonValues?: CommonValueOption[]
   onChange: (text: string | null) => void
   onPause: () => void
   onBlur: () => void
@@ -33,6 +35,7 @@ export function SettingNumberField({
   error,
   invalid = Boolean(error),
   describedBy,
+  commonValues = [],
   onChange,
   onPause,
   onBlur,
@@ -40,9 +43,17 @@ export function SettingNumberField({
   const inputRef = useRef<HTMLInputElement>(null)
   const pauseTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
+  const change = (next: string | null) => {
+    onChange(next)
+    clearTimeout(pauseTimerRef.current)
+    pauseTimerRef.current = setTimeout(onPause, REVEAL_DELAY_MS)
+  }
+  const menu = useCommonValuesMenu(commonValues, text, change)
+  const isCombobox = commonValues.length > 0
+
   useEffect(() => () => clearTimeout(pauseTimerRef.current), [])
 
-  // InputTextSmall takes no inputMode or aria props, so they go on its native input
+  // InputTextSmall takes no inputMode, role or aria props, so they go on its native input
   useEffect(() => {
     const input = inputRef.current
     if (!input) return
@@ -51,7 +62,17 @@ export function SettingNumberField({
     else input.removeAttribute('aria-invalid')
     if (describedBy) input.setAttribute('aria-describedby', describedBy)
     else input.removeAttribute('aria-describedby')
-  }, [inputMode, invalid, describedBy])
+    const combobox: Record<string, string | undefined> = {
+      role: isCombobox ? 'combobox' : undefined,
+      'aria-expanded': isCombobox ? String(menu.open) : undefined,
+      'aria-controls': isCombobox ? menu.listboxId : undefined,
+      'aria-activedescendant': menu.activeOptionId,
+    }
+    for (const [name, value] of Object.entries(combobox)) {
+      if (value === undefined) input.removeAttribute(name)
+      else input.setAttribute(name, value)
+    }
+  }, [inputMode, invalid, describedBy, isCombobox, menu.open, menu.listboxId, menu.activeOptionId])
 
   return (
     <div className="flex w-full items-center gap-2">
@@ -65,16 +86,21 @@ export function SettingNumberField({
           placeholder={placeholder}
           error={error}
           errorMessagePosition="none"
+          inputClassName={isCombobox ? 'pr-8' : undefined}
           onChange={(event) => {
-            onChange(event.currentTarget.value === '' ? null : event.currentTarget.value)
-            clearTimeout(pauseTimerRef.current)
-            pauseTimerRef.current = setTimeout(onPause, REVEAL_DELAY_MS)
+            menu.setOpen(false)
+            change(event.currentTarget.value === '' ? null : event.currentTarget.value)
           }}
+          onKeyDown={menu.onKeyDown}
           onBlur={() => {
+            menu.setOpen(false)
             clearTimeout(pauseTimerRef.current)
             onBlur()
           }}
         />
+        {isCombobox && (
+          <NumberCommonValues menu={menu} label={label} onArrowMouseDown={() => inputRef.current?.focus()} />
+        )}
       </div>
       {unit && (
         <span id={unitId} className="shrink-0 text-sm text-neutral-subtle">
