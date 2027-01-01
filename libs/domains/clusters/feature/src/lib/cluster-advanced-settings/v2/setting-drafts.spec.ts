@@ -1033,6 +1033,21 @@ describe('pairs', () => {
     ])
   })
 
+  it('waits for a reveal when a stored violation cleared on a side that can be unset turns violated again', () => {
+    const request = pageRow(PROXY_MEMORY_REQUEST, 1024)
+    const limit = pageRow(PROXY_MEMORY_LIMIT, 512)
+    const pair = { low: request, high: limit }
+    const cleared = applyInPair(pair, [edit(request, number(null))])
+    expect(shownErrors(cleared, [request, limit])).toEqual([undefined, undefined])
+
+    const violatedAgain = applyInPair(pair, [edit(request, number('900'))], cleared)
+    expect(shownErrors(violatedAgain, [request, limit])).toEqual([undefined, undefined])
+    expect(shownErrors(applyInPair(pair, [reveal(request)], violatedAgain), [request, limit])).toEqual([
+      'Must not be above the limit (512 MiB).',
+      'Must not be below the request (900 MiB).',
+    ])
+  })
+
   it('shows a stored violation saved as text on load', () => {
     const low = pageRow(MIN_INSTANCES, '30')
     const high = pageRow(MAX_INSTANCES, '25')

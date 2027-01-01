@@ -190,15 +190,16 @@ function withPairMark(drafts: Drafts, { low, high }: PairRows, mark: 'pairShown'
 }
 
 // A pair error shows from a reveal while the pair is violated, until a change leaves it not violated.
+// Only an invalid draft leaves the pair unfixed: a valid null ends the check as a valid pair does.
 export function draftsReducer(drafts: Drafts, action: DraftAction): Drafts {
   const next = changedDrafts(drafts, action)
   if (!action.pair) return next
-  const low = pairSide(action.pair.low, next)
-  const high = pairSide(action.pair.high, next)
-  if (low && high && !isViolated(low, high)) {
-    return withPairMark(withPairMark(next, action.pair, 'pairShown', false), action.pair, 'pairFixed', true)
+  const { low, high } = action.pair
+  if (!isViolated(pairSide(low, next), pairSide(high, next))) {
+    const hidden = withPairMark(next, action.pair, 'pairShown', false)
+    if (hasInvalidDraft(low, next) || hasInvalidDraft(high, next)) return hidden
+    return withPairMark(hidden, action.pair, 'pairFixed', true)
   }
-  if (!isViolated(low, high)) return withPairMark(next, action.pair, 'pairShown', false)
   return action.type === 'reveal' || action.type === 'blur' ? withPairMark(next, action.pair, 'pairShown', true) : next
 }
 
@@ -213,15 +214,22 @@ interface PairSide {
   draft?: DraftEntry
 }
 
+function changedDraft(row: PairRow, drafts: Drafts): DraftEntry | undefined {
+  const draft = ownValue(drafts, row.key)
+  return row.editable && hasChange(row, draft) ? draft : undefined
+}
+
+function hasInvalidDraft(row: PairRow, drafts: Drafts): boolean {
+  return changedDraft(row, drafts)?.parsed.ok === false
+}
+
 // The row's valid draft, else its saved value. An invalid draft or a value that isn't a number skips the check.
 function pairSide(row: PairRow | undefined, drafts: Drafts): PairSide | undefined {
-  if (!row) return undefined
-  const draft = ownValue(drafts, row.key)
-  const changedDraft = row.editable && hasChange(row, draft) ? draft : undefined
-  if (changedDraft && !changedDraft.parsed.ok) return undefined
-  const value = storedNumber(changedDraft?.parsed.ok ? changedDraft.parsed.value : row.saved)
+  if (!row || hasInvalidDraft(row, drafts)) return undefined
+  const draft = changedDraft(row, drafts)
+  const value = storedNumber(draft?.parsed.ok ? draft.parsed.value : row.saved)
   if (value === undefined) return undefined
-  return { value, definition: row.definition, draft: changedDraft }
+  return { value, definition: row.definition, draft }
 }
 
 function isViolated(low: PairSide | undefined, high: PairSide | undefined): boolean {
