@@ -734,7 +734,7 @@ describe('number fields', () => {
       expect(rowState(row, revealed[row.key]).error).toBe('Enter a whole number.')
     })
 
-    it('reveals nothing on a valid draft, or on a row without a draft', () => {
+    it('reveals nothing on a valid draft or a row without a draft', () => {
       const drafts = apply([edit(row, number('3'))])
 
       expect(apply([{ type: 'reveal', key: row.key }], drafts)).toBe(drafts)
