@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
+import { type ClusterStatus } from 'qovery-typescript-axios'
 import { queries } from '@qovery/state/util-queries'
 
 interface UseClusterStatusProps {
   organizationId: string
   clusterId: string
-  refetchInterval?: number
+  refetchInterval?: number | false | ((data: ClusterStatus | undefined) => number | false)
   enabled?: boolean
 }
 
