@@ -1,6 +1,6 @@
 import { type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
 import { useState } from 'react'
-import { renderWithProviders, screen, within } from '@qovery/shared/util-tests'
+import { act, renderWithProviders, screen, within } from '@qovery/shared/util-tests'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
 import { COMMON_VALUES_HEADER, commonValueOptions } from './number-common-values'
 import {
@@ -307,6 +307,44 @@ describe('NumberCommonValues', () => {
     expect(combobox('Request timeout')).toHaveValue('300')
     expect(combobox('Request timeout')).toHaveFocus()
     expect(pending().values).toEqual({ [REQUEST_TIMEOUT.key]: 300 })
+  })
+
+  it('holds the mouse down on an option only, so the list scrollbar can be dragged', async () => {
+    const { userEvent } = renderRows(pageRow(REQUEST_TIMEOUT, 45))
+    const mouseDownIsPrevented = (element: Element) => {
+      let allowed = true
+      act(() => {
+        allowed = element.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+      })
+      return !allowed
+    }
+
+    await userEvent.click(arrow('Request timeout'))
+
+    expect(mouseDownIsPrevented(options()[0])).toBe(true)
+    expect(mouseDownIsPrevented(screen.getByRole('listbox'))).toBe(false)
+    expect(mouseDownIsPrevented(screen.getByText(COMMON_VALUES_HEADER))).toBe(false)
+  })
+
+  it('keeps the menu open and the focus in the input after a click on the header or the list', async () => {
+    const { userEvent } = renderRows(pageRow(REQUEST_TIMEOUT, 45))
+    const input = combobox('Request timeout')
+
+    await userEvent.click(arrow('Request timeout'))
+    await userEvent.click(screen.getByText(COMMON_VALUES_HEADER))
+    await userEvent.click(screen.getByRole('listbox'))
+
+    expect(input).toHaveFocus()
+    expect(input).toHaveAttribute('aria-expanded', 'true')
+    expect(rowOf('Request timeout').queryByText('Unsaved')).not.toBeInTheDocument()
+
+    await userEvent.keyboard('{End}')
+    expect(activeOption()).toHaveTextContent('900 seconds')
+
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(input).toHaveFocus()
+    expect(input).toHaveValue('45')
   })
 
   it('writes a percent pick of 0.8 as 80 and makes the pending change 0.8', async () => {

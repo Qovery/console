@@ -36,6 +36,7 @@ export function NumberOptionRow({
       role="option"
       aria-selected={active}
       className={clsx('flex cursor-pointer items-start gap-3 px-3 py-2', active && 'bg-surface-brand-component')}
+      onMouseDown={(event) => event.preventDefault()}
       onMouseMove={() => {
         if (!active) onActivate()
       }}

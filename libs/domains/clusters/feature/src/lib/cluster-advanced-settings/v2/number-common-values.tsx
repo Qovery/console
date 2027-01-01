@@ -1,5 +1,5 @@
 import { type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
-import { type KeyboardEvent, useId, useState } from 'react'
+import { type KeyboardEvent, type RefObject, useId, useState } from 'react'
 import { Button, Icon, Popover } from '@qovery/shared/ui'
 import { NumberOptionRow } from './number-option-row'
 import { type SettingDefault } from './setting-codec'
@@ -130,11 +130,13 @@ export function useCommonValuesMenu(
 export interface NumberCommonValuesProps {
   menu: CommonValuesMenu
   label: string
-  onArrowMouseDown: () => void
+  inputRef: RefObject<HTMLInputElement | null>
+  contentRef: RefObject<HTMLDivElement | null>
 }
 
-export function NumberCommonValues({ menu, label, onArrowMouseDown }: NumberCommonValuesProps) {
+export function NumberCommonValues({ menu, label, inputRef, contentRef }: NumberCommonValuesProps) {
   const headerId = useId()
+  const focusInput = () => inputRef.current?.focus()
 
   return (
     <Popover.Root open={menu.open} onOpenChange={menu.setOpen}>
@@ -152,7 +154,7 @@ export function NumberCommonValues({ menu, label, onArrowMouseDown }: NumberComm
             onMouseDown={(event) => {
               // The input keeps the focus: it is the combobox that handles the keys.
               event.preventDefault()
-              onArrowMouseDown()
+              focusInput()
             }}
           >
             <Icon iconName="angle-down" />
@@ -160,12 +162,18 @@ export function NumberCommonValues({ menu, label, onArrowMouseDown }: NumberComm
         </Popover.Trigger>
       </div>
       <Popover.Content
+        ref={contentRef}
         role="presentation"
         align="end"
         className="flex max-h-[var(--radix-popover-content-available-height)] w-[400px] max-w-[calc(100vw-32px)] flex-col overflow-hidden p-0"
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
-        onMouseDown={(event) => event.preventDefault()}
+        // A press on the header or the list scrollbar focuses the menu: hand the focus back to the input
+        onFocus={focusInput}
+        onFocusOutside={(event) => {
+          const target = event.target as Node
+          if (target === inputRef.current || contentRef.current?.contains(target)) event.preventDefault()
+        }}
       >
         <p
           id={headerId}

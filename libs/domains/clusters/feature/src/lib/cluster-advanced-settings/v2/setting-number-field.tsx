@@ -41,6 +41,7 @@ export function SettingNumberField({
   onBlur,
 }: SettingNumberFieldProps) {
   const inputRef = useRef<HTMLInputElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
   const pauseTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   const change = (next: string | null) => {
@@ -92,15 +93,14 @@ export function SettingNumberField({
             change(event.currentTarget.value === '' ? null : event.currentTarget.value)
           }}
           onKeyDown={menu.onKeyDown}
-          onBlur={() => {
+          onBlur={(event) => {
+            if (event.relatedTarget instanceof Node && menuRef.current?.contains(event.relatedTarget)) return
             menu.setOpen(false)
             clearTimeout(pauseTimerRef.current)
             onBlur()
           }}
         />
-        {isCombobox && (
-          <NumberCommonValues menu={menu} label={label} onArrowMouseDown={() => inputRef.current?.focus()} />
-        )}
+        {isCombobox && <NumberCommonValues menu={menu} label={label} inputRef={inputRef} contentRef={menuRef} />}
       </div>
       {unit && (
         <span id={unitId} className="shrink-0 text-sm text-neutral-subtle">
