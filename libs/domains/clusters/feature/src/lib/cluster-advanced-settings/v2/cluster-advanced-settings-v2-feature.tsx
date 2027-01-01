@@ -103,8 +103,8 @@ function focusSetting(container: HTMLElement | null, key: string) {
   field?.focus({ preventScroll: true })
 }
 
-function firstInPageOrder(rows: AdvancedSettingsPageRow[], keys: string[]): string | undefined {
-  return rows.find(({ key }) => keys.includes(key))?.key
+function firstInPageOrder(pageOrder: string[], keys: string[]): string | undefined {
+  return pageOrder.find((key) => keys.includes(key))
 }
 
 function saveBar(container: HTMLElement | null): HTMLElement | null | undefined {
@@ -128,8 +128,11 @@ function isSaveShortcut(event: KeyboardEvent): boolean {
   return (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's'
 }
 
+// A dropdown or check box popover is a `dialog` too, but inside a Radix popper: only other dialogs are modals.
 function isModalOpen(): boolean {
-  return document.querySelector('[role="dialog"], [role="alertdialog"]') !== null
+  return Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).some(
+    (dialog) => !dialog.closest('[data-radix-popper-content-wrapper]')
+  )
 }
 
 interface SaveAnswer {
@@ -191,6 +194,9 @@ function ForbiddenProblem() {
 
 interface SaveBarProps {
   rows: AdvancedSettingsPageRow[]
+  // Row keys in the order their first copy shows on the page, Popular first.
+  pageOrder: string[]
+  revealSetting: (key: string) => void
   drafts: Drafts
   problem?: SaveProblem
   // Keys the callouts, so each answer remounts them.
@@ -204,6 +210,8 @@ interface SaveBarProps {
 
 function SaveBar({
   rows,
+  pageOrder,
+  revealSetting,
   drafts,
   problem,
   answerId,
@@ -232,9 +240,9 @@ function SaveBar({
     const request = buildSaveRequest(drafts, rows)
     if (request.type === 'nothing') return
     const refusedKeys = Object.keys(rowProblems).filter((key) => rowProblems[key].blocksSave)
-    const toFocus = firstInPageOrder(rows, [...(request.type === 'fix' ? request.keys : []), ...refusedKeys])
+    const toFocus = firstInPageOrder(pageOrder, [...(request.type === 'fix' ? request.keys : []), ...refusedKeys])
     if (toFocus !== undefined) {
-      focusSetting(containerRef.current, toFocus)
+      revealSetting(toFocus)
       return
     }
     if (request.type !== 'send') return
@@ -311,9 +319,9 @@ function SaveBar({
   useLayoutEffect(() => {
     if (!focusProblemAfterCommitRef.current) return
     focusProblemAfterCommitRef.current = false
-    const first = firstInPageOrder(rows, Object.keys(rowProblems))
-    if (first !== undefined) focusSetting(containerRef.current, first)
-  }, [answerId, rows, rowProblems, containerRef])
+    const first = firstInPageOrder(pageOrder, Object.keys(rowProblems))
+    if (first !== undefined) revealSetting(first)
+  }, [answerId, pageOrder, rowProblems, revealSetting])
 
   // A 403 disables the Save just pressed, and the next answer replaces the busy callout's Try again.
   useLayoutEffect(() => {
@@ -535,19 +543,44 @@ function AdvancedSettingsCategories({
     document.getElementById(`${hash}-heading`)?.focus({ preventScroll: true })
   }
 
-  const toggleCustomized = () => {
-    const on = !isCustomizedOn
-    pendingFocusRef.current = undefined
+  const setCustomized = (on: boolean) =>
     navigate({
       search: (search) => ({ ...search, customized: on ? true : undefined }),
       replace: true,
       hashScrollIntoView: false,
       resetScroll: false,
     })
+
+  const toggleCustomized = () => {
+    const on = !isCustomizedOn
+    pendingFocusRef.current = undefined
+    setCustomized(on)
     const shown = totalCount(customizedCategories)
     announce(on ? `${shown} customized${settingsText(shown)} shown` : 'All settings shown')
     scrollToCatalogTop()
   }
+
+  const pageOrder = useMemo(
+    () => [...(isCustomizedOn ? [] : popular), ...rows].map(({ key }) => key),
+    [isCustomizedOn, popular, rows]
+  )
+
+  // A setting the Customized filter hides is shown by turning the filter off, then focused once it is back.
+  const revealAfterCommitRef = useRef<string | undefined>(undefined)
+  const revealSetting = (key: string) => {
+    if (isCustomizedOn && !settingContainer(catalogRef.current, key)) {
+      revealAfterCommitRef.current = key
+      setCustomized(false)
+      return
+    }
+    focusSetting(catalogRef.current, key)
+  }
+  useLayoutEffect(() => {
+    const key = revealAfterCommitRef.current
+    if (key === undefined || isCustomizedOn) return
+    revealAfterCommitRef.current = undefined
+    focusSetting(catalogRef.current, key)
+  })
 
   const visibleCategories =
     isCustomizedOn && narrowedId !== ALL_HASH
@@ -582,7 +615,8 @@ function AdvancedSettingsCategories({
               <SettingRow
                 key={row.key}
                 row={row}
-                draft={drafts[row.key]}
+                draft={ownValue(drafts, row.key)}
+                apiError={ownValue(rowProblems, row.key)?.message}
                 topicName={row.topicTitle}
                 dispatch={dispatch}
                 announce={announce}
@@ -617,6 +651,8 @@ function AdvancedSettingsCategories({
       ))}
       <SaveBar
         rows={rows}
+        pageOrder={pageOrder}
+        revealSetting={revealSetting}
         drafts={drafts}
         problem={problem}
         answerId={answer?.id ?? 0}

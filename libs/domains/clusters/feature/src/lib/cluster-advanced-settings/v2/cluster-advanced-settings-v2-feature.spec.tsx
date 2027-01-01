@@ -209,6 +209,20 @@ function PageWithRerender() {
   )
 }
 
+// Answers the save sent as call `call` of the mutation, as react-query would.
+function answerSave(error: unknown, call = 0) {
+  const [, callbacks] = mockMutate.mock.calls[call] as [
+    unknown,
+    { onError: (error: unknown) => void; onSettled: () => void },
+  ]
+  act(() => {
+    callbacks.onError(error)
+    callbacks.onSettled()
+  })
+}
+
+const refusal = (errors: unknown[]) => ({ response: { status: 400, data: { detail: 'Nothing was saved.', errors } } })
+
 function isLoadingButton(button: HTMLElement) {
   return within(button).queryByTestId('spinner') !== null
 }
@@ -510,6 +524,25 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       expect(scrolls).toEqual([{ id: 'security-and-access', options: { behavior: 'instant', block: 'start' } }])
     })
 
+    it('shows a refused setting in every copy and focuses its first copy on the page, in Popular', async () => {
+      const { userEvent } = renderPage()
+      await userEvent.click(categorySection('Traffic').getByRole('switch', { name: 'Label of traffic.buffering' }))
+      await userEvent.click(popularSection().getByRole('switch', { name: `${ISOLATION}, in Network isolation` }))
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+      answerSave(
+        refusal([
+          { key: 'traffic.buffering', message: 'Buffering refused.', source: 'REQUEST' },
+          { key: 'security.isolation', message: 'Isolation refused.', source: 'REQUEST' },
+        ])
+      )
+
+      expect(popularSection().getByText('Isolation refused.')).toBeInTheDocument()
+      expect(categorySection('Security and access').getByText('Isolation refused.')).toBeInTheDocument()
+      expect(categorySection('Traffic').getByText('Buffering refused.')).toBeInTheDocument()
+      expect(popularSection().getByRole('switch', { name: `${ISOLATION}, in Network isolation` })).toHaveFocus()
+    })
+
     it('scrolls to Popular on its tab click', async () => {
       const { userEvent } = renderPage()
 
@@ -637,6 +670,73 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       expect(isShown(NGINX_CPU)).toBe(false)
       expect(screen.queryByRole('region', { name: 'Other' })).not.toBeInTheDocument()
       expect(pageStatus()).toHaveTextContent('2 customized settings shown')
+    })
+
+    describe('with a refusal', () => {
+      const saveButton = () => screen.getByRole('button', { name: 'Save' })
+      const retriesInput = () => screen.getByRole('textbox', { name: label(RETRIES) })
+
+      it('turns the filter off to show a refused setting it hides, then focuses it', async () => {
+        mockLocation.search = { customized: true }
+        const { userEvent } = renderPage()
+        await userEvent.click(screen.getByRole('switch', { name: label(BUFFERING) }))
+        await userEvent.click(saveButton())
+        expect(isShown(RETRIES)).toBe(false)
+
+        answerSave(refusal([{ key: RETRIES, message: 'Must be below the timeout.', source: 'REQUEST' }]))
+
+        expect(mockLocation.search).toEqual({})
+        expect(customizedButton()).toHaveAttribute('aria-pressed', 'false')
+        expect(within(customizedRow(RETRIES)).getByText('Must be below the timeout.')).toBeInTheDocument()
+        expect(retriesInput()).toHaveFocus()
+      })
+
+      it('leaves the filter on when the refused setting is shown', async () => {
+        mockLocation.search = { customized: true }
+        const { userEvent } = renderPage()
+        await userEvent.click(screen.getByRole('switch', { name: label(BUFFERING) }))
+        await userEvent.click(saveButton())
+
+        answerSave(refusal([{ key: BUFFERING, message: 'Buffering refused.', source: 'REQUEST' }]))
+
+        expect(mockLocation.search).toEqual({ customized: true })
+        expect(screen.getByRole('switch', { name: label(BUFFERING) })).toHaveFocus()
+      })
+
+      it('turns the filter off when Save goes to a refused setting its tab hides', async () => {
+        const { userEvent } = renderPage()
+        await userEvent.click(screen.getByRole('switch', { name: label(BUFFERING) }))
+        await userEvent.click(screen.getByRole('switch', { name: label(ISOLATION) }))
+        await userEvent.click(customizedButton())
+        await userEvent.click(saveButton())
+        answerSave(refusal([{ key: BUFFERING, message: 'Buffering refused.', source: 'REQUEST' }]))
+        await userEvent.click(screen.getByRole('link', { name: /^Security and access/ }))
+        expect(isShown(BUFFERING)).toBe(false)
+
+        await userEvent.click(saveButton())
+
+        expect(mockMutate).toHaveBeenCalledTimes(1)
+        expect(mockLocation.search).toEqual({})
+        expect(screen.getByRole('switch', { name: label(BUFFERING) })).toHaveFocus()
+      })
+
+      it('sends every change, those its tab hides included', async () => {
+        const { userEvent } = renderPage()
+        await userEvent.click(screen.getByRole('switch', { name: label(BUFFERING) }))
+        await userEvent.click(screen.getByRole('switch', { name: label(ISOLATION) }))
+        await userEvent.click(customizedButton())
+        await userEvent.click(screen.getByRole('link', { name: /^Security and access/ }))
+        expect(isShown(BUFFERING)).toBe(false)
+
+        await userEvent.click(saveButton())
+
+        expect(mockMutate.mock.calls[0][0]).toMatchObject({
+          patchRequest: {
+            changes: { [BUFFERING]: false, [ISOLATION]: true },
+            expected: { [BUFFERING]: true, [ISOLATION]: false },
+          },
+        })
+      })
     })
 
     it('opens filtered from ?customized=true', () => {
@@ -1751,6 +1851,62 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
           expect(within(editingRow(EXTRA_CONFIG)).queryByRole('textbox')).not.toBeInTheDocument()
           expect(switchOf(POLICY_EVENT_LOGS)).toHaveFocus()
+        })
+      })
+
+      describe('a dropdown and check boxes', () => {
+        const inTimeouts = { category: 'traffic', topic: 'timeouts' }
+        const mirroring = { ...MIRRORING_MODE, ...inTimeouts, position: 7 }
+        const retryOn = { ...RETRY_ON, ...inTimeouts, position: 8 }
+
+        beforeEach(() => {
+          mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(
+            query({
+              data: { ...EDITING_DEFINITIONS, settings: [...(EDITING_DEFINITIONS.settings ?? []), mirroring, retryOn] },
+            })
+          )
+          mockUseClusterAdvancedSettings.mockReturnValue(
+            query({ data: { ...EDITING_VALUES, [mirroring.key]: 'Service', [retryOn.key]: 'reset' } })
+          )
+        })
+
+        it('sends the picked choice and the picked check boxes, each with the value it started from', async () => {
+          const { userEvent } = renderPage()
+          await userEvent.click(screen.getByRole('button', { name: 'Image mirroring: One repository per service' }))
+          await userEvent.click(screen.getByRole('option', { name: /^One repository for the cluster/ }))
+          await userEvent.click(screen.getByRole('button', { name: 'Retry when: reset' }))
+          await userEvent.click(screen.getByRole('option', { name: /^retriable-status-codes\s/ }))
+          await userEvent.keyboard('{Escape}')
+
+          await userEvent.click(saveButton())
+
+          expect(sentRequests()).toEqual([
+            expect.objectContaining({
+              patchRequest: {
+                changes: { [mirroring.key]: 'Cluster', [retryOn.key]: 'reset,retriable-status-codes' },
+                expected: { [mirroring.key]: 'Service', [retryOn.key]: 'reset' },
+              },
+            }),
+          ])
+        })
+
+        it.each([
+          ['the dropdown', 'Image mirroring: One repository per service', 'Image mirroring'],
+          ['the check boxes', 'Retry when: reset', 'Retry when'],
+        ])('saves on Ctrl+S with %s open, in place of the browser', async (_, trigger, listbox) => {
+          const { userEvent } = renderPage()
+          await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+          await userEvent.click(screen.getByRole('button', { name: trigger }))
+          expect(screen.getByRole('listbox', { name: listbox }).closest('[role="dialog"]')).not.toBeNull()
+          const prevented: boolean[] = []
+          const onKeyDown = (event: KeyboardEvent) => event.key === 's' && prevented.push(event.defaultPrevented)
+          window.addEventListener('keydown', onKeyDown)
+
+          await userEvent.keyboard('{Control>}s{/Control}')
+          window.removeEventListener('keydown', onKeyDown)
+
+          expect(mockMutate).toHaveBeenCalledTimes(1)
+          expect(prevented).toEqual([true])
         })
       })
 
