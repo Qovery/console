@@ -3,9 +3,11 @@ import { match } from 'ts-pattern'
 import { Badge, Button, InputTextSmall, InputToggle, SettingsCatalog } from '@qovery/shared/ui'
 import { generateAdvancedSettingDocUrl } from '@qovery/shared/util-js'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
-import { type FieldInput, decode } from './setting-codec'
+import { SettingChoiceField } from './setting-choice-field'
+import { allChoiceLines, choiceTitle, isKnownChoiceValue, refusedReasonOf } from './setting-choices'
+import { type FieldInput, decode, isChoiceDefinition } from './setting-codec'
 import { type DraftAction, type DraftEntry, type RowState, draftsReducer, rowState } from './setting-drafts'
-import { linesText, settingSummaryText, textLines } from './setting-value-text'
+import { NOT_SET, linesText, settingSummaryText, textLines } from './setting-value-text'
 
 export interface SettingRowProps {
   row: AdvancedSettingsPageRow
@@ -125,10 +127,12 @@ export function SettingRow({ row, draft, showKey = true, topicName, dispatch, an
   }
 
   if (!row.editable || !definition) {
+    const unknownChoice =
+      isChoiceDefinition(definition) && row.valueText !== NOT_SET && !isKnownChoiceValue(row.saved, row)
     return (
       <SettingsCatalog.Row
         {...shared}
-        field={row.valueText}
+        field={unknownChoice ? <span className="font-code">{row.valueText}</span> : row.valueText}
         fieldNote={row.unsupported ? row.unsupportedReason : row.lockedReason}
       />
     )
@@ -138,8 +142,13 @@ export function SettingRow({ row, draft, showKey = true, topicName, dispatch, an
   const input = draft?.input ?? savedInput
   // An empty field reads as the saved `""` when that is what is saved, so retyping it clears the draft.
   const emptyText = savedInput.type === 'text' && savedInput.text === '' ? '' : null
-  const savedText = settingSummaryText(row.saved, definition)
-  const defaultText = row.default.known ? settingSummaryText(row.default.value, definition) : undefined
+  const isChoice = savedInput.type === 'choice'
+  const valueText = (value: unknown) => (isChoice ? choiceTitle(value, row) : settingSummaryText(value, definition))
+  const savedText = valueText(row.saved)
+  const defaultText = row.default.known ? valueText(row.default.value) : undefined
+  // Only a saved value can be refused: the field never lets a refused choice be picked.
+  const refusedReason = isChoice && !draft ? refusedReasonOf(row.saved, row) : undefined
+  const error = state.error ?? refusedReason
 
   const focusField = () => fieldRef.current?.querySelector<HTMLElement>('button, input')?.focus()
 
@@ -175,47 +184,63 @@ export function SettingRow({ row, draft, showKey = true, topicName, dispatch, an
 
   // A one-line input would drop the line breaks of a Corefile or an NGINX snippet on the first keystroke.
   const multiLines = input.type === 'text' ? textLines(input.text) : undefined
-  const field =
-    input.type === 'toggle' ? (
-      <div className="flex items-center gap-2">
-        <InputToggle
-          small
-          value={input.on}
-          onChange={(on) => edit({ type: 'toggle', on })}
-          ariaLabel={controlName}
-          ariaDescribedBy={describedBy(input.unknownText !== undefined && unknownTextId, state.error && errorId)}
-          ariaInvalid={state.error ? true : undefined}
+  const field = multiLines ? (
+    <MultiLineText lines={multiLines} />
+  ) : (
+    match(input)
+      .with({ type: 'toggle' }, ({ on, unknownText }) => (
+        <div className="flex items-center gap-2">
+          <InputToggle
+            small
+            value={on}
+            onChange={(next) => edit({ type: 'toggle', on: next })}
+            ariaLabel={controlName}
+            ariaDescribedBy={describedBy(unknownText !== undefined && unknownTextId, error && errorId)}
+            ariaInvalid={error ? true : undefined}
+          />
+          {unknownText !== undefined ? (
+            <span id={unknownTextId} className="text-sm text-neutral">
+              {unknownText}
+            </span>
+          ) : (
+            <span className="text-sm text-neutral" aria-hidden="true">
+              {on ? 'On' : 'Off'}
+            </span>
+          )}
+        </div>
+      ))
+      .with({ type: 'choice' }, ({ value }) => (
+        <SettingChoiceField
+          label={controlName}
+          settingKey={row.key}
+          summary={row.description}
+          lines={allChoiceLines(row)}
+          value={value}
+          invalid={Boolean(error)}
+          describedBy={error ? errorId : undefined}
+          onPick={(next) => edit({ type: 'choice', value: next })}
         />
-        {input.unknownText !== undefined ? (
-          <span id={unknownTextId} className="text-sm text-neutral">
-            {input.unknownText}
-          </span>
-        ) : (
-          <span className="text-sm text-neutral" aria-hidden="true">
-            {input.on ? 'On' : 'Off'}
-          </span>
-        )}
-      </div>
-    ) : multiLines ? (
-      <MultiLineText lines={multiLines} />
-    ) : (
-      <SettingTextField
-        id={fieldId}
-        name={row.key}
-        label={controlName}
-        text={input.text}
-        error={state.error}
-        errorId={errorId}
-        emptyText={emptyText}
-        onChange={(text) => edit({ type: 'text', text })}
-      />
-    )
+      ))
+      .with({ type: 'text' }, ({ text }) => (
+        <SettingTextField
+          id={fieldId}
+          name={row.key}
+          label={controlName}
+          text={text}
+          error={error}
+          errorId={errorId}
+          emptyText={emptyText}
+          onChange={(next) => edit({ type: 'text', text: next })}
+        />
+      ))
+      .exhaustive()
+  )
 
-  const fieldNote = (state.error || line) && (
+  const fieldNote = (error || line) && (
     <>
-      {state.error && (
+      {error && (
         <p id={errorId} className="w-full text-xs text-negative">
-          {state.error}
+          {error}
         </p>
       )}
       {line && (

@@ -47,6 +47,54 @@ describe('fieldTypeOf', () => {
   it('gives a key without a definition no field', () => {
     expect(fieldTypeOf(undefined)).toBeUndefined()
   })
+
+  it('reads the kind before the storage: a CHOICE with choices is a choice field', () => {
+    const choices = [{ value: 3, title: '3' }]
+
+    expect(fieldTypeOf(storedAs('NUMBER', { kind: 'CHOICE', choices }))).toBe('choice')
+    expect(fieldTypeOf(storedAs('TEXT', { kind: 'CHOICE', choices }))).toBe('choice')
+    expect(fieldTypeOf(storedAs('TEXT', { kind: 'CHOICE', choices: [] }))).toBe('text')
+    expect(fieldTypeOf(storedAs('TEXT', { kind: 'CHOICE' }))).toBe('text')
+  })
+
+  it('keeps MULTI_CHOICE as its storage maps it', () => {
+    const choices = [{ value: 'api', title: 'api' }]
+
+    expect(fieldTypeOf(storedAs('TEXT_LIST', { kind: 'MULTI_CHOICE', choices }))).toBeUndefined()
+    expect(fieldTypeOf(storedAs('COMMA_TEXT', { kind: 'MULTI_CHOICE', choices }))).toBe('text')
+  })
+})
+
+describe('choice storage', () => {
+  const ZONES = storedAs('NUMBER', { kind: 'CHOICE', choices: [{ value: 1 }, { value: 2 }, { value: 3 }] })
+  const RETENTION = storedAs('NUMBER', { kind: 'CHOICE', choices: [{ value: 90 }, { value: 365 }] })
+  const TRANSITION = storedAs('TEXT', { kind: 'CHOICE', choices: [{ value: 'AFTER_7_DAYS' }, { value: '' }] })
+  const NULLABLE = storedAs('TEXT', { kind: 'CHOICE', can_be_unset: true, choices: [{ value: 'a' }] })
+  const choice = (value: unknown) => ({ type: 'choice', value }) as const
+
+  it('keeps a number choice a number', () => {
+    expect(decode(3, ZONES)).toEqual(choice(3))
+    expect(parse(choice(3), ZONES)).toEqual({ ok: true, value: 3 })
+    expect(parse(choice(365), RETENTION)).toEqual({ ok: true, value: 365 })
+  })
+
+  it('keeps the "" choice as "", never null', () => {
+    expect(decode('', TRANSITION)).toEqual(choice(''))
+    expect(parse(choice(''), TRANSITION)).toEqual({ ok: true, value: '' })
+  })
+
+  it('keeps a stored value as stored: no trim, no re-spelling', () => {
+    expect(decode(' Forbidden ', TRANSITION)).toEqual(choice(' Forbidden '))
+    expect(parse(choice(' Forbidden '), TRANSITION)).toEqual({ ok: true, value: ' Forbidden ' })
+    expect(parse(choice('LB-S'), TRANSITION)).toEqual({ ok: true, value: 'LB-S' })
+  })
+
+  it('takes null as a value only when the setting can be unset', () => {
+    expect(decode(null, TRANSITION)).toEqual(choice(null))
+    expect(decode(undefined, TRANSITION)).toEqual(choice(null))
+    expect(parse(choice(null), TRANSITION)).toEqual({ ok: false, error: ENTER_A_VALUE })
+    expect(parse(choice(null), NULLABLE)).toEqual({ ok: true, value: null })
+  })
 })
 
 describe('storage table', () => {
@@ -191,6 +239,13 @@ describe('isSame', () => {
 
   it('never takes a text for a boolean', () => {
     expect(isSame('true', true, POLICY_EVENT_LOGS)).toBe(false)
+  })
+
+  it('folds the case only on the keys q-core reads in any case', () => {
+    expect(isSame('LB-S', 'lb-s', { stored_as: 'TEXT', key: 'load_balancer.size' })).toBe(true)
+    expect(isSame('LB-S', 'lb-gp-m', { stored_as: 'TEXT', key: 'load_balancer.size' })).toBe(false)
+    expect(isSame('Medium', 'medium', { stored_as: 'TEXT', key: 'cluster.profile' })).toBe(false)
+    expect(isSame('LB-S', 'lb-s', TEXT)).toBe(false)
   })
 })
 

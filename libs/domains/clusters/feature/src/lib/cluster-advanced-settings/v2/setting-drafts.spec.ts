@@ -5,6 +5,7 @@ import {
 } from 'qovery-typescript-axios'
 import { act, renderHook } from '@qovery/shared/util-tests'
 import { type AdvancedSettingsPageRow, buildAdvancedSettingsPage } from './build-advanced-settings-page'
+import { CLUSTER_PROFILE, LOAD_BALANCER_SIZE, TRANSITION_TO_IA, ZONES_COUNT } from './setting-choices.fixtures'
 import { ENTER_A_NUMBER, ENTER_A_VALUE, type FieldInput, defaultOf } from './setting-codec'
 import {
   type DraftAction,
@@ -41,6 +42,7 @@ function pageRow(
     default: defaultOf(settingDefinition, context),
     definition: settingDefinition,
     editable: true,
+    unsupportedChoices: [],
     ...overrides,
   }
 }
@@ -494,6 +496,53 @@ describe('pendingChanges', () => {
       invalid: [],
       stale: ['envoy.timeout'],
     })
+  })
+})
+
+describe('choice settings', () => {
+  const choice = (value: unknown) => ({ type: 'choice', value }) as const
+  const zones = pageRow(ZONES_COUNT, 3)
+  const sizes = pageRow(LOAD_BALANCER_SIZE, 'LB-S')
+  const profile = pageRow(CLUSTER_PROFILE, 'Forbidden')
+  const transition = pageRow(TRANSITION_TO_IA, 'AFTER_7_DAYS')
+
+  it('sends a picked number as a number and "" as ""', () => {
+    const drafts = apply([edit(zones, choice(2)), edit(transition, choice(''))])
+
+    expect(pendingChanges(drafts, [zones, transition]).values).toEqual({
+      'cluster.zones_count': 2,
+      'aws.eks.efs.transition_to_ia': '',
+    })
+  })
+
+  it('makes no draft when the saved line is picked, and drops one when it is picked back', () => {
+    expect(apply([edit(zones, choice(3))])).toEqual({})
+    expect(apply([edit(zones, choice(1)), edit(zones, choice(3))])).toEqual({})
+  })
+
+  it('keeps a folded spelling: picking its own line makes no draft, another line does', () => {
+    expect(apply([edit(sizes, choice('lb-s'))])).toEqual({})
+    expect(isCustomized(sizes)).toBe(false)
+    expect(apply([{ type: 'reset', row: sizes }])).toEqual({})
+    expect(pendingChanges(apply([edit(sizes, choice('lb-gp-m'))]), [sizes]).values).toEqual({
+      'load_balancer.size': 'lb-gp-m',
+    })
+  })
+
+  it('leaves an unknown stored value out of the changes when another setting is edited', () => {
+    const drafts = apply([edit(zones, choice(2))])
+
+    expect(pendingChanges(drafts, [profile, zones]).values).toEqual({ 'cluster.zones_count': 2 })
+  })
+
+  it('drops the draft when the unknown stored value is picked back', () => {
+    expect(apply([edit(profile, choice('Small')), edit(profile, choice('Forbidden'))])).toEqual({})
+  })
+
+  it('shows Was for a picked choice', () => {
+    const drafts = apply([edit(profile, choice('Small'))])
+
+    expect(rowState(profile, drafts[profile.key])).toEqual({ badge: 'unsaved', line: 'was', canReset: false })
   })
 })
 

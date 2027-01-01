@@ -14,6 +14,7 @@ import {
   filterRows,
   popularRows,
 } from './build-advanced-settings-page'
+import { CLUSTER_PROFILE, KAPSULE_ONLY_REASON, MIRRORING_MODE, ZONES_COUNT } from './setting-choices.fixtures'
 import { MASKED_SECRET, NOT_SET } from './setting-value-text'
 
 const CATEGORIES: AdvancedSettingCategory[] = [
@@ -517,6 +518,53 @@ describe('buildAdvancedSettingsPage', () => {
       expect(row(page, 'nginx.controller.resources')?.editable).toBe(false)
       expect(row(page, 'unknown.key')).toMatchObject({ editable: false, definition: undefined })
       expect(row(page, 'envoy.timeout')?.editable).toBe(true)
+    })
+
+    describe('choice rows', () => {
+      const profile = { ...CLUSTER_PROFILE, category: 'traffic', topic: 'timeouts_and_retries' }
+      const zones = { ...ZONES_COUNT, category: 'traffic', topic: 'timeouts_and_retries', position: 2 }
+
+      it('makes a CHOICE row editable, and reads its value as the choice title', () => {
+        const page = build({ settings: [profile, zones], values: { 'cluster.profile': 'ExtraLarge' } })
+
+        expect(row(page, 'cluster.profile')).toMatchObject({
+          editable: true,
+          saved: 'ExtraLarge',
+          valueText: 'Extra large',
+        })
+        expect(row(page, 'cluster.zones_count')).toMatchObject({ saved: 3, valueText: '3' })
+      })
+
+      it('reads a locked choice as its title, an unknown value as it is', () => {
+        const page = build({
+          settings: [profile, zones],
+          context: [
+            { key: 'cluster.zones_count', editable: false, locked_reason: 'Set before the first deployment.' },
+            { key: 'cluster.profile', editable: false },
+          ],
+          values: { 'cluster.zones_count': 2, 'cluster.profile': 'Forbidden' },
+        })
+
+        expect(row(page, 'cluster.zones_count')).toMatchObject({ editable: false, valueText: '2' })
+        expect(row(page, 'cluster.profile')).toMatchObject({ editable: false, valueText: 'Forbidden' })
+      })
+
+      it('passes the refused choices of the context onto the row', () => {
+        const page = build({
+          settings: [{ ...MIRRORING_MODE, category: 'traffic', topic: 'timeouts_and_retries' }, profile],
+          context: [
+            {
+              key: 'registry.mirroring_mode',
+              unsupported_choices: [{ value: 'Disabled', unsupported_reason: KAPSULE_ONLY_REASON }],
+            },
+          ],
+        })
+
+        expect(row(page, 'registry.mirroring_mode')?.unsupportedChoices).toEqual([
+          { value: 'Disabled', reason: KAPSULE_ONLY_REASON },
+        ])
+        expect(row(page, 'cluster.profile')?.unsupportedChoices).toEqual([])
+      })
     })
   })
 

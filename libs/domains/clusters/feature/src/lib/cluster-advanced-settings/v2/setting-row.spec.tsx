@@ -48,6 +48,7 @@ function pageRow(definition: ClusterAdvancedSettingDefinition, saved: unknown): 
     default: defaultOf(definition, undefined),
     definition,
     editable: true,
+    unsupportedChoices: [],
   }
 }
 
