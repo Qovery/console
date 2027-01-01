@@ -15,6 +15,7 @@ import {
   choiceLines,
   choiceTitle,
   currentLineIndex,
+  displayedLine,
   filterChoiceLines,
   hasChoiceSearch,
   isKnownChoiceValue,
@@ -343,6 +344,21 @@ describe('use another value', () => {
     expect(anotherValueText(amiLines('AmazonLinux2023'), 'AmazonLinux2023', NODE_AMI.key)).toBe('')
     const nullable = { ...NODE_AMI, can_be_unset: true }
     expect(anotherValueText(allChoiceLines(choiceRow(nullable, null)), null, NODE_AMI.key)).toBe('')
+  })
+
+  it('starts the text empty on a value that is not set, never as the text null', () => {
+    expect(anotherValueText(amiLines(null), null, NODE_AMI.key)).toBe('')
+    expect(anotherValueText(amiLines(undefined), undefined, NODE_AMI.key)).toBe('')
+  })
+
+  it('shows the current value on "Use another value" only when that line holds it', () => {
+    const lines = amiLines('AmazonLinux2023')
+    const another = lines[3]
+
+    expect(displayedLine(another, another, ' ami-0def ')).toEqual({ ...another, valueText: ' ami-0def ' })
+    expect(displayedLine(another, lines[0], 'AmazonLinux2023')).toBe(another)
+    expect(displayedLine(another, undefined, undefined)).toBe(another)
+    expect(displayedLine(lines[0], lines[0], 'AmazonLinux2023')).toBe(lines[0])
   })
 })
 

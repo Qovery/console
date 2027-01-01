@@ -277,8 +277,12 @@ export function currentLineIndex(lines: ChoiceLine[], value: unknown, key: strin
 // The text "Use another value" starts with: the current value, unless a choice or "Not set" holds it.
 export function anotherValueText(lines: ChoiceLine[], value: unknown, key: string): string {
   const current = lines[currentLineIndex(lines, value, key)]
-  if (!current || current.kind === 'choice' || current.kind === 'unset') return ''
+  if (!current || current.kind === 'choice' || current.kind === 'unset' || (value ?? null) === null) return ''
   return typeof value === 'string' ? value : JSON.stringify(value)
+}
+
+export function displayedLine(line: ChoiceLine, current: ChoiceLine | undefined, value: unknown): ChoiceLine {
+  return line.kind === 'another' && line === current ? { ...line, valueText: rawValueText(value) } : line
 }
 
 // After a search, Enter must land on a match, never on "Not set" or a stored line the search always keeps.

@@ -361,7 +361,8 @@ describe('SettingChoiceField', () => {
       const last = options()[options().length - 1]
       expect(last).toHaveAccessibleName('Use another value')
       expect(last).toHaveAttribute('aria-selected', 'false')
-      expect(last.querySelector('.fa-pen')).toBeInTheDocument()
+      expect(last.firstElementChild?.querySelector('.fa-pen')).toBeInTheDocument()
+      expect(last.firstElementChild).toHaveClass('w-4')
       expect(screen.queryByRole('textbox', { name: 'Value' })).not.toBeInTheDocument()
 
       await userEvent.keyboard('{Escape}')
@@ -393,6 +394,8 @@ describe('SettingChoiceField', () => {
       await userEvent.click(button)
       expect(anotherOption()).toHaveAttribute('aria-selected', 'true')
       expect(anotherOption()).toHaveTextContent('ami-0DEF')
+      expect(anotherOption().querySelector('.fa-check')).toBeInTheDocument()
+      expect(anotherOption().querySelector('.fa-pen')).not.toBeInTheDocument()
       expect(option(/^Amazon Linux 2023/)).toHaveAttribute('aria-selected', 'false')
       await userEvent.click(anotherOption())
 
@@ -489,6 +492,17 @@ describe('SettingChoiceField', () => {
       expect(valueInput()).not.toHaveAttribute('aria-invalid')
     })
 
+    it('starts empty on a value that is not set, so Enter drafts nothing', async () => {
+      const { userEvent } = renderRows(pageRow(NODE_AMI, null))
+
+      await openAnother(userEvent, 'Not set')
+      expect(valueInput()).toHaveValue('')
+      await userEvent.keyboard('{Enter}')
+
+      expect(screen.getByText('Enter a value')).toBeInTheDocument()
+      expect(pending()).toEqual({})
+    })
+
     it('reads a stored custom value as the current value, in the trigger and the list', async () => {
       const { userEvent } = renderRows(pageRow(NODE_AMI, 'ami-0abc'))
 
@@ -548,6 +562,45 @@ describe('SettingChoiceField', () => {
       await userEvent.keyboard('{Escape}')
 
       expect(search).toHaveFocus()
+      expect(pending()).toEqual({})
+    })
+
+    it('keeps the typed text when Shift+Tab leaves the field and Tab comes back', async () => {
+      const { userEvent } = renderRows(pageRow(NODE_AMI, 'ami-0abc'))
+
+      await openAnother(userEvent, 'ami-0abc')
+      await userEvent.keyboard('-new')
+      await userEvent.tab({ shift: true })
+      expect(listbox()).toHaveFocus()
+      await userEvent.tab()
+
+      expect(valueInput()).toHaveFocus()
+      expect(valueInput()).toHaveValue('ami-0abc-new')
+      expect(pending()).toEqual({})
+
+      await userEvent.tab({ shift: true })
+      await userEvent.tab({ shift: true })
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+      expect(pending()).toEqual({})
+    })
+
+    it('keeps the typed text when Tab leaves the search for the field', async () => {
+      const { userEvent } = renderRows(pageRow({ ...LOGS_RETENTION, accepts_other_values: true }, 90))
+
+      await userEvent.click(trigger('Control plane log retention: 90 days'))
+      await userEvent.click(anotherOption())
+      await userEvent.keyboard('400')
+      const search = screen.getByRole('combobox', { name: 'Search choices' })
+      search.focus()
+      await userEvent.tab()
+
+      expect(valueInput()).toHaveFocus()
+      expect(valueInput()).toHaveValue('400')
+      expect(pending()).toEqual({})
+
+      search.focus()
+      await userEvent.tab({ shift: true })
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
       expect(pending()).toEqual({})
     })
 
