@@ -26,7 +26,7 @@ const edit = (drafts: Drafts, row: AdvancedSettingsPageRow, input: FieldInput) =
 
 describe('settingFieldNotes', () => {
   it('points to the status codes when retry_on holds status codes and none is set', () => {
-    for (const codes of [null, '', '  ']) {
+    for (const codes of [null, '', '  ', ',', ' , ', [], ['', ' ']]) {
       const rows = [pageRow(RETRY_ON, 'reset,retriable-status-codes'), pageRow(STATUS_CODES, codes)]
 
       expect(settingFieldNotes(rows, {})).toEqual({ [RETRY_ON_KEY]: NOTE })
@@ -34,9 +34,29 @@ describe('settingFieldNotes', () => {
   })
 
   it('adds no note when codes are set', () => {
-    const rows = [pageRow(RETRY_ON, 'retriable-status-codes'), pageRow(STATUS_CODES, '503')]
+    for (const codes of ['503', ',503', ['503']]) {
+      const rows = [pageRow(RETRY_ON, 'retriable-status-codes'), pageRow(STATUS_CODES, codes)]
 
-    expect(settingFieldNotes(rows, {})).toEqual({})
+      expect(settingFieldNotes(rows, {})).toEqual({})
+    }
+  })
+
+  it('adds no note when the status codes setting cannot be edited', () => {
+    const readOnly = { ...pageRow(STATUS_CODES, null), editable: false }
+    const unsupported = { ...pageRow(STATUS_CODES, null), unsupported: true }
+
+    for (const statusCodes of [readOnly, unsupported]) {
+      expect(settingFieldNotes([pageRow(RETRY_ON, 'retriable-status-codes'), statusCodes], {})).toEqual({})
+    }
+  })
+
+  it('points to the status codes when their draft holds only commas', () => {
+    const statusCodes = pageRow(STATUS_CODES, '503')
+    const rows = [pageRow(RETRY_ON, 'retriable-status-codes'), statusCodes]
+
+    const commas = edit({}, statusCodes, { type: 'text', text: ',' })
+
+    expect(settingFieldNotes(rows, commas)).toEqual({ [RETRY_ON_KEY]: NOTE })
   })
 
   it('adds no note when retry_on does not hold status codes, or is not set', () => {

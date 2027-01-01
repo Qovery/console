@@ -838,6 +838,12 @@ describe('SettingChoiceField', () => {
       expect(within(row).getByText('Was: 5xx')).toBeInTheDocument()
     })
 
+    it('counts no unknown saved item in the Default line', () => {
+      renderRows(retryOn('5xx,foo'))
+
+      expect(within(rowOf('Retry when')).getByText('Default: 3 of 13 selected')).toBeInTheDocument()
+    })
+
     it('makes no draft when a comma text saved as "" is checked then unchecked', async () => {
       const { userEvent } = renderRows(retryOn(''))
 

@@ -5,6 +5,7 @@ import { generateAdvancedSettingDocUrl } from '@qovery/shared/util-js'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
 import { SettingChoiceField } from './setting-choice-field'
 import {
+  type ChoiceLine,
   type MultiItemText,
   NONE_SELECTED,
   allChoiceLines,
@@ -180,13 +181,19 @@ export function SettingRow({ row, draft, showKey = true, topicName, note, dispat
   const emptyText = savedInput.type === 'text' && savedInput.text === '' ? '' : null
   const isChoice = savedInput.type === 'choice'
   const choiceMultiLines = savedInput.type === 'multi' ? multiChoiceLines(row) : []
-  const valueText = (value: unknown) =>
+  const valueText = (value: unknown, multiLines: ChoiceLine[]) =>
     match(savedInput.type)
       .with('choice', () => choiceTitle(value, row))
-      .with('multi', () => multiSummary(multiItems(value, definition), choiceMultiLines))
+      .with('multi', () => multiSummary(multiItems(value, definition), multiLines))
       .otherwise(() => settingSummaryText(value, definition))
-  const savedText = valueText(row.saved)
-  const defaultText = row.default.known ? valueText(row.default.value) : undefined
+  const savedText = valueText(row.saved, choiceMultiLines)
+  // The saved value's unknown items are no lines of the default's summary.
+  const defaultText = row.default.known
+    ? valueText(
+        row.default.value,
+        savedInput.type === 'multi' ? multiChoiceLines({ ...row, saved: row.default.value }) : []
+      )
+    : undefined
   // Only a saved value can be refused: the field never lets a refused choice be picked.
   const refusedReason = isChoice && !draft ? refusedReasonOf(row.saved, row) : undefined
   const error = state.error ?? refusedReason
