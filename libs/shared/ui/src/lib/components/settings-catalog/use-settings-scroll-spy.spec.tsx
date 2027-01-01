@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { act, render, renderWithProviders, screen } from '@qovery/shared/util-tests'
-import { CLICK_SCROLL_TIMEOUT_MS, useSettingsScrollSpy } from './use-settings-scroll-spy'
+import { CLICK_SCROLL_TIMEOUT_MS, scrollParentOf, useSettingsScrollSpy } from './use-settings-scroll-spy'
 
 const IDS = ['networking', 'security', 'other']
 const HEADER_TOP = 45
@@ -454,5 +454,28 @@ describe('useSettingsScrollSpy', () => {
       reportIntersections()
       expect(currentTab()).toHaveTextContent('networking')
     })
+  })
+})
+
+describe('scrollParentOf', () => {
+  it('finds the nearest ancestor that scrolls vertically', () => {
+    render(
+      <div data-testid="outer" style={{ overflowY: 'auto' }}>
+        <div data-testid="inner" style={{ overflowY: 'scroll' }}>
+          <div style={{ overflowX: 'auto' }}>
+            <p>Row</p>
+          </div>
+        </div>
+      </div>
+    )
+
+    expect(scrollParentOf(screen.getByText('Row'))).toBe(screen.getByTestId('inner'))
+  })
+
+  it('returns nothing when the page itself scrolls', () => {
+    render(<p>Row</p>)
+
+    expect(scrollParentOf(screen.getByText('Row'))).toBeUndefined()
+    expect(scrollParentOf(null)).toBeUndefined()
   })
 })

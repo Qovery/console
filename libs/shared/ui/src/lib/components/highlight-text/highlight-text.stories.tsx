@@ -35,3 +35,15 @@ export const RepeatedMatches: Story = {
     highlight: 'log',
   },
 }
+
+export const Ranges: Story = {
+  args: {
+    text: 'Délai de requête (request timeout)',
+    ranges: [
+      [0, 5],
+      [18, 25],
+    ],
+  },
+}
+
+export const RangesDark: Story = { ...Ranges, globals: { theme: 'dark' } }

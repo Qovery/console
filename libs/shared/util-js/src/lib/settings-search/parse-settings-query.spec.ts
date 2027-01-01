@@ -8,6 +8,9 @@ describe('parseSettingsQuery', () => {
     ['a key in upper case with spaces around', '  ENVOY.Gateway_API.http_request_timeout_seconds  '],
     ['a key in backticks', '`envoy.gateway_api.http_request_timeout_seconds`'],
     ['a key in typographic quotes', '“envoy.gateway_api.http_request_timeout_seconds”: true'],
+    ['a JSON line with its braces', '{"envoy.gateway_api.http_request_timeout_seconds":true}'],
+    ['a JSON line with spaces and a trailing comma', '{ "envoy.gateway_api.http_request_timeout_seconds": 30 },'],
+    ['a JSON entry with a trailing comma', '"envoy.gateway_api.http_request_timeout_seconds": true,'],
   ])('reads %s as the key token', (_, query) => {
     expect(parseSettingsQuery(query)).toEqual({
       keyToken: 'envoy.gateway_api.http_request_timeout_seconds',
@@ -48,6 +51,37 @@ describe('parseSettingsQuery', () => {
     expect(parseSettingsQuery('database exposed on the internet').terms).toEqual(['database', 'exposed', 'internet'])
   })
 
+  it('keeps the stop words of a key token', () => {
+    expect(parseSettingsQuery('retry_on')).toEqual({ keyToken: 'retry_on', terms: ['retry', 'on'] })
+  })
+
+  it('splits words on "="', () => {
+    expect(parseSettingsQuery('timeout = 30 seconds').terms).toEqual(['timeout', '30', 'seconds'])
+    expect(parseSettingsQuery('timeout=30s retries').terms).toEqual(['timeout', '30s', 'retries'])
+  })
+
+  it.each([
+    ['= value', 'idle timeout = 30', ['idle', 'timeout']],
+    ['=value', 'idle timeout=30', ['idle', 'timeout']],
+    ['= quoted value', 'idle timeout = "30s"', ['idle', 'timeout']],
+  ])('drops a trailing %s from a query that is not a key', (_, query, terms) => {
+    expect(parseSettingsQuery(query)).toEqual({ terms })
+  })
+
+  it.each([
+    [
+      'a colon in the middle of an error',
+      'reason: upstream request timeout',
+      ['reason', 'upstream', 'request', 'timeout'],
+    ],
+    ['several words after the colon', 'timeout = 30 seconds', ['timeout', '30', 'seconds']],
+    ['a value alone', '= 30', ['30']],
+    ['a trailing colon and value', 'idle timeout: true', ['idle', 'timeout', 'true']],
+    ['an error ending in a colon and one word', 'reset reason: timeout', ['reset', 'reason', 'timeout']],
+  ])('keeps every word with %s', (_, query, terms) => {
+    expect(parseSettingsQuery(query).terms).toEqual(terms)
+  })
+
   it('keeps stop words when they are the whole query', () => {
     expect(parseSettingsQuery('on the').terms).toEqual(['on', 'the'])
   })
@@ -56,7 +90,11 @@ describe('parseSettingsQuery', () => {
     expect(parseSettingsQuery('timeout Timeout').terms).toEqual(['timeout'])
   })
 
-  it('has no term for an empty query', () => {
-    expect(parseSettingsQuery('  ').terms).toEqual([])
+  it.each([
+    ['an empty query', ''],
+    ['spaces only', '  \t '],
+    ['punctuation only', ' .:-_/=,;()"!? '],
+  ])('has no term and no key token for %s', (_, query) => {
+    expect(parseSettingsQuery(query)).toEqual({ terms: [] })
   })
 })

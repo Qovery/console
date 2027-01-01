@@ -158,7 +158,8 @@ describe('the settings search on the real definitions', () => {
 
   it.each(DEFINITIONS.common_needs ?? [])('finds a setting for the common need "$text"', ({ search: query }) => {
     expect(query).toBeTruthy()
-    expect(search(query ?? '').order.length).toBeGreaterThan(0)
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- asserted just above
+    expect(search(query!).order.length).toBeGreaterThan(0)
   })
 
   it('marks "ip" in static_ip_mode, never inside pipelines', () => {
@@ -195,6 +196,50 @@ describe('the settings search on the real definitions', () => {
   it('ignores stop words', () => {
     expect(search('database exposed on the internet').order).toEqual(search('database exposed internet').order)
     expect(search('database exposed on the internet').order.length).toBeGreaterThan(0)
+  })
+
+  it('puts the setting named by a partial key first, its stop word kept, for "retry_on"', () => {
+    const result = search('retry_on')
+
+    expect(result.order[0]).toBe('envoy.gateway_api.retry.retry_on')
+  })
+
+  it('finds the setting of a JSON line pasted with its braces', () => {
+    expect(search('{"envoy.gateway_api.http_request_timeout_seconds":true}').order).toEqual([REQUEST_TIMEOUT])
+    expect(search('{ "envoy.gateway_api.http_request_timeout_seconds": 30 },').order).toEqual([REQUEST_TIMEOUT])
+  })
+
+  it('searches "timeout = 30" as "timeout": the timeout settings, every word matched', () => {
+    const result = search('timeout = 30')
+
+    expect(result.mode).toBe('all-words')
+    expect(result.order).toEqual(search('timeout').order)
+    expect(result.order).toEqual(expect.arrayContaining([REQUEST_TIMEOUT, ...IDLE_TIMEOUTS]))
+  })
+
+  it('still puts the request timeout first for "request timeout = 30"', () => {
+    const result = search('request timeout = 30')
+
+    expect(result.mode).toBe('all-words')
+    expect(result.order[0]).toBe(REQUEST_TIMEOUT)
+  })
+
+  it.each(['status: 504', 'reset reason: timeout'])('keeps the word after the colon of "%s"', (query) => {
+    expect(search(query)).toEqual(search(query.replace(':', ' ')))
+  })
+
+  it('still searches "504" in "status: 504": the retry status codes, matched on both words', () => {
+    const result = search('status: 504')
+
+    expect(result.mode).toBe('all-words')
+    expect(result.order[0]).toBe('envoy.gateway_api.retry.http_status_codes')
+    expect(result.order.every((key) => search('504').order.includes(key))).toBe(true)
+  })
+
+  it('keeps every word of an error line with a colon in the middle', () => {
+    const error = 'upstream connect error or disconnect/reset before headers. reset reason: connection timeout'
+
+    expect(search(error)).toEqual(searchSettings(INDEX, error.replace(':', ' ')))
   })
 
   it('ranks the label above the topic words for "request timeout"', () => {

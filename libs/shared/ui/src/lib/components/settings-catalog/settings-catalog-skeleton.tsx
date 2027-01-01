@@ -47,6 +47,9 @@ export function Skeleton() {
         Loading settings
       </span>
       <Header>
+        <div className="pb-2" data-testid="settings-catalog-skeleton-search">
+          <SkeletonBlock className="w-full" height={32} />
+        </div>
         <div className="border-b border-neutral">
           <div className="flex h-11 items-center gap-6 overflow-x-auto">
             {TAB_WIDTHS.map((width, index) => (

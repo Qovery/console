@@ -586,3 +586,195 @@ export const Loading: Story = {
 }
 
 export const LoadingDark = dark(Loading)
+
+const POPULAR_SETTINGS: SettingsCatalog.PopularSetting[] = [
+  { key: 'nginx.controller.proxy_read_timeout', label: 'Request timeout' },
+  { key: 'load_balancer.size', label: 'Load balancer size' },
+  { key: 'load_balancer.allowed_source_ranges', label: 'Allowed source ranges' },
+  { key: 'audit.logs.retention_in_days', label: 'Audit logs retention' },
+  {
+    key: 'network.isolation.namespaces.enabled.with_a_very_long_key_that_does_not_fit',
+    label: 'Isolate namespaces from each other unless a network policy allows the traffic',
+  },
+]
+
+const COMMON_NEEDS: SettingsCatalog.CommonNeed[] = [
+  { text: 'My requests time out (504)', search: '504' },
+  { text: 'Uploads are refused (413)', search: '413' },
+  { text: 'Only my office can reach the cluster', search: 'allowed source ranges' },
+]
+
+function SearchStory({
+  initialValue = '',
+  commonNeeds = COMMON_NEEDS,
+}: {
+  initialValue?: string
+  commonNeeds?: SettingsCatalog.CommonNeed[]
+}) {
+  const [value, setValue] = useState(initialValue)
+  const [picked, setPicked] = useState<string>()
+  return (
+    <div className="flex flex-col gap-4">
+      <SettingsCatalog.Header>
+        <div className="flex items-center gap-2 pb-2">
+          <SettingsCatalog.Search
+            className="flex-1"
+            value={value}
+            onValueChange={setValue}
+            popularSettings={POPULAR_SETTINGS}
+            commonNeeds={commonNeeds}
+            onPopularSettingPick={setPicked}
+          />
+          <Button type="button" variant="outline" color="neutral" size="md" className="shrink-0">
+            Customized
+          </Button>
+        </div>
+        <SettingsCatalog.Nav
+          ariaLabel="Setting categories"
+          currentId="all"
+          items={[
+            { id: 'all', label: 'All', count: 3 },
+            { id: 'networking', label: 'Networking', count: 2 },
+            { id: 'security-and-access', label: 'Security and access', count: 0, disabled: true },
+            { id: 'other', label: 'Other', count: 1 },
+          ]}
+          onItemClick={(_id, event) => event.preventDefault()}
+        />
+      </SettingsCatalog.Header>
+      <p className="text-sm text-neutral-subtle">{picked ? `Picked: ${picked}` : `Query: "${value}"`}</p>
+    </div>
+  )
+}
+
+export const Search: Story = {
+  render: () => <SearchStory />,
+}
+
+export const SearchDark = dark(Search)
+
+export const SearchSuggestionsOpen: Story = {
+  render: () => <SearchStory />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('combobox', { name: 'Search settings' }))
+    await userEvent.keyboard('{ArrowDown}')
+  },
+}
+
+export const SearchSuggestionsOpenDark = dark(SearchSuggestionsOpen)
+
+export const SearchWithoutCommonNeeds: Story = {
+  render: () => <SearchStory commonNeeds={[]} />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('combobox', { name: 'Search settings' }))
+  },
+}
+
+export const SearchWithoutCommonNeedsDark = dark(SearchWithoutCommonNeeds)
+
+export const SearchWithQuery: Story = {
+  render: () => <SearchStory initialValue="idle timeout" />,
+}
+
+export const SearchWithQueryDark = dark(SearchWithQuery)
+
+export const SearchNarrowWidth: Story = {
+  ...Search,
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+}
+
+export const SearchNarrowWidthDark = dark(SearchNarrowWidth)
+
+export const SearchSummary: Story = {
+  render: () => (
+    <div className="flex flex-col gap-4">
+      <SettingsCatalog.SearchSummary count={4} onClear={() => undefined} />
+      <SettingsCatalog.SearchSummary count={1} onClear={() => undefined} />
+      <SettingsCatalog.SearchSummary count={3} closest onClear={() => undefined} />
+      <SettingsCatalog.SearchSummary count={1} closest onClear={() => undefined} />
+    </div>
+  ),
+}
+
+export const SearchSummaryDark = dark(SearchSummary)
+
+const CLUSTER_DOCS_URL = 'https://www.qovery.com/docs/configuration/cluster-advanced-settings'
+
+export const NoResults: Story = {
+  render: () => <SettingsCatalog.NoResults docsUrl={CLUSTER_DOCS_URL} />,
+}
+
+export const NoResultsDark = dark(NoResults)
+
+export const NoResultsWithFilter: Story = {
+  render: () => <SettingsCatalog.NoResults docsUrl={CLUSTER_DOCS_URL} onTurnOffFilter={() => undefined} />,
+}
+
+export const NoResultsWithFilterDark = dark(NoResultsWithFilter)
+
+export const HeaderAndNavDisabledTab: Story = {
+  render: () => (
+    <SettingsCatalog.Header>
+      <SettingsCatalog.Nav
+        ariaLabel="Setting categories"
+        currentId="all"
+        items={[
+          { id: 'all', label: 'All', count: 2 },
+          { id: 'networking', label: 'Networking', count: 2 },
+          { id: 'security-and-access', label: 'Security and access', count: 0, disabled: true },
+          { id: 'other', label: 'Other', count: 0, disabled: true },
+        ]}
+        onItemClick={(_id, event) => event.preventDefault()}
+      />
+    </SettingsCatalog.Header>
+  ),
+}
+
+export const HeaderAndNavDisabledTabDark = dark(HeaderAndNavDisabledTab)
+
+export const RowSearchHighlight = rowStory({
+  ...TOGGLE_ROW,
+  highlight: ['policy', 'logs'],
+  detailsOpen: true,
+  field: <ToggleField label={TOGGLE_ROW.label} on={false} />,
+})
+
+export const RowSearchHighlightDark = dark(RowSearchHighlight)
+
+function FlashStory() {
+  const [flash, setFlash] = useState(false)
+  return (
+    <div className="flex flex-col gap-4">
+      <Button
+        type="button"
+        variant="outline"
+        color="neutral"
+        size="md"
+        className="self-start"
+        onClick={() => {
+          setFlash(false)
+          requestAnimationFrame(() => setFlash(true))
+        }}
+      >
+        Flash the first row
+      </Button>
+      <RowList>
+        <SettingsCatalog.Row {...TOGGLE_ROW} flash={flash} field={<ToggleField label={TOGGLE_ROW.label} on />} />
+        <SettingsCatalog.Row
+          label="Load balancer size"
+          settingKey="load_balancer.size"
+          description="Size of the load balancer in front of the cluster."
+          field="lb-s"
+        />
+      </RowList>
+    </div>
+  )
+}
+
+export const RowFlash: Story = {
+  render: () => <FlashStory />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Flash the first row' }))
+  },
+}
+
+export const RowFlashDark = dark(RowFlash)

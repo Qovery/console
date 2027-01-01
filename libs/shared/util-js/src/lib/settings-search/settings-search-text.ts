@@ -1,4 +1,4 @@
-const WORD = /[^\s._\-/:,;()"'\u2018\u2019\u201c\u201d!?]+/
+const WORD = /[^\s._\-/:=,;()"'\u2018\u2019\u201c\u201d!?]+/
 const COMBINING_MARKS = /[\u0300-\u036f]/g
 
 export const SETTINGS_SEARCH_STOP_WORDS: ReadonlySet<string> = new Set([
