@@ -8,6 +8,7 @@ import {
   settingsToFix,
 } from './save-problem'
 import { type Drafts } from './setting-drafts'
+import { type ValueTextDefinition, settingSummaryText } from './setting-value-text'
 
 function definition(key: string, stored_as: string): ClusterAdvancedSettingDefinition {
   return { key, stored_as, boolean_texts: null, can_be_unset: false, default: null, secret_fields: [] }
@@ -373,6 +374,8 @@ describe('openConflicts', () => {
 
 describe('conflictText', () => {
   const NUMBER = definition(TIMEOUT, 'NUMBER')
+  const textOf = (valueDefinition: ValueTextDefinition) => (value: unknown) =>
+    settingSummaryText(value, valueDefinition)
 
   beforeEach(() => {
     jest.useFakeTimers()
@@ -395,24 +398,27 @@ describe('conflictText', () => {
     ['MCP', 'someone else'],
     ['constructor', 'someone else'],
   ])('names the client for %s', (origin, by) => {
-    expect(conflictText({ currentValue: 75, changedAt: null, origin }, { ...NUMBER, unit: 'seconds' })).toBe(
+    expect(conflictText({ currentValue: 75, changedAt: null, origin }, textOf({ ...NUMBER, unit: 'seconds' }))).toBe(
       `Changed to 75 seconds by ${by}.`
     )
   })
 
   it('says when, with a date', () => {
     expect(
-      conflictText({ currentValue: 75, changedAt: '2027-01-01T11:58:00Z', origin: 'TERRAFORM_PROVIDER' }, NUMBER)
+      conflictText(
+        { currentValue: 75, changedAt: '2027-01-01T11:58:00Z', origin: 'TERRAFORM_PROVIDER' },
+        textOf(NUMBER)
+      )
     ).toBe('Changed to 75 by Terraform, 2 minutes ago.')
   })
 
   it('shows the value as the page does, secret fields masked', () => {
     const secret = { ...definition(NODE_SELECTOR, 'OBJECT'), secret_fields: ['token'] }
-    expect(conflictText({ currentValue: null, changedAt: null, origin: 'API' }, NUMBER)).toBe(
+    expect(conflictText({ currentValue: null, changedAt: null, origin: 'API' }, textOf(NUMBER))).toBe(
       'Changed to Not set by the API.'
     )
     expect(
-      conflictText({ currentValue: { token: 'fake-token', zone: 'a' }, changedAt: null, origin: 'API' }, secret)
+      conflictText({ currentValue: { token: 'fake-token', zone: 'a' }, changedAt: null, origin: 'API' }, textOf(secret))
     ).toBe('Changed to {"token":"••••••••","zone":"a"} by the API.')
   })
 })

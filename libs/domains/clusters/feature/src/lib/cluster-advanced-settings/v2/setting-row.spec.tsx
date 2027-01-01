@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { act, renderWithProviders, screen, within } from '@qovery/shared/util-tests'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
 import { type RowConflict } from './save-problem'
+import { CLUSTER_PROFILE, EKS_LOGS_TYPES } from './setting-choices.fixtures'
 import { defaultOf } from './setting-codec'
 import { type DraftEntry, useAdvancedSettingsDrafts } from './setting-drafts'
 import { SettingRow } from './setting-row'
@@ -319,6 +320,74 @@ describe('SettingRow', () => {
       renderRow(theirs(null))
       expect(screen.getByText('Changed to 1.12 by Terraform.')).toBeInTheDocument()
       expect(jest.getTimerCount()).toBe(0)
+    })
+
+    describe.each([
+      {
+        kind: 'choice',
+        row: pageRow(CLUSTER_PROFILE, 'Small'),
+        draft: { input: { type: 'choice', value: 'Large' }, base: 'Small', parsed: { ok: true, value: 'Large' } },
+        currentValue: 'ExtraLarge',
+        changed: 'Changed to Extra large by Terraform.',
+      },
+      {
+        kind: 'multi-choice',
+        row: pageRow(EKS_LOGS_TYPES, ['api']),
+        draft: {
+          input: { type: 'multi', values: ['api', 'audit'] },
+          base: ['api'],
+          parsed: { ok: true, value: ['api', 'audit'] },
+        },
+        currentValue: ['scheduler'],
+        changed: 'Changed to Scheduler by Terraform.',
+      },
+    ] satisfies {
+      kind: string
+      row: AdvancedSettingsPageRow
+      draft: DraftEntry
+      currentValue: unknown
+      changed: string
+    }[])('on a $kind field', ({ row: choiceRow, draft: choiceDraft, currentValue, changed }) => {
+      const trigger = () => screen.getByRole('button', { name: new RegExp(`^${choiceRow.label}: `) })
+
+      it('shows a warning tied to the field, with the titles the list shows, and no red border', () => {
+        renderWithProviders(
+          <ul>
+            <SettingRow
+              row={choiceRow}
+              draft={choiceDraft}
+              conflict={{ currentValue, changedAt: null, origin: 'TERRAFORM_PROVIDER', input: choiceDraft.input }}
+              dispatch={jest.fn()}
+              announce={jest.fn()}
+            />
+          </ul>
+        )
+
+        const line = screen.getByText(changed).closest('p') as HTMLElement
+        expect(line).toHaveClass('text-warning')
+        expect(line.querySelector('.fa-triangle-exclamation')).not.toBeNull()
+        expect(trigger()).toHaveAttribute('aria-invalid', 'true')
+        expect(trigger()).toHaveAccessibleDescription(changed)
+        expect(trigger()).not.toHaveClass('border-negative')
+      })
+
+      it('keeps the red border for a refused value', () => {
+        renderWithProviders(
+          <ul>
+            <SettingRow
+              row={choiceRow}
+              draft={choiceDraft}
+              apiError="Not on this plan."
+              dispatch={jest.fn()}
+              announce={jest.fn()}
+            />
+          </ul>
+        )
+
+        expect(trigger()).toHaveAttribute('aria-invalid', 'true')
+        expect(trigger()).toHaveAccessibleDescription('Not on this plan.')
+        expect(trigger()).toHaveClass('border-negative')
+      })
     })
   })
 

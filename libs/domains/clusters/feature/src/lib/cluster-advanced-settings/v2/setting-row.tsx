@@ -166,7 +166,6 @@ export function SettingRow({
   const shownConflict = conflict && !state.error && !apiError ? conflict : undefined
   // Keeps "2 minutes ago" true while the choice waits.
   useIntervalTick(Boolean(shownConflict?.changedAt), CONFLICT_TIME_TICK_MS)
-  const conflictLine = shownConflict && conflictText(shownConflict, definition)
   const shared = {
     label: row.label,
     settingKey: showKey ? row.key : undefined,
@@ -223,13 +222,11 @@ export function SettingRow({
       .with('multi', () => multiSummary(multiItems(value, definition), multiLines))
       .otherwise(() => settingSummaryText(value, definition))
   const savedText = valueText(row.saved, choiceMultiLines)
-  // The saved value's unknown items are no lines of the default's summary.
-  const defaultText = row.default.known
-    ? valueText(
-        row.default.value,
-        savedInput.type === 'multi' ? multiChoiceLines({ ...row, saved: row.default.value }) : []
-      )
-    : undefined
+  // The saved value's unknown items are no lines of another value's summary.
+  const otherValueText = (value: unknown) =>
+    valueText(value, savedInput.type === 'multi' ? multiChoiceLines({ ...row, saved: value }) : [])
+  const defaultText = row.default.known ? otherValueText(row.default.value) : undefined
+  const conflictLine = shownConflict && conflictText(shownConflict, otherValueText)
   // Only a saved value can be refused: the field never lets a refused choice be picked.
   const refusedReason = isChoice && !draft ? refusedReasonOf(row.saved, row) : undefined
   const error = state.error ?? apiError ?? refusedReason
@@ -266,7 +263,7 @@ export function SettingRow({
   const takeTheirs = (chosen: RowConflict) => {
     dispatch({ type: 'undo', key: row.key })
     onUseTheirs?.(row.key, chosen.currentValue)
-    announce(`${row.label}: back to ${settingSummaryText(chosen.currentValue, definition)}`)
+    announce(`${row.label}: back to ${otherValueText(chosen.currentValue)}`)
     onConflictAnswered?.(row.key, fieldRef.current)
   }
 
@@ -321,6 +318,7 @@ export function SettingRow({
           lines={allChoiceLines(row)}
           value={value}
           invalid={invalid}
+          hasError={Boolean(error)}
           describedBy={invalid ? errorId : undefined}
           onPick={(next) => edit({ type: 'choice', value: next })}
         />
@@ -334,6 +332,7 @@ export function SettingRow({
           value={values}
           multiple
           invalid={invalid}
+          hasError={Boolean(error)}
           describedBy={invalid ? errorId : undefined}
           onPick={(_, picked) => edit({ type: 'multi', values: toggleMultiValue(values, picked, row) })}
         />

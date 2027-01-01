@@ -9,7 +9,6 @@ import { timeAgo } from '@qovery/shared/util-dates'
 import { type SaveRow, isSavable } from './save-request'
 import { type FieldInput } from './setting-codec'
 import { type Drafts, ownValue } from './setting-drafts'
-import { type ValueTextDefinition, settingSummaryText } from './setting-value-text'
 
 export interface RowProblem {
   message: string
@@ -190,11 +189,11 @@ export function openConflicts(
 // The origin is what the client reported: the text names that client, never a person, and doesn't vouch for it.
 export function conflictText(
   { currentValue, changedAt, origin }: Pick<RowConflict, 'currentValue' | 'changedAt' | 'origin'>,
-  definition?: ValueTextDefinition
+  valueText: (value: unknown) => string
 ): string {
   const by = ORIGIN_TEXT.get(origin) ?? UNKNOWN_ORIGIN_TEXT
   const when = changedAt ? `, ${timeAgo(new Date(changedAt))} ago` : ''
-  return `Changed to ${settingSummaryText(currentValue, definition)} by ${by}${when}.`
+  return `Changed to ${valueText(currentValue)} by ${by}${when}.`
 }
 
 export function settingsToFix(rowProblems: Readonly<Record<string, RowProblem>>, page: readonly PageProblem[]): number {
