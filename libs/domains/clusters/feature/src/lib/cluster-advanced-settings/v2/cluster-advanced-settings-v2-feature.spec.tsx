@@ -1382,7 +1382,7 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       await userEvent.click(screen.getByRole('option', { name: /^Retry on status codes/ }))
 
       expect(screen.getByRole('listbox', { name: 'Retry on' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Retry on: 2 of 7 selected' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Retry on: 2 of 13 selected' })).toBeInTheDocument()
       expect(screen.getByText(note)).toBeInTheDocument()
 
       await userEvent.keyboard('{Escape}')

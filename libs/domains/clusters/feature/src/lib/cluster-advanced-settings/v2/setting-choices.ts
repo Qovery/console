@@ -198,7 +198,29 @@ export function toggleMultiValue(values: unknown[] | null, line: ChoiceLine, row
     return index === -1 ? order.length : index
   }
   const ordered = [...next].sort((a, b) => rank(a) - rank(b))
-  return ordered.length === 0 && row.definition?.stored_as === 'COMMA_TEXT' ? null : ordered
+  if (ordered.length > 0 || row.definition?.stored_as !== 'COMMA_TEXT') return ordered
+  // A saved `""` reads as none: unchecking back to it must give the saved value, not a `null` draft.
+  return multiItems(row.saved, row.definition)?.length === 0 ? [] : null
+}
+
+export interface MultiItemText {
+  text: string
+  unknown: boolean
+}
+
+export function multiItemTexts(value: unknown, row: Pick<ChoiceRow, 'key' | 'definition'>): MultiItemText[] | null {
+  const items = multiItems(value, row.definition)
+  if (items === null) return null
+  return items.map((item) => {
+    const { choice } = matchChoice(item, row.definition, row.key)
+    return { text: choice?.title || rawValueText(item), unknown: choice === undefined }
+  })
+}
+
+export function isRawMultiSummary(values: unknown[] | null, lines: ChoiceLine[]): boolean {
+  const unique = uniqueValues(values ?? [])
+  if (unique.length !== 1) return false
+  return lines.find((line) => line.kind !== 'unset' && equal(line.value, unique[0]))?.kind !== 'choice'
 }
 
 export function multiSummary(values: unknown[] | null, lines: ChoiceLine[]): string {

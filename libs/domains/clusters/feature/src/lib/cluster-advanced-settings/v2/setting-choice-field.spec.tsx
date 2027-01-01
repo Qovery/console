@@ -633,6 +633,8 @@ describe('SettingChoiceField', () => {
     const ALL_LOG_TYPES = ['api', 'audit', 'authenticator', 'controllerManager', 'scheduler']
     const logTypes = (saved: unknown) => pageRow(EKS_LOGS_TYPES, saved, { valueText: '' })
     const retryOn = (saved: unknown) => pageRow(RETRY_ON, saved, { valueText: '' })
+    const RESETS = /^Resets(?! before)/
+    const search = () => screen.getByRole('combobox', { name: 'Search choices' })
 
     it('shows the summary in the trigger and a multi-select listbox of check boxes', async () => {
       const { userEvent } = renderRows(logTypes(ALL_LOG_TYPES))
@@ -719,9 +721,9 @@ describe('SettingChoiceField', () => {
     it('sends null on a comma text once none is checked, read as "Not set" with its explanation', async () => {
       const { userEvent } = renderRows(retryOn('reset,5xx'))
 
-      await userEvent.click(trigger('Retry on: 2 of 7 selected'))
+      await userEvent.click(trigger('Retry on: 2 of 13 selected'))
       expect(options()[0]).toHaveAccessibleName(/^Not set.*The gateway retries nothing by default\./)
-      await userEvent.click(option(/^Resets/))
+      await userEvent.click(option(RESETS))
       await userEvent.click(option(/^Server errors/))
 
       expect(pending()).toEqual({ 'envoy.gateway_api.retry.retry_on': null })
@@ -732,7 +734,7 @@ describe('SettingChoiceField', () => {
     it('unchecks everything with the "Not set" line', async () => {
       const { userEvent } = renderRows(retryOn('reset,5xx'))
 
-      await userEvent.click(trigger('Retry on: 2 of 7 selected'))
+      await userEvent.click(trigger('Retry on: 2 of 13 selected'))
       await userEvent.click(options()[0])
 
       expect(pending()).toEqual({ 'envoy.gateway_api.retry.retry_on': null })
@@ -777,7 +779,7 @@ describe('SettingChoiceField', () => {
 
       await userEvent.keyboard('{ArrowDown}')
       expect(listbox()).toHaveFocus()
-      expect(activeOption()).toBe(option(/^Authenticator/))
+      expect(activeOption()).toBe(option(/^Authentication/))
 
       await userEvent.keyboard('{Home}{Enter}')
       expect(pending()).toEqual({ 'aws.cloudwatch.eks_logs_types': ['api', 'authenticator', 'scheduler'] })
@@ -801,6 +803,123 @@ describe('SettingChoiceField', () => {
       expect(pending()).toEqual({ 'aws.cloudwatch.eks_logs_types': ALL_LOG_TYPES })
       expect(within(row).getByText('Was: Audit')).toBeInTheDocument()
       expect(screen.getByTestId('page-status')).toHaveTextContent('Control plane log types: reset to All, unsaved')
+    })
+
+    it('makes no draft when a comma text saved as "" is checked then unchecked', async () => {
+      const { userEvent } = renderRows(retryOn(''))
+
+      await userEvent.click(trigger('Retry on: None'))
+      await userEvent.click(option(RESETS))
+      expect(pending()).toEqual({ 'envoy.gateway_api.retry.retry_on': 'reset' })
+      await userEvent.click(option(RESETS))
+
+      expect(pending()).toEqual({})
+      expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
+      expect(trigger('Retry on: None')).toBeInTheDocument()
+    })
+
+    it('greys the check box of a refused choice, which a click leaves unchecked', async () => {
+      const refused = pageRow(EKS_LOGS_TYPES, ['api'], {
+        valueText: '',
+        unsupportedChoices: [{ value: 'audit', reason: KAPSULE_ONLY_REASON }],
+      })
+      const { userEvent } = renderRows(refused)
+
+      await userEvent.click(trigger('Control plane log types: API server'))
+      const audit = option(/^Audit/)
+      expect(audit).toHaveAttribute('aria-disabled', 'true')
+      expect(audit.querySelector('button')).toBeDisabled()
+      expect(option(/^Scheduler/).querySelector('button')).toBeEnabled()
+      await userEvent.click(audit)
+
+      expect(audit).toHaveAttribute('aria-selected', 'false')
+      expect(pending()).toEqual({})
+    })
+
+    it('marks "Not set" with a check, not a check box', async () => {
+      const { userEvent } = renderRows(retryOn(null))
+
+      await userEvent.click(trigger('Retry on: Not set'))
+
+      const [unset, serverErrors] = options()
+      expect(unset.querySelector('button')).toBeNull()
+      expect(unset.querySelector('.fa-check')).toHaveClass('text-brand')
+      expect(serverErrors.querySelector('button')).toHaveAttribute('data-state', 'unchecked')
+    })
+
+    it('shows a lone unknown item in mono in the trigger, and a lone choice in plain text', () => {
+      renderRows(logTypes(['kube-proxy']), retryOn('reset'))
+
+      expect(within(trigger('Control plane log types: kube-proxy')).getByText('kube-proxy')).toHaveClass('font-code')
+      expect(within(trigger('Retry on: Resets')).getByText('Resets')).not.toHaveClass('font-code')
+    })
+
+    it('shows a locked list as its titles, an unknown item raw in mono, and [] as "None"', () => {
+      renderRows(
+        pageRow(EKS_LOGS_TYPES, ['api', 'kube-proxy'], {
+          editable: false,
+          valueText: 'api, kube-proxy',
+          lockedReason: 'Set by Qovery.',
+        }),
+        pageRow(RETRY_ON, '', { editable: false, valueText: '""' })
+      )
+
+      const logs = rowOf('Control plane log types')
+      expect(screen.queryByRole('button', { name: /^Control plane log types:/ })).not.toBeInTheDocument()
+      expect(within(logs).getByText('API server')).not.toHaveClass('font-code')
+      expect(within(logs).getByText('kube-proxy')).toHaveClass('font-code')
+      expect(within(logs).queryByText('api, kube-proxy')).not.toBeInTheDocument()
+      expect(within(rowOf('Retry on')).getByText('None')).toBeInTheDocument()
+    })
+
+    describe('with a search', () => {
+      it('keeps the focus on the search after a click, so letters still filter', async () => {
+        const { userEvent } = renderRows(retryOn('reset'))
+
+        await userEvent.click(trigger('Retry on: Resets'))
+        await userEvent.click(option(/^Server errors/))
+        expect(search()).toHaveFocus()
+        await userEvent.keyboard('grpc')
+
+        expect(search()).toHaveValue('grpc')
+        expect(options()).toHaveLength(6)
+        expect(pending()).toEqual({ 'envoy.gateway_api.retry.retry_on': '5xx,reset' })
+      })
+
+      it('toggles the active line with Enter and stays open', async () => {
+        const { userEvent } = renderRows(retryOn('reset'))
+
+        await userEvent.click(trigger('Retry on: Resets'))
+        expect(activeOption()).toBe(option(RESETS))
+        await userEvent.keyboard('{ArrowDown}{Enter}')
+
+        expect(pending()).toEqual({ 'envoy.gateway_api.retry.retry_on': 'reset,reset-before-request' })
+        expect(listbox()).toBeInTheDocument()
+        expect(search()).toHaveFocus()
+      })
+
+      it('types Space in the search, without a toggle', async () => {
+        const { userEvent } = renderRows(retryOn('reset'))
+
+        await userEvent.click(trigger('Retry on: Resets'))
+        await userEvent.keyboard('grpc ')
+
+        expect(search()).toHaveValue('grpc ')
+        expect(pending()).toEqual({})
+        expect(option(/^gRPC cancelled/)).toHaveAttribute('aria-selected', 'false')
+      })
+
+      it('never hides "Not set" or an unknown item', async () => {
+        const { userEvent } = renderRows(retryOn('reset,envoy-ratelimited'))
+
+        await userEvent.click(trigger('Retry on: 2 of 14 selected'))
+        await userEvent.type(search(), 'zzz')
+
+        expect(options().map((line) => line.textContent)).toEqual([
+          expect.stringMatching(/^Not set/),
+          expect.stringMatching(/^envoy-ratelimited/),
+        ])
+      })
     })
 
     describe('retry on status codes', () => {

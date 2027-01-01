@@ -1,19 +1,22 @@
-import { useEffect, useId, useRef } from 'react'
+import { Fragment, useEffect, useId, useRef } from 'react'
 import { match } from 'ts-pattern'
 import { Badge, Button, InputTextSmall, InputToggle, SettingsCatalog } from '@qovery/shared/ui'
 import { generateAdvancedSettingDocUrl } from '@qovery/shared/util-js'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
 import { SettingChoiceField } from './setting-choice-field'
 import {
+  type MultiItemText,
+  NONE_SELECTED,
   allChoiceLines,
   choiceTitle,
   isKnownChoiceValue,
   multiChoiceLines,
+  multiItemTexts,
   multiSummary,
   refusedReasonOf,
   toggleMultiValue,
 } from './setting-choices'
-import { type FieldInput, decode, isChoiceDefinition, multiItems } from './setting-codec'
+import { type FieldInput, decode, isChoiceDefinition, isMultiChoiceDefinition, multiItems } from './setting-codec'
 import { type DraftAction, type DraftEntry, type RowState, draftsReducer, rowState } from './setting-drafts'
 import { NOT_SET, linesText, settingSummaryText, textLines } from './setting-value-text'
 
@@ -102,6 +105,20 @@ function MultiLineText({ lines }: { lines: string[] }) {
   )
 }
 
+function MultiItemsText({ items }: { items: MultiItemText[] }) {
+  if (items.length === 0) return NONE_SELECTED
+  return (
+    <span>
+      {items.map((item, index) => (
+        <Fragment key={index}>
+          {index > 0 && ', '}
+          <span className={item.unknown ? 'font-code' : undefined}>{item.text}</span>
+        </Fragment>
+      ))}
+    </span>
+  )
+}
+
 export function SettingRow({ row, draft, showKey = true, topicName, note, dispatch, announce }: SettingRowProps) {
   const fieldRef = useRef<HTMLDivElement>(null)
   const fieldId = useId()
@@ -138,10 +155,20 @@ export function SettingRow({ row, draft, showKey = true, topicName, note, dispat
   if (!row.editable || !definition) {
     const unknownChoice =
       isChoiceDefinition(definition) && row.valueText !== NOT_SET && !isKnownChoiceValue(row.saved, row)
+    const multiTexts =
+      isMultiChoiceDefinition(definition) && row.valueText !== NOT_SET ? multiItemTexts(row.saved, row) : null
     return (
       <SettingsCatalog.Row
         {...shared}
-        field={unknownChoice ? <span className="font-code">{row.valueText}</span> : row.valueText}
+        field={
+          unknownChoice ? (
+            <span className="font-code">{row.valueText}</span>
+          ) : multiTexts ? (
+            <MultiItemsText items={multiTexts} />
+          ) : (
+            row.valueText
+          )
+        }
         fieldNote={row.unsupported ? row.unsupportedReason : row.lockedReason}
       />
     )

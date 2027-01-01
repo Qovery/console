@@ -8,6 +8,7 @@ import {
   filterChoiceLines,
   hasChoiceSearch,
   isLineChecked,
+  isRawMultiSummary,
   moveActive,
   multiSummary,
   rawValueText,
@@ -95,12 +96,20 @@ function ChoiceOption({ id, line, selected, multiple, active, onPick, onHover }:
         refused ? 'cursor-not-allowed' : 'cursor-pointer',
         active && 'bg-surface-brand-component'
       )}
+      // Keeps the focus where it is (the search or the list), so the keys still reach it after a click
+      onMouseDown={(event) => event.preventDefault()}
       onClick={onPick}
       onMouseMove={refused ? undefined : onHover}
     >
       <span className="w-4 shrink-0 pt-0.5">
-        {multiple ? (
-          <Checkbox checked={selected} tabIndex={-1} aria-hidden="true" className="pointer-events-none" />
+        {multiple && line.kind !== 'unset' ? (
+          <Checkbox
+            checked={selected}
+            disabled={refused}
+            tabIndex={-1}
+            aria-hidden="true"
+            className="pointer-events-none"
+          />
         ) : (
           selected && <Icon iconName="check" className="text-brand" />
         )}
@@ -183,6 +192,7 @@ export function SettingChoiceField({
   const selectedIndex = (list: ChoiceLine[]) =>
     multiple ? list.findIndex(isSelected) : selectedLineIndex(list, value, settingKey)
   const unknown = current?.kind === 'unknown'
+  const rawTitle = multiple ? isRawMultiSummary(checkedValues, lines) : isStoredLine(current)
   const activeId = open && visibleLines[active] ? optionId(active) : undefined
 
   const searchInput = () => searchRef.current?.querySelector('input') ?? undefined
@@ -281,9 +291,7 @@ export function SettingChoiceField({
           )}
           onKeyDown={onTriggerKeyDown}
         >
-          <span className={clsx('min-w-0 truncate', isStoredLine(current) && 'font-code text-ssm')}>
-            {currentTitle}
-          </span>
+          <span className={clsx('min-w-0 truncate', rawTitle && 'font-code text-ssm')}>{currentTitle}</span>
           {unknown && <span className="shrink-0 text-ssm text-neutral-subtle">{UNKNOWN_VALUE}</span>}
           <Icon
             iconName="chevron-down"

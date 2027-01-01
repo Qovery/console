@@ -213,7 +213,7 @@ export const EKS_LOGS_TYPES = choiceDefinition({
   choices: [
     { value: 'api', title: 'API server', explanation: 'Every request to the Kubernetes API.' },
     { value: 'audit', title: 'Audit', explanation: 'Who did what in the cluster, and when.' },
-    { value: 'authenticator', title: 'Authenticator', explanation: 'IAM sign-ins to the cluster.' },
+    { value: 'authenticator', title: 'Authentication', explanation: 'IAM sign-ins to the cluster.' },
     { value: 'controllerManager', title: 'Controller manager', explanation: 'The core control loops.' },
     { value: 'scheduler', title: 'Scheduler', explanation: 'Where and when pods are placed.' },
   ],
@@ -235,6 +235,11 @@ export const RETRY_ON = choiceDefinition({
     { value: 'gateway-error', title: 'Gateway errors', explanation: '502, 503 and 504 answers.' },
     { value: 'connect-failure', title: 'Connection failures', explanation: 'The service could not be reached.' },
     { value: 'reset', title: 'Resets', explanation: 'The connection dropped before an answer.' },
+    {
+      value: 'reset-before-request',
+      title: 'Resets before the request is sent',
+      explanation: 'The connection dropped before the request left the gateway.',
+    },
     { value: 'retriable-4xx', title: 'Conflicts', explanation: '409 answers.' },
     { value: 'refused-stream', title: 'Refused streams', explanation: 'The service refused the stream.' },
     {
@@ -242,12 +247,21 @@ export const RETRY_ON = choiceDefinition({
       title: 'Retry on status codes',
       explanation: 'The codes listed in Status codes to retry.',
     },
+    { value: 'cancelled', title: 'gRPC cancelled', explanation: 'A gRPC call answered CANCELLED.' },
+    { value: 'deadline-exceeded', title: 'gRPC deadline exceeded', explanation: 'A gRPC call ran out of time.' },
+    { value: 'internal', title: 'gRPC internal error', explanation: 'A gRPC call answered INTERNAL.' },
+    {
+      value: 'resource-exhausted',
+      title: 'gRPC resource exhausted',
+      explanation: 'A gRPC call answered RESOURCE_EXHAUSTED.',
+    },
+    { value: 'unavailable', title: 'gRPC unavailable', explanation: 'A gRPC call answered UNAVAILABLE.' },
   ],
 })
 
 export const STATUS_CODES: ClusterAdvancedSettingDefinition = {
   key: 'envoy.gateway_api.retry.http_status_codes',
-  kind: 'TEXT',
+  kind: 'STATUS_CODES',
   label: 'Status codes to retry',
   summary: 'The HTTP codes retried when Retry on includes status codes.',
   category: 'traffic',

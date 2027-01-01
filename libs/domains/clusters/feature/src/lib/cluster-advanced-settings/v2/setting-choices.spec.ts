@@ -16,9 +16,11 @@ import {
   hasChoiceSearch,
   isKnownChoiceValue,
   isLineChecked,
+  isRawMultiSummary,
   matchChoice,
   moveActive,
   multiChoiceLines,
+  multiItemTexts,
   multiSummary,
   refusedReasonOf,
   selectedLineIndex,
@@ -315,7 +317,7 @@ describe('several choices', () => {
     it('lists the choices in the API order, with no "Not set" line when the setting cannot be unset', () => {
       const lines = multiChoiceLines(choiceRow(EKS_LOGS_TYPES, ['audit']))
 
-      expect(titles(lines)).toEqual(['API server', 'Audit', 'Authenticator', 'Controller manager', 'Scheduler'])
+      expect(titles(lines)).toEqual(['API server', 'Audit', 'Authentication', 'Controller manager', 'Scheduler'])
     })
 
     it('lists "Not set" first, with its explanation, when the setting can be unset', () => {
@@ -387,6 +389,12 @@ describe('several choices', () => {
       expect(toggle(row, ['reset'], 'reset')).toBeNull()
     })
 
+    it('gives [] on a comma text saved as "", so unchecking back to it is the saved value', () => {
+      const row = choiceRow(RETRY_ON, '')
+
+      expect(toggle(row, ['reset'], 'reset')).toEqual([])
+    })
+
     it('puts unknown items after the known ones, in their stored order', () => {
       const row = choiceRow(EKS_LOGS_TYPES, ['zeta', 'audit', 'alpha'])
 
@@ -440,7 +448,42 @@ describe('several choices', () => {
     it('leaves the "Not set" line out of the count', () => {
       const retryLines = multiChoiceLines(choiceRow(RETRY_ON, 'reset'))
 
-      expect(multiSummary(['reset', '5xx'], retryLines)).toBe('2 of 7 selected')
+      expect(multiSummary(['reset', '5xx'], retryLines)).toBe('2 of 13 selected')
+    })
+  })
+
+  describe('isRawMultiSummary', () => {
+    const lines = multiChoiceLines(choiceRow(EKS_LOGS_TYPES, ['api', 'kube-proxy']))
+
+    it('is raw only for one checked item that is no choice', () => {
+      expect(isRawMultiSummary(['kube-proxy'], lines)).toBe(true)
+      expect(isRawMultiSummary(['kube-proxy', 'kube-proxy'], lines)).toBe(true)
+      expect(isRawMultiSummary(['etcd'], lines)).toBe(true)
+      expect(isRawMultiSummary(['api'], lines)).toBe(false)
+      expect(isRawMultiSummary(['api', 'kube-proxy'], lines)).toBe(false)
+      expect(isRawMultiSummary([], lines)).toBe(false)
+      expect(isRawMultiSummary(null, lines)).toBe(false)
+    })
+  })
+
+  describe('multiItemTexts', () => {
+    it('reads each item as its title, an item that is no choice raw and marked unknown', () => {
+      const row = choiceRow(EKS_LOGS_TYPES, null)
+
+      expect(multiItemTexts(['api', 'kube-proxy', 'authenticator'], row)).toEqual([
+        { text: 'API server', unknown: false },
+        { text: 'kube-proxy', unknown: true },
+        { text: 'Authentication', unknown: false },
+      ])
+      expect(multiItemTexts([], row)).toEqual([])
+      expect(multiItemTexts(null, row)).toBeNull()
+    })
+
+    it('splits a comma text', () => {
+      expect(multiItemTexts('reset, connect-failure', choiceRow(RETRY_ON, null))).toEqual([
+        { text: 'Resets', unknown: false },
+        { text: 'Connection failures', unknown: false },
+      ])
     })
   })
 })
