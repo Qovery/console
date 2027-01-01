@@ -183,6 +183,24 @@ export const HeaderAndNav: Story = {
 
 export const HeaderAndNavDark = dark(HeaderAndNav)
 
+export const HeaderAndNarrowingNav: Story = {
+  render: () => (
+    <SettingsCatalog.Header>
+      <SettingsCatalog.Nav
+        ariaLabel="Setting categories"
+        currentId="all"
+        itemAriaCurrent="true"
+        items={[
+          { id: 'all', label: 'All', count: 3 },
+          ...CATEGORIES.slice(0, 2).map(({ id, title }, index) => ({ id, label: title, count: index + 1 })),
+        ]}
+      />
+    </SettingsCatalog.Header>
+  ),
+}
+
+export const HeaderAndNarrowingNavDark = dark(HeaderAndNarrowingNav)
+
 export const CategoryAndTopics: Story = {
   render: () => {
     const [, security] = CATEGORIES

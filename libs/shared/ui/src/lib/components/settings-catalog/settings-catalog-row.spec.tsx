@@ -174,6 +174,18 @@ describe('SettingsCatalog.Row', () => {
       expect(within(first).getByText('Copied')).toBeInTheDocument()
       expect(within(second).queryByText('Copied')).not.toBeInTheDocument()
     })
+
+    it('names the button with the label it is given, and copies the key', async () => {
+      const { userEvent } = renderRow({ copyKeyLabel: `Copy ${KEY}, in Load balancer` })
+
+      expect(screen.queryByRole('button', { name: `Copy ${KEY}` })).not.toBeInTheDocument()
+      const button = screen.getByRole('button', { name: `Copy ${KEY}, in Load balancer` })
+      expect(button).toHaveTextContent(KEY)
+
+      await userEvent.click(button)
+
+      expect(mockCopyToClipboard).toHaveBeenCalledWith(KEY)
+    })
   })
 
   describe('details', () => {

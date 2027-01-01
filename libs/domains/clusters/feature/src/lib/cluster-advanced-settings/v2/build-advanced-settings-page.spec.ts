@@ -8,8 +8,10 @@ import {
 import {
   type AdvancedSettingsPageCategory,
   type BuildAdvancedSettingsPageInput,
+  POPULAR_CATEGORY_HASH,
   buildAdvancedSettingsPage,
-  categoryHash,
+  categoryHashes,
+  filterRows,
   popularRows,
 } from './build-advanced-settings-page'
 import { MASKED_SECRET, NOT_SET } from './setting-value-text'
@@ -533,10 +535,9 @@ describe('buildAdvancedSettingsPage', () => {
   })
 })
 
-describe('categoryHash', () => {
+describe('categoryHashes', () => {
   it('replaces underscores with dashes', () => {
-    expect(categoryHash('security_and_access')).toBe('security-and-access')
-    expect(categoryHash('traffic')).toBe('traffic')
+    expect(categoryHashes(['security_and_access', 'traffic'])).toEqual(['security-and-access', 'traffic'])
   })
 
   it('gives Other the other hash', () => {
@@ -545,12 +546,87 @@ describe('categoryHash', () => {
     expect(page[0].hash).toBe('other')
   })
 
-  it.each(['popular', 'all', 'other'])('suffixes a category id that would take the reserved %s hash', (id) => {
-    expect(categoryHash(id)).toBe(`${id}-category`)
+  it.each(['popular', 'all', 'other'])('numbers a category id that would take the reserved %s hash', (id) => {
+    expect(categoryHashes([id])).toEqual([`${id}-2`])
   })
 
   it('leaves an id that only starts with a reserved hash alone', () => {
-    expect(categoryHash('popular_settings')).toBe('popular-settings')
+    expect(categoryHashes(['popular_settings'])).toEqual(['popular-settings'])
+  })
+
+  it.each([
+    [
+      ['popular', 'popular_category', 'popular_2'],
+      ['popular-2', 'popular-category', 'popular-2-2'],
+    ],
+    [
+      ['popular_2', 'popular'],
+      ['popular-2', 'popular-3'],
+    ],
+    [
+      ['nginx_legacy', 'nginx-legacy', 'nginx_legacy'],
+      ['nginx-legacy', 'nginx-legacy-2', 'nginx-legacy-3'],
+    ],
+  ])('never gives two categories the same hash: %j', (ids, hashes) => {
+    expect(categoryHashes(ids)).toEqual(hashes)
+  })
+
+  it('keeps the Popular, Other and category sections apart on the page', () => {
+    const page = buildAdvancedSettingsPage({
+      definitions: {
+        categories: [
+          { id: 'popular', title: 'Popular things', topics: [] },
+          { id: 'popular_category', title: 'Popular category', topics: [] },
+          { id: 'other', title: 'Other things', topics: [] },
+        ],
+        settings: [
+          definition('a.setting', { category: 'popular', popular_rank: 1 }),
+          definition('b.setting', { category: 'popular_category', popular_rank: 2 }),
+          definition('c.setting', { category: 'other', popular_rank: 3 }),
+          definition('d.setting', { category: 'unknown' }),
+        ],
+      },
+      context: { settings: [] },
+      values: {} as ClusterAdvancedSettings,
+      cluster: EKS_CLUSTER,
+    })
+
+    expect([POPULAR_CATEGORY_HASH, ...page.map(({ hash }) => hash)]).toEqual([
+      'popular',
+      'popular-2',
+      'popular-category',
+      'other-2',
+      'other',
+    ])
+    expect(popularRows(page)).toHaveLength(3)
+  })
+
+  it('reads a category without an id', () => {
+    const page = buildAdvancedSettingsPage({
+      definitions: { categories: [{ title: 'No id', topics: [] }] },
+      context: { settings: [] },
+      values: { 'unknown.key': 1 } as ClusterAdvancedSettings,
+      cluster: EKS_CLUSTER,
+    })
+
+    expect(page.map(({ hash }) => hash)).toEqual(['other'])
+  })
+
+  it('keeps the hash of a category when an earlier one has no rows', () => {
+    const page = buildAdvancedSettingsPage({
+      definitions: {
+        categories: [
+          { id: 'popular', title: 'Empty', topics: [] },
+          { id: 'popular_2', title: 'Second', topics: [] },
+        ],
+        settings: [definition('b.setting', { category: 'popular_2', topic: undefined })],
+      },
+      context: { settings: [] },
+      values: {} as ClusterAdvancedSettings,
+      cluster: EKS_CLUSTER,
+    })
+
+    expect(page.map(({ hash }) => hash)).toEqual(['popular-2-2'])
   })
 })
 
@@ -681,5 +757,47 @@ describe('popularRows', () => {
     const page = build({ settings: [ranked('envoy.a', 1), ranked('envoy.b', 2), ranked('envoy.c', 3)] })
 
     expect(popularRows(page)).toHaveLength(3)
+  })
+})
+
+describe('filterRows', () => {
+  const page = () =>
+    build({
+      settings: [
+        definition('traffic.timeout', { position: 1 }),
+        definition('traffic.retries', { position: 2 }),
+        definition('traffic.tls', { topic: 'certificates' }),
+        definition('security.isolation', { category: 'security_and_access', topic: 'network_isolation' }),
+      ],
+      values: { 'unknown.key': 1 },
+    })
+
+  it('keeps the matching rows in their topics and recounts each category', () => {
+    const filtered = filterRows(page(), ({ key }) => key === 'traffic.retries' || key === 'unknown.key')
+
+    expect(filtered.map(({ hash, count }) => [hash, count])).toEqual([
+      ['traffic', 1],
+      ['other', 1],
+    ])
+    expect(filtered[0].topics.map(({ id, rows }) => [id, rows.map(({ key }) => key)])).toEqual([
+      ['timeouts_and_retries', ['traffic.retries']],
+    ])
+  })
+
+  it('drops the topics and the categories left empty', () => {
+    const filtered = filterRows(page(), ({ key }) => key === 'traffic.tls')
+
+    expect(filtered.map(({ hash }) => hash)).toEqual(['traffic'])
+    expect(filtered[0].topics.map(({ id }) => id)).toEqual(['certificates'])
+  })
+
+  it('gives no category when nothing matches', () => {
+    expect(filterRows(page(), () => false)).toEqual([])
+  })
+
+  it('keeps every category as it is when everything matches', () => {
+    const categories = page()
+
+    expect(filterRows(categories, () => true)).toEqual(categories)
   })
 })

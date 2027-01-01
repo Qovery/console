@@ -90,6 +90,20 @@ describe('SettingsCatalog', () => {
       expect(screen.getByRole('link', { name: /Networking/ })).not.toHaveAttribute('aria-current')
     })
 
+    it('marks the current tab as the current item when the tabs narrow the list', () => {
+      renderWithProviders(
+        <SettingsCatalog.Nav
+          ariaLabel="Setting categories"
+          items={ITEMS}
+          currentId="security-and-access"
+          itemAriaCurrent="true"
+        />
+      )
+
+      expect(screen.getByRole('link', { name: /Security and access/ })).toHaveAttribute('aria-current', 'true')
+      expect(screen.getByRole('link', { name: /Networking/ })).not.toHaveAttribute('aria-current')
+    })
+
     it('hands a click to the caller with the tab id', async () => {
       const onItemClick = jest.fn((_id: string, event: { preventDefault: () => void }) => event.preventDefault())
       const { userEvent } = renderWithProviders(

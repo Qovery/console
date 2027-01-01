@@ -15,9 +15,11 @@ export interface NavProps {
   items: NavItem[]
   currentId?: string
   onItemClick?: (id: string, event: MouseEvent<HTMLAnchorElement>) => void
+  /** `'true'` when the tabs narrow the list rather than scroll to a section. */
+  itemAriaCurrent?: 'location' | 'true'
 }
 
-export function Nav({ ariaLabel, items, currentId, onItemClick }: NavProps) {
+export function Nav({ ariaLabel, items, currentId, onItemClick, itemAriaCurrent = 'location' }: NavProps) {
   return (
     <div className="border-b border-neutral">
       <Navbar.Root ariaLabel={ariaLabel} activeId={currentId} className="-mb-px">
@@ -26,7 +28,7 @@ export function Nav({ ariaLabel, items, currentId, onItemClick }: NavProps) {
             key={id}
             id={id}
             href={`#${id}`}
-            aria-current="location"
+            aria-current={itemAriaCurrent}
             aria-disabled={disabled || undefined}
             className={clsx(disabled && 'cursor-default text-neutral-disabled hover:text-neutral-disabled')}
             onClick={(event) => {
