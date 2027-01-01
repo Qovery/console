@@ -419,6 +419,36 @@ describe('SettingRow', () => {
 
       expect(screen.getByText(changed)).toBeInTheDocument()
     })
+
+    it('announces with Use theirs the items the conflict line names', async () => {
+      const multiDraft: DraftEntry = {
+        input: { type: 'multi', values: ['api'] },
+        base: ['scheduler'],
+        parsed: { ok: true, value: ['api'] },
+      }
+      const row = pageRow(EKS_LOGS_TYPES, ['scheduler'])
+      const announce = jest.fn()
+      const { userEvent } = renderWithProviders(
+        <ul>
+          <SettingRow
+            row={row}
+            draft={multiDraft}
+            conflict={{
+              currentValue: ['api', 'audit'],
+              changedAt: null,
+              origin: 'TERRAFORM_PROVIDER',
+              input: multiDraft.input,
+            }}
+            dispatch={jest.fn()}
+            announce={announce}
+          />
+        </ul>
+      )
+
+      await userEvent.click(screen.getByRole('button', { name: 'Use theirs' }))
+
+      expect(announce).toHaveBeenCalledWith(`${row.label}: back to API server, Audit`)
+    })
   })
 
   it('tabs from the field to Undo', async () => {

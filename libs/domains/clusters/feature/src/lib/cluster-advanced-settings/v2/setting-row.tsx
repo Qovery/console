@@ -270,7 +270,7 @@ export function SettingRow({
   const takeTheirs = (chosen: RowConflict) => {
     dispatch({ type: 'undo', key: row.key })
     onUseTheirs?.(row.key, chosen.currentValue)
-    announce(`${row.label}: back to ${otherValueText(chosen.currentValue)}`)
+    announce(`${row.label}: back to ${conflictValueText(chosen.currentValue)}`)
     onConflictAnswered?.(row.key, fieldRef.current)
   }
 
