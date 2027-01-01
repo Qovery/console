@@ -492,6 +492,19 @@ describe('SettingChoiceField', () => {
       expect(valueInput()).not.toHaveAttribute('aria-invalid')
     })
 
+    it('moves focus to the field when "Use this value" is clicked with an empty text', async () => {
+      const { userEvent } = renderRows(pageRow(NODE_AMI, 'ami-0abc'))
+
+      await openAnother(userEvent, 'ami-0abc')
+      await userEvent.clear(valueInput())
+      await userEvent.click(screen.getByRole('button', { name: 'Use this value' }))
+
+      expect(valueInput()).toHaveFocus()
+      expect(valueInput()).toHaveAttribute('aria-invalid', 'true')
+      expect(valueInput()).toHaveAccessibleDescription('Enter a value')
+      expect(pending()).toEqual({})
+    })
+
     it('drafts a blank text exactly as typed, without "Enter a value"', async () => {
       const { userEvent } = renderRows(pageRow(NODE_AMI, 'AmazonLinux2023'))
 

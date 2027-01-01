@@ -1,5 +1,6 @@
 import clsx from 'clsx'
-import { type KeyboardEvent, type Ref, useEffect, useId, useRef, useState } from 'react'
+import { type KeyboardEvent, type Ref, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Badge, Button, Checkbox, Icon, InputSearch, InputTextSmall, Popover } from '@qovery/shared/ui'
 import {
   type ChoiceLine,
@@ -178,7 +179,7 @@ function AnotherValueField({ ref, text, empty, onChange, onSubmit }: AnotherValu
   const inputRef = useRef<HTMLInputElement>(null)
 
   // InputTextSmall takes no aria props, so they go on its native input
-  useEffect(() => {
+  useLayoutEffect(() => {
     const input = inputRef.current
     if (!input) return
     if (empty) {
@@ -316,7 +317,9 @@ export function SettingChoiceField({
   // Sent exactly as typed: no trim, no re-spelling
   const submitAnother = ({ line, text }: { line: ChoiceLine; text: string }) => {
     if (text === '') {
-      setAnotherEmpty(true)
+      // The error is described on the input: focus it once it carries aria-invalid, so it is read
+      flushSync(() => setAnotherEmpty(true))
+      anotherInput()?.focus()
       return
     }
     setOpen(false)
