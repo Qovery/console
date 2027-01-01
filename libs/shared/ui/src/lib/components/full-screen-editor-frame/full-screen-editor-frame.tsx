@@ -56,5 +56,3 @@ export function FullScreenEditorFrame({
     </Dialog.Root>
   )
 }
-
-export default FullScreenEditorFrame

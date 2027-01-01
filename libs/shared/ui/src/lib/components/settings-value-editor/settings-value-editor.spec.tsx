@@ -281,10 +281,18 @@ describe('SettingsValueEditor', () => {
     expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
     expect(screen.queryByRole('list')).not.toBeInTheDocument()
     expect(mockMarkers.current).toEqual([])
+    expect(screen.queryByText('2 errors to fix')).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
     expect(editorTextbox()).toHaveAttribute('readonly')
 
     await userEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('should show the status of a valid value in View mode', async () => {
+    renderEditor({ readOnly: true, value: 'one\ntwo' })
+
+    expect(await screen.findByText('2 lines', { selector: 'p:not([role])' })).toHaveClass('text-neutral-subtle')
   })
 
   function Row() {
@@ -333,6 +341,32 @@ describe('SettingsValueEditor', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Open editor' })).toHaveFocus())
     expect(screen.getByRole('button', { name: 'Open editor' })).not.toBe(firstTrigger)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('should close cleanly when the trigger ref points to nothing', async () => {
+    function RowWithoutTrigger() {
+      const [open, setOpen] = useState(true)
+      const emptyRef = useRef<HTMLButtonElement>(null)
+      return (
+        <SettingsValueEditor
+          open={open}
+          onOpenChange={setOpen}
+          title="CoreDNS extra config"
+          description="Lines added to the Corefile."
+          settingKey="dns.coredns.extra_config"
+          value="one"
+          mode={fakeMode}
+          triggerRef={emptyRef}
+        />
+      )
+    }
+    const { userEvent } = renderWithProviders(<RowWithoutTrigger />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+    await nextTick()
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(document.body).toHaveFocus()
   })
 
   it('should open again with the current value and no leftover edits', async () => {

@@ -62,12 +62,13 @@ export function SettingsValueEditor<TValue>({
   const errors = readOnly ? NO_ERRORS : validation.errors
   const hasErrors = errors.length > 0
   const isDirty = !readOnly && text !== openedText
-  const [announcedStatus, setAnnouncedStatus] = useState(validation.status)
+  const status = readOnly && validation.errors.length > 0 ? '' : validation.status
+  const [announcedStatus, setAnnouncedStatus] = useState(status)
 
   useEffect(() => {
-    const timeout = setTimeout(() => setAnnouncedStatus(validation.status), STATUS_ANNOUNCE_DELAY_MS)
+    const timeout = setTimeout(() => setAnnouncedStatus(status), STATUS_ANNOUNCE_DELAY_MS)
     return () => clearTimeout(timeout)
-  }, [validation.status])
+  }, [status])
 
   useEffect(() => {
     const model = editorApi?.editor.getModel()
@@ -123,9 +124,9 @@ export function SettingsValueEditor<TValue>({
   }
 
   const focusTrigger = (event: Event) => {
-    if (!triggerRef) return
+    if (!triggerRef?.current) return
     event.preventDefault()
-    triggerRef.current?.focus()
+    triggerRef.current.focus()
   }
 
   return (
@@ -180,9 +181,7 @@ export function SettingsValueEditor<TValue>({
           </ul>
         )}
         <div className="mt-6 flex items-center justify-end gap-3">
-          <p className={twMerge('mr-auto text-sm text-neutral-subtle', hasErrors && 'text-negative')}>
-            {validation.status}
-          </p>
+          <p className={twMerge('mr-auto text-sm text-neutral-subtle', hasErrors && 'text-negative')}>{status}</p>
           <Button type="button" variant="plain" color="neutral" size="lg" onClick={requestClose}>
             {readOnly ? 'Close' : 'Cancel'}
           </Button>
@@ -208,5 +207,3 @@ export function SettingsValueEditor<TValue>({
     </FullScreenEditorFrame>
   )
 }
-
-export default SettingsValueEditor

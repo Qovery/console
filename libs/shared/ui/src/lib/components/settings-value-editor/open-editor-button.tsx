@@ -25,5 +25,3 @@ export const OpenEditorButton = forwardRef<HTMLButtonElement, OpenEditorButtonPr
     </Button>
   )
 })
-
-export default OpenEditorButton
