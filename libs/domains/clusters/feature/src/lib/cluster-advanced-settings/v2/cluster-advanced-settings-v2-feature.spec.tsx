@@ -65,6 +65,12 @@ jest.mock('@qovery/shared/ui', () => ({
   toast: (...args: unknown[]) => mockToast(...args),
 }))
 
+const mockCaptureException = jest.fn()
+jest.mock('@sentry/react', () => ({
+  ...jest.requireActual('@sentry/react'),
+  captureException: (...args: unknown[]) => mockCaptureException(...args),
+}))
+
 const mockMutate = jest.fn()
 let mockIsSaving = false
 jest.mock('../../hooks/use-patch-cluster-advanced-settings/use-patch-cluster-advanced-settings', () => ({
@@ -222,6 +228,7 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
     mockToast.mockReset()
     mockMutate.mockReset()
     mockIsSaving = false
+    mockCaptureException.mockReset()
     scrolls.length = 0
     Element.prototype.scrollIntoView = function (this: Element, options?: ScrollIntoViewOptions | boolean) {
       scrolls.push({ id: this.id, options })
@@ -1590,7 +1597,7 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       it.each([
         ['a server error', { response: { status: 500 } }],
         ['a network failure', { message: 'Network Error' }],
-        ['a refusal', { response: { status: 400, data: { detail: 'Refused by the API', errors: [] } } }],
+        ['a conflict', { response: { status: 409, data: { detail: 'Refused by the API', conflicts: [] } } }],
       ])('after %s, keeps the changes and offers Try again, which sends them as they are now', async (_, error) => {
         const { userEvent } = renderPage()
         await userEvent.click(switchOf(POLICY_EVENT_LOGS))
@@ -1744,6 +1751,418 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
           expect(within(editingRow(EXTRA_CONFIG)).queryByRole('textbox')).not.toBeInTheDocument()
           expect(switchOf(POLICY_EVENT_LOGS)).toHaveFocus()
+        })
+      })
+
+      describe('refused values', () => {
+        const SAVE_BUSY = "Couldn't save: these settings are being saved elsewhere. Try again in a few seconds."
+        const SAVE_FORBIDDEN = 'You no longer have the right to change these settings.'
+
+        const refuse = (errors: unknown[], call = 0) =>
+          act(() => {
+            callbacksOf(call).onError({ response: { status: 400, data: { detail: 'Nothing was saved.', errors } } })
+            callbacksOf(call).onSettled()
+          })
+        const fail = (error: unknown, call = 0) =>
+          act(() => {
+            callbacksOf(call).onError(error)
+            callbacksOf(call).onSettled()
+          })
+
+        async function editAndSave(userEvent: ReturnType<typeof renderPage>['userEvent']) {
+          await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+          await userEvent.click(saveButton())
+        }
+
+        it('shows each refused value under its own setting, as text, says how many to fix and focuses the first', async () => {
+          const { userEvent } = renderPage()
+          await editTwoSettings(userEvent)
+          await userEvent.click(saveButton())
+          const scrolled = jest.fn()
+          switchOf(POLICY_EVENT_LOGS).scrollIntoView = scrolled
+
+          refuse([
+            { key: TIMEOUT, code: 'INVALID_VALUE', message: 'Must be at most <b>60</b>.', source: 'REQUEST' },
+            { key: POLICY_EVENT_LOGS, code: 'INVALID_VALUE', message: 'Needs the VPC CNI.', source: 'REQUEST' },
+          ])
+
+          expect(within(editingRow(TIMEOUT)).getByText('Must be at most <b>60</b>.')).toBeInTheDocument()
+          expect(within(editingRow(POLICY_EVENT_LOGS)).getByText('Needs the VPC CNI.')).toBeInTheDocument()
+          expect(editingRow(TIMEOUT).querySelector('b')).toBeNull()
+          expect(timeoutInput()).toHaveAttribute('aria-invalid', 'true')
+          expect(switchOf(POLICY_EVENT_LOGS)).toHaveAttribute('aria-invalid', 'true')
+          expect(bar()).toHaveTextContent('2 settings to fix')
+          expect(pageStatus()).toHaveTextContent('2 settings to fix')
+          expect(switchOf(POLICY_EVENT_LOGS)).toHaveFocus()
+          expect(scrolled).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' })
+          expect(screen.getAllByText('Unsaved')).toHaveLength(2)
+          expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+          expect(mockToast).not.toHaveBeenCalled()
+        })
+
+        it('says "1 setting to fix" for one', async () => {
+          const { userEvent } = renderPage()
+          await editTwoSettings(userEvent)
+          await userEvent.click(saveButton())
+
+          refuse([{ key: TIMEOUT, message: 'Must be at most 60.', source: 'REQUEST' }])
+
+          expect(bar()).toHaveTextContent('1 setting to fix')
+          expect(timeoutInput()).toHaveFocus()
+        })
+
+        it('sends nothing while a refused value is unchanged, scrolls to it, and clears its error once edited', async () => {
+          const { userEvent } = renderPage()
+          await editTwoSettings(userEvent)
+          await userEvent.click(saveButton())
+          refuse([{ key: TIMEOUT, message: 'Must be at most 60.', source: 'REQUEST' }])
+          act(() => switchOf(POLICY_EVENT_LOGS).focus())
+          scrolls.length = 0
+
+          await userEvent.click(saveButton())
+
+          expect(mockMutate).toHaveBeenCalledTimes(1)
+          expect(timeoutInput()).toHaveFocus()
+          expect(scrolls).toEqual([{ id: timeoutInput().id, options: { behavior: 'smooth', block: 'center' } }])
+
+          await userEvent.clear(timeoutInput())
+          await userEvent.type(timeoutInput(), '45')
+
+          expect(screen.queryByText('Must be at most 60.')).not.toBeInTheDocument()
+          expect(timeoutInput()).not.toHaveAttribute('aria-invalid')
+          expect(bar()).toHaveTextContent('2 unsaved changes')
+          await userEvent.click(saveButton())
+          expect(sentRequests()[1]).toMatchObject({
+            patchRequest: { changes: { [POLICY_EVENT_LOGS]: 'true', [TIMEOUT]: 45 } },
+          })
+        })
+
+        it('shows a STORED error on its row as the saved value, and never blocks Save', async () => {
+          const { userEvent } = renderPage()
+          await editAndSave(userEvent)
+
+          refuse([{ key: TIMEOUT, code: 'INVALID_VALUE', message: 'Must be at most 50.', source: 'STORED' }])
+
+          expect(
+            within(editingRow(TIMEOUT)).getByText('The saved value is invalid: Must be at most 50.')
+          ).toBeInTheDocument()
+          expect(bar()).toHaveTextContent('1 setting to fix')
+          await userEvent.click(saveButton())
+          expect(mockMutate).toHaveBeenCalledTimes(2)
+        })
+
+        it('shows a keyless error and a STORED error on a setting with no field above the bar, without blocking Save', async () => {
+          const { userEvent } = renderPage()
+          await editAndSave(userEvent)
+
+          refuse([
+            { key: '', code: 'INVALID_BODY', message: 'The body is not JSON.' },
+            { key: KARPENTER, code: 'INVALID_VALUE', message: 'Must be false.', source: 'STORED' },
+          ])
+
+          const alert = screen.getByRole('alert')
+          expect(alert).toHaveTextContent('The body is not JSON.')
+          expect(alert).toHaveTextContent(
+            `${label(KARPENTER)}: the saved value is invalid and blocks every save: Must be false. It isn't your change; change it with the Qovery API, CLI or Terraform.`
+          )
+          expect(alert.parentElement).toContainElement(bar())
+          expect(bar()).toHaveTextContent('1 setting to fix')
+          expect(switchOf(POLICY_EVENT_LOGS)).not.toHaveAttribute('aria-invalid')
+
+          await userEvent.click(saveButton())
+          expect(mockMutate).toHaveBeenCalledTimes(2)
+        })
+
+        it('clears what was refused on Discard and after a 200', async () => {
+          const { userEvent } = renderPage()
+          await editAndSave(userEvent)
+          refuse([{ key: '', message: 'The body is not JSON.' }])
+          await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+
+          expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+          await editAndSave(userEvent)
+          refuse([{ key: POLICY_EVENT_LOGS, message: 'Needs the VPC CNI.', source: 'STORED' }], 1)
+          await userEvent.click(saveButton())
+          act(() => succeed(2))
+
+          expect(screen.queryByText(/Needs the VPC CNI/)).not.toBeInTheDocument()
+        })
+
+        it('says the settings are busy, and offers Try again only after 2 seconds', async () => {
+          jest.useFakeTimers()
+          try {
+            const { userEvent } = renderPage()
+            await editAndSave(userEvent)
+
+            fail({ response: { status: 503, data: { detail: 'Busy.' } } })
+
+            const alert = screen.getByRole('alert')
+            expect(alert).toHaveTextContent(SAVE_BUSY)
+            const tryAgain = within(alert).getByRole('button', { name: 'Try again' })
+            expect(tryAgain).toBeDisabled()
+            act(() => jest.advanceTimersByTime(1999))
+            expect(tryAgain).toBeDisabled()
+            act(() => jest.advanceTimersByTime(1))
+            expect(tryAgain).toBeEnabled()
+            expect(within(editingRow(POLICY_EVENT_LOGS)).getByText('Unsaved')).toBeInTheDocument()
+            expect(mockToast).not.toHaveBeenCalled()
+
+            await userEvent.click(tryAgain)
+
+            expect(sentRequests()[1]).toEqual(sentRequests()[0])
+          } finally {
+            jest.useRealTimers()
+          }
+        })
+
+        it('says the right to change them is gone, disables Save and offers no Try again, even after a Discard', async () => {
+          const { userEvent } = renderPage()
+          await editAndSave(userEvent)
+
+          fail({ response: { status: 403, data: { detail: 'Forbidden.' } } })
+
+          const alert = screen.getByRole('alert')
+          expect(alert).toHaveTextContent(SAVE_FAILED)
+          expect(alert).toHaveTextContent(SAVE_FORBIDDEN)
+          expect(within(alert).queryByRole('button')).not.toBeInTheDocument()
+          expect(saveButton()).toBeDisabled()
+          expect(within(editingRow(POLICY_EVENT_LOGS)).getByText('Unsaved')).toBeInTheDocument()
+          expect(mockToast).not.toHaveBeenCalled()
+          await userEvent.keyboard('{Control>}s{/Control}')
+          expect(mockMutate).toHaveBeenCalledTimes(1)
+
+          await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+          await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+
+          expect(screen.getByRole('alert')).toHaveTextContent(SAVE_FORBIDDEN)
+          expect(saveButton()).toBeDisabled()
+        })
+
+        it('lets Save send once the sent value is fixed, while a refusal on a setting not sent only shows', async () => {
+          const { userEvent } = renderPage()
+          await userEvent.clear(timeoutInput())
+          await userEvent.type(timeoutInput(), '5')
+          await userEvent.click(saveButton())
+          refuse([
+            { key: PROXY_BUFFERING, message: 'Needs a timeout of at least 10.', source: 'REQUEST' },
+            { key: TIMEOUT, message: 'Must be at least 10.', source: 'REQUEST' },
+          ])
+
+          await userEvent.clear(timeoutInput())
+          await userEvent.type(timeoutInput(), '20')
+
+          expect(within(editingRow(PROXY_BUFFERING)).getByText('Needs a timeout of at least 10.')).toBeInTheDocument()
+          await userEvent.click(saveButton())
+          expect(sentRequests()[1]).toMatchObject({ patchRequest: { changes: { [TIMEOUT]: 20 } } })
+        })
+
+        it('never blocks Save on errors about toString or __proto__, and shows both above the bar', async () => {
+          const { userEvent } = renderPage()
+          await editAndSave(userEvent)
+
+          refuse([
+            { key: 'toString', message: 'Unknown key.', source: 'REQUEST' },
+            { key: '__proto__', message: 'Unknown key.', source: 'REQUEST' },
+          ])
+
+          expect(screen.getByRole('alert')).toHaveTextContent('toString: Unknown key.')
+          expect(screen.getByRole('alert')).toHaveTextContent('__proto__: Unknown key.')
+          expect(bar()).toHaveTextContent('2 settings to fix')
+          await userEvent.click(saveButton())
+          expect(mockMutate).toHaveBeenCalledTimes(2)
+        })
+
+        it.each([
+          ['a REQUEST error on a text field', 'REQUEST', 'Must be at most 60.', 'Must be at most 60.'],
+          [
+            'a STORED error on a switch',
+            'STORED',
+            'Needs the VPC CNI.',
+            'The saved value is invalid: Needs the VPC CNI.',
+          ],
+        ])('ties %s to its field with aria-describedby and aria-invalid', async (_, source, message, shown) => {
+          const { userEvent } = renderPage()
+          await editTwoSettings(userEvent)
+          await userEvent.click(saveButton())
+          const key = source === 'REQUEST' ? TIMEOUT : POLICY_EVENT_LOGS
+
+          refuse([{ key, message, source }])
+
+          const field = source === 'REQUEST' ? timeoutInput() : switchOf(POLICY_EVENT_LOGS)
+          const error = within(editingRow(key)).getByText(shown)
+          expect(error.id).not.toBe('')
+          expect(field.getAttribute('aria-describedby')?.split(' ')).toContain(error.id)
+          expect(field).toHaveAttribute('aria-invalid', 'true')
+        })
+
+        describe('on another cluster', () => {
+          const rerender = (userEvent: ReturnType<typeof renderPage>['userEvent']) =>
+            userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+
+          it('keeps the answer while the page stays on its cluster', async () => {
+            const { userEvent } = renderWithProviders(<PageWithRerender />)
+            await editAndSave(userEvent)
+            fail({ response: { status: 503 } })
+
+            await rerender(userEvent)
+
+            expect(screen.getByRole('alert')).toHaveTextContent(SAVE_BUSY)
+          })
+
+          it('drops the answer: nothing of it comes back on the way back', async () => {
+            const { userEvent } = renderWithProviders(<PageWithRerender />)
+            await editAndSave(userEvent)
+            fail({ response: { status: 503 } })
+            await userEvent.clear(timeoutInput())
+            await userEvent.type(timeoutInput(), '90')
+            await userEvent.click(saveButton())
+            refuse(
+              [
+                { key: '', message: 'The body is not JSON.' },
+                { key: TIMEOUT, message: 'Too long.' },
+              ],
+              1
+            )
+
+            mockClusterId = 'other-cluster-id'
+            await rerender(userEvent)
+            await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+            mockClusterId = 'cluster-id'
+            await rerender(userEvent)
+            await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+            expect(screen.queryByText('Too long.')).not.toBeInTheDocument()
+            expect(bar()).toHaveTextContent('1 unsaved change')
+          })
+
+          it('announces nothing on the new cluster for a refusal that comes after the switch', async () => {
+            const { userEvent } = renderWithProviders(<PageWithRerender />)
+            await editAndSave(userEvent)
+            mockClusterId = 'other-cluster-id'
+            await rerender(userEvent)
+
+            refuse([{ key: POLICY_EVENT_LOGS, message: 'Needs the VPC CNI.', source: 'REQUEST' }])
+
+            expect(pageStatus()).not.toHaveTextContent('setting to fix')
+            expect(screen.queryByText('Needs the VPC CNI.')).not.toBeInTheDocument()
+          })
+
+          it('keeps the failed toast, without announcing it, for a network failure that comes after the switch', async () => {
+            const { userEvent } = renderWithProviders(<PageWithRerender />)
+            await editAndSave(userEvent)
+            mockClusterId = 'other-cluster-id'
+            await rerender(userEvent)
+
+            fail({ message: 'Network Error' })
+
+            expect(mockToast).toHaveBeenCalledWith('error', SAVE_FAILED, undefined, expect.any(Function), 'Try again')
+            expect(pageStatus()).not.toHaveTextContent(SAVE_FAILED)
+          })
+
+          it('shows nothing of an answer that comes after the switch', async () => {
+            const { userEvent } = renderWithProviders(<PageWithRerender />)
+            await editAndSave(userEvent)
+            mockClusterId = 'other-cluster-id'
+            await rerender(userEvent)
+            await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+
+            fail({ response: { status: 403 } })
+
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+            expect(saveButton()).toBeEnabled()
+          })
+        })
+
+        describe('focus after an answer', () => {
+          const focused = () => document.activeElement
+
+          it('goes to the callout when a lost right disables the Save just pressed', async () => {
+            const { userEvent } = renderPage()
+            await editAndSave(userEvent)
+            expect(saveButton()).toHaveFocus()
+
+            fail({ response: { status: 403 } })
+
+            expect(focused()).not.toBe(document.body)
+            expect(focused()).not.toBeNull()
+            expect(focused()).toBe(screen.getByRole('alert'))
+          })
+
+          it.each([
+            ['a second busy lock, which replaces the callout', { response: { status: 503 } }, 'alert'],
+            ['a network failure, which removes it', { message: 'Network Error' }, 'Discard'],
+            [
+              'a refusal with only an error above the bar, which replaces it',
+              { response: { status: 400, data: { errors: [{ key: '', message: 'The body is not JSON.' }] } } },
+              'alert',
+            ],
+          ])('stays on the page after Try again and %s', async (_, error, target) => {
+            jest.useFakeTimers()
+            try {
+              const { userEvent } = renderPage()
+              await editAndSave(userEvent)
+              fail({ response: { status: 503 } })
+              act(() => jest.advanceTimersByTime(2000))
+              await userEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Try again' }))
+
+              fail(error, 1)
+
+              expect(focused()).not.toBe(document.body)
+              expect(focused()).not.toBeNull()
+              expect(focused()).toBe(
+                target === 'alert' ? screen.getByRole('alert') : screen.getByRole('button', { name: 'Discard' })
+              )
+            } finally {
+              jest.useRealTimers()
+            }
+          })
+        })
+
+        it('wraps a long key inside the callout', async () => {
+          const { userEvent } = renderPage()
+          await editAndSave(userEvent)
+          const longKey = 'aws.eks.alb_controller.vpa.vcpu.max_in_milli_cpu_without_any_break_point'
+
+          refuse([{ key: longKey, message: 'Unknown key.' }])
+
+          expect(within(screen.getByRole('alert')).getByText(`${longKey}: Unknown key.`).parentElement).toHaveClass(
+            'min-w-0',
+            '[overflow-wrap:anywhere]'
+          )
+        })
+
+        it.each([
+          [
+            'a refusal',
+            { status: 400, data: { detail: 'Nothing was saved.', errors: [{ key: '', message: 'Bad.' }] } },
+          ],
+          ['a lost right', { status: 403, data: { detail: 'Forbidden.' } }],
+          ['a busy lock', { status: 503, data: { detail: 'Busy.' } }],
+          ['a server error', { status: 500, data: { detail: 'Internal error.' } }],
+          ['a network failure', undefined],
+        ])('after %s, logs, captures and shows nothing of the request', async (_, response) => {
+          const consoleError = jest.spyOn(console, 'error')
+          try {
+            const { userEvent } = renderPage()
+            await editAndSave(userEvent)
+
+            fail({
+              message: 'request-marker',
+              name: 'request-marker',
+              config: { data: '{"changes":{"request-marker":true}}' },
+              ...(response && { response: { ...response, config: { headers: { 'x-marker': 'request-marker' } } } }),
+            })
+
+            expect(consoleError).not.toHaveBeenCalled()
+            expect(mockCaptureException).not.toHaveBeenCalled()
+            expect(document.body).not.toHaveTextContent('request-marker')
+            expect(JSON.stringify(mockToast.mock.calls)).not.toContain('request-marker')
+          } finally {
+            consoleError.mockRestore()
+          }
         })
       })
 

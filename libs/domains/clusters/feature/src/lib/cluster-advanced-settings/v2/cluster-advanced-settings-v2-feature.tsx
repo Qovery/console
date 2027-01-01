@@ -1,8 +1,17 @@
 import { type UseQueryResult } from '@tanstack/react-query'
 import { useBlocker, useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { type MouseEvent, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { match } from 'ts-pattern'
-import { Button, EmptyState, SettingsCatalog, StickyActionFormToaster, toast } from '@qovery/shared/ui'
+import { Button, Callout, EmptyState, Icon, SettingsCatalog, StickyActionFormToaster, toast } from '@qovery/shared/ui'
 import { isForbiddenError, pluralize, scrollToElement } from '@qovery/shared/util-js'
 import { useClusterAdvancedSettingsContext } from '../../hooks/use-cluster-advanced-settings-context/use-cluster-advanced-settings-context'
 import { useClusterAdvancedSettingsDefinitions } from '../../hooks/use-cluster-advanced-settings-definitions/use-cluster-advanced-settings-definitions'
@@ -20,6 +29,15 @@ import {
   popularRows,
 } from './build-advanced-settings-page'
 import { customizedCount, isShownWhenCustomized, noCustomizedDescription, uncertainDifferCount } from './customized'
+import {
+  type PageProblem,
+  type RowProblem,
+  type SaveProblem,
+  openRowProblems,
+  ownValue,
+  saveProblem,
+  settingsToFix,
+} from './save-problem'
 import { buildSaveRequest } from './save-request'
 import { type DraftAction, type Drafts, discardedDraftMessage, useAdvancedSettingsDrafts } from './setting-drafts'
 import { settingFieldNotes } from './setting-field-notes'
@@ -37,7 +55,13 @@ const ADVANCED_SETTINGS_ROUTE_ID =
 const LEAVE_UNSAVED_CHANGES_MESSAGE =
   'You have unsaved changes on these advanced settings. Leave the page and discard them?'
 const SAVE_FAILED_MESSAGE = "Couldn't save. Your changes are still here."
+const SAVE_BUSY_MESSAGE = "Couldn't save: these settings are being saved elsewhere. Try again in a few seconds."
+const SAVE_FORBIDDEN_MESSAGE = 'You no longer have the right to change these settings.'
+// The API asks for 2 s, but CORS hides its `Retry-After` from the browser.
+const BUSY_RETRY_DELAY_MS = 2000
 const SAVE_KEY_SHORTCUTS = 'Control+S Meta+S'
+// API messages can quote a whole setting key, which has no break point.
+const CALLOUT_TEXT_WRAP = 'min-w-0 [overflow-wrap:anywhere]'
 
 type PageState = 'loading' | 'values-forbidden' | 'values-failed' | 'layout-failed' | 'empty' | 'ready'
 
@@ -63,11 +87,24 @@ function isFirstLoad(query: UseQueryResult) {
   return query.isLoading && !isRetryingAfterError(query)
 }
 
-function settingField(container: HTMLElement | null, key: string): HTMLElement | null | undefined {
+function settingContainer(container: HTMLElement | null, key: string): HTMLElement | undefined {
   const fields = container?.querySelectorAll<HTMLElement>('[data-setting-field]') ?? []
-  return Array.from(fields)
-    .find(({ dataset }) => dataset.settingField === key)
-    ?.querySelector<HTMLElement>('button, input')
+  return Array.from(fields).find(({ dataset }) => dataset.settingField === key)
+}
+
+function settingField(container: HTMLElement | null, key: string): HTMLElement | null | undefined {
+  return settingContainer(container, key)?.querySelector<HTMLElement>('button, input')
+}
+
+// A value on several lines has no field: the page still scrolls to its row.
+function focusSetting(container: HTMLElement | null, key: string) {
+  const field = settingField(container, key)
+  scrollToElement(field ?? settingContainer(container, key), 'center')
+  field?.focus({ preventScroll: true })
+}
+
+function firstInPageOrder(rows: AdvancedSettingsPageRow[], keys: string[]): string | undefined {
+  return rows.find(({ key }) => keys.includes(key))?.key
 }
 
 function saveBar(container: HTMLElement | null): HTMLElement | null | undefined {
@@ -95,34 +132,112 @@ function isModalOpen(): boolean {
   return document.querySelector('[role="dialog"], [role="alertdialog"]') !== null
 }
 
+interface SaveAnswer {
+  clusterId: string
+  problem: SaveProblem
+}
+
+function SaveProblemCallout({ children }: { children: ReactNode }) {
+  return (
+    <Callout.Root color="red" role="alert" tabIndex={-1} className="w-full max-w-2xl">
+      <Callout.Icon>
+        <Icon iconName="circle-exclamation" iconStyle="regular" />
+      </Callout.Icon>
+      {children}
+    </Callout.Root>
+  )
+}
+
+function PageProblems({ problems }: { problems: PageProblem[] }) {
+  return (
+    <SaveProblemCallout>
+      <Callout.Text className={`${CALLOUT_TEXT_WRAP} flex flex-col gap-1`}>
+        {problems.map(({ key, message }, index) => (
+          <p key={`${key}-${index}`}>{message}</p>
+        ))}
+      </Callout.Text>
+    </SaveProblemCallout>
+  )
+}
+
+function BusyProblem({ onTryAgain }: { onTryAgain: () => void }) {
+  const [canRetry, setCanRetry] = useState(false)
+
+  useEffect(() => {
+    const timeout = setTimeout(() => setCanRetry(true), BUSY_RETRY_DELAY_MS)
+    return () => clearTimeout(timeout)
+  }, [])
+
+  return (
+    <SaveProblemCallout>
+      <Callout.Text className={CALLOUT_TEXT_WRAP}>{SAVE_BUSY_MESSAGE}</Callout.Text>
+      <Button type="button" variant="outline" color="neutral" size="sm" disabled={!canRetry} onClick={onTryAgain}>
+        Try again
+      </Button>
+    </SaveProblemCallout>
+  )
+}
+
+function ForbiddenProblem() {
+  return (
+    <SaveProblemCallout>
+      <Callout.Text className={CALLOUT_TEXT_WRAP}>
+        <Callout.TextHeading>{SAVE_FAILED_MESSAGE}</Callout.TextHeading>
+        <Callout.TextDescription>{SAVE_FORBIDDEN_MESSAGE}</Callout.TextDescription>
+      </Callout.Text>
+    </SaveProblemCallout>
+  )
+}
+
 interface SaveBarProps {
   rows: AdvancedSettingsPageRow[]
   drafts: Drafts
+  problem?: SaveProblem
+  // Keys the callouts, so each answer remounts them.
+  answerId: number
+  rowProblems: Readonly<Record<string, RowProblem>>
+  onAnswer: (answer?: SaveAnswer) => void
   dispatch: (action: DraftAction) => void
   announce: (message: string) => void
   containerRef: RefObject<HTMLDivElement | null>
 }
 
-function SaveBar({ rows, drafts, dispatch, announce, containerRef }: SaveBarProps) {
+function SaveBar({
+  rows,
+  drafts,
+  problem,
+  answerId,
+  rowProblems,
+  onAnswer,
+  dispatch,
+  announce,
+  containerRef,
+}: SaveBarProps) {
   const { organizationId = '', clusterId = '' } = useParams({ strict: false })
   const { mutate, isLoading } = usePatchClusterAdvancedSettings()
   // `Button loading` still lets Enter through, and Ctrl/Cmd+S never reaches the button.
   const isSavingRef = useRef(false)
   const saveRef = useRef<{ organizationId: string; clusterId: string; save: () => void }>(undefined)
   const focusAfterCommitRef = useRef<string[]>(undefined)
+  const focusProblemAfterCommitRef = useRef(false)
+  const focusAnswerAfterCommitRef = useRef(false)
+  const stickyRef = useRef<HTMLDivElement>(null)
   const count = Object.keys(drafts).length
   const visible = count > 0
+  const forbidden = problem?.type === 'forbidden'
+  const toFix = problem?.type === 'refused' ? settingsToFix(rowProblems, problem.page) : 0
 
   const save = () => {
-    if (isSavingRef.current) return
+    if (isSavingRef.current || forbidden) return
     const request = buildSaveRequest(drafts, rows)
     if (request.type === 'nothing') return
-    if (request.type === 'fix') {
-      const field = settingField(containerRef.current, request.keys[0])
-      scrollToElement(field, 'center')
-      field?.focus({ preventScroll: true })
+    const refusedKeys = Object.keys(rowProblems).filter((key) => rowProblems[key].blocksSave)
+    const toFocus = firstInPageOrder(rows, [...(request.type === 'fix' ? request.keys : []), ...refusedKeys])
+    if (toFocus !== undefined) {
+      focusSetting(containerRef.current, toFocus)
       return
     }
+    if (request.type !== 'send') return
     isSavingRef.current = true
     const sentKeys = Object.keys(request.sent)
     // The toast outlives a move to another cluster: Try again then saves nothing.
@@ -135,15 +250,39 @@ function SaveBar({ rows, drafts, dispatch, announce, containerRef }: SaveBarProp
       {
         onSuccess(stored) {
           dispatch({ type: 'saved', clusterId, sent: request.sent, stored: { ...stored } })
+          onAnswer(undefined)
           const title = sentKeys.length === 1 ? 'Setting saved' : `${sentKeys.length} settings saved`
           announce(title)
           toast('success', title, 'Applied at the next cluster update.')
           focusAfterCommitRef.current = sentKeys
         },
-        // The error is never read here: it can carry the request, and the generic message fits every failure.
-        onError() {
-          announce(SAVE_FAILED_MESSAGE)
-          toast('error', SAVE_FAILED_MESSAGE, undefined, saveAgain, 'Try again')
+        // The error can carry the request: only its status, `errors` and `detail` are read, and it is never logged.
+        onError(error) {
+          const answer = saveProblem(error, rows, request.sent)
+          onAnswer({ clusterId, problem: answer })
+          const current = saveRef.current
+          // Once the page shows another cluster, this answer is neither announced nor focused there.
+          if (current?.organizationId !== organizationId || current.clusterId !== clusterId) {
+            if (answer.type === 'network' || answer.type === 'server') {
+              toast('error', SAVE_FAILED_MESSAGE, undefined, saveAgain, 'Try again')
+            }
+            return
+          }
+          // The row-focus effect runs first: this one only catches a focus left on <body> or a disabled button.
+          focusAnswerAfterCommitRef.current = true
+          match(answer)
+            .with({ type: 'refused' }, ({ rows: refused, page }) => {
+              const settings = settingsToFix(openRowProblems(refused, drafts), page)
+              announce(settings > 0 ? `${settings} ${pluralize(settings, 'setting')} to fix` : '')
+              focusProblemAfterCommitRef.current = true
+            })
+            .with({ type: 'network' }, { type: 'server' }, () => {
+              announce(SAVE_FAILED_MESSAGE)
+              toast('error', SAVE_FAILED_MESSAGE, undefined, saveAgain, 'Try again')
+            })
+            // Their callout above the bar is an alert.
+            .with({ type: 'busy' }, { type: 'forbidden' }, () => announce(''))
+            .exhaustive()
         },
         onSettled() {
           isSavingRef.current = false
@@ -155,6 +294,8 @@ function SaveBar({ rows, drafts, dispatch, announce, containerRef }: SaveBarProp
   const discard = () => {
     const keys = Object.keys(drafts)
     dispatch({ type: 'discard', keys })
+    // A lost right stays lost after a discard.
+    if (!forbidden) onAnswer(undefined)
     announce('Changes discarded')
     focusAfterCommitRef.current = keys
   }
@@ -166,6 +307,26 @@ function SaveBar({ rows, drafts, dispatch, announce, containerRef }: SaveBarProp
     focusAfterCommitRef.current = undefined
     keepFocusOnPage(containerRef.current, rows, keys)
   }, [drafts, rows, containerRef])
+
+  useLayoutEffect(() => {
+    if (!focusProblemAfterCommitRef.current) return
+    focusProblemAfterCommitRef.current = false
+    const first = firstInPageOrder(rows, Object.keys(rowProblems))
+    if (first !== undefined) focusSetting(containerRef.current, first)
+  }, [answerId, rows, rowProblems, containerRef])
+
+  // A 403 disables the Save just pressed, and the next answer replaces the busy callout's Try again.
+  useLayoutEffect(() => {
+    if (!focusAnswerAfterCommitRef.current) return
+    focusAnswerAfterCommitRef.current = false
+    const active = document.activeElement
+    if (active && active !== document.body && !active.matches(':disabled')) return
+    const wrapper = stickyRef.current
+    const target =
+      wrapper?.querySelector<HTMLElement>('[role="alert"]') ??
+      wrapper?.querySelector<HTMLElement>('button:not([data-testid="submit-button"]):not(:disabled)')
+    target?.focus({ preventScroll: true })
+  }, [answerId])
 
   // Try again and the shortcut save the drafts as they are now; after leaving the page, they do nothing.
   useEffect(() => {
@@ -193,17 +354,34 @@ function SaveBar({ rows, drafts, dispatch, announce, containerRef }: SaveBarProp
       ?.setAttribute('aria-keyshortcuts', SAVE_KEY_SHORTCUTS)
   }, [visible, containerRef])
 
+  const callout =
+    visible &&
+    match(problem)
+      .with({ type: 'refused' }, ({ page }) => page.length > 0 && <PageProblems key={answerId} problems={page} />)
+      .with({ type: 'busy' }, () => <BusyProblem key={answerId} onTryAgain={() => saveRef.current?.save()} />)
+      .with({ type: 'forbidden' }, () => <ForbiddenProblem key={answerId} />)
+      .otherwise(() => null)
+
   return (
-    <StickyActionFormToaster
-      visible={visible}
-      description={`${count} unsaved ${pluralize(count, 'change')}`}
-      resetLabel="Discard"
-      onReset={discard}
-      submitLabel="Save"
-      onSubmit={save}
-      disabledValidation={false}
-      loading={isLoading}
-    />
+    // One sticky wrapper, so the callout and the bar don't stack as two sticky elements.
+    <div ref={stickyRef} className="sticky bottom-4 z-toast flex flex-col items-center gap-2 empty:hidden">
+      {callout}
+      <StickyActionFormToaster
+        className="static"
+        visible={visible}
+        description={
+          toFix > 0
+            ? `${toFix} ${pluralize(toFix, 'setting')} to fix`
+            : `${count} unsaved ${pluralize(count, 'change')}`
+        }
+        resetLabel="Discard"
+        onReset={discard}
+        submitLabel="Save"
+        onSubmit={save}
+        disabledValidation={forbidden}
+        loading={isLoading}
+      />
+    </div>
   )
 }
 
@@ -253,6 +431,7 @@ function AdvancedSettingsCategories({
   dispatch,
   announce,
 }: AdvancedSettingsCategoriesProps) {
+  const { clusterId = '' } = useParams({ strict: false })
   const navigate = useNavigate({ from: ADVANCED_SETTINGS_PATH })
   const locationHash = useLocation({ select: ({ hash }) => hash })
   const isCustomizedOn = useSearch({ strict: false, select: ({ customized }) => customized === true })
@@ -291,6 +470,15 @@ function AdvancedSettingsCategories({
     categories.flatMap(({ topics }) => topics.flatMap(({ rows }) => rows)),
     drafts
   )
+  const [answer, setAnswer] = useState<SaveAnswer & { id: number }>()
+  // Dropped during render, like the drafts: an answer is about its own cluster only, and a lost right with it.
+  if (answer && answer.clusterId !== clusterId) setAnswer(undefined)
+  const problem = answer?.clusterId === clusterId ? answer.problem : undefined
+  const rowProblems = useMemo(
+    () => (problem?.type === 'refused' ? openRowProblems(problem.rows, drafts) : {}),
+    [problem, drafts]
+  )
+  const onAnswer = (next?: SaveAnswer) => setAnswer((previous) => next && { ...next, id: (previous?.id ?? 0) + 1 })
 
   // A passive effect, so it runs after the organization layout's scroll to top (a layout effect).
   useEffect(() => {
@@ -415,7 +603,8 @@ function AdvancedSettingsCategories({
                 <SettingRow
                   key={row.key}
                   row={row}
-                  draft={drafts[row.key]}
+                  draft={ownValue(drafts, row.key)}
+                  apiError={ownValue(rowProblems, row.key)?.message}
                   showKey={!category.isOther}
                   note={notes[row.key]}
                   dispatch={dispatch}
@@ -426,7 +615,17 @@ function AdvancedSettingsCategories({
           ))}
         </SettingsCatalog.Category>
       ))}
-      <SaveBar rows={rows} drafts={drafts} dispatch={dispatch} announce={announce} containerRef={catalogRef} />
+      <SaveBar
+        rows={rows}
+        drafts={drafts}
+        problem={problem}
+        answerId={answer?.id ?? 0}
+        rowProblems={rowProblems}
+        onAnswer={onAnswer}
+        dispatch={dispatch}
+        announce={announce}
+        containerRef={catalogRef}
+      />
     </div>
   )
 }
