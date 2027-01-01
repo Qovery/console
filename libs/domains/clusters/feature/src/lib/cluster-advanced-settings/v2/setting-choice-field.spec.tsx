@@ -492,6 +492,17 @@ describe('SettingChoiceField', () => {
       expect(valueInput()).not.toHaveAttribute('aria-invalid')
     })
 
+    it('drafts a blank text exactly as typed, without "Enter a value"', async () => {
+      const { userEvent } = renderRows(pageRow(NODE_AMI, 'AmazonLinux2023'))
+
+      await openAnother(userEvent, 'Amazon Linux 2023')
+      await userEvent.type(valueInput(), '   ')
+      await userEvent.keyboard('{Enter}')
+
+      expect(pending()).toEqual({ 'aws.eks.ec2.ami': '   ' })
+      expect(screen.queryByText('Enter a value')).not.toBeInTheDocument()
+    })
+
     it('starts empty on a value that is not set, so Enter drafts nothing', async () => {
       const { userEvent } = renderRows(pageRow(NODE_AMI, null))
 
