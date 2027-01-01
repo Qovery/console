@@ -202,6 +202,19 @@ describe('NumberCommonValues', () => {
     expect(within(options()[1]).getByText('One minute')).toHaveClass('text-ssm', 'text-neutral-subtle')
   })
 
+  it('leaves the popup state to the input: no dialog in the menu and none on the arrow', async () => {
+    const { userEvent } = renderRows(pageRow(REQUEST_TIMEOUT, 300))
+
+    await userEvent.click(arrow('Request timeout'))
+
+    expect(screen.getByRole('listbox')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(arrow('Request timeout')).toHaveAttribute('tabindex', '-1')
+    expect(arrow('Request timeout')).not.toHaveAttribute('aria-expanded')
+    expect(arrow('Request timeout')).not.toHaveAttribute('aria-haspopup')
+    expect(arrow('Request timeout')).not.toHaveAttribute('aria-controls')
+  })
+
   it('opens on Down with the first option active when the value is not among them', async () => {
     const { userEvent } = renderRows(pageRow(REQUEST_TIMEOUT, 45))
     const input = combobox('Request timeout')

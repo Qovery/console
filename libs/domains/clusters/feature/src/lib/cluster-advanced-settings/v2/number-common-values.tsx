@@ -139,7 +139,8 @@ export function NumberCommonValues({ menu, label, onArrowMouseDown }: NumberComm
   return (
     <Popover.Root open={menu.open} onOpenChange={menu.setOpen}>
       <div className="absolute inset-y-0 right-1.5 flex items-center">
-        <Popover.Trigger>
+        {/* The input is the combobox and holds the popup state, so the arrow carries none of Radix's */}
+        <Popover.Trigger aria-haspopup={undefined} aria-expanded={undefined} aria-controls={undefined}>
           <Button
             type="button"
             variant="plain"
@@ -159,6 +160,7 @@ export function NumberCommonValues({ menu, label, onArrowMouseDown }: NumberComm
         </Popover.Trigger>
       </div>
       <Popover.Content
+        role="presentation"
         align="end"
         className="flex max-h-[var(--radix-popover-content-available-height)] w-[400px] max-w-[calc(100vw-32px)] flex-col overflow-hidden p-0"
         onOpenAutoFocus={(event) => event.preventDefault()}
