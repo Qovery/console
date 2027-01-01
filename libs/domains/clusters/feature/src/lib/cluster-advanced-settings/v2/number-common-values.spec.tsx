@@ -14,7 +14,13 @@ import {
   RETRY_TIMEOUT,
 } from './number-fixtures'
 import { defaultOf } from './setting-codec'
-import { pairErrors, pairRowsByKey, pendingChanges, useAdvancedSettingsDrafts } from './setting-drafts'
+import {
+  type DraftAction,
+  pairErrors,
+  pairRowsByKey,
+  pendingChanges,
+  useAdvancedSettingsDrafts,
+} from './setting-drafts'
 import { SettingRow } from './setting-row'
 
 const CPU_THRESHOLD_WITH_VALUES: ClusterAdvancedSettingDefinition = {
@@ -51,8 +57,12 @@ function pageRow(
   }
 }
 
-function Page({ rows }: { rows: AdvancedSettingsPageRow[] }) {
-  const [drafts, dispatch] = useAdvancedSettingsDrafts('cluster-id')
+function Page({ rows, onAction }: { rows: AdvancedSettingsPageRow[]; onAction?: (action: DraftAction) => void }) {
+  const [drafts, dispatchDraft] = useAdvancedSettingsDrafts('cluster-id')
+  const dispatch = (action: DraftAction) => {
+    onAction?.(action)
+    dispatchDraft(action)
+  }
   const [announcement, setAnnouncement] = useState('')
   const pairs = pairRowsByKey(rows)
   const errorsOfPairs = pairErrors(drafts, rows)
@@ -416,6 +426,65 @@ describe('NumberCommonValues', () => {
     expect(rowOf('Minimum gateway instances').getByText('Must not be above the maximum (3).')).toBeInTheDocument()
     expect(rowOf('Maximum gateway instances').getByText('Must not be below the minimum (5).')).toBeInTheDocument()
     expect(pending()).toEqual({ values: {}, invalid: [MIN_INSTANCES.key], stale: [] })
+  })
+
+  describe('the null common value', () => {
+    const withUnset: ClusterAdvancedSettingDefinition = {
+      ...REQUEST_TIMEOUT,
+      common_values: [
+        { value: 60, explanation: 'One minute' },
+        { value: null, explanation: 'Left to the gateway' },
+      ],
+    }
+    const withoutUnset: ClusterAdvancedSettingDefinition = { ...withUnset, when_unset: '' }
+
+    const expectNotSetPick = (actions: DraftAction[]) => {
+      const input = combobox('Request timeout')
+      expect(input).toHaveValue('')
+      expect(input).toHaveAttribute('placeholder', 'Not set')
+      expect(actions.filter(({ type }) => type === 'edit')).toEqual([
+        expect.objectContaining({ type: 'edit', input: { type: 'number', text: null } }),
+      ])
+      expect(pending()).toEqual({ values: { [REQUEST_TIMEOUT.key]: null }, invalid: [], stale: [] })
+      expect(rowOf('Request timeout').getByText('Unsaved')).toBeInTheDocument()
+      expect(rowOf('Request timeout').queryByText(/^(Enter|Must)/)).not.toBeInTheDocument()
+      expect(input).not.toHaveAttribute('aria-invalid')
+    }
+
+    it('reads as the when_unset text and, picked with the mouse, makes one not-set change with no error', async () => {
+      const actions: DraftAction[] = []
+      const { userEvent } = renderWithProviders(
+        <Page rows={[pageRow(withUnset, 300)]} onAction={(action) => actions.push(action)} />
+      )
+
+      await userEvent.click(arrow('Request timeout'))
+      const option = screen.getByRole('option', { name: /Left to the gateway/ })
+      expect(within(option).getByText('Default of the gateway')).toBeInTheDocument()
+
+      await userEvent.click(option)
+      expectNotSetPick(actions)
+
+      await userEvent.tab()
+      expectNotSetPick(actions)
+    })
+
+    it('reads as "Not set" without a when_unset text and, picked with Enter, makes one not-set change with no error', async () => {
+      const actions: DraftAction[] = []
+      const { userEvent } = renderWithProviders(
+        <Page rows={[pageRow(withoutUnset, 300)]} onAction={(action) => actions.push(action)} />
+      )
+
+      await userEvent.click(combobox('Request timeout'))
+      await userEvent.keyboard('{ArrowDown}{ArrowDown}')
+      expect(within(activeOption()).getByText('Not set')).toBeInTheDocument()
+      expect(activeOption()).toHaveTextContent('Left to the gateway')
+
+      await userEvent.keyboard('{Enter}')
+      expectNotSetPick(actions)
+
+      await userEvent.tab()
+      expectNotSetPick(actions)
+    })
   })
 
   it('makes no change when the saved value is picked', async () => {
