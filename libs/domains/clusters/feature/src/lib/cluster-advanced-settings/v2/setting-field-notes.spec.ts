@@ -25,7 +25,7 @@ const edit = (drafts: Drafts, row: AdvancedSettingsPageRow, input: FieldInput) =
   draftsReducer(drafts, { type: 'edit', row, input })
 
 describe('settingFieldNotes', () => {
-  it('points to the status codes when Retry on holds status codes and none is set', () => {
+  it('points to the status codes when retry_on holds status codes and none is set', () => {
     for (const codes of [null, '', '  ']) {
       const rows = [pageRow(RETRY_ON, 'reset,retriable-status-codes'), pageRow(STATUS_CODES, codes)]
 
@@ -39,7 +39,7 @@ describe('settingFieldNotes', () => {
     expect(settingFieldNotes(rows, {})).toEqual({})
   })
 
-  it('adds no note when Retry on does not hold status codes, or is not set', () => {
+  it('adds no note when retry_on does not hold status codes, or is not set', () => {
     expect(settingFieldNotes([pageRow(RETRY_ON, 'reset'), pageRow(STATUS_CODES, null)], {})).toEqual({})
     expect(settingFieldNotes([pageRow(RETRY_ON, null), pageRow(STATUS_CODES, null)], {})).toEqual({})
   })

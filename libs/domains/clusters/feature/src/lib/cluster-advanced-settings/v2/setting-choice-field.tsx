@@ -12,6 +12,7 @@ import {
   moveActive,
   multiSummary,
   rawValueText,
+  searchStartLine,
   selectedLineIndex,
   typeAhead,
 } from './setting-choices'
@@ -230,7 +231,7 @@ export function SettingChoiceField({
   const onSearch = (text: string) => {
     setQuery(text)
     const filtered = filterChoiceLines(lines, text)
-    setActive(Math.max(selectedIndex(filtered), 0))
+    setActive(text.trim() ? searchStartLine(filtered, isSelected) : Math.max(selectedIndex(filtered), 0))
     // InputSearch's clear button keeps the focus: the search input takes it back
     if (text === '') searchInput()?.focus()
   }

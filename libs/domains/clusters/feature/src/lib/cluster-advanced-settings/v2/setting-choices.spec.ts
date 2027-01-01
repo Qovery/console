@@ -23,6 +23,7 @@ import {
   multiItemTexts,
   multiSummary,
   refusedReasonOf,
+  searchStartLine,
   selectedLineIndex,
   toggleMultiValue,
   typeAhead,
@@ -247,6 +248,27 @@ describe('filterChoiceLines', () => {
   })
 })
 
+describe('searchStartLine', () => {
+  const checkedIn = (values: unknown[] | null) => (line: ChoiceLine) => isLineChecked(line, values)
+
+  it('starts on the checked match, else the first match, never on "Not set" or a stored line', () => {
+    const lines = filterChoiceLines(multiChoiceLines(choiceRow(RETRY_ON, 'envoy-ratelimited')), 'retr')
+
+    expect(titles(lines)).toEqual(['Not set', 'envoy-ratelimited', 'retriable-4xx', 'retriable-status-codes'])
+    expect(searchStartLine(lines, checkedIn(null))).toBe(2)
+    expect(searchStartLine(lines, checkedIn(['envoy-ratelimited']))).toBe(2)
+    expect(searchStartLine(lines, checkedIn(['retriable-status-codes']))).toBe(3)
+  })
+
+  it('starts on a single choice match, and on nothing when no choice matches', () => {
+    const lines = allChoiceLines(choiceRow({ ...LOGS_RETENTION, can_be_unset: true }, 42))
+    const isSaved = (line: ChoiceLine) => line.value === 42
+
+    expect(searchStartLine(filterChoiceLines(lines, '365'), isSaved)).toBe(2)
+    expect(searchStartLine(filterChoiceLines(lines, 'nothing like it'), isSaved)).toBe(-1)
+  })
+})
+
 describe('selectedLineIndex', () => {
   it('selects the exact line, the folded line, or the unknown line', () => {
     const profile = allChoiceLines(choiceRow(CLUSTER_PROFILE, 'Large'))
@@ -320,14 +342,23 @@ describe('several choices', () => {
       expect(titles(lines)).toEqual(['API server', 'Audit', 'Authentication', 'Controller manager', 'Scheduler'])
     })
 
-    it('lists "Not set" first, with its explanation, when the setting can be unset', () => {
+    it('lists "Not set" first when the setting can be unset, with no explanation when q-core sends none', () => {
       const [unset] = multiChoiceLines(choiceRow(RETRY_ON, 'reset'))
 
-      expect(unset).toMatchObject({
-        kind: 'unset',
-        value: null,
-        explanation: 'The gateway retries nothing by default.',
-      })
+      expect(unset).toEqual(expect.objectContaining({ kind: 'unset', value: null, explanation: undefined }))
+    })
+
+    it('explains "Not set" with when_unset when q-core sends one', () => {
+      const explained = { ...RETRY_ON, when_unset: 'Envoy retries nothing.' }
+      const [unset] = multiChoiceLines(choiceRow(explained, 'reset'))
+
+      expect(unset).toMatchObject({ kind: 'unset', explanation: 'Envoy retries nothing.' })
+    })
+
+    it('shows the "Good for" text of a log type that has one', () => {
+      const audit = multiChoiceLines(choiceRow(EKS_LOGS_TYPES, ['api'])).find((line) => line.value === 'audit')
+
+      expect(audit).toMatchObject({ title: 'Audit', whenToUse: 'compliance and investigations' })
     })
 
     it('lists each saved item that is no choice once, as an unknown line, before the choices', () => {
@@ -481,8 +512,8 @@ describe('several choices', () => {
 
     it('splits a comma text', () => {
       expect(multiItemTexts('reset, connect-failure', choiceRow(RETRY_ON, null))).toEqual([
-        { text: 'Resets', unknown: false },
-        { text: 'Connection failures', unknown: false },
+        { text: 'reset', unknown: false },
+        { text: 'connect-failure', unknown: false },
       ])
     })
   })

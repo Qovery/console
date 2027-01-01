@@ -260,6 +260,12 @@ export function selectedLineIndex(lines: ChoiceLine[], value: unknown, key: stri
   return lines.findIndex((line) => line.kind === 'choice' && isCaseFoldedMatch(line.value, value, key))
 }
 
+// After a search, Enter must land on a match, never on "Not set" or a stored line the search always keeps.
+export function searchStartLine(lines: ChoiceLine[], isSelected: (line: ChoiceLine) => boolean): number {
+  const selected = lines.findIndex((line) => line.kind === 'choice' && isSelected(line))
+  return selected !== -1 ? selected : lines.findIndex((line) => line.kind === 'choice')
+}
+
 export function moveActive(lines: ChoiceLine[], active: number, key: ListKey): number {
   const last = lines.length - 1
   if (last < 0) return -1

@@ -1378,11 +1378,11 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       const { userEvent } = renderPage()
       const note = 'Add the codes in Status codes to retry'
 
-      await userEvent.click(screen.getByRole('button', { name: 'Retry on: Resets' }))
-      await userEvent.click(screen.getByRole('option', { name: /^Retry on status codes/ }))
+      await userEvent.click(screen.getByRole('button', { name: 'Retry when: reset' }))
+      await userEvent.click(screen.getByRole('option', { name: /^retriable-status-codes\s/ }))
 
-      expect(screen.getByRole('listbox', { name: 'Retry on' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Retry on: 2 of 13 selected' })).toBeInTheDocument()
+      expect(screen.getByRole('listbox', { name: 'Retry when' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Retry when: 2 of 13 selected' })).toBeInTheDocument()
       expect(screen.getByText(note)).toBeInTheDocument()
 
       await userEvent.keyboard('{Escape}')
