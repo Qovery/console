@@ -30,7 +30,8 @@ export interface SettingRowProps {
   draft?: DraftEntry
   apiError?: string
   conflict?: RowConflict
-  onConflictAnswered?: (key: string) => void
+  /** `copy` wraps this row's field: a setting shown twice keeps the focus on the copy the person used. */
+  onConflictAnswered?: (key: string, copy: HTMLElement | null) => void
   onUseTheirs?: (key: string, currentValue: unknown) => void
   showKey?: boolean
   /** Topic name shown after the label, for a copy of the row outside its category. */
@@ -259,14 +260,14 @@ export function SettingRow({
   const keepMine = (chosen: RowConflict) => {
     dispatch({ type: 'keep-mine', key: row.key, base: chosen.currentValue })
     announce(`${row.label}: your change is kept, unsaved`)
-    onConflictAnswered?.(row.key)
+    onConflictAnswered?.(row.key, fieldRef.current)
   }
 
   const takeTheirs = (chosen: RowConflict) => {
     dispatch({ type: 'undo', key: row.key })
     onUseTheirs?.(row.key, chosen.currentValue)
     announce(`${row.label}: back to ${settingSummaryText(chosen.currentValue, definition)}`)
-    onConflictAnswered?.(row.key)
+    onConflictAnswered?.(row.key, fieldRef.current)
   }
 
   const choices = shownConflict && [

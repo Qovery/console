@@ -101,8 +101,12 @@ function settingContainer(container: HTMLElement | null, key: string): HTMLEleme
   return Array.from(fields).find(({ dataset }) => dataset.settingField === key)
 }
 
+function fieldIn(copy: HTMLElement | null | undefined): HTMLElement | null | undefined {
+  return copy?.querySelector<HTMLElement>('button, input')
+}
+
 function settingField(container: HTMLElement | null, key: string): HTMLElement | null | undefined {
-  return settingContainer(container, key)?.querySelector<HTMLElement>('button, input')
+  return fieldIn(settingContainer(container, key))
 }
 
 // A value on several lines has no field: the page still scrolls to its row.
@@ -122,12 +126,18 @@ function saveBar(container: HTMLElement | null): HTMLElement | null | undefined 
 
 // The bar hides once nothing is left, and a conflict's choices once answered: focus goes to a setting, not <body>.
 // A multi-line value has no field, so the next setting with one takes it, or else the first heading.
-function keepFocusOnPage(container: HTMLElement | null, rows: AdvancedSettingsPageRow[], keys: string[]) {
+function keepFocusOnPage(
+  container: HTMLElement | null,
+  rows: AdvancedSettingsPageRow[],
+  keys: string[],
+  usedCopy?: HTMLElement | null
+) {
   const active = document.activeElement
   if (active && active !== document.body && active.isConnected && !saveBar(container)?.contains(active)) return
   const changedRows = rows.filter(({ key }) => keys.includes(key))
   const candidates = [...changedRows, ...rows.slice(Math.max(rows.indexOf(changedRows[0]), 0)), ...rows]
   const target =
+    (usedCopy?.isConnected ? fieldIn(usedCopy) : undefined) ??
     candidates.map(({ key }) => settingField(container, key)).find(Boolean) ??
     container?.querySelector<HTMLElement>('[id$="-heading"][tabindex="-1"]')
   target?.focus({ preventScroll: true })
@@ -523,7 +533,7 @@ function AdvancedSettingsCategories({
     [problem, drafts]
   )
   const onAnswer = (next?: SaveAnswer) => setAnswer((previous) => next && { ...next, id: (previous?.id ?? 0) + 1 })
-  const focusAfterChoiceRef = useRef<string>(undefined)
+  const focusAfterChoiceRef = useRef<{ key: string; copy: HTMLElement | null }>(undefined)
   const theirsWrittenRef = useRef<{ answerId: number; valuesUpdateCount: number }>(undefined)
 
   // Unless the server's values landed since the 409, which are fresher than the conflict's: so also after a failed
@@ -549,12 +559,16 @@ function AdvancedSettingsCategories({
     }
   }
 
+  const onConflictAnswered = (key: string, copy: HTMLElement | null) => {
+    focusAfterChoiceRef.current = { key, copy }
+  }
+
   // After the commit: the choice buttons are gone, and Use theirs can turn the field into a multi-line value.
   useLayoutEffect(() => {
-    const key = focusAfterChoiceRef.current
-    if (key === undefined) return
+    const choice = focusAfterChoiceRef.current
+    if (choice === undefined) return
     focusAfterChoiceRef.current = undefined
-    keepFocusOnPage(catalogRef.current, rows, [key])
+    keepFocusOnPage(catalogRef.current, rows, [choice.key], choice.copy)
   }, [drafts, rows])
 
   // A passive effect, so it runs after the organization layout's scroll to top (a layout effect).
@@ -686,6 +700,9 @@ function AdvancedSettingsCategories({
                 row={row}
                 draft={ownValue(drafts, row.key)}
                 apiError={ownValue(rowProblems, row.key)?.message}
+                conflict={ownValue(conflicts, row.key)}
+                onConflictAnswered={onConflictAnswered}
+                onUseTheirs={showTheirs}
                 topicName={row.topicTitle}
                 dispatch={dispatch}
                 announce={announce}
@@ -709,9 +726,7 @@ function AdvancedSettingsCategories({
                   draft={ownValue(drafts, row.key)}
                   apiError={ownValue(rowProblems, row.key)?.message}
                   conflict={ownValue(conflicts, row.key)}
-                  onConflictAnswered={(key) => {
-                    focusAfterChoiceRef.current = key
-                  }}
+                  onConflictAnswered={onConflictAnswered}
                   onUseTheirs={showTheirs}
                   showKey={!category.isOther}
                   note={ownValue(notes, row.key)}

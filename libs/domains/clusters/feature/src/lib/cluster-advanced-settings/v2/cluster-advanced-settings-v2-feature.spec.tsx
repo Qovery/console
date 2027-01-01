@@ -225,6 +225,7 @@ function answerSave(error: unknown, call = 0) {
 }
 
 const refusal = (errors: unknown[]) => ({ response: { status: 400, data: { detail: 'Nothing was saved.', errors } } })
+const conflictOn = (conflicts: unknown[]) => ({ response: { status: 409, data: { conflicts } } })
 
 function isLoadingButton(button: HTMLElement) {
   return within(button).queryByTestId('spinner') !== null
@@ -555,6 +556,82 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       expect(popularSection().getByRole('switch', { name: `${ISOLATION}, in Network isolation` })).toHaveFocus()
     })
 
+    describe('with a conflict', () => {
+      const ISOLATION_CHANGED = 'Changed to On by Terraform.'
+      const popularSwitch = () => popularSection().getByRole('switch', { name: `${ISOLATION}, in Network isolation` })
+      const categorySwitch = () => categorySection('Security and access').getByRole('switch', { name: ISOLATION })
+      const popularRow = () => popularSwitch().closest('li') as HTMLElement
+      const categoryRow = () => categorySwitch().closest('li') as HTMLElement
+
+      async function saveIsolationIntoConflict(userEvent: ReturnType<typeof renderPage>['userEvent']) {
+        await userEvent.click(categorySwitch())
+        await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+        answerSave(
+          conflictOn([
+            { key: 'security.isolation', current_value: true, changed_at: null, origin: 'TERRAFORM_PROVIDER' },
+          ])
+        )
+      }
+
+      it('shows the conflict and its choices in every copy, and focuses its first copy on the page, in Popular', async () => {
+        const { userEvent } = renderPage()
+
+        await saveIsolationIntoConflict(userEvent)
+
+        for (const row of [popularRow(), categoryRow()]) {
+          expect(within(row).getByText(ISOLATION_CHANGED)).toBeInTheDocument()
+          expect(within(row).getByRole('button', { name: 'Keep mine' })).toBeInTheDocument()
+          expect(within(row).getByRole('button', { name: 'Use theirs' })).toBeInTheDocument()
+        }
+        expect(popularSwitch()).toHaveAttribute('aria-invalid', 'true')
+        expect(categorySwitch()).toHaveAttribute('aria-invalid', 'true')
+        expect(popularSwitch()).toHaveFocus()
+      })
+
+      it('with Use theirs on the Popular copy, clears it in both and keeps the focus on that copy', async () => {
+        const { userEvent } = renderPage()
+        await saveIsolationIntoConflict(userEvent)
+
+        await userEvent.click(within(popularRow()).getByRole('button', { name: 'Use theirs' }))
+
+        expect(screen.queryByText(ISOLATION_CHANGED)).not.toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Keep mine' })).not.toBeInTheDocument()
+        expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
+        expect(popularSwitch()).not.toHaveAttribute('aria-invalid')
+        expect(categorySwitch()).not.toHaveAttribute('aria-invalid')
+        expect(popularSwitch()).toHaveFocus()
+      })
+
+      it('with Keep mine on the category copy, clears it in both and keeps the focus on that copy', async () => {
+        const { userEvent } = renderPage()
+        await saveIsolationIntoConflict(userEvent)
+
+        await userEvent.click(within(categoryRow()).getByRole('button', { name: 'Keep mine' }))
+
+        expect(screen.queryByText(ISOLATION_CHANGED)).not.toBeInTheDocument()
+        expect(within(popularRow()).getByText('Unsaved')).toBeInTheDocument()
+        expect(within(categoryRow()).getByText('Unsaved')).toBeInTheDocument()
+        expect(categorySwitch()).toHaveFocus()
+      })
+
+      it('turns the Customized filter off to show a conflict its tab hides, then focuses the Popular copy', async () => {
+        mockNavigate.mockImplementation(navigateLikeTheRouter)
+        const { userEvent } = renderPage()
+        await userEvent.click(categorySection('Traffic').getByRole('switch', { name: 'Label of traffic.buffering' }))
+        await userEvent.click(categorySwitch())
+        await userEvent.click(screen.getByRole('button', { name: /^Customized/ }))
+        await userEvent.click(screen.getByRole('link', { name: /^Traffic/ }))
+        expect(screen.queryByText(ISOLATION)).not.toBeInTheDocument()
+        await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+        answerSave(conflictOn([{ key: 'security.isolation', current_value: true, changed_at: null, origin: 'CLI' }]))
+
+        expect(mockLocation.search).toEqual({})
+        expect(popularSwitch()).toHaveFocus()
+        expect(screen.getAllByText('Changed to On by the Qovery CLI.')).toHaveLength(2)
+      })
+    })
+
     it('scrolls to Popular on its tab click', async () => {
       const { userEvent } = renderPage()
 
@@ -748,6 +825,48 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
             expected: { [BUFFERING]: true, [ISOLATION]: false },
           },
         })
+      })
+    })
+
+    describe('with a conflict', () => {
+      const saveButton = () => screen.getByRole('button', { name: 'Save' })
+      const bufferingConflict = { key: BUFFERING, current_value: false, changed_at: null, origin: 'API' }
+
+      async function editTwoAndFilter(userEvent: ReturnType<typeof renderPage>['userEvent']) {
+        await userEvent.click(screen.getByRole('switch', { name: label(BUFFERING) }))
+        await userEvent.click(screen.getByRole('switch', { name: label(ISOLATION) }))
+        await userEvent.click(customizedButton())
+      }
+
+      it('turns the filter off to show a conflict its tab hides, then focuses it', async () => {
+        const { userEvent } = renderPage()
+        await editTwoAndFilter(userEvent)
+        await userEvent.click(screen.getByRole('link', { name: /^Security and access/ }))
+        expect(isShown(BUFFERING)).toBe(false)
+        await userEvent.click(saveButton())
+
+        answerSave(conflictOn([bufferingConflict]))
+
+        expect(mockLocation.search).toEqual({})
+        expect(customizedButton()).toHaveAttribute('aria-pressed', 'false')
+        expect(within(customizedRow(BUFFERING)).getByText('Changed to Off by the API.')).toBeInTheDocument()
+        expect(screen.getByRole('switch', { name: label(BUFFERING) })).toHaveFocus()
+      })
+
+      it('turns the filter off when Save goes to an unanswered conflict its tab hides, and sends nothing', async () => {
+        const { userEvent } = renderPage()
+        await editTwoAndFilter(userEvent)
+        await userEvent.click(saveButton())
+        answerSave(conflictOn([bufferingConflict]))
+        expect(mockLocation.search).toEqual({ customized: true })
+        await userEvent.click(screen.getByRole('link', { name: /^Security and access/ }))
+        expect(isShown(BUFFERING)).toBe(false)
+
+        await userEvent.click(saveButton())
+
+        expect(mockMutate).toHaveBeenCalledTimes(1)
+        expect(mockLocation.search).toEqual({})
+        expect(screen.getByRole('switch', { name: label(BUFFERING) })).toHaveFocus()
       })
     })
 
