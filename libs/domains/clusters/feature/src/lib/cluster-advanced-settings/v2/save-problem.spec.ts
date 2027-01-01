@@ -1,5 +1,12 @@
 import { type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
-import { type ProblemRow, openRowProblems, saveProblem, settingsToFix } from './save-problem'
+import {
+  type ProblemRow,
+  conflictText,
+  openConflicts,
+  openRowProblems,
+  saveProblem,
+  settingsToFix,
+} from './save-problem'
 import { type Drafts } from './setting-drafts'
 
 function definition(key: string, stored_as: string): ClusterAdvancedSettingDefinition {
@@ -46,13 +53,91 @@ describe('saveProblem', () => {
     ['a 403', { response: { status: 403, data: { detail: 'Forbidden' } } }, { type: 'forbidden' }],
     ['a 503', { response: { status: 503, data: { detail: 'Busy' } } }, { type: 'busy' }],
     ['a 500', { response: { status: 500, data: { detail: 'Internal error' } } }, { type: 'server' }],
-    [
-      'a 409, until conflicts have their own case',
-      { response: { status: 409, data: { conflicts: [] } } },
-      { type: 'server' },
-    ],
   ])('maps %s', (_, error, expected) => {
     expect(saveProblem(error, ROWS, SENT)).toEqual(expected)
+  })
+
+  describe('a 409', () => {
+    const conflict = (conflicts: unknown) => ({
+      response: { status: 409, data: { detail: 'Someone else changed these settings.', conflicts } },
+    })
+
+    it.each([
+      [
+        'with a date',
+        { key: TIMEOUT, current_value: 75, changed_at: '2027-01-01T11:58:00Z', origin: 'TERRAFORM_PROVIDER' },
+        { currentValue: 75, changedAt: '2027-01-01T11:58:00Z', origin: 'TERRAFORM_PROVIDER' },
+      ],
+      [
+        'without a date',
+        { key: TIMEOUT, current_value: 75, changed_at: null, origin: 'CLI' },
+        { currentValue: 75, changedAt: null, origin: 'CLI' },
+      ],
+      [
+        'with an unknown origin and a value set back to nothing',
+        { key: TIMEOUT, current_value: null, changed_at: null, origin: 'UNKNOWN' },
+        { currentValue: null, changedAt: null, origin: 'UNKNOWN' },
+      ],
+      [
+        'with an origin added after this page, a date that is not one and no value',
+        { key: TIMEOUT, changed_at: 'yesterday', origin: 'MCP' },
+        { currentValue: null, changedAt: null, origin: 'MCP' },
+      ],
+      [
+        'without an origin',
+        { key: TIMEOUT, current_value: 75, changed_at: null },
+        { currentValue: 75, changedAt: null, origin: 'UNKNOWN' },
+      ],
+    ])('maps a conflict %s, with the value that was sent', (_, found, expected) => {
+      expect(saveProblem(conflict([found]), ROWS, SENT)).toEqual({
+        type: 'conflict',
+        conflicts: { [TIMEOUT]: { ...expected, input: SENT[TIMEOUT].input } },
+      })
+    })
+
+    it('ignores a conflict on a key that was not sent, or without a key', () => {
+      const problem = saveProblem(
+        conflict([
+          { key: NODE_SELECTOR, current_value: { zone: 'a' }, changed_at: null, origin: 'API' },
+          { key: 'constructor', current_value: 1, changed_at: null, origin: 'API' },
+          { current_value: 1, origin: 'API' },
+          null,
+          { key: RETRIES, current_value: 5, changed_at: null, origin: 'GIT' },
+        ]),
+        ROWS,
+        SENT
+      )
+
+      expect(problem).toEqual({
+        type: 'conflict',
+        conflicts: { [RETRIES]: { currentValue: 5, changedAt: null, origin: 'GIT', input: SENT[RETRIES].input } },
+      })
+    })
+
+    it('maps a conflict on a sent setting named __proto__, and none on toString, which was not sent', () => {
+      const sent: Drafts = { [RETRIES]: SENT[RETRIES], ['__proto__']: SENT[TIMEOUT] }
+
+      const problem = saveProblem(
+        conflict([
+          { key: 'toString', current_value: 1, changed_at: null, origin: 'API' },
+          { key: '__proto__', current_value: 75, changed_at: null, origin: 'API' },
+        ]),
+        [...ROWS, row('toString', 'NUMBER'), row('__proto__', 'NUMBER')],
+        sent
+      )
+
+      expect(problem.type === 'conflict' && Object.entries(problem.conflicts)).toEqual([
+        ['__proto__', { currentValue: 75, changedAt: null, origin: 'API', input: SENT[TIMEOUT].input }],
+      ])
+    })
+
+    it.each([
+      ['no conflict the request sent', [{ key: NODE_SELECTOR, current_value: 1, origin: 'API' }]],
+      ['an empty list', []],
+      ['a list that is not one', 'oops'],
+    ])('falls back to the generic failure for %s', (_, conflicts) => {
+      expect(saveProblem(conflict(conflicts), ROWS, SENT)).toEqual({ type: 'server' })
+    })
   })
 
   it('puts each REQUEST error under its own setting, in the API words, with the value that was sent', () => {
@@ -239,6 +324,96 @@ describe('saveProblem', () => {
     expect(new Set(reads)).toEqual(
       new Set(['error.response', 'response.status', 'response.data', 'data.errors', 'data.detail'])
     )
+  })
+
+  it('reads nothing of a conflict answer but the status and the conflicts', () => {
+    const reads: string[] = []
+    const watched = <T extends object>(name: string, target: T): T =>
+      new Proxy(target, {
+        get(object, property, receiver) {
+          reads.push(`${name}.${String(property)}`)
+          return Reflect.get(object, property, receiver)
+        },
+      })
+    const data = watched('data', { detail: 'Conflict.', conflicts: [], title: 'Conflict' })
+    const response = watched('response', { status: 409, data, headers: {}, config: {} })
+    const error = watched('error', { message: 'Request failed', name: 'AxiosError', response })
+
+    saveProblem(error, ROWS, SENT)
+
+    expect(new Set(reads)).toEqual(new Set(['error.response', 'response.status', 'response.data', 'data.conflicts']))
+  })
+})
+
+describe('openConflicts', () => {
+  const conflicts = {
+    [TIMEOUT]: { currentValue: 75, changedAt: null, origin: 'CLI', input: SENT[TIMEOUT].input },
+    [RETRIES]: { currentValue: 5, changedAt: null, origin: 'GIT', input: SENT[RETRIES].input },
+  }
+
+  it('keeps each conflict while its value is the one that was sent', () => {
+    expect(openConflicts(conflicts, SENT)).toEqual(conflicts)
+  })
+
+  it('answers a conflict with Keep mine, which moves the base to the value found', () => {
+    const drafts: Drafts = { ...SENT, [TIMEOUT]: { ...SENT[TIMEOUT], base: 75 } }
+    expect(openConflicts(conflicts, drafts)).toEqual({ [RETRIES]: conflicts[RETRIES] })
+  })
+
+  it('answers a conflict with Use theirs, which drops the draft, or with a new edit', () => {
+    const drafts: Drafts = { [TIMEOUT]: { ...SENT[TIMEOUT], input: { type: 'text', text: '120' } } }
+    expect(openConflicts(conflicts, drafts)).toEqual({})
+  })
+
+  it('reads only own drafts: a conflict on toString or constructor without a draft is not open', () => {
+    const found = { toString: conflicts[TIMEOUT], constructor: conflicts[RETRIES] }
+    expect(openConflicts(found, {})).toEqual({})
+  })
+})
+
+describe('conflictText', () => {
+  const NUMBER = definition(TIMEOUT, 'NUMBER')
+
+  beforeEach(() => {
+    jest.useFakeTimers()
+    jest.setSystemTime(new Date('2027-01-01T12:00:00Z'))
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  it.each([
+    ['TERRAFORM_PROVIDER', 'Terraform'],
+    ['CLI', 'the Qovery CLI'],
+    ['CONSOLE', 'someone in the Console'],
+    ['API', 'the API'],
+    ['GIT', 'Git'],
+    ['SKILL', 'a Qovery skill'],
+    ['QOVERY_INTERNAL', 'Qovery'],
+    ['UNKNOWN', 'someone else'],
+    ['MCP', 'someone else'],
+    ['constructor', 'someone else'],
+  ])('names the client for %s', (origin, by) => {
+    expect(conflictText({ currentValue: 75, changedAt: null, origin }, { ...NUMBER, unit: 'seconds' })).toBe(
+      `Changed to 75 seconds by ${by}.`
+    )
+  })
+
+  it('says when, with a date', () => {
+    expect(
+      conflictText({ currentValue: 75, changedAt: '2027-01-01T11:58:00Z', origin: 'TERRAFORM_PROVIDER' }, NUMBER)
+    ).toBe('Changed to 75 by Terraform, 2 minutes ago.')
+  })
+
+  it('shows the value as the page does, secret fields masked', () => {
+    const secret = { ...definition(NODE_SELECTOR, 'OBJECT'), secret_fields: ['token'] }
+    expect(conflictText({ currentValue: null, changedAt: null, origin: 'API' }, NUMBER)).toBe(
+      'Changed to Not set by the API.'
+    )
+    expect(
+      conflictText({ currentValue: { token: 'fake-token', zone: 'a' }, changedAt: null, origin: 'API' }, secret)
+    ).toBe('Changed to {"token":"••••••••","zone":"a"} by the API.')
   })
 })
 

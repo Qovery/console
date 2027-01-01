@@ -19,6 +19,7 @@ export type DraftAction =
   | { type: 'reset'; row: DraftRow }
   | { type: 'discard'; keys: string[] }
   | { type: 'saved'; clusterId: string; sent: Drafts; stored: Readonly<Record<string, unknown>> }
+  | { type: 'keep-mine'; key: string; base: unknown }
 
 export interface RowState {
   badge: 'unsaved' | 'customized' | null
@@ -35,13 +36,19 @@ export interface PendingChanges {
 
 const NO_DRAFTS: Drafts = {}
 
+// API keys can be named like `Object.prototype` members (`toString`, `__proto__`): only own entries count.
+export function ownValue<T>(record: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined
+}
+
 function without(drafts: Drafts, key: string): Drafts {
   if (!(key in drafts)) return drafts
   return Object.fromEntries(Object.entries(drafts).filter(([draftKey]) => draftKey !== key))
 }
 
 function withEntry(drafts: Drafts, row: DraftRow, input: FieldInput, parsed: Parsed): Drafts {
-  const base = row.key in drafts ? drafts[row.key].base : row.saved
+  const previous = ownValue(drafts, row.key)
+  const base = previous ? previous.base : row.saved
   return { ...drafts, [row.key]: { base, input, parsed } }
 }
 
@@ -91,6 +98,11 @@ export function draftsReducer(drafts: Drafts, action: DraftAction): Drafts {
         (next, [key, sent]) => withSaved(next, key, sent, action.stored),
         drafts
       )
+    // A refetch never moves `base`: only the person's choice to save over the value someone else saved does.
+    case 'keep-mine': {
+      const draft = ownValue(drafts, action.key)
+      return draft ? { ...drafts, [action.key]: { ...draft, base: action.base } } : drafts
+    }
   }
 }
 
@@ -131,15 +143,18 @@ export function pendingChanges(
   rows: readonly Pick<AdvancedSettingsPageRow, 'key' | 'saved' | 'definition' | 'editable'>[]
 ): PendingChanges {
   const editableRows = new Map(rows.filter(({ editable }) => editable).map((row) => [row.key, row]))
-  const changes: PendingChanges = { values: {}, invalid: [], stale: [] }
+  // Assigning `values.__proto__` would set the prototype: `Object.fromEntries` defines it as an own key.
+  const values = new Map<string, unknown>()
+  const invalid: string[] = []
+  const stale: string[] = []
   for (const [key, draft] of Object.entries(drafts)) {
     const row = editableRows.get(key)
     if (!row) continue
-    if (draft.parsed.ok) changes.values[key] = draft.parsed.value
-    else changes.invalid.push(key)
-    if (!isSame(draft.base, row.saved, row.definition)) changes.stale.push(key)
+    if (draft.parsed.ok) values.set(key, draft.parsed.value)
+    else invalid.push(key)
+    if (!isSame(draft.base, row.saved, row.definition)) stale.push(key)
   }
-  return changes
+  return { values: Object.fromEntries(values), invalid, stale }
 }
 
 export type ShownRow = Pick<AdvancedSettingsPageRow, 'key' | 'label' | 'editable' | 'unsupported'>
@@ -187,7 +202,9 @@ function emptyDrafts(clusterId: string): ClusterDrafts {
 }
 
 function draftLabels(drafts: Drafts, rows: readonly ShownRow[]): Record<string, string> {
-  return Object.fromEntries(rows.filter(({ key }) => key in drafts).map(({ key, label }) => [key, label]))
+  return Object.fromEntries(
+    rows.filter(({ key }) => ownValue(drafts, key) !== undefined).map(({ key, label }) => [key, label])
+  )
 }
 
 // Returns `state` itself when nothing changed, whatever the rows' identity: the hook syncs during render.

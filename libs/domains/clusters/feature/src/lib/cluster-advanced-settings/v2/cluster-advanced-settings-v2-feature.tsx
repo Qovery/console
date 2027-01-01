@@ -1,5 +1,6 @@
-import { type UseQueryResult } from '@tanstack/react-query'
+import { type UseQueryResult, useQueryClient } from '@tanstack/react-query'
 import { useBlocker, useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router'
+import { type ClusterAdvancedSettings } from 'qovery-typescript-axios'
 import {
   type MouseEvent,
   type ReactNode,
@@ -13,6 +14,7 @@ import {
 import { match } from 'ts-pattern'
 import { Button, Callout, EmptyState, Icon, SettingsCatalog, StickyActionFormToaster, toast } from '@qovery/shared/ui'
 import { isForbiddenError, pluralize, scrollToElement } from '@qovery/shared/util-js'
+import { queries } from '@qovery/state/util-queries'
 import { useClusterAdvancedSettingsContext } from '../../hooks/use-cluster-advanced-settings-context/use-cluster-advanced-settings-context'
 import { useClusterAdvancedSettingsDefinitions } from '../../hooks/use-cluster-advanced-settings-definitions/use-cluster-advanced-settings-definitions'
 import { useClusterAdvancedSettings } from '../../hooks/use-cluster-advanced-settings/use-cluster-advanced-settings'
@@ -31,15 +33,22 @@ import {
 import { customizedCount, isShownWhenCustomized, noCustomizedDescription, uncertainDifferCount } from './customized'
 import {
   type PageProblem,
+  type RowConflict,
   type RowProblem,
   type SaveProblem,
+  openConflicts,
   openRowProblems,
-  ownValue,
   saveProblem,
   settingsToFix,
 } from './save-problem'
 import { buildSaveRequest } from './save-request'
-import { type DraftAction, type Drafts, discardedDraftMessage, useAdvancedSettingsDrafts } from './setting-drafts'
+import {
+  type DraftAction,
+  type Drafts,
+  discardedDraftMessage,
+  ownValue,
+  useAdvancedSettingsDrafts,
+} from './setting-drafts'
 import { settingFieldNotes } from './setting-field-notes'
 import { SettingRow } from './setting-row'
 
@@ -111,11 +120,11 @@ function saveBar(container: HTMLElement | null): HTMLElement | null | undefined 
   return container?.querySelector<HTMLElement>('[data-testid="sticky-action-form-toaster"]')
 }
 
-// The bar hides once nothing is left: focus goes to a setting rather than back to <body>.
+// The bar hides once nothing is left, and a conflict's choices once answered: focus goes to a setting, not <body>.
 // A multi-line value has no field, so the next setting with one takes it, or else the first heading.
 function keepFocusOnPage(container: HTMLElement | null, rows: AdvancedSettingsPageRow[], keys: string[]) {
   const active = document.activeElement
-  if (active && active !== document.body && !saveBar(container)?.contains(active)) return
+  if (active && active !== document.body && active.isConnected && !saveBar(container)?.contains(active)) return
   const changedRows = rows.filter(({ key }) => keys.includes(key))
   const candidates = [...changedRows, ...rows.slice(Math.max(rows.indexOf(changedRows[0]), 0)), ...rows]
   const target =
@@ -136,8 +145,11 @@ function isModalOpen(): boolean {
 }
 
 interface SaveAnswer {
+  organizationId: string
   clusterId: string
   problem: SaveProblem
+  // The values query's `dataUpdateCount` when the answer arrived: a higher count means fresher data landed since.
+  valuesUpdateCount: number
 }
 
 function SaveProblemCallout({ children }: { children: ReactNode }) {
@@ -202,6 +214,7 @@ interface SaveBarProps {
   // Keys the callouts, so each answer remounts them.
   answerId: number
   rowProblems: Readonly<Record<string, RowProblem>>
+  conflicts: Readonly<Record<string, RowConflict>>
   onAnswer: (answer?: SaveAnswer) => void
   dispatch: (action: DraftAction) => void
   announce: (message: string) => void
@@ -216,16 +229,18 @@ function SaveBar({
   problem,
   answerId,
   rowProblems,
+  conflicts,
   onAnswer,
   dispatch,
   announce,
   containerRef,
 }: SaveBarProps) {
   const { organizationId = '', clusterId = '' } = useParams({ strict: false })
+  const queryClient = useQueryClient()
   const { mutate, isLoading } = usePatchClusterAdvancedSettings()
   // `Button loading` still lets Enter through, and Ctrl/Cmd+S never reaches the button.
   const isSavingRef = useRef(false)
-  const saveRef = useRef<{ organizationId: string; clusterId: string; save: () => void }>(undefined)
+  const saveRef = useRef<{ organizationId: string; clusterId: string; drafts: Drafts; save: () => void }>(undefined)
   const focusAfterCommitRef = useRef<string[]>(undefined)
   const focusProblemAfterCommitRef = useRef(false)
   const focusAnswerAfterCommitRef = useRef(false)
@@ -233,14 +248,21 @@ function SaveBar({
   const count = Object.keys(drafts).length
   const visible = count > 0
   const forbidden = problem?.type === 'forbidden'
-  const toFix = problem?.type === 'refused' ? settingsToFix(rowProblems, problem.page) : 0
+  const toFix = match(problem)
+    .with({ type: 'refused' }, ({ page }) => settingsToFix(rowProblems, page))
+    .with({ type: 'conflict' }, () => Object.keys(conflicts).length)
+    .otherwise(() => 0)
 
   const save = () => {
     if (isSavingRef.current || forbidden) return
     const request = buildSaveRequest(drafts, rows)
     if (request.type === 'nothing') return
     const refusedKeys = Object.keys(rowProblems).filter((key) => rowProblems[key].blocksSave)
-    const toFocus = firstInPageOrder(pageOrder, [...(request.type === 'fix' ? request.keys : []), ...refusedKeys])
+    const toFocus = firstInPageOrder(pageOrder, [
+      ...(request.type === 'fix' ? request.keys : []),
+      ...refusedKeys,
+      ...Object.keys(conflicts),
+    ])
     if (toFocus !== undefined) {
       revealSetting(toFocus)
       return
@@ -264,10 +286,12 @@ function SaveBar({
           toast('success', title, 'Applied at the next cluster update.')
           focusAfterCommitRef.current = sentKeys
         },
-        // The error can carry the request: only its status, `errors` and `detail` are read, and it is never logged.
+        // The error can carry the request: only its status, `errors`, `conflicts` and `detail` are read, and it is never logged.
         onError(error) {
           const answer = saveProblem(error, rows, request.sent)
-          onAnswer({ clusterId, problem: answer })
+          const { queryKey } = queries.clusters.advancedSettings({ organizationId, clusterId })
+          const valuesUpdateCount = queryClient.getQueryState(queryKey)?.dataUpdateCount ?? 0
+          onAnswer({ organizationId, clusterId, problem: answer, valuesUpdateCount })
           const current = saveRef.current
           // Once the page shows another cluster, this answer is neither announced nor focused there.
           if (current?.organizationId !== organizationId || current.clusterId !== clusterId) {
@@ -281,6 +305,12 @@ function SaveBar({
           match(answer)
             .with({ type: 'refused' }, ({ rows: refused, page }) => {
               const settings = settingsToFix(openRowProblems(refused, drafts), page)
+              announce(settings > 0 ? `${settings} ${pluralize(settings, 'setting')} to fix` : '')
+              focusProblemAfterCommitRef.current = true
+            })
+            .with({ type: 'conflict' }, ({ conflicts: found }) => {
+              // A change edited again during the save already answers its conflict, as the bar counts it.
+              const settings = Object.keys(openConflicts(found, current.drafts)).length
               announce(settings > 0 ? `${settings} ${pluralize(settings, 'setting')} to fix` : '')
               focusProblemAfterCommitRef.current = true
             })
@@ -319,9 +349,9 @@ function SaveBar({
   useLayoutEffect(() => {
     if (!focusProblemAfterCommitRef.current) return
     focusProblemAfterCommitRef.current = false
-    const first = firstInPageOrder(pageOrder, Object.keys(rowProblems))
+    const first = firstInPageOrder(pageOrder, [...Object.keys(rowProblems), ...Object.keys(conflicts)])
     if (first !== undefined) revealSetting(first)
-  }, [answerId, pageOrder, rowProblems, revealSetting])
+  }, [answerId, pageOrder, rowProblems, conflicts, revealSetting])
 
   // A 403 disables the Save just pressed, and the next answer replaces the busy callout's Try again.
   useLayoutEffect(() => {
@@ -338,7 +368,7 @@ function SaveBar({
 
   // Try again and the shortcut save the drafts as they are now; after leaving the page, they do nothing.
   useEffect(() => {
-    saveRef.current = { organizationId, clusterId, save }
+    saveRef.current = { organizationId, clusterId, drafts, save }
     return () => {
       saveRef.current = undefined
     }
@@ -439,7 +469,8 @@ function AdvancedSettingsCategories({
   dispatch,
   announce,
 }: AdvancedSettingsCategoriesProps) {
-  const { clusterId = '' } = useParams({ strict: false })
+  const { organizationId = '', clusterId = '' } = useParams({ strict: false })
+  const queryClient = useQueryClient()
   const navigate = useNavigate({ from: ADVANCED_SETTINGS_PATH })
   const locationHash = useLocation({ select: ({ hash }) => hash })
   const isCustomizedOn = useSearch({ strict: false, select: ({ customized }) => customized === true })
@@ -480,13 +511,51 @@ function AdvancedSettingsCategories({
   )
   const [answer, setAnswer] = useState<SaveAnswer & { id: number }>()
   // Dropped during render, like the drafts: an answer is about its own cluster only, and a lost right with it.
-  if (answer && answer.clusterId !== clusterId) setAnswer(undefined)
-  const problem = answer?.clusterId === clusterId ? answer.problem : undefined
+  const isAnswerHere = answer?.organizationId === organizationId && answer.clusterId === clusterId
+  if (answer && !isAnswerHere) setAnswer(undefined)
+  const problem = isAnswerHere ? answer.problem : undefined
   const rowProblems = useMemo(
     () => (problem?.type === 'refused' ? openRowProblems(problem.rows, drafts) : {}),
     [problem, drafts]
   )
+  const conflicts = useMemo(
+    () => (problem?.type === 'conflict' ? openConflicts(problem.conflicts, drafts) : {}),
+    [problem, drafts]
+  )
   const onAnswer = (next?: SaveAnswer) => setAnswer((previous) => next && { ...next, id: (previous?.id ?? 0) + 1 })
+  const focusAfterChoiceRef = useRef<string>(undefined)
+  const theirsWrittenRef = useRef<{ answerId: number; valuesUpdateCount: number }>(undefined)
+
+  // Unless the server's values landed since the 409, which are fresher than the conflict's: so also after a failed
+  // or paused refetch. A refetch landing after this write still replaces it.
+  const showTheirs = (key: string, currentValue: unknown) => {
+    if (!isAnswerHere) return
+    const { queryKey } = queries.clusters.advancedSettings({
+      organizationId: answer.organizationId,
+      clusterId: answer.clusterId,
+    })
+    const written = theirsWrittenRef.current
+    // Each write here bumps `dataUpdateCount` too.
+    const seen = written?.answerId === answer.id ? written.valuesUpdateCount : answer.valuesUpdateCount
+    if ((queryClient.getQueryState(queryKey)?.dataUpdateCount ?? 0) > seen) return
+    queryClient.setQueryData<ClusterAdvancedSettings>(
+      queryKey,
+      // A computed key defines an own property, `__proto__` included.
+      (settings) => settings && { ...settings, [key]: currentValue }
+    )
+    theirsWrittenRef.current = {
+      answerId: answer.id,
+      valuesUpdateCount: queryClient.getQueryState(queryKey)?.dataUpdateCount ?? 0,
+    }
+  }
+
+  // After the commit: the choice buttons are gone, and Use theirs can turn the field into a multi-line value.
+  useLayoutEffect(() => {
+    const key = focusAfterChoiceRef.current
+    if (key === undefined) return
+    focusAfterChoiceRef.current = undefined
+    keepFocusOnPage(catalogRef.current, rows, [key])
+  }, [drafts, rows])
 
   // A passive effect, so it runs after the organization layout's scroll to top (a layout effect).
   useEffect(() => {
@@ -639,8 +708,13 @@ function AdvancedSettingsCategories({
                   row={row}
                   draft={ownValue(drafts, row.key)}
                   apiError={ownValue(rowProblems, row.key)?.message}
+                  conflict={ownValue(conflicts, row.key)}
+                  onConflictAnswered={(key) => {
+                    focusAfterChoiceRef.current = key
+                  }}
+                  onUseTheirs={showTheirs}
                   showKey={!category.isOther}
-                  note={notes[row.key]}
+                  note={ownValue(notes, row.key)}
                   dispatch={dispatch}
                   announce={announce}
                 />
@@ -657,6 +731,7 @@ function AdvancedSettingsCategories({
         problem={problem}
         answerId={answer?.id ?? 0}
         rowProblems={rowProblems}
+        conflicts={conflicts}
         onAnswer={onAnswer}
         dispatch={dispatch}
         announce={announce}

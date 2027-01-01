@@ -1,9 +1,10 @@
 import { type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
 import { useState } from 'react'
-import { renderWithProviders, screen, within } from '@qovery/shared/util-tests'
+import { act, renderWithProviders, screen, within } from '@qovery/shared/util-tests'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
+import { type RowConflict } from './save-problem'
 import { defaultOf } from './setting-codec'
-import { useAdvancedSettingsDrafts } from './setting-drafts'
+import { type DraftEntry, useAdvancedSettingsDrafts } from './setting-drafts'
 import { SettingRow } from './setting-row'
 
 const POLICY_EVENT_LOGS: ClusterAdvancedSettingDefinition = {
@@ -267,6 +268,57 @@ describe('SettingRow', () => {
 
       expect(instance('first').getByText('Default backend')).toBeInTheDocument()
       expect(instance('second').queryByText('Default backend')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('a conflict', () => {
+    const NOW = new Date('2027-01-01T12:00:00Z')
+    const row = pageRow(TAG, '1.10')
+    const draft: DraftEntry = {
+      input: { type: 'text', text: '1.11' },
+      base: '1.10',
+      parsed: { ok: true, value: '1.11' },
+    }
+    const theirs = (changedAt: string | null): RowConflict => ({
+      currentValue: '1.12',
+      changedAt,
+      origin: 'TERRAFORM_PROVIDER',
+      input: draft.input,
+    })
+    const renderRow = (conflict?: RowConflict) =>
+      renderWithProviders(
+        <ul>
+          <SettingRow row={row} draft={draft} conflict={conflict} dispatch={jest.fn()} announce={jest.fn()} />
+        </ul>
+      )
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now: NOW })
+    })
+
+    afterEach(() => {
+      jest.useRealTimers()
+    })
+
+    it('keeps its time current while the choice waits, as a description, never a live region', () => {
+      renderRow(theirs(new Date(NOW.getTime() - 2 * 60_000).toISOString()))
+
+      expect(screen.getByText('Changed to 1.12 by Terraform, 2 minutes ago.')).toBeInTheDocument()
+
+      act(() => jest.advanceTimersByTime(60_000))
+
+      const line = screen.getByText('Changed to 1.12 by Terraform, 3 minutes ago.')
+      expect(screen.getByRole('textbox', { name: 'Default backend tag' })).toHaveAccessibleDescription(line.textContent)
+      expect(line.closest('[aria-live], [role="status"], [role="alert"]')).toBeNull()
+    })
+
+    it('runs no timer without a conflict, or for a conflict without a date', () => {
+      renderRow()
+      expect(jest.getTimerCount()).toBe(0)
+
+      renderRow(theirs(null))
+      expect(screen.getByText('Changed to 1.12 by Terraform.')).toBeInTheDocument()
+      expect(jest.getTimerCount()).toBe(0)
     })
   })
 

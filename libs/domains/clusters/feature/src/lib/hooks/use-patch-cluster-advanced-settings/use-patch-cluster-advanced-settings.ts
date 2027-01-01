@@ -14,6 +14,14 @@ export function usePatchClusterAdvancedSettings() {
       })
       queryClient.invalidateQueries({ queryKey: queries.clusters.list({ organizationId }).queryKey })
     },
+    // Only the status is read: the error can carry the request.
+    onError(error, { organizationId, clusterId }) {
+      if ((error as { response?: { status?: number } } | null)?.response?.status === 409) {
+        queryClient.invalidateQueries({
+          queryKey: queries.clusters.advancedSettings({ organizationId, clusterId }).queryKey,
+        })
+      }
+    },
   })
 }
 

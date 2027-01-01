@@ -1,8 +1,15 @@
 import equal from 'fast-deep-equal'
-import { type AdvancedSettingsErrorResponse, type AdvancedSettingsProblemResponse } from 'qovery-typescript-axios'
+import {
+  type AdvancedSettingsConflictProblemResponse,
+  type AdvancedSettingsConflictResponse,
+  type AdvancedSettingsErrorResponse,
+  type AdvancedSettingsProblemResponse,
+} from 'qovery-typescript-axios'
+import { timeAgo } from '@qovery/shared/util-dates'
 import { type SaveRow, isSavable } from './save-request'
 import { type FieldInput } from './setting-codec'
-import { type Drafts } from './setting-drafts'
+import { type Drafts, ownValue } from './setting-drafts'
+import { type ValueTextDefinition, settingSummaryText } from './setting-value-text'
 
 export interface RowProblem {
   message: string
@@ -16,8 +23,17 @@ export interface PageProblem {
   message: string
 }
 
+export interface RowConflict {
+  currentValue: unknown
+  changedAt: string | null
+  origin: string
+  // The field as it was sent: editing it again answers the conflict.
+  input: FieldInput
+}
+
 export type SaveProblem =
   | { type: 'refused'; rows: Readonly<Record<string, RowProblem>>; page: PageProblem[] }
+  | { type: 'conflict'; conflicts: Readonly<Record<string, RowConflict>> }
   | { type: 'forbidden' }
   | { type: 'busy' }
   | { type: 'network' }
@@ -28,15 +44,24 @@ export type ProblemRow = SaveRow & { label: string }
 const REFUSED_WITHOUT_MESSAGE = 'The API refused this value.'
 const STORED_ELSEWHERE_FIX = "It isn't your change; change it with the Qovery API, CLI or Terraform."
 
-type ProblemBody = Pick<AdvancedSettingsProblemResponse, 'errors' | 'detail'> | undefined
+const ORIGIN_TEXT = new Map([
+  ['TERRAFORM_PROVIDER', 'Terraform'],
+  ['CLI', 'the Qovery CLI'],
+  ['CONSOLE', 'someone in the Console'],
+  ['API', 'the API'],
+  ['GIT', 'Git'],
+  ['SKILL', 'a Qovery skill'],
+  ['QOVERY_INTERNAL', 'Qovery'],
+])
+const UNKNOWN_ORIGIN_TEXT = 'someone else'
+
+type ProblemBody =
+  | (Pick<AdvancedSettingsProblemResponse, 'errors' | 'detail'> &
+      Pick<AdvancedSettingsConflictProblemResponse, 'conflicts'>)
+  | undefined
 
 interface FailedAnswer {
   response?: { status?: number; data?: ProblemBody }
-}
-
-// API keys can be named like `Object.prototype` members (`toString`, `__proto__`): only own entries count.
-export function ownValue<T>(record: Readonly<Record<string, T>>, key: string): T | undefined {
-  return Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined
 }
 
 function withoutFinalPeriod(text: string): string {
@@ -96,7 +121,31 @@ function refused(data: ProblemBody, rows: readonly ProblemRow[], sent: Drafts) {
   return { rows: Object.fromEntries(rowProblems), page }
 }
 
-// Reads only the status, `errors` and `detail`: the rest of the error can carry the request.
+function changedAtOrNull(changedAt: unknown): string | null {
+  return typeof changedAt === 'string' && !Number.isNaN(Date.parse(changedAt)) ? changedAt : null
+}
+
+// A key the request didn't change can't be the person's to choose on.
+function conflicted(data: ProblemBody, sent: Drafts): SaveProblem {
+  const list: unknown = data?.conflicts
+  const conflicts = new Map<string, RowConflict>()
+  for (const conflict of Array.isArray(list) ? list : []) {
+    if (typeof conflict?.key !== 'string') continue
+    const { key, current_value, changed_at, origin } = conflict as AdvancedSettingsConflictResponse
+    const sentDraft = ownValue(sent, key)
+    if (!sentDraft) continue
+    conflicts.set(key, {
+      currentValue: current_value ?? null,
+      changedAt: changedAtOrNull(changed_at),
+      origin: typeof origin === 'string' ? origin : 'UNKNOWN',
+      input: sentDraft.input,
+    })
+  }
+  // `Object.fromEntries` defines each key as an own property, `__proto__` included.
+  return conflicts.size > 0 ? { type: 'conflict', conflicts: Object.fromEntries(conflicts) } : { type: 'server' }
+}
+
+// Reads only the status, `errors`, `conflicts` and `detail`: the rest of the error can carry the request.
 export function saveProblem(error: unknown, rows: readonly ProblemRow[], sent: Drafts): SaveProblem {
   const response = (error as FailedAnswer | null | undefined)?.response
   // The HTTP interceptor rejects with no `response` when the request never got an answer.
@@ -104,6 +153,8 @@ export function saveProblem(error: unknown, rows: readonly ProblemRow[], sent: D
   switch (response.status) {
     case 400:
       return { type: 'refused', ...refused(response.data, rows, sent) }
+    case 409:
+      return conflicted(response.data, sent)
     case 403:
       return { type: 'forbidden' }
     case 503:
@@ -121,6 +172,29 @@ export function openRowProblems(
   return Object.fromEntries(
     Object.entries(problems).filter(([key, { input }]) => equal(ownValue(drafts, key)?.input, input))
   )
+}
+
+// Keep mine moves the draft's `base` to the value found; Use theirs drops the draft; editing it again leaves it.
+export function openConflicts(
+  conflicts: Readonly<Record<string, RowConflict>>,
+  drafts: Drafts
+): Record<string, RowConflict> {
+  return Object.fromEntries(
+    Object.entries(conflicts).filter(([key, { input, currentValue }]) => {
+      const draft = ownValue(drafts, key)
+      return draft !== undefined && equal(draft.input, input) && !equal(draft.base, currentValue)
+    })
+  )
+}
+
+// The origin is what the client reported: the text names that client, never a person, and doesn't vouch for it.
+export function conflictText(
+  { currentValue, changedAt, origin }: Pick<RowConflict, 'currentValue' | 'changedAt' | 'origin'>,
+  definition?: ValueTextDefinition
+): string {
+  const by = ORIGIN_TEXT.get(origin) ?? UNKNOWN_ORIGIN_TEXT
+  const when = changedAt ? `, ${timeAgo(new Date(changedAt))} ago` : ''
+  return `Changed to ${settingSummaryText(currentValue, definition)} by ${by}${when}.`
 }
 
 export function settingsToFix(rowProblems: Readonly<Record<string, RowProblem>>, page: readonly PageProblem[]): number {

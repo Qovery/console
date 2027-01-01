@@ -14,6 +14,7 @@ import {
   discardedDraftMessage,
   draftsReducer,
   isCustomized,
+  ownValue,
   pendingChanges,
   rowState,
   useAdvancedSettingsDrafts,
@@ -371,6 +372,27 @@ describe('Undo and Reset', () => {
   })
 })
 
+describe('Keep mine', () => {
+  it("moves the draft's base to the value someone else saved, and keeps the change", () => {
+    const row = pageRow(TIMEOUT, 60)
+    const drafts = apply([edit(row, text('90')), { type: 'keep-mine', key: 'envoy.timeout', base: 75 }])
+
+    expect(drafts['envoy.timeout']).toEqual({ base: 75, input: text('90'), parsed: { ok: true, value: 90 } })
+  })
+
+  it('does nothing once the draft is gone', () => {
+    const drafts = apply([{ type: 'keep-mine', key: 'envoy.timeout', base: 75 }])
+
+    expect(drafts).toEqual({})
+  })
+
+  it.each(['toString', 'constructor'])('does nothing on a setting named %s without a draft', (key) => {
+    const drafts = apply([{ type: 'keep-mine', key, base: 75 }])
+
+    expect(Object.keys(drafts)).toEqual([])
+  })
+})
+
 describe('Customized', () => {
   it("compares to the context's default before the definition's", () => {
     expect(isCustomized(pageRow(TIMEOUT, 120, { default: 120 }))).toBe(false)
@@ -496,6 +518,17 @@ describe('pendingChanges', () => {
       invalid: [],
       stale: ['envoy.timeout'],
     })
+  })
+
+  it('starts settings named __proto__ or toString from their saved value, and reads them as their own keys', () => {
+    const rows = ['__proto__', 'toString'].map((key) => pageRow(definition(key, 'NUMBER', { default: 60 }), 60))
+    const drafts = apply(rows.map((row) => edit(row, text('90'))))
+
+    expect(rows.map(({ key }) => ownValue(drafts, key)?.base)).toEqual([60, 60])
+    expect(Object.entries(pendingChanges(drafts, rows).values)).toEqual([
+      ['__proto__', 90],
+      ['toString', 90],
+    ])
   })
 })
 
