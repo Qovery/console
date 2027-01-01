@@ -17,6 +17,8 @@ export type DraftAction =
   | { type: 'edit'; row: DraftRow; input: FieldInput }
   | { type: 'undo'; key: string }
   | { type: 'reset'; row: DraftRow }
+  | { type: 'discard'; keys: string[] }
+  | { type: 'saved'; clusterId: string; sent: Drafts; stored: Readonly<Record<string, unknown>> }
 
 export interface RowState {
   badge: 'unsaved' | 'customized' | null
@@ -82,7 +84,25 @@ export function draftsReducer(drafts: Drafts, action: DraftAction): Drafts {
       if (isSame(value, row.saved, row.definition)) return without(drafts, row.key)
       return withEntry(drafts, row, decode(value, row.definition), { ok: true, value })
     }
+    case 'discard':
+      return action.keys.reduce(without, drafts)
+    case 'saved':
+      return Object.entries(action.sent).reduce(
+        (next, [key, sent]) => withSaved(next, key, sent, action.stored),
+        drafts
+      )
   }
+}
+
+// A draft edited while its save was in flight stays, based on what that save stored: the API now holds it.
+function withSaved(drafts: Drafts, key: string, sent: DraftEntry, stored: Readonly<Record<string, unknown>>): Drafts {
+  const draft = drafts[key]
+  if (!draft) return drafts
+  if (equal(draft.input, sent.input)) return without(drafts, key)
+  const sentValue = sent.parsed.ok ? sent.parsed.value : draft.base
+  // A key missing from the stored settings reads as its default, which a reset just sent.
+  const base = stored[key] !== undefined ? stored[key] : sentValue
+  return { ...drafts, [key]: { ...draft, base } }
 }
 
 export function isCustomized({ saved, default: settingDefault, definition }: DraftRow): boolean {
@@ -106,7 +126,10 @@ export function rowState(
   return { badge: null, line: differsForNewClusters(row) ? 'new-clusters' : null, canReset: false }
 }
 
-export function pendingChanges(drafts: Drafts, rows: AdvancedSettingsPageRow[]): PendingChanges {
+export function pendingChanges(
+  drafts: Drafts,
+  rows: readonly Pick<AdvancedSettingsPageRow, 'key' | 'saved' | 'definition' | 'editable'>[]
+): PendingChanges {
   const editableRows = new Map(rows.filter(({ editable }) => editable).map((row) => [row.key, row]))
   const changes: PendingChanges = { values: {}, invalid: [], stale: [] }
   for (const [key, draft] of Object.entries(drafts)) {
@@ -181,6 +204,8 @@ function clusterDraftsReducer(state: ClusterDrafts, action: ClusterDraftsAction)
   if (action.type === 'sync') {
     return withShownRows(state.clusterId === action.clusterId ? state : emptyDrafts(action.clusterId), action.rows)
   }
+  // A save that ends after a switch to another cluster touches none of that cluster's drafts.
+  if (action.type === 'saved' && action.clusterId !== state.clusterId) return state
   const drafts = draftsReducer(state.drafts, action)
   return drafts === state.drafts ? state : { ...state, drafts }
 }

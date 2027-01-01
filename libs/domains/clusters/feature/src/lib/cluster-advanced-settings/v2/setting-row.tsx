@@ -331,5 +331,15 @@ export function SettingRow({ row, draft, showKey = true, topicName, note, dispat
     </>
   )
 
-  return <SettingsCatalog.Row {...shared} field={<div ref={fieldRef}>{field}</div>} fieldNote={fieldNote} />
+  return (
+    <SettingsCatalog.Row
+      {...shared}
+      field={
+        <div ref={fieldRef} data-setting-field={row.key}>
+          {field}
+        </div>
+      }
+      fieldNote={fieldNote}
+    />
+  )
 }

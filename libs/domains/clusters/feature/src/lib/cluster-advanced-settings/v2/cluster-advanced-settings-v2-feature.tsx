@@ -1,13 +1,14 @@
 import { type UseQueryResult } from '@tanstack/react-query'
-import { useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { useBlocker, useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router'
+import { type MouseEvent, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { match } from 'ts-pattern'
-import { Button, EmptyState, SettingsCatalog } from '@qovery/shared/ui'
-import { isForbiddenError, scrollToElement } from '@qovery/shared/util-js'
+import { Button, EmptyState, SettingsCatalog, StickyActionFormToaster, toast } from '@qovery/shared/ui'
+import { isForbiddenError, pluralize, scrollToElement } from '@qovery/shared/util-js'
 import { useClusterAdvancedSettingsContext } from '../../hooks/use-cluster-advanced-settings-context/use-cluster-advanced-settings-context'
 import { useClusterAdvancedSettingsDefinitions } from '../../hooks/use-cluster-advanced-settings-definitions/use-cluster-advanced-settings-definitions'
 import { useClusterAdvancedSettings } from '../../hooks/use-cluster-advanced-settings/use-cluster-advanced-settings'
 import { useCluster } from '../../hooks/use-cluster/use-cluster'
+import { usePatchClusterAdvancedSettings } from '../../hooks/use-patch-cluster-advanced-settings/use-patch-cluster-advanced-settings'
 import { ClusterAdvancedSettingsFeature } from '../cluster-advanced-settings-feature'
 import {
   ALL_HASH,
@@ -19,6 +20,7 @@ import {
   popularRows,
 } from './build-advanced-settings-page'
 import { customizedCount, isShownWhenCustomized, noCustomizedDescription, uncertainDifferCount } from './customized'
+import { buildSaveRequest } from './save-request'
 import { type DraftAction, type Drafts, discardedDraftMessage, useAdvancedSettingsDrafts } from './setting-drafts'
 import { settingFieldNotes } from './setting-field-notes'
 import { SettingRow } from './setting-row'
@@ -30,6 +32,12 @@ const ALL_TAB_LABEL = 'All'
 const ADVANCED_SETTINGS_PATH = '/organization/$organizationId/cluster/$clusterId/settings/advanced-settings'
 // Matches SettingsCatalog.Header's sticky `top`, so the catalog lands just under the layout's tab bar.
 const CATALOG_SCROLL_MARGIN_CLASS_NAME = 'scroll-mt-[calc(2.75rem+1px)]'
+const ADVANCED_SETTINGS_ROUTE_ID =
+  '/_authenticated/organization/$organizationId/cluster/$clusterId/settings/advanced-settings'
+const LEAVE_UNSAVED_CHANGES_MESSAGE =
+  'You have unsaved changes on these advanced settings. Leave the page and discard them?'
+const SAVE_FAILED_MESSAGE = "Couldn't save. Your changes are still here."
+const SAVE_KEY_SHORTCUTS = 'Control+S Meta+S'
 
 type PageState = 'loading' | 'values-forbidden' | 'values-failed' | 'layout-failed' | 'empty' | 'ready'
 
@@ -55,9 +63,154 @@ function isFirstLoad(query: UseQueryResult) {
   return query.isLoading && !isRetryingAfterError(query)
 }
 
+function settingField(container: HTMLElement | null, key: string): HTMLElement | null | undefined {
+  const fields = container?.querySelectorAll<HTMLElement>('[data-setting-field]') ?? []
+  return Array.from(fields)
+    .find(({ dataset }) => dataset.settingField === key)
+    ?.querySelector<HTMLElement>('button, input')
+}
+
+function saveBar(container: HTMLElement | null): HTMLElement | null | undefined {
+  return container?.querySelector<HTMLElement>('[data-testid="sticky-action-form-toaster"]')
+}
+
+// The bar hides once nothing is left: focus goes to a setting rather than back to <body>.
+// A multi-line value has no field, so the next setting with one takes it, or else the first heading.
+function keepFocusOnPage(container: HTMLElement | null, rows: AdvancedSettingsPageRow[], keys: string[]) {
+  const active = document.activeElement
+  if (active && active !== document.body && !saveBar(container)?.contains(active)) return
+  const changedRows = rows.filter(({ key }) => keys.includes(key))
+  const candidates = [...changedRows, ...rows.slice(Math.max(rows.indexOf(changedRows[0]), 0)), ...rows]
+  const target =
+    candidates.map(({ key }) => settingField(container, key)).find(Boolean) ??
+    container?.querySelector<HTMLElement>('[id$="-heading"][tabindex="-1"]')
+  target?.focus({ preventScroll: true })
+}
+
+function isSaveShortcut(event: KeyboardEvent): boolean {
+  return (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's'
+}
+
+function isModalOpen(): boolean {
+  return document.querySelector('[role="dialog"], [role="alertdialog"]') !== null
+}
+
+interface SaveBarProps {
+  rows: AdvancedSettingsPageRow[]
+  drafts: Drafts
+  dispatch: (action: DraftAction) => void
+  announce: (message: string) => void
+  containerRef: RefObject<HTMLDivElement | null>
+}
+
+function SaveBar({ rows, drafts, dispatch, announce, containerRef }: SaveBarProps) {
+  const { organizationId = '', clusterId = '' } = useParams({ strict: false })
+  const { mutate, isLoading } = usePatchClusterAdvancedSettings()
+  // `Button loading` still lets Enter through, and Ctrl/Cmd+S never reaches the button.
+  const isSavingRef = useRef(false)
+  const saveRef = useRef<{ organizationId: string; clusterId: string; save: () => void }>(undefined)
+  const focusAfterCommitRef = useRef<string[]>(undefined)
+  const count = Object.keys(drafts).length
+  const visible = count > 0
+
+  const save = () => {
+    if (isSavingRef.current) return
+    const request = buildSaveRequest(drafts, rows)
+    if (request.type === 'nothing') return
+    if (request.type === 'fix') {
+      const field = settingField(containerRef.current, request.keys[0])
+      scrollToElement(field, 'center')
+      field?.focus({ preventScroll: true })
+      return
+    }
+    isSavingRef.current = true
+    const sentKeys = Object.keys(request.sent)
+    // The toast outlives a move to another cluster: Try again then saves nothing.
+    const saveAgain = () => {
+      const current = saveRef.current
+      if (current?.organizationId === organizationId && current.clusterId === clusterId) current.save()
+    }
+    mutate(
+      { organizationId, clusterId, patchRequest: request.patchRequest },
+      {
+        onSuccess(stored) {
+          dispatch({ type: 'saved', clusterId, sent: request.sent, stored: { ...stored } })
+          const title = sentKeys.length === 1 ? 'Setting saved' : `${sentKeys.length} settings saved`
+          announce(title)
+          toast('success', title, 'Applied at the next cluster update.')
+          focusAfterCommitRef.current = sentKeys
+        },
+        // The error is never read here: it can carry the request, and the generic message fits every failure.
+        onError() {
+          announce(SAVE_FAILED_MESSAGE)
+          toast('error', SAVE_FAILED_MESSAGE, undefined, saveAgain, 'Try again')
+        },
+        onSettled() {
+          isSavingRef.current = false
+        },
+      }
+    )
+  }
+
+  const discard = () => {
+    const keys = Object.keys(drafts)
+    dispatch({ type: 'discard', keys })
+    announce('Changes discarded')
+    focusAfterCommitRef.current = keys
+  }
+
+  // After the commit: a field focused before it can be unmounted by it, as a value turns multi-line again.
+  useLayoutEffect(() => {
+    const keys = focusAfterCommitRef.current
+    if (!keys) return
+    focusAfterCommitRef.current = undefined
+    keepFocusOnPage(containerRef.current, rows, keys)
+  }, [drafts, rows, containerRef])
+
+  // Try again and the shortcut save the drafts as they are now; after leaving the page, they do nothing.
+  useEffect(() => {
+    saveRef.current = { organizationId, clusterId, save }
+    return () => {
+      saveRef.current = undefined
+    }
+  })
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isSaveShortcut(event) || isModalOpen()) return
+      event.preventDefault()
+      if (!event.repeat) saveRef.current?.save()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  // The bar takes no aria props, so the shortcut goes on its native Save button.
+  useEffect(() => {
+    if (!visible) return
+    saveBar(containerRef.current)
+      ?.querySelector('[data-testid="submit-button"]')
+      ?.setAttribute('aria-keyshortcuts', SAVE_KEY_SHORTCUTS)
+  }, [visible, containerRef])
+
+  return (
+    <StickyActionFormToaster
+      visible={visible}
+      description={`${count} unsaved ${pluralize(count, 'change')}`}
+      resetLabel="Discard"
+      onReset={discard}
+      submitLabel="Save"
+      onSubmit={save}
+      disabledValidation={false}
+      loading={isLoading}
+    />
+  )
+}
+
 interface AdvancedSettingsCategoriesProps {
   categories: AdvancedSettingsPageCategory[]
   popular: AdvancedSettingsPageRow[]
+  rows: AdvancedSettingsPageRow[]
   drafts: Drafts
   dispatch: (action: DraftAction) => void
   announce: (message: string) => void
@@ -95,6 +248,7 @@ function CustomizedButton({ on, count, onClick }: { on: boolean; count: number; 
 function AdvancedSettingsCategories({
   categories,
   popular,
+  rows,
   drafts,
   dispatch,
   announce,
@@ -272,6 +426,7 @@ function AdvancedSettingsCategories({
           ))}
         </SettingsCatalog.Category>
       ))}
+      <SaveBar rows={rows} drafts={drafts} dispatch={dispatch} announce={announce} containerRef={catalogRef} />
     </div>
   )
 }
@@ -300,6 +455,19 @@ export function ClusterAdvancedSettingsV2Feature() {
   const rows = useMemo(() => categories?.flatMap(({ topics }) => topics.flatMap((topic) => topic.rows)), [categories])
   const [drafts, dispatch, discarded] = useAdvancedSettingsDrafts(clusterId, rows)
   const popular = useMemo(() => (categories ? popularRows(categories) : []), [categories])
+  const hasDrafts = Object.keys(drafts).length > 0
+
+  // Category tabs only change the hash: the same route on the same cluster keeps the drafts.
+  useBlocker({
+    disabled: !hasDrafts,
+    shouldBlockFn: ({ next }) =>
+      !(
+        next.routeId === ADVANCED_SETTINGS_ROUTE_ID &&
+        'clusterId' in next.params &&
+        next.params.clusterId === clusterId
+      ) && !window.confirm(LEAVE_UNSAVED_CHANGES_MESSAGE),
+    enableBeforeUnload: hasDrafts,
+  })
 
   const layoutQueries: UseQueryResult[] = [definitionsQuery, contextQuery, clusterQuery]
   const allQueries: UseQueryResult[] = [valuesQuery, ...layoutQueries]
@@ -356,6 +524,7 @@ export function ClusterAdvancedSettingsV2Feature() {
       <AdvancedSettingsCategories
         categories={categories ?? []}
         popular={popular}
+        rows={rows ?? []}
         drafts={drafts}
         dispatch={dispatch}
         announce={setAnnouncement}

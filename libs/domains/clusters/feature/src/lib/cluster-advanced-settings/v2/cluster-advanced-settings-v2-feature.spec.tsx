@@ -6,7 +6,7 @@ import {
 } from 'qovery-typescript-axios'
 import { useState } from 'react'
 import { Section } from '@qovery/shared/ui'
-import { act, renderWithProviders, screen, within } from '@qovery/shared/util-tests'
+import { act, renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
 import { ClusterAdvancedSettingsV2Feature } from './cluster-advanced-settings-v2-feature'
 import { KAPSULE_ONLY_REASON, MIRRORING_MODE, RETRY_ON, STATUS_CODES } from './setting-choices.fixtures'
 
@@ -16,6 +16,7 @@ interface MockLocation {
 }
 
 const mockNavigate = jest.fn()
+const mockUseBlocker = jest.fn()
 let mockClusterId = 'cluster-id'
 let mockLocation: MockLocation = { hash: '', search: {} }
 const mockListeners = new Set<() => void>()
@@ -55,6 +56,19 @@ jest.mock('@tanstack/react-router', () => ({
     select(jest.requireActual('react').useSyncExternalStore(mockSubscribe, () => mockLocation)),
   useSearch: ({ select }: { select: (search: Record<string, unknown>) => unknown }) =>
     select(jest.requireActual('react').useSyncExternalStore(mockSubscribe, () => mockLocation).search),
+  useBlocker: (options: unknown) => mockUseBlocker(options),
+}))
+
+const mockToast = jest.fn()
+jest.mock('@qovery/shared/ui', () => ({
+  ...jest.requireActual('@qovery/shared/ui'),
+  toast: (...args: unknown[]) => mockToast(...args),
+}))
+
+const mockMutate = jest.fn()
+let mockIsSaving = false
+jest.mock('../../hooks/use-patch-cluster-advanced-settings/use-patch-cluster-advanced-settings', () => ({
+  usePatchClusterAdvancedSettings: () => ({ mutate: mockMutate, isLoading: mockIsSaving }),
 }))
 
 const mockUseClusterAdvancedSettings = jest.fn()
@@ -204,6 +218,10 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
     mockListeners.clear()
     window.location.hash = ''
     mockNavigate.mockReset()
+    mockUseBlocker.mockReset()
+    mockToast.mockReset()
+    mockMutate.mockReset()
+    mockIsSaving = false
     scrolls.length = 0
     Element.prototype.scrollIntoView = function (this: Element, options?: ScrollIntoViewOptions | boolean) {
       scrolls.push({ id: this.id, options })
@@ -1389,6 +1407,446 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       await userEvent.type(screen.getByRole('textbox', { name: 'Status codes to retry' }), '503')
 
       expect(screen.queryByText(note)).not.toBeInTheDocument()
+    })
+
+    describe('saving from the bar', () => {
+      type MutateCallbacks = {
+        onSuccess: (stored: Record<string, unknown>) => void
+        onError: (error: unknown) => void
+        onSettled: () => void
+      }
+      type BlockerOptions = {
+        disabled: boolean
+        enableBeforeUnload: boolean
+        shouldBlockFn: (args: { next: { routeId: string; params: Record<string, string> } }) => boolean
+      }
+
+      const ROUTE_ID = '/_authenticated/organization/$organizationId/cluster/$clusterId/settings/advanced-settings'
+      const LEAVE_MESSAGE = 'You have unsaved changes on these advanced settings. Leave the page and discard them?'
+      const SAVE_FAILED = "Couldn't save. Your changes are still here."
+      const saveButton = () => screen.getByRole('button', { name: 'Save' })
+      const bar = () => screen.queryByTestId('sticky-action-form-toaster')
+      const timeoutInput = () => within(editingRow(TIMEOUT)).getByRole('textbox', { name: label(TIMEOUT) })
+      const sentRequests = () => mockMutate.mock.calls.map(([variables]) => variables)
+      const callbacksOf = (call = 0) => mockMutate.mock.calls[call][1] as MutateCallbacks
+      const blocker = () => mockUseBlocker.mock.calls.at(-1)?.[0] as BlockerOptions
+      // The 200 body: every stored setting, the changes just sent included.
+      const succeed = (call = 0) => {
+        const stored = { ...EDITING_VALUES, ...sentRequests()[call].patchRequest.changes }
+        mockUseClusterAdvancedSettings.mockReturnValue(query({ data: stored }))
+        callbacksOf(call).onSuccess(stored)
+      }
+
+      const EXTRA_CONFIG = 'dns.extra_config'
+      function withExtraConfig({ defaultValue, saved }: { defaultValue: string; saved: string }) {
+        const extraConfig = definition(EXTRA_CONFIG, {
+          position: 0,
+          kind: 'TEXT',
+          stored_as: 'TEXT',
+          default: defaultValue,
+        })
+        mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(
+          query({ data: { ...EDITING_DEFINITIONS, settings: [extraConfig, ...(EDITING_DEFINITIONS.settings ?? [])] } })
+        )
+        mockUseClusterAdvancedSettings.mockReturnValue(query({ data: { ...EDITING_VALUES, [EXTRA_CONFIG]: saved } }))
+      }
+
+      async function editTwoSettings(userEvent: ReturnType<typeof renderPage>['userEvent']) {
+        await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+        await userEvent.clear(timeoutInput())
+        await userEvent.type(timeoutInput(), '90')
+      }
+
+      it('shows no bar without a change, then the count with Discard and Save', async () => {
+        const { userEvent } = renderPage()
+        expect(bar()).not.toBeInTheDocument()
+
+        await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+
+        expect(bar()).toHaveTextContent('1 unsaved change')
+        await userEvent.clear(timeoutInput())
+        await userEvent.type(timeoutInput(), '90')
+
+        expect(bar()).toHaveTextContent('2 unsaved changes')
+        expect(screen.getByRole('button', { name: 'Discard' })).toBeEnabled()
+        expect(saveButton()).toBeEnabled()
+        expect(saveButton()).toHaveAttribute('aria-keyshortcuts', 'Control+S Meta+S')
+        expect(bar()?.closest('[aria-live]')).toBeNull()
+      })
+
+      it('sends exactly the two changed settings, each with the value it started from, to this cluster', async () => {
+        const { userEvent } = renderPage()
+        await editTwoSettings(userEvent)
+
+        await userEvent.click(saveButton())
+
+        expect(sentRequests()).toEqual([
+          {
+            organizationId: 'organization-id',
+            clusterId: 'cluster-id',
+            patchRequest: {
+              changes: { [POLICY_EVENT_LOGS]: 'true', [TIMEOUT]: 90 },
+              expected: { [POLICY_EVENT_LOGS]: 'false', [TIMEOUT]: 60 },
+            },
+          },
+        ])
+      })
+
+      it('sends a reset as a change to the default the page showed, never as a reset', async () => {
+        const { userEvent } = renderPage()
+        await userEvent.click(within(editingRow(DEFAULT_BACKEND)).getByRole('button', { name: 'Reset' }))
+
+        await userEvent.click(saveButton())
+
+        expect(sentRequests()).toEqual([
+          expect.objectContaining({
+            patchRequest: { changes: { [DEFAULT_BACKEND]: null }, expected: { [DEFAULT_BACKEND]: true } },
+          }),
+        ])
+      })
+
+      it('sends one request for a double click, Enter and Ctrl+S during a save, and saves again once it ends', async () => {
+        const { userEvent } = renderPage()
+        await editTwoSettings(userEvent)
+
+        await userEvent.dblClick(saveButton())
+        saveButton().focus()
+        await userEvent.keyboard('{Enter}')
+        await userEvent.keyboard('{Control>}s{/Control}')
+
+        expect(mockMutate).toHaveBeenCalledTimes(1)
+
+        act(() => {
+          callbacksOf().onError({ response: { status: 500 } })
+          callbacksOf().onSettled()
+        })
+        await userEvent.keyboard('{Control>}s{/Control}')
+
+        expect(mockMutate).toHaveBeenCalledTimes(2)
+      })
+
+      it('after a 200, says how many settings were saved, clears them and keeps focus off <body>', async () => {
+        const { userEvent } = renderPage()
+        await editTwoSettings(userEvent)
+        await userEvent.click(saveButton())
+
+        act(() => {
+          succeed()
+          callbacksOf().onSettled()
+        })
+
+        expect(mockToast).toHaveBeenCalledWith('success', '2 settings saved', 'Applied at the next cluster update.')
+        expect(pageStatus()).toHaveTextContent('2 settings saved')
+        expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
+        expect(switchOf(POLICY_EVENT_LOGS)).toHaveFocus()
+        await waitFor(() => expect(bar()).not.toBeInTheDocument())
+        expect(switchOf(POLICY_EVENT_LOGS)).toHaveFocus()
+      })
+
+      it('says "Setting saved" for one setting', async () => {
+        const { userEvent } = renderPage()
+        await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+        await userEvent.click(saveButton())
+
+        act(() => succeed())
+
+        expect(mockToast).toHaveBeenCalledWith('success', 'Setting saved', 'Applied at the next cluster update.')
+      })
+
+      it('keeps a change made while the save was in flight', async () => {
+        const { userEvent } = renderPage()
+        await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+        await userEvent.click(saveButton())
+        await userEvent.clear(timeoutInput())
+        await userEvent.type(timeoutInput(), '90')
+
+        act(() => succeed())
+
+        expect(within(editingRow(POLICY_EVENT_LOGS)).queryByText('Unsaved')).not.toBeInTheDocument()
+        expect(within(editingRow(TIMEOUT)).getByText('Unsaved')).toBeInTheDocument()
+        expect(bar()).toHaveTextContent('1 unsaved change')
+      })
+
+      it('sends a setting edited again during its save with the value that save stored as expected', async () => {
+        const { userEvent } = renderPage()
+        await userEvent.clear(timeoutInput())
+        await userEvent.type(timeoutInput(), '90')
+        await userEvent.click(saveButton())
+        await userEvent.clear(timeoutInput())
+        await userEvent.type(timeoutInput(), '95')
+
+        act(() => {
+          succeed()
+          callbacksOf().onSettled()
+        })
+        expect(within(editingRow(TIMEOUT)).getByText(/^Was: 90\b/)).toBeInTheDocument()
+        await userEvent.click(saveButton())
+
+        expect(sentRequests()[1]).toMatchObject({
+          patchRequest: { changes: { [TIMEOUT]: 95 }, expected: { [TIMEOUT]: 90 } },
+        })
+      })
+
+      it.each([
+        ['a server error', { response: { status: 500 } }],
+        ['a network failure', { message: 'Network Error' }],
+        ['a refusal', { response: { status: 400, data: { detail: 'Refused by the API', errors: [] } } }],
+      ])('after %s, keeps the changes and offers Try again, which sends them as they are now', async (_, error) => {
+        const { userEvent } = renderPage()
+        await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+        await userEvent.click(saveButton())
+
+        act(() => {
+          callbacksOf().onError(error)
+          callbacksOf().onSettled()
+        })
+
+        expect(mockToast).toHaveBeenCalledWith('error', SAVE_FAILED, undefined, expect.any(Function), 'Try again')
+        expect(pageStatus()).toHaveTextContent(SAVE_FAILED)
+        expect(within(editingRow(POLICY_EVENT_LOGS)).getByText('Unsaved')).toBeInTheDocument()
+        expect(screen.queryByText(/Refused by the API/)).not.toBeInTheDocument()
+
+        await userEvent.clear(timeoutInput())
+        await userEvent.type(timeoutInput(), '90')
+        const tryAgain = mockToast.mock.calls[0][3] as () => void
+        act(() => tryAgain())
+
+        expect(sentRequests()[1]).toMatchObject({
+          patchRequest: { changes: { [POLICY_EVENT_LOGS]: 'true', [TIMEOUT]: 90 } },
+        })
+      })
+
+      it('does nothing on Try again once the page is gone', async () => {
+        const { userEvent, unmount } = renderPage()
+        await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+        await userEvent.click(saveButton())
+        act(() => callbacksOf().onError({ response: { status: 500 } }))
+        const tryAgain = mockToast.mock.calls[0][3] as () => void
+
+        unmount()
+        tryAgain()
+
+        expect(mockMutate).toHaveBeenCalledTimes(1)
+      })
+
+      it('does nothing on Try again once the page shows another cluster, which still saves its own changes', async () => {
+        const { userEvent } = renderWithProviders(<PageWithRerender />)
+        await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+        await userEvent.click(saveButton())
+        act(() => {
+          callbacksOf().onError({ response: { status: 500 } })
+          callbacksOf().onSettled()
+        })
+        const tryAgain = mockToast.mock.calls[0][3] as () => void
+
+        mockClusterId = 'other-cluster-id'
+        await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+        await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+        act(() => tryAgain())
+
+        expect(mockMutate).toHaveBeenCalledTimes(1)
+
+        await userEvent.click(saveButton())
+
+        expect(sentRequests()[1]).toMatchObject({ clusterId: 'other-cluster-id' })
+      })
+
+      it('disables Discard while a save is in flight, and enables it once the save ends', async () => {
+        const { userEvent } = renderWithProviders(<PageWithRerender />)
+        mockMutate.mockImplementation(() => {
+          mockIsSaving = true
+        })
+        await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+        expect(screen.getByRole('button', { name: 'Discard' })).toBeEnabled()
+
+        await userEvent.click(saveButton())
+        await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+
+        expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled()
+
+        act(() => {
+          mockIsSaving = false
+          callbacksOf().onError({ response: { status: 500 } })
+          callbacksOf().onSettled()
+        })
+
+        expect(screen.getByRole('button', { name: 'Discard' })).toBeEnabled()
+      })
+
+      it('sends nothing while a setting has a local error, and scrolls to it and focuses it', async () => {
+        const { userEvent } = renderPage()
+        await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+        await userEvent.clear(timeoutInput())
+        await userEvent.type(timeoutInput(), '6O')
+        scrolls.length = 0
+
+        await userEvent.click(saveButton())
+
+        expect(mockMutate).not.toHaveBeenCalled()
+        expect(timeoutInput()).toHaveFocus()
+        expect(scrolls).toEqual([{ id: timeoutInput().id, options: { behavior: 'smooth', block: 'center' } }])
+      })
+
+      it('discards every change, says so, and keeps focus off <body>', async () => {
+        const { userEvent } = renderPage()
+        await editTwoSettings(userEvent)
+
+        await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+
+        expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
+        expect(timeoutInput()).toHaveValue('60')
+        expect(pageStatus()).toHaveTextContent('Changes discarded')
+        expect(switchOf(POLICY_EVENT_LOGS)).toHaveFocus()
+        expect(mockMutate).not.toHaveBeenCalled()
+      })
+
+      describe('a first change reset to a default on several lines, which has no field', () => {
+        beforeEach(() => withExtraConfig({ defaultValue: 'one\ntwo', saved: 'mine' }))
+
+        async function resetExtraConfig(userEvent: ReturnType<typeof renderPage>['userEvent']) {
+          await userEvent.click(within(editingRow(EXTRA_CONFIG)).getByRole('button', { name: 'Reset' }))
+          expect(within(editingRow(EXTRA_CONFIG)).getByText('2 lines')).toBeInTheDocument()
+        }
+
+        it('after Discard, focuses the setting, back on its one-line value', async () => {
+          const { userEvent } = renderPage()
+          await resetExtraConfig(userEvent)
+
+          await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+
+          expect(within(editingRow(EXTRA_CONFIG)).getByRole('textbox')).toHaveFocus()
+        })
+
+        it('after a 200, focuses the next setting with a field', async () => {
+          const { userEvent } = renderPage()
+          await resetExtraConfig(userEvent)
+          await userEvent.click(saveButton())
+
+          act(() => {
+            succeed()
+            callbacksOf().onSettled()
+          })
+
+          await waitFor(() => expect(bar()).not.toBeInTheDocument())
+          expect(switchOf(POLICY_EVENT_LOGS)).toHaveFocus()
+        })
+      })
+
+      describe('a value saved on several lines, reset to a one-line default', () => {
+        beforeEach(() => withExtraConfig({ defaultValue: 'mine', saved: 'one\ntwo' }))
+
+        it('after Discard, which unmounts the field of the reset value, focuses the next setting with a field', async () => {
+          const { userEvent } = renderPage()
+          await userEvent.click(within(editingRow(EXTRA_CONFIG)).getByRole('button', { name: 'Reset' }))
+          expect(within(editingRow(EXTRA_CONFIG)).getByRole('textbox')).toHaveValue('mine')
+
+          await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+
+          expect(within(editingRow(EXTRA_CONFIG)).queryByRole('textbox')).not.toBeInTheDocument()
+          expect(switchOf(POLICY_EVENT_LOGS)).toHaveFocus()
+        })
+      })
+
+      describe('Ctrl/Cmd+S', () => {
+        it.each([
+          ['Ctrl+S', '{Control>}s{/Control}'],
+          ['Cmd+S', '{Meta>}s{/Meta}'],
+        ])('%s saves, in place of the browser', async (_, keys) => {
+          const { userEvent } = renderPage()
+          await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+          const prevented: boolean[] = []
+          const onKeyDown = (event: KeyboardEvent) => event.key === 's' && prevented.push(event.defaultPrevented)
+          window.addEventListener('keydown', onKeyDown)
+
+          await userEvent.keyboard(keys)
+          window.removeEventListener('keydown', onKeyDown)
+
+          expect(mockMutate).toHaveBeenCalledTimes(1)
+          expect(prevented).toEqual([true])
+        })
+
+        it('ignores a held key repeating', async () => {
+          const { userEvent } = renderPage()
+          await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+
+          await userEvent.keyboard('{Control>}{s>3/}{/Control}')
+          act(() => callbacksOf().onSettled())
+
+          expect(mockMutate).toHaveBeenCalledTimes(1)
+        })
+
+        it('does nothing under an open modal', async () => {
+          const { userEvent } = renderPage()
+          await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+          const modal = document.body.appendChild(document.createElement('div'))
+          modal.setAttribute('role', 'dialog')
+
+          await userEvent.keyboard('{Control>}s{/Control}')
+          modal.remove()
+
+          expect(mockMutate).not.toHaveBeenCalled()
+        })
+
+        it('does nothing without a change', async () => {
+          const { userEvent } = renderPage()
+
+          await userEvent.keyboard('{Control>}s{/Control}')
+
+          expect(mockMutate).not.toHaveBeenCalled()
+        })
+      })
+
+      describe('leave warning', () => {
+        it('is off without a change', () => {
+          renderPage()
+
+          expect(blocker()).toMatchObject({ disabled: true, enableBeforeUnload: false })
+        })
+
+        it('asks before another route or another cluster, with the before-unload warning on', async () => {
+          const confirm = jest.spyOn(window, 'confirm')
+          const { userEvent } = renderPage()
+          await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+
+          expect(blocker()).toMatchObject({ disabled: false, enableBeforeUnload: true })
+          const overview = {
+            next: { routeId: '/_authenticated/organization/$organizationId/cluster/$clusterId/overview', params: {} },
+          }
+          confirm.mockReturnValueOnce(false)
+          expect(blocker().shouldBlockFn(overview)).toBe(true)
+          confirm.mockReturnValueOnce(true)
+          expect(blocker().shouldBlockFn(overview)).toBe(false)
+          confirm.mockReturnValueOnce(false)
+          const otherCluster = { next: { routeId: ROUTE_ID, params: { clusterId: 'other-cluster-id' } } }
+          expect(blocker().shouldBlockFn(otherCluster)).toBe(true)
+          expect(confirm).toHaveBeenLastCalledWith(LEAVE_MESSAGE)
+          confirm.mockRestore()
+        })
+
+        it('lets a category tab or the same cluster through without asking', async () => {
+          const confirm = jest.spyOn(window, 'confirm')
+          const { userEvent } = renderPage()
+          await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+
+          await userEvent.click(screen.getByRole('link', { name: /^Traffic/ }))
+          const sameCluster = { next: { routeId: ROUTE_ID, params: { clusterId: 'cluster-id' } } }
+
+          expect(blocker().shouldBlockFn(sameCluster)).toBe(false)
+          expect(confirm).not.toHaveBeenCalled()
+          expect(within(editingRow(POLICY_EVENT_LOGS)).getByText('Unsaved')).toBeInTheDocument()
+          confirm.mockRestore()
+        })
+
+        it('is off again once the changes are saved', async () => {
+          const { userEvent } = renderPage()
+          await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+          await userEvent.click(saveButton())
+
+          act(() => succeed())
+
+          expect(blocker()).toMatchObject({ disabled: true, enableBeforeUnload: false })
+        })
+      })
     })
   })
 })

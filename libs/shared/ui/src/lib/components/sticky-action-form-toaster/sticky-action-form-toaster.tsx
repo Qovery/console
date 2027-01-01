@@ -1,4 +1,5 @@
 import { AnimatePresence, type MotionProps, motion, useReducedMotion } from 'framer-motion'
+import { type ReactNode } from 'react'
 import { twMerge } from '@qovery/shared/util-js'
 import Button, { type ButtonProps } from '../button/button'
 
@@ -29,7 +30,7 @@ const REDUCED_TOASTER_MOTION = {
 
 export interface StickyActionFormToasterProps {
   visible?: boolean
-  description?: string
+  description?: ReactNode
   onReset?: () => void
   resetLabel?: string
   onSubmit?: () => void
@@ -76,7 +77,12 @@ export function StickyActionFormToaster(props: StickyActionFormToasterProps) {
             {description && <span className="text-sm font-medium text-neutralInvert">{description}</span>}
             <div className="flex gap-5">
               {resetLabel && onReset && (
-                <button type="button" className="text-ssm font-medium underline" onClick={() => onReset()}>
+                <button
+                  type="button"
+                  className="text-ssm font-medium underline disabled:cursor-not-allowed disabled:opacity-50"
+                  onClick={() => onReset()}
+                  disabled={props.loading}
+                >
                   {resetLabel}
                 </button>
               )}
