@@ -268,16 +268,45 @@ describe('buildSettingNotes', () => {
       expect(notes[0].target).toBeUndefined()
     })
 
-    it('shows a requirement that is not a setting without a target', () => {
+    it('shows a requirement that is not a setting as plain text, without a target', () => {
       const notes = notesOf({
         row: {
-          unmetRequirements: [{ key: null, label: 'a Docker Hub registry', needed_value: true, scope: 'ORGANIZATION' }],
+          unmetRequirements: [
+            {
+              key: null,
+              label: 'A Docker Hub container registry with credentials in the organization',
+              needed_value: true,
+              scope: 'ORGANIZATION',
+            },
+          ],
         },
         effectiveValue: true,
       })
 
-      expect(texts(notes)).toEqual(['Needs **a Docker Hub registry**.'])
+      expect(texts(notes)).toEqual(['Needs a Docker Hub container registry with credentials in the organization.'])
       expect(notes[0].target).toBeUndefined()
+    })
+
+    it.each([
+      ['An', 'An S3 bucket', 'Needs an S3 bucket.'],
+      ['The', 'The organization registry', 'Needs the organization registry.'],
+      ['no article', 'Another registry', 'Needs Another registry.'],
+    ])('lowercases a leading article only (%s)', (_, label, expected) => {
+      const notes = notesOf({
+        row: { unmetRequirements: [{ key: null, label, needed_value: true, scope: 'ORGANIZATION' }] },
+        effectiveValue: true,
+      })
+
+      expect(texts(notes)).toEqual([expected])
+    })
+
+    it('shows no note for a requirement with neither key nor label', () => {
+      const notes = notesOf({
+        row: { unmetRequirements: [{ key: null, label: '', needed_value: true, scope: 'ORGANIZATION' }] },
+        effectiveValue: true,
+      })
+
+      expect(notes).toEqual([])
     })
 
     it.each([

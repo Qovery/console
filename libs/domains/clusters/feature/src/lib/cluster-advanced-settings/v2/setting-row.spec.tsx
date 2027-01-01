@@ -580,6 +580,58 @@ describe('SettingRow', () => {
       )
     })
 
+    it('describes the field with a warning behind "Show more" while collapsed', () => {
+      const warnings = ['A', 'B', 'C', 'D'].map(
+        (name): SettingNote => ({
+          id: `needs-${name}`,
+          kind: 'needs',
+          tone: 'warning',
+          text: [`Needs ${name}.`],
+        })
+      )
+      renderWithProviders(<TwoInstances row={pageRow(TAG, '1.10')} notes={warnings} />)
+
+      expect(instance('first').getByRole('button', { name: 'Show 1 more note' })).toHaveAttribute(
+        'aria-expanded',
+        'false'
+      )
+      expect(instance('first').getByRole('textbox', { name: 'Default backend tag' })).toHaveAccessibleDescription(
+        'Needs A. Needs B. Needs C. Needs D.'
+      )
+    })
+
+    it('describes a text field with its error, then its warning notes', async () => {
+      const { userEvent } = renderWithProviders(<TwoInstances row={pageRow(TAG, '1.10')} notes={[NEEDS_NOTE]} />)
+      const input = instance('first').getByRole('textbox', { name: 'Default backend tag' })
+
+      await userEvent.clear(input)
+
+      expect(input).toHaveAccessibleDescription(`Enter a value ${NEEDS_TEXT}`)
+    })
+
+    it('describes the field of a setting that can be replaced, not emptied, with its locked line', () => {
+      const lockedReason = 'It can be replaced, not emptied.'
+      renderWithProviders(
+        <>
+          <TwoInstances row={{ ...pageRow(TAG, '1.10'), lockedReason }} notes={[NEEDS_NOTE]} />
+          <ul aria-label="switch">
+            <SettingRow
+              row={{ ...pageRow(POLICY_EVENT_LOGS, 'false'), lockedReason }}
+              dispatch={jest.fn()}
+              announce={jest.fn()}
+            />
+          </ul>
+        </>
+      )
+
+      expect(instance('first').getByRole('textbox', { name: 'Default backend tag' })).toHaveAccessibleDescription(
+        `${lockedReason} ${NEEDS_TEXT}`
+      )
+      expect(instance('switch').getByRole('switch', { name: 'Policy event logs' })).toHaveAccessibleDescription(
+        lockedReason
+      )
+    })
+
     it('calls "Go to setting" with the target key', async () => {
       const onGoToSetting = jest.fn()
       const { userEvent } = renderWithProviders(

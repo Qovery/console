@@ -82,7 +82,7 @@ import { whenScrollLands } from './when-scroll-lands'
 const OTHER_CATEGORY_DESCRIPTION = 'No description yet. Each one is listed by its key.'
 const POPULAR_CATEGORY_TITLE = 'Popular'
 const POPULAR_CATEGORY_DESCRIPTION = 'What Qovery customers change most often.'
-export const HIGHLIGHT_DURATION_MS = 2000
+const HIGHLIGHT_DURATION_MS = 2000
 const ALL_TAB_LABEL = 'All'
 const POPULAR_SUGGESTION_COUNT = 5
 const SEARCH_DOCS_URL = 'https://www.qovery.com/docs/configuration/cluster-advanced-settings'
@@ -980,7 +980,21 @@ function AdvancedSettingsCategories({
 
   const [highlightedKey, setHighlightedKey] = useState<string>()
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => () => clearTimeout(highlightTimerRef.current), [])
+  const announcementFrameRef = useRef<number | undefined>(undefined)
+  useEffect(
+    () => () => {
+      clearTimeout(highlightTimerRef.current)
+      if (announcementFrameRef.current !== undefined) cancelAnimationFrame(announcementFrameRef.current)
+    },
+    []
+  )
+
+  // The region empties first, then fills a frame later, so the same message is announced again
+  const announceAgain = (message: string) => {
+    announce('')
+    if (announcementFrameRef.current !== undefined) cancelAnimationFrame(announcementFrameRef.current)
+    announcementFrameRef.current = requestAnimationFrame(() => announce(message))
+  }
 
   const rowsByKey = useMemo(
     () =>
@@ -1032,7 +1046,7 @@ function AdvancedSettingsCategories({
     scrollToElement(rowElement, 'center')
     setCurrentId(placed.categoryHash)
     focusSettingControl(rowElement)
-    announce(`Moved to ${placed.row.label}`)
+    announceAgain(`Moved to ${placed.row.label}`)
     setHighlightedKey(key)
     clearTimeout(highlightTimerRef.current)
     highlightTimerRef.current = setTimeout(() => setHighlightedKey(undefined), HIGHLIGHT_DURATION_MS)

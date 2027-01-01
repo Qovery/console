@@ -38,7 +38,7 @@ import { NOT_SET, linesText, settingSummaryText, textLines } from './setting-val
 
 const CONFLICT_TIME_TICK_MS = 60_000
 
-export const GO_TO_SETTING = 'Go to setting'
+const GO_TO_SETTING = 'Go to setting'
 
 const FIELD_CONTROL_SELECTOR = '[data-setting-field] button, [data-setting-field] input'
 
@@ -69,14 +69,11 @@ export interface SettingRowProps {
   flash?: boolean
 }
 
+// A row with no control (locked) takes focus on its label, which SettingsCatalog.Row makes focusable.
 export function focusSettingControl(rowElement: HTMLElement) {
-  const control = rowElement.querySelector<HTMLElement>(FIELD_CONTROL_SELECTOR)
-  if (control) {
-    control.focus({ preventScroll: true })
-    return
-  }
-  rowElement.tabIndex = -1
-  rowElement.focus({ preventScroll: true })
+  const target =
+    rowElement.querySelector<HTMLElement>(FIELD_CONTROL_SELECTOR) ?? document.getElementById(`${rowElement.id}-label`)
+  target?.focus({ preventScroll: true })
 }
 
 function describedBy(...ids: (string | false | undefined)[]): string | undefined {
@@ -254,6 +251,7 @@ export function SettingRow({
   const unitId = useId()
   const meaningId = useId()
   const notesId = useId()
+  const lockedId = useId()
 
   const state = rowState(row, draft, pairError)
   const dispatch = (action: DraftAction) => dispatchDraft(pair ? { ...action, pair } : action)
@@ -269,6 +267,7 @@ export function SettingRow({
     text: noteText(text),
     action: target && onGoToSetting ? { label: GO_TO_SETTING, onClick: () => onGoToSetting(target) } : undefined,
   }))
+  // A warning behind "Show more" is still read: accname 1.2 step 2A keeps a hidden node referenced directly
   const warningIds = rowNotes.filter(({ tone }) => tone === 'warning').map(({ id }) => id)
 
   const shared = {
@@ -355,7 +354,7 @@ export function SettingRow({
   const invalid = Boolean(error || pairText || conflictLine)
   // In the order they show; the conflict line shows only without `error`, so it reuses its id.
   const messageIds = describedBy(error && errorId, pairText && pairErrorId, conflictLine && errorId)
-  const fieldDescribedBy = describedBy(messageIds, ...warningIds)
+  const fieldDescribedBy = describedBy(messageIds, row.lockedReason && lockedId, ...warningIds)
 
   const focusField = () => fieldRef.current?.querySelector<HTMLElement>('button, input')?.focus()
 
@@ -551,7 +550,11 @@ export function SettingRow({
       {lines.map((line) => (
         <NoteLine key={line.text} text={line.text} action={line.action} rowLabel={row.label} />
       ))}
-      {row.lockedReason && <p className="w-full">{row.lockedReason}</p>}
+      {row.lockedReason && (
+        <p id={lockedId} className="w-full">
+          {row.lockedReason}
+        </p>
+      )}
       {choices && (
         <span id={labelId} hidden>
           {row.label}

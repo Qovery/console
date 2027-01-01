@@ -7,7 +7,7 @@ import { settingValueText } from './setting-value-text'
 
 export const TERRAFORM_PROVIDER = 'TERRAFORM_PROVIDER'
 
-export type SettingNoteKind =
+type SettingNoteKind =
   | 'needs'
   | 'conflict'
   | 'terraform'
@@ -115,6 +115,11 @@ export function effectiveValueOf(row: Pick<AdvancedSettingsPageRow, 'saved'>, dr
   return draft?.parsed.ok ? draft.parsed.value : row.saved
 }
 
+// q-core sends a keyless requirement as a sentence-case noun phrase ("A Docker Hub container registry ...")
+function lowercaseLeadingArticle(label: string): string {
+  return label.replace(/^(A|An|The)\b/, (article) => article.toLowerCase())
+}
+
 function needsText(label: string, needed: unknown, definition?: NotesDefinition): SettingNoteText {
   const value = settingValueText(needed, definition)
   const what =
@@ -132,16 +137,17 @@ function needsNotes({ row, lookup }: SettingNotesInput): SettingNote[] {
   const requiredKeys = new Set<string>()
   const notes: SettingNote[] = []
 
-  const contextNote = (entry: AdvancedSettingUnmetRequirement, index: number): SettingNote => {
-    const target = entry.key ? lookup(entry.key) : undefined
+  const contextNote = (entry: AdvancedSettingUnmetRequirement, index: number): SettingNote | undefined => {
     if (!entry.key) {
+      if (!entry.label) return undefined
       return {
         id: `needs-${index}`,
         kind: 'needs',
         tone: 'warning',
-        text: ['Needs ', { strong: entry.label || '' }, '.'],
+        text: [`Needs ${lowercaseLeadingArticle(entry.label)}.`],
       }
     }
+    const target = lookup(entry.key)
     return {
       id: `needs-${entry.key}`,
       kind: 'needs',
@@ -171,13 +177,14 @@ function needsNotes({ row, lookup }: SettingNotesInput): SettingNote[] {
     }
 
     const entry = unmetByKey.get(key)
-    if (entry) notes.push(contextNote(entry, 0))
+    const note = entry && contextNote(entry, 0)
+    if (note) notes.push(note)
   }
 
   unmet.forEach((entry, index) => {
     if (entry.key && requiredKeys.has(entry.key)) return
-    if (!entry.key && !entry.label) return
-    notes.push(contextNote(entry, index))
+    const note = contextNote(entry, index)
+    if (note) notes.push(note)
   })
 
   return notes

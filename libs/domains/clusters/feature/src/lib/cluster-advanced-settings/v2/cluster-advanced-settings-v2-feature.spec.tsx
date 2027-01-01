@@ -5159,15 +5159,29 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
         expect(scrolls).toEqual([{ id: `setting-${KARPENTER}`, options: { behavior: 'smooth', block: 'center' } }])
         expect(screen.getByRole('link', { name: /^Security and access/ })).toHaveAttribute('aria-current', 'location')
         expect(switchOf(KARPENTER)).toHaveFocus()
-        expect(pageStatus()).toHaveTextContent(`Moved to ${label(KARPENTER)}`)
         expect(rowElement(KARPENTER)).toHaveClass('bg-surface-neutral-subtle')
         expect(mockNavigate).not.toHaveBeenCalled()
         expect(window.location.hash).toBe('')
 
         act(() => jest.advanceTimersByTime(1999))
         expect(rowElement(KARPENTER)).toHaveClass('bg-surface-neutral-subtle')
+        expect(pageStatus()).toHaveTextContent(`Moved to ${label(KARPENTER)}`)
         act(() => jest.advanceTimersByTime(1))
         expect(rowElement(KARPENTER)).not.toHaveClass('bg-surface-neutral-subtle')
+      })
+
+      it('announces a second move to the same setting again', async () => {
+        jest.useFakeTimers()
+        const { userEvent } = renderNeedsKarpenter()
+
+        await userEvent.click(goToSetting(STATIC_IP))
+        act(() => jest.advanceTimersByTime(100))
+        expect(pageStatus()).toHaveTextContent(`Moved to ${label(KARPENTER)}`)
+
+        await userEvent.click(goToSetting(STATIC_IP))
+        expect(pageStatus()).toBeEmptyDOMElement()
+        act(() => jest.advanceTimersByTime(100))
+        expect(pageStatus()).toHaveTextContent(`Moved to ${label(KARPENTER)}`)
       })
 
       it('restarts the highlight on a second click', async () => {
@@ -5184,18 +5198,18 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
         expect(rowElement(KARPENTER)).not.toHaveClass('bg-surface-neutral-subtle')
       })
 
-      it('clears the highlight timer on unmount', async () => {
+      it('clears the highlight timer and the pending announcement on unmount', async () => {
         jest.useFakeTimers()
         const { userEvent, unmount } = renderNeedsKarpenter()
         await userEvent.click(goToSetting(STATIC_IP))
-        const timersWhileHighlighted = jest.getTimerCount()
+        expect(jest.getTimerCount()).toBeGreaterThan(0)
 
         unmount()
 
-        expect(jest.getTimerCount()).toBeLessThan(timersWhileHighlighted)
+        expect(jest.getTimerCount()).toBe(0)
       })
 
-      it('focuses a locked setting row itself', async () => {
+      it('focuses the label of a locked setting, which has no control', async () => {
         const { userEvent } = renderNotes({
           settings: [toggle(STATIC_IP, { requires: requires(LOCKED) }), LOCKED_DEFINITION],
           context: [
@@ -5207,8 +5221,69 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
         await userEvent.click(goToSetting(STATIC_IP))
 
-        expect(rowElement(LOCKED)).toHaveFocus()
-        expect(rowElement(LOCKED)).toHaveAttribute('tabindex', '-1')
+        expect(document.getElementById(`setting-${LOCKED}-label`)).toHaveFocus()
+        expect(rowElement(LOCKED)).not.toHaveAttribute('tabindex')
+      })
+
+      it('turns the Customized filter off to reach a setting it hides, then moves there', async () => {
+        jest.useFakeTimers()
+        mockNavigate.mockImplementation(navigateLikeTheRouter)
+        mockLocation.search = { customized: true }
+        const { userEvent } = renderNeedsKarpenter()
+        expect(rowElement(KARPENTER)).toBeNull()
+
+        await userEvent.click(goToSetting(STATIC_IP))
+
+        expect(mockLocation.search).toEqual({})
+        expect(switchOf(KARPENTER)).toHaveFocus()
+        expect(rowElement(KARPENTER)).toHaveClass('bg-surface-neutral-subtle')
+        act(() => jest.advanceTimersByTime(100))
+        expect(pageStatus()).toHaveTextContent(`Moved to ${label(KARPENTER)}`)
+      })
+    })
+
+    describe('a setting shown under Popular and in its category', () => {
+      const popular = (key: string) =>
+        screen
+          .getByRole('region', { name: 'Popular' })
+          .querySelector(`[data-setting-field="${key}"]`)
+          ?.closest('li') as HTMLElement
+      const renderPopularNeedsKarpenter = () =>
+        renderNotes({
+          settings: [
+            { ...STATIC_IP_DEFINITION, popular_rank: 1 },
+            { ...KARPENTER_DEFINITION, popular_rank: 2 },
+            timeout({ popular_rank: 3 }),
+          ],
+          context: [{ key: STATIC_IP, unmet_requirements: [unmet(KARPENTER)] }],
+          values: { [STATIC_IP]: true },
+        })
+
+      it('shows the same notes in both copies, with ids unique per copy', () => {
+        renderPopularNeedsKarpenter()
+
+        const category = rowElement(STATIC_IP)
+        expect(popular(STATIC_IP)).not.toBe(category)
+        expect(popular(STATIC_IP)).not.toHaveAttribute('id')
+        expect(noteTexts(STATIC_IP)).toEqual([needsText(KARPENTER)])
+        const popularNotes = Array.from(popular(STATIC_IP).querySelectorAll('[data-accent-color] li > span'))
+        expect(popularNotes.map(({ textContent }) => textContent)).toEqual([needsText(KARPENTER)])
+
+        const ids = Array.from(document.querySelectorAll('[id]')).map(({ id }) => id)
+        expect(new Set(ids).size).toBe(ids.length)
+        expect(within(popular(STATIC_IP)).getByRole('switch')).toHaveAccessibleDescription(needsText(KARPENTER))
+        expect(within(category).getByRole('switch')).toHaveAccessibleDescription(needsText(KARPENTER))
+      })
+
+      it('goes to the category copy from the Popular copy', async () => {
+        const { userEvent } = renderPopularNeedsKarpenter()
+
+        await userEvent.click(within(popular(STATIC_IP)).getByRole('button', { name: 'Go to setting' }))
+
+        expect(scrolls).toEqual([{ id: `setting-${KARPENTER}`, options: { behavior: 'smooth', block: 'center' } }])
+        expect(within(rowElement(KARPENTER)).getByRole('switch')).toHaveFocus()
+        expect(rowElement(KARPENTER)).toHaveClass('bg-surface-neutral-subtle')
+        expect(popular(KARPENTER)).not.toHaveClass('bg-surface-neutral-subtle')
       })
     })
   })
