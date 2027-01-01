@@ -823,6 +823,21 @@ describe('SettingChoiceField', () => {
       expect(screen.getByTestId('page-status')).toHaveTextContent('Control plane logs to export: reset to All, unsaved')
     })
 
+    it('shows the Default line of the retry conditions and resets to their comma text', async () => {
+      const { userEvent } = renderRows(retryOn('5xx'))
+      const row = rowOf('Retry when')
+
+      expect(within(row).getByText('Default: 3 of 13 selected')).toBeInTheDocument()
+      await userEvent.click(trigger('Retry when: 5xx'))
+      expect(options()[0]).toHaveAccessibleName(/^Not set/)
+      expect(within(options()[0]).queryByText('Default')).not.toBeInTheDocument()
+      await userEvent.keyboard('{Escape}')
+      await userEvent.click(within(row).getByRole('button', { name: 'Reset' }))
+
+      expect(pending()).toEqual({ 'envoy.gateway_api.retry.retry_on': 'connect-failure,reset,refused-stream' })
+      expect(within(row).getByText('Was: 5xx')).toBeInTheDocument()
+    })
+
     it('makes no draft when a comma text saved as "" is checked then unchecked', async () => {
       const { userEvent } = renderRows(retryOn(''))
 

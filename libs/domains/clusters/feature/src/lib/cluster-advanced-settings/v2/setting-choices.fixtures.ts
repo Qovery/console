@@ -205,9 +205,9 @@ export const EKS_LOGS_TYPES = choiceDefinition({
   key: 'aws.cloudwatch.eks_logs_types',
   kind: 'MULTI_CHOICE',
   label: 'Control plane logs to export',
-  summary: 'Which control plane logs go to CloudWatch.',
+  summary: 'Which logs of the Kubernetes control plane are sent to CloudWatch.',
   category: 'logs_and_audit',
-  topic: 'control_plane_logs',
+  topic: 'log_retention',
   stored_as: 'TEXT_LIST',
   default: ['api', 'audit', 'authenticator', 'controllerManager', 'scheduler'],
   choices: [
@@ -254,7 +254,7 @@ export const RETRY_ON = choiceDefinition({
   stored_as: 'COMMA_TEXT',
   can_be_unset: true,
   when_unset: '',
-  default: null,
+  default: 'connect-failure,reset,refused-stream',
   choices: RETRY_CONDITIONS.map((value) => ({ value, title: value })),
 })
 
