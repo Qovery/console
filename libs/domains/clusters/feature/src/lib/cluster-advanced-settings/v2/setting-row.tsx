@@ -24,6 +24,7 @@ import { NOT_SET, linesText, settingSummaryText, textLines } from './setting-val
 export interface SettingRowProps {
   row: AdvancedSettingsPageRow
   draft?: DraftEntry
+  apiError?: string
   showKey?: boolean
   /** Topic name shown after the label, for a copy of the row outside its category. */
   topicName?: string
@@ -120,7 +121,16 @@ function MultiItemsText({ items }: { items: MultiItemText[] }) {
   )
 }
 
-export function SettingRow({ row, draft, showKey = true, topicName, note, dispatch, announce }: SettingRowProps) {
+export function SettingRow({
+  row,
+  draft,
+  apiError,
+  showKey = true,
+  topicName,
+  note,
+  dispatch,
+  announce,
+}: SettingRowProps) {
   const fieldRef = useRef<HTMLDivElement>(null)
   const fieldId = useId()
   const errorId = useId()
@@ -196,7 +206,7 @@ export function SettingRow({ row, draft, showKey = true, topicName, note, dispat
     : undefined
   // Only a saved value can be refused: the field never lets a refused choice be picked.
   const refusedReason = isChoice && !draft ? refusedReasonOf(row.saved, row) : undefined
-  const error = state.error ?? refusedReason
+  const error = state.error ?? apiError ?? refusedReason
 
   const focusField = () => fieldRef.current?.querySelector<HTMLElement>('button, input')?.focus()
 

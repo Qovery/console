@@ -10,7 +10,7 @@ export type SaveRequest =
 
 export type SaveRow = Pick<AdvancedSettingsPageRow, 'key' | 'saved' | 'definition' | 'editable' | 'unsupported'>
 
-function isSavable({ editable, unsupported, definition }: SaveRow): boolean {
+export function isSavable({ editable, unsupported, definition }: SaveRow): boolean {
   return (
     editable && !unsupported && fieldTypeOf(definition) !== undefined && (definition?.secret_fields ?? []).length === 0
   )
