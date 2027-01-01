@@ -149,6 +149,21 @@ describe('SettingRow', () => {
     expect(instance('first').getByText('Was: x')).toBeInTheDocument()
   })
 
+  it('shows no "Enter a value" after Reset, typing and deleting on a text setting whose default is ""', async () => {
+    const row = pageRow({ ...COREDNS_EXTRA_CONFIG, kind: 'TEXT' }, 'forward . 10.0.0.10')
+    const { userEvent } = renderWithProviders(<TwoInstances row={row} />)
+
+    await userEvent.click(instance('first').getByRole('button', { name: 'Reset' }))
+    const input = instance('first').getByRole('textbox', { name: 'CoreDNS extra config' })
+    await userEvent.type(input, 'a')
+    await userEvent.clear(input)
+
+    expect(input).toHaveValue('')
+    expect(input).not.toHaveAttribute('aria-invalid')
+    expect(screen.queryByText('Enter a value')).not.toBeInTheDocument()
+    expect(instance('first').getByText('Was: forward . 10.0.0.10')).toBeInTheDocument()
+  })
+
   describe('multi-line text', () => {
     it('shows the first line and the line count as text, with no field to type in', async () => {
       const { userEvent } = renderWithProviders(<TwoInstances row={pageRow(COREDNS_EXTRA_CONFIG, COREFILE)} />)
