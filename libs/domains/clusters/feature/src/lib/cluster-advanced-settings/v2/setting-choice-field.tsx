@@ -1,10 +1,12 @@
 import clsx from 'clsx'
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
-import { Badge, Checkbox, Icon, InputSearch, Popover } from '@qovery/shared/ui'
+import { Badge, Button, Checkbox, Icon, InputSearch, InputTextSmall, Popover } from '@qovery/shared/ui'
 import {
   type ChoiceLine,
   type ListKey,
   UNKNOWN_VALUE,
+  anotherValueText,
+  currentLineIndex,
   filterChoiceLines,
   hasChoiceSearch,
   isLineChecked,
@@ -13,9 +15,9 @@ import {
   multiSummary,
   rawValueText,
   searchStartLine,
-  selectedLineIndex,
   typeAhead,
 } from './setting-choices'
+import { ENTER_A_VALUE } from './setting-codec'
 
 const LIST_KEYS: string[] = ['ArrowDown', 'ArrowUp', 'Home', 'End'] satisfies ListKey[]
 const CARET_KEYS = ['Home', 'End']
@@ -45,8 +47,9 @@ export interface SettingChoiceFieldProps {
   onPick: (value: unknown, line: ChoiceLine) => void
 }
 
-function isStoredLine(line: ChoiceLine | undefined): boolean {
-  return line?.kind === 'unknown' || line?.kind === 'other'
+// Lines whose title is a raw value, not a choice's title
+function isRawLine(line: ChoiceLine | undefined): boolean {
+  return line?.kind === 'unknown' || line?.kind === 'other' || line?.kind === 'another'
 }
 
 function isTabbable(element: HTMLElement): boolean {
@@ -118,10 +121,11 @@ function ChoiceOption({ id, line, selected, multiple, active, onPick, onHover }:
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex items-start gap-2">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+            {line.kind === 'another' && <Icon iconName="pen" className="text-ssm text-neutral-subtle" />}
             <span
               className={clsx(
                 'font-medium [overflow-wrap:anywhere]',
-                isStoredLine(line) && 'font-code',
+                (line.kind === 'unknown' || line.kind === 'other') && 'font-code',
                 refused ? 'text-neutral-disabled' : active ? 'text-brand' : 'text-neutral'
               )}
             >
@@ -159,6 +163,65 @@ function ChoiceOption({ id, line, selected, multiple, active, onPick, onHover }:
   )
 }
 
+interface AnotherValueFieldProps {
+  text: string
+  empty: boolean
+  onChange: (text: string) => void
+  onSubmit: () => void
+}
+
+function AnotherValueField({ text, empty, onChange, onSubmit }: AnotherValueFieldProps) {
+  const inputId = useId()
+  const errorId = useId()
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  // InputTextSmall takes no aria props, so they go on its native input
+  useEffect(() => {
+    const input = inputRef.current
+    if (!input) return
+    if (empty) {
+      input.setAttribute('aria-invalid', 'true')
+      input.setAttribute('aria-describedby', errorId)
+    } else {
+      input.removeAttribute('aria-invalid')
+      input.removeAttribute('aria-describedby')
+    }
+  }, [empty, errorId])
+
+  return (
+    <div className="flex flex-col gap-1 border-t border-neutral p-2">
+      <div className="flex items-center gap-2">
+        <InputTextSmall
+          ref={inputRef}
+          id={inputId}
+          name="another-value"
+          label="Value"
+          placeholder="Value"
+          value={text}
+          error={empty ? ENTER_A_VALUE : undefined}
+          errorMessagePosition="none"
+          autoFocus
+          className="min-w-0 flex-1"
+          onChange={(event) => onChange(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter') return
+            event.preventDefault()
+            onSubmit()
+          }}
+        />
+        <Button type="button" size="md" onClick={onSubmit}>
+          Use this value
+        </Button>
+      </div>
+      {empty && (
+        <p id={errorId} className="text-xs text-negative">
+          {ENTER_A_VALUE}
+        </p>
+      )}
+    </div>
+  )
+}
+
 export function SettingChoiceField({
   label,
   settingKey,
@@ -177,23 +240,31 @@ export function SettingChoiceField({
   const panelRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const searchRef = useRef<HTMLDivElement>(null)
+  const anotherRef = useRef<HTMLDivElement>(null)
   const typedRef = useRef({ letters: '', at: 0 })
   const tabTargetRef = useRef<HTMLElement | undefined>(undefined)
 
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(-1)
+  // The text of "Use another value" while its field is open, `null` while it is closed
+  const [anotherText, setAnotherText] = useState<string | null>(null)
+  const [anotherEmpty, setAnotherEmpty] = useState(false)
 
   const searchable = hasChoiceSearch(lines)
   const visibleLines = filterChoiceLines(lines, query)
   const checkedValues = multiple && Array.isArray(value) ? value : null
-  const current = multiple ? undefined : lines[selectedLineIndex(lines, value, settingKey)]
-  const currentTitle = multiple ? multiSummary(checkedValues, lines) : current?.title ?? rawValueText(value)
+  const current = multiple ? undefined : lines[currentLineIndex(lines, value, settingKey)]
+  const currentTitle = multiple
+    ? multiSummary(checkedValues, lines)
+    : current && current.kind !== 'another'
+      ? current.title
+      : rawValueText(value)
   const isSelected = (line: ChoiceLine) => (multiple ? isLineChecked(line, checkedValues) : line === current)
   const selectedIndex = (list: ChoiceLine[]) =>
-    multiple ? list.findIndex(isSelected) : selectedLineIndex(list, value, settingKey)
+    multiple ? list.findIndex(isSelected) : currentLineIndex(list, value, settingKey)
   const unknown = current?.kind === 'unknown'
-  const rawTitle = multiple ? isRawMultiSummary(checkedValues, lines) : isStoredLine(current)
+  const rawTitle = multiple ? isRawMultiSummary(checkedValues, lines) : isRawLine(current)
   const activeId = open && visibleLines[active] ? optionId(active) : undefined
 
   const searchInput = () => searchRef.current?.querySelector('input') ?? undefined
@@ -218,12 +289,44 @@ export function SettingChoiceField({
       setQuery('')
       setActive(Math.max(selectedIndex(lines), 0))
       typedRef.current = { letters: '', at: 0 }
+      setAnotherText(null)
     }
     setOpen(next)
   }
 
+  const openAnother = () => {
+    if (anotherText !== null) {
+      anotherRef.current?.querySelector('input')?.focus()
+      return
+    }
+    setAnotherText(anotherValueText(lines, value, settingKey))
+    setAnotherEmpty(false)
+  }
+
+  const closeAnother = () => {
+    setAnotherText(null)
+    const list = searchable ? searchInput() : listRef.current
+    list?.focus()
+  }
+
+  // Sent exactly as typed: no trim, no re-spelling
+  const submitAnother = () => {
+    const anotherLine = lines.find(({ kind }) => kind === 'another')
+    if (anotherText === null || !anotherLine) return
+    if (anotherText === '') {
+      setAnotherEmpty(true)
+      return
+    }
+    setOpen(false)
+    onPick(anotherText, anotherLine)
+  }
+
   const pick = (line: ChoiceLine | undefined) => {
     if (!line || line.refused) return
+    if (line.kind === 'another') {
+      openAnother()
+      return
+    }
     if (!multiple) setOpen(false)
     onPick(line.value, line)
   }
@@ -245,6 +348,9 @@ export function SettingChoiceField({
   }
 
   const onListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // In the "Use another value" field, keys type and move as usual; only Tab past its button leaves the panel
+    const leavesAnother = event.key === 'Tab' && !event.shiftKey && event.target instanceof HTMLButtonElement
+    if (anotherRef.current?.contains(event.target as Node) && !leavesAnother) return
     const editsSearch = CARET_KEYS.includes(event.key) && event.target === searchInput() && query !== ''
     if (LIST_KEYS.includes(event.key) && !editsSearch) {
       event.preventDefault()
@@ -320,6 +426,11 @@ export function SettingChoiceField({
           event.preventDefault()
           target.focus()
         }}
+        onEscapeKeyDown={(event) => {
+          if (anotherText === null) return
+          event.preventDefault()
+          closeAnother()
+        }}
         onKeyDown={onListKeyDown}
       >
         <div className="flex flex-col gap-1 border-b border-neutral bg-surface-neutral-subtle px-3 py-2">
@@ -358,7 +469,7 @@ export function SettingChoiceField({
             <ChoiceOption
               key={`${line.kind}-${rawValueText(line.value)}`}
               id={optionId(index)}
-              line={line}
+              line={line.kind === 'another' && line === current ? { ...line, valueText: rawValueText(value) } : line}
               selected={isSelected(line)}
               multiple={multiple}
               active={index === active}
@@ -367,6 +478,19 @@ export function SettingChoiceField({
             />
           ))}
         </ul>
+        {anotherText !== null && (
+          <div ref={anotherRef}>
+            <AnotherValueField
+              text={anotherText}
+              empty={anotherEmpty}
+              onChange={(text) => {
+                setAnotherText(text)
+                setAnotherEmpty(false)
+              }}
+              onSubmit={submitAnother}
+            />
+          </div>
+        )}
       </Popover.Content>
     </Popover.Root>
   )

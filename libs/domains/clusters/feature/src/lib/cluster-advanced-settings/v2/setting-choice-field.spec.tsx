@@ -343,6 +343,229 @@ describe('SettingChoiceField', () => {
     })
   })
 
+  describe('use another value', () => {
+    const amiTrigger = (title: string | RegExp) =>
+      trigger(typeof title === 'string' ? `Node operating system: ${title}` : title)
+    const valueInput = () => screen.getByRole('textbox', { name: 'Value' })
+    const anotherOption = () => option(/^Use another value/)
+    const openAnother = async (userEvent: ReturnType<typeof renderRows>['userEvent'], title: string) => {
+      await userEvent.click(amiTrigger(title))
+      await userEvent.click(anotherOption())
+    }
+
+    it('ends the list with "Use another value" and a pen, only on a key that accepts other values', async () => {
+      const { userEvent } = renderRows(pageRow(NODE_AMI, 'AmazonLinux2023'), pageRow(CLUSTER_PROFILE, 'Small'))
+
+      await userEvent.click(amiTrigger('Amazon Linux 2023'))
+
+      const last = options()[options().length - 1]
+      expect(last).toHaveAccessibleName('Use another value')
+      expect(last).toHaveAttribute('aria-selected', 'false')
+      expect(last.querySelector('.fa-pen')).toBeInTheDocument()
+      expect(screen.queryByRole('textbox', { name: 'Value' })).not.toBeInTheDocument()
+
+      await userEvent.keyboard('{Escape}')
+      await userEvent.click(trigger('Cluster profile: Small'))
+
+      expect(within(listbox()).queryByRole('option', { name: /Use another value/ })).not.toBeInTheDocument()
+    })
+
+    it('opens a focused, empty "Value" field, and Enter drafts the text exactly as typed', async () => {
+      const { userEvent } = renderRows(pageRow(NODE_AMI, 'AmazonLinux2023'))
+
+      await openAnother(userEvent, 'Amazon Linux 2023')
+      expect(listbox()).toBeInTheDocument()
+      expect(valueInput()).toHaveFocus()
+      expect(valueInput()).toHaveValue('')
+
+      await userEvent.keyboard(' ami-0DEF {Enter}')
+
+      expect(pending()).toEqual({ 'aws.eks.ec2.ami': ' ami-0DEF ' })
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+      const button = amiTrigger(/^Node operating system: ami-0DEF$/)
+      expect(button).toHaveFocus()
+      expect(button.querySelector('.truncate')).toHaveTextContent(' ami-0DEF ', { normalizeWhitespace: false })
+      expect(button.querySelector('.truncate')).toHaveClass('font-code')
+      expect(within(button).queryByText('Unknown value')).not.toBeInTheDocument()
+      expect(screen.getByText('Was: Amazon Linux 2023')).toBeInTheDocument()
+      expect(screen.getByTestId('page-status')).toHaveTextContent('Node operating system: unsaved change')
+
+      await userEvent.click(button)
+      expect(anotherOption()).toHaveAttribute('aria-selected', 'true')
+      expect(anotherOption()).toHaveTextContent('ami-0DEF')
+      expect(option(/^Amazon Linux 2023/)).toHaveAttribute('aria-selected', 'false')
+      await userEvent.click(anotherOption())
+
+      expect(valueInput()).toHaveValue(' ami-0DEF ')
+    })
+
+    it('opens from the keyboard, and "Use this value" drafts a typed choice value as that choice', async () => {
+      const { userEvent } = renderRows(pageRow(NODE_AMI, 'AmazonLinux2023'))
+      amiTrigger('Amazon Linux 2023').focus()
+
+      await userEvent.keyboard('{ArrowDown}{End}')
+      expect(activeOption()).toBe(anotherOption())
+      await userEvent.keyboard('{Enter}')
+      expect(valueInput()).toHaveFocus()
+      expect(pending()).toEqual({})
+
+      await userEvent.keyboard('Bottlerocket')
+      await userEvent.click(screen.getByRole('button', { name: 'Use this value' }))
+
+      expect(pending()).toEqual({ 'aws.eks.ec2.ami': 'Bottlerocket' })
+      expect(amiTrigger('Bottlerocket')).toHaveFocus()
+      await userEvent.click(amiTrigger('Bottlerocket'))
+      expect(option(/^Bottlerocket/)).toHaveAttribute('aria-selected', 'true')
+      expect(anotherOption()).toHaveAttribute('aria-selected', 'false')
+    })
+
+    it('keeps a typed value that differs from a choice only in case as a value of its own', async () => {
+      const { userEvent } = renderRows(pageRow(NODE_AMI, 'AmazonLinux2023'))
+
+      await openAnother(userEvent, 'Amazon Linux 2023')
+      await userEvent.keyboard('bottlerocket{Enter}')
+
+      expect(pending()).toEqual({ 'aws.eks.ec2.ami': 'bottlerocket' })
+      await userEvent.click(amiTrigger('bottlerocket'))
+      expect(option(/^Bottlerocket/)).toHaveAttribute('aria-selected', 'false')
+      expect(anotherOption()).toHaveAttribute('aria-selected', 'true')
+    })
+
+    it('folds a typed value onto its choice on load_balancer.size, keeping the spelling typed', async () => {
+      const { userEvent } = renderRows(pageRow({ ...LOAD_BALANCER_SIZE, accepts_other_values: true }, 'lb-s'))
+
+      await userEvent.click(trigger('Load balancer size: Small'))
+      await userEvent.click(anotherOption())
+      await userEvent.keyboard('LB-S{Enter}')
+      expect(pending()).toEqual({})
+
+      await userEvent.click(trigger('Load balancer size: Small'))
+      await userEvent.click(anotherOption())
+      await userEvent.keyboard('LB-GP-M{Enter}')
+
+      expect(pending()).toEqual({ 'load_balancer.size': 'LB-GP-M' })
+      await userEvent.click(trigger('Load balancer size: Medium'))
+      expect(option(/^Medium/)).toHaveAttribute('aria-selected', 'true')
+    })
+
+    it('goes back to the list on Esc with no change, and a second Esc closes the panel', async () => {
+      const { userEvent } = renderRows(pageRow(NODE_AMI, 'ami-0abc'))
+
+      await openAnother(userEvent, 'ami-0abc')
+      expect(valueInput()).toHaveValue('ami-0abc')
+      await userEvent.keyboard('-edited{Escape}')
+
+      expect(screen.queryByRole('textbox', { name: 'Value' })).not.toBeInTheDocument()
+      expect(listbox()).toHaveFocus()
+      expect(activeOption()).toBe(anotherOption())
+      expect(pending()).toEqual({})
+
+      await userEvent.keyboard('{Escape}')
+
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+      expect(amiTrigger('ami-0abc')).toHaveFocus()
+      expect(pending()).toEqual({})
+    })
+
+    it('shows "Enter a value" for an empty text, drafts nothing and keeps the field open', async () => {
+      const { userEvent } = renderRows(pageRow(NODE_AMI, 'ami-0abc'))
+
+      await openAnother(userEvent, 'ami-0abc')
+      await userEvent.clear(valueInput())
+      await userEvent.keyboard('{Enter}')
+
+      const message = screen.getByText('Enter a value')
+      expect(valueInput()).toHaveAttribute('aria-invalid', 'true')
+      expect(valueInput()).toHaveAttribute('aria-describedby', message.id)
+      expect(valueInput()).toHaveFocus()
+      expect(pending()).toEqual({})
+
+      await userEvent.click(screen.getByRole('button', { name: 'Use this value' }))
+      expect(screen.getByText('Enter a value')).toBeInTheDocument()
+      expect(pending()).toEqual({})
+
+      await userEvent.type(valueInput(), 'a')
+      expect(screen.queryByText('Enter a value')).not.toBeInTheDocument()
+      expect(valueInput()).not.toHaveAttribute('aria-invalid')
+    })
+
+    it('reads a stored custom value as the current value, in the trigger and the list', async () => {
+      const { userEvent } = renderRows(pageRow(NODE_AMI, 'ami-0abc'))
+
+      const button = amiTrigger('ami-0abc')
+      expect(within(button).getByText('ami-0abc')).toHaveClass('font-code')
+      expect(within(button).queryByText('Unknown value')).not.toBeInTheDocument()
+
+      await userEvent.click(button)
+
+      expect(options()[0]).toHaveAccessibleName('ami-0abc')
+      expect(options()[0]).toHaveAttribute('aria-selected', 'true')
+      expect(anotherOption()).toHaveAttribute('aria-selected', 'false')
+    })
+
+    it('makes no draft for the saved custom value typed again, and drops a draft when it comes back', async () => {
+      const { userEvent } = renderRows(pageRow(NODE_AMI, 'ami-0abc'))
+
+      await openAnother(userEvent, 'ami-0abc')
+      await userEvent.keyboard('{Enter}')
+      expect(pending()).toEqual({})
+      expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
+
+      await userEvent.click(amiTrigger('ami-0abc'))
+      await userEvent.click(option(/^Bottlerocket/))
+      expect(pending()).toEqual({ 'aws.eks.ec2.ami': 'Bottlerocket' })
+      await userEvent.click(amiTrigger('Bottlerocket'))
+      await userEvent.click(options()[0])
+      expect(pending()).toEqual({})
+
+      await openAnother(userEvent, 'ami-0abc')
+      await userEvent.clear(valueInput())
+      await userEvent.keyboard('ami-0def{Enter}')
+      expect(pending()).toEqual({ 'aws.eks.ec2.ami': 'ami-0def' })
+      await openAnother(userEvent, 'ami-0def')
+      await userEvent.clear(valueInput())
+      await userEvent.keyboard('ami-0abc{Enter}')
+
+      expect(pending()).toEqual({})
+      expect(screen.getByTestId('page-status')).toHaveTextContent('Node operating system: back to ami-0abc')
+    })
+
+    it('keeps "Use another value" through the search, which still starts on a match', async () => {
+      const { userEvent } = renderRows(pageRow({ ...LOGS_RETENTION, accepts_other_values: true }, 90))
+
+      await userEvent.click(trigger('Control plane log retention: 90 days'))
+      const search = screen.getByRole('combobox', { name: 'Search choices' })
+      await userEvent.type(search, 'nothing like it')
+      expect(options().map((line) => line.textContent)).toEqual(['Use another value'])
+
+      await userEvent.clear(search)
+      await userEvent.type(search, '3653')
+      expect(options()).toHaveLength(2)
+      expect(activeOption()).toBe(option(/^3653 days/))
+
+      await userEvent.keyboard('{ArrowDown}{Enter}')
+      expect(valueInput()).toHaveFocus()
+      await userEvent.keyboard('{Escape}')
+
+      expect(search).toHaveFocus()
+      expect(pending()).toEqual({})
+    })
+
+    it('closes on Tab past "Use this value" without a pick', async () => {
+      const { userEvent } = renderRows(pageRow(NODE_AMI, 'ami-0abc'))
+
+      await openAnother(userEvent, 'ami-0abc')
+      await userEvent.keyboard('-edited')
+      await userEvent.tab()
+      expect(screen.getByRole('button', { name: 'Use this value' })).toHaveFocus()
+      await userEvent.tab()
+
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Reset' })).toHaveFocus()
+      expect(pending()).toEqual({})
+    })
+  })
+
   describe('refused choices', () => {
     const refusedRow = (saved: string) =>
       pageRow(MIRRORING_MODE, saved, {
