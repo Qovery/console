@@ -13,6 +13,8 @@ export interface DraftEntry {
   revealed?: boolean
   /** Set by a reveal while the row's pair is violated; cleared by any change that leaves the pair not violated. */
   pairShown?: boolean
+  /** Set once a change leaves the row's pair valid: a stored violation no longer shows before a reveal. */
+  pairFixed?: boolean
 }
 
 export type Drafts = Readonly<Record<string, DraftEntry>>
@@ -71,6 +73,7 @@ function withEntry(drafts: Drafts, row: DraftRow, input: FieldInput, parsed: Par
   const entry: DraftEntry = { base, input, parsed }
   if (revealed) entry.revealed = true
   if (previous?.pairShown) entry.pairShown = true
+  if (previous?.pairFixed) entry.pairFixed = true
   return { ...drafts, [row.key]: entry }
 }
 
@@ -173,14 +176,14 @@ function withSaved(drafts: Drafts, key: string, sent: DraftEntry, stored: Readon
   return { ...drafts, [key]: { ...draft, base } }
 }
 
-function withPairShown(drafts: Drafts, { low, high }: PairRows, pairShown: boolean): Drafts {
+function withPairMark(drafts: Drafts, { low, high }: PairRows, mark: 'pairShown' | 'pairFixed', on: boolean): Drafts {
   let next = drafts
   for (const key of [low.key, high.key]) {
     const draft = next[key]
-    if (!draft || (draft.pairShown === true) === pairShown) continue
+    if (!draft || (draft[mark] === true) === on) continue
     const entry = { ...draft }
-    if (pairShown) entry.pairShown = true
-    else delete entry.pairShown
+    if (on) entry[mark] = true
+    else delete entry[mark]
     next = { ...next, [key]: entry }
   }
   return next
@@ -190,9 +193,13 @@ function withPairShown(drafts: Drafts, { low, high }: PairRows, pairShown: boole
 export function draftsReducer(drafts: Drafts, action: DraftAction): Drafts {
   const next = changedDrafts(drafts, action)
   if (!action.pair) return next
-  const { low, high } = action.pair
-  if (!isViolated(pairSide(low, next), pairSide(high, next))) return withPairShown(next, action.pair, false)
-  return action.type === 'reveal' || action.type === 'blur' ? withPairShown(next, action.pair, true) : next
+  const low = pairSide(action.pair.low, next)
+  const high = pairSide(action.pair.high, next)
+  if (low && high && !isViolated(low, high)) {
+    return withPairMark(withPairMark(next, action.pair, 'pairShown', false), action.pair, 'pairFixed', true)
+  }
+  if (!isViolated(low, high)) return withPairMark(next, action.pair, 'pairShown', false)
+  return action.type === 'reveal' || action.type === 'blur' ? withPairMark(next, action.pair, 'pairShown', true) : next
 }
 
 export interface PairError {
@@ -227,7 +234,7 @@ function isStoredViolation(low: PairRow | undefined, high: PairRow | undefined):
   return lowValue !== undefined && highValue !== undefined && lowValue > highValue
 }
 
-/** One error per row of a pair whose low side is above its high side. A stored violation shows until it is fixed. */
+/** One error per row of a pair whose low side is above its high side. A stored violation shows until first fixed. */
 export function pairErrors(drafts: Drafts, rows: readonly PairRow[]): Record<string, PairError> {
   const rowsByKey = new Map(rows.map((row) => [row.key, row]))
   const errors: Record<string, PairError> = {}
@@ -237,7 +244,8 @@ export function pairErrors(drafts: Drafts, rows: readonly PairRow[]): Record<str
     const low = pairSide(lowRow, drafts)
     const high = pairSide(highRow, drafts)
     if (!low || !high || !isViolated(low, high)) continue
-    const shown = isStoredViolation(lowRow, highRow) || low.draft?.pairShown === true || high.draft?.pairShown === true
+    const storedShown = isStoredViolation(lowRow, highRow) && !low.draft?.pairFixed && !high.draft?.pairFixed
+    const shown = storedShown || low.draft?.pairShown === true || high.draft?.pairShown === true
     errors[lowKey] = { text: aboveHighError(highName, numberWithUnitText(high.value, high.definition)), shown }
     errors[highKey] = { text: belowLowError(lowName, numberWithUnitText(low.value, low.definition)), shown }
   }

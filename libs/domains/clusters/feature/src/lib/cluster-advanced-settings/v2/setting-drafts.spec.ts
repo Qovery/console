@@ -1009,6 +1009,30 @@ describe('pairs', () => {
     ])
   })
 
+  it('waits for a reveal when a fixed stored violation turns violated again', () => {
+    const low = pageRow(MIN_INSTANCES, 30)
+    const high = pageRow(MAX_INSTANCES, 25)
+    const fixed = applyInPair({ low, high }, [edit(high, number('40')), blur(high)])
+
+    const violatedAgain = applyInPair({ low, high }, [edit(high, number('4'))], fixed)
+    expect(shownErrors(violatedAgain, [low, high])).toEqual([undefined, undefined])
+    expect(shownErrors(applyInPair({ low, high }, [reveal(high)], violatedAgain), [low, high])).toEqual([
+      'Must not be above the maximum (4).',
+      'Must not be below the minimum (30).',
+    ])
+  })
+
+  it('keeps a stored violation shown while the edited side is cleared, as clearing fixes nothing', () => {
+    const low = pageRow(MIN_INSTANCES, 30)
+    const high = pageRow(MAX_INSTANCES, 25)
+    const cleared = applyInPair({ low, high }, [edit(high, number(null))])
+
+    expect(shownErrors(applyInPair({ low, high }, [edit(high, number('4'))], cleared), [low, high])).toEqual([
+      'Must not be above the maximum (4).',
+      'Must not be below the minimum (30).',
+    ])
+  })
+
   it('shows a stored violation saved as text on load', () => {
     const low = pageRow(MIN_INSTANCES, '30')
     const high = pageRow(MAX_INSTANCES, '25')

@@ -3722,6 +3722,25 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       expect(maxInput()).toHaveAttribute('aria-invalid', 'true')
     })
 
+    it('waits 500 ms when a fixed stored violation is typed back into a violation', async () => {
+      jest.useFakeTimers()
+      withValues({ [MIN_INSTANCES.key]: 30, [MAX_INSTANCES.key]: 25 })
+      const { userEvent } = renderPage()
+
+      await userEvent.type(maxInput(), '40', { initialSelectionStart: 0, initialSelectionEnd: 2 })
+      await userEvent.tab()
+      await userEvent.type(maxInput(), '{Backspace}')
+      act(() => jest.advanceTimersByTime(REVEAL_DELAY_MS - 1))
+
+      expect(maxInput()).toHaveValue('4')
+      expect(screen.queryByText(/^Must not be/)).not.toBeInTheDocument()
+
+      act(() => jest.advanceTimersByTime(1))
+
+      expect(rowWith(minInput()).getByText('Must not be above the maximum (4).')).toBeInTheDocument()
+      expect(rowWith(maxInput()).getByText(BELOW_MIN)).toBeInTheDocument()
+    })
+
     it('shows the error on both rows once the edited field is left', async () => {
       withValues({ [MIN_INSTANCES.key]: 30, [MAX_INSTANCES.key]: 40 })
       const { userEvent } = renderPage()

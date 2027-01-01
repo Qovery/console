@@ -93,8 +93,8 @@ describe('SettingNumberField', () => {
   })
 
   it.each([
-    ['a no-break space', '1 000'],
-    ['a narrow no-break space', '1 000'],
+    ['a no-break space', '1\u00A0000'],
+    ['a narrow no-break space', '1\u202F000'],
   ])('reads a pasted number grouped with %s', async (_, text) => {
     const { userEvent } = renderRows(pageRow(REQUEST_TIMEOUT, 300))
     const input = field('Request timeout')
