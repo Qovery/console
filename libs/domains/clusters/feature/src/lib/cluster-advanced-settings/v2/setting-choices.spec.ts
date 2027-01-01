@@ -8,10 +8,14 @@ import {
   NONE_SELECTED,
   UNKNOWN_VALUE,
   UNKNOWN_VALUE_HINT,
+  USE_ANOTHER_VALUE,
   allChoiceLines,
+  anotherValueText,
   choiceBadges,
   choiceLines,
   choiceTitle,
+  currentLineIndex,
+  displayedLine,
   filterChoiceLines,
   hasChoiceSearch,
   isKnownChoiceValue,
@@ -279,6 +283,82 @@ describe('selectedLineIndex', () => {
     expect(selectedLineIndex(sizes, 'LB-S', LOAD_BALANCER_SIZE.key)).toBe(0)
     expect(selectedLineIndex(unknown, 'Forbidden', CLUSTER_PROFILE.key)).toBe(0)
     expect(selectedLineIndex(unknown, 'Small', CLUSTER_PROFILE.key)).toBe(1)
+  })
+})
+
+describe('use another value', () => {
+  const amiLines = (saved: unknown) => allChoiceLines(choiceRow(NODE_AMI, saved))
+
+  it('ends the list with "Use another value" on a key that accepts other values, and only there', () => {
+    const lines = amiLines('AmazonLinux2023')
+
+    expect(titles(lines)).toEqual(['Amazon Linux 2023', 'Bottlerocket', 'Amazon Linux 2', USE_ANOTHER_VALUE])
+    expect(lines[3]).toEqual({
+      kind: 'another',
+      value: undefined,
+      title: USE_ANOTHER_VALUE,
+      refused: false,
+      badges: [],
+    })
+    expect(titles(amiLines('ami-0abc'))).toEqual([
+      'ami-0abc',
+      'Amazon Linux 2023',
+      'Bottlerocket',
+      'Amazon Linux 2',
+      USE_ANOTHER_VALUE,
+    ])
+    expect(allChoiceLines(choiceRow(CLUSTER_PROFILE, 'Forbidden')).map(({ kind }) => kind)).not.toContain('another')
+  })
+
+  it('keeps "Use another value" through any search', () => {
+    const lines = allChoiceLines(choiceRow({ ...LOGS_RETENTION, accepts_other_values: true }, 90))
+
+    expect(titles(filterChoiceLines(lines, 'nothing like it'))).toStrictEqual(['Use another value'])
+    expect(titles(filterChoiceLines(lines, '3653'))).toStrictEqual(['3653 days, about 10 years', 'Use another value'])
+    expect(searchStartLine(filterChoiceLines(lines, 'nothing like it'), () => false)).toBe(-1)
+  })
+
+  it('holds a typed value no line holds on "Use another value", and every other value on its own line', () => {
+    const lines = amiLines('ami-0abc')
+
+    expect(currentLineIndex(lines, 'ami-0def', NODE_AMI.key)).toBe(4)
+    expect(currentLineIndex(lines, 'ami-0abc', NODE_AMI.key)).toBe(0)
+    expect(currentLineIndex(lines, 'Bottlerocket', NODE_AMI.key)).toBe(2)
+    expect(currentLineIndex(lines, 'bottlerocket', NODE_AMI.key)).toBe(4)
+    expect(currentLineIndex(lines, null, NODE_AMI.key)).toBe(-1)
+    const profile = allChoiceLines(choiceRow(CLUSTER_PROFILE, 'Small'))
+    expect(currentLineIndex(profile, 'Forbidden', CLUSTER_PROFILE.key)).toBe(-1)
+  })
+
+  it('folds a typed value onto a choice only for load_balancer.size', () => {
+    const sizes = allChoiceLines(choiceRow({ ...LOAD_BALANCER_SIZE, accepts_other_values: true }, 'lb-s'))
+
+    expect(currentLineIndex(sizes, 'LB-GP-M', LOAD_BALANCER_SIZE.key)).toBe(1)
+    expect(currentLineIndex(amiLines('AmazonLinux2023'), 'BOTTLEROCKET', NODE_AMI.key)).toBe(3)
+  })
+
+  it('starts the text with the current value only when no choice holds it, exactly as stored', () => {
+    expect(anotherValueText(amiLines('ami-0abc'), 'ami-0abc', NODE_AMI.key)).toBe('ami-0abc')
+    expect(anotherValueText(amiLines('ami-0abc'), ' ami-0def ', NODE_AMI.key)).toBe(' ami-0def ')
+    expect(anotherValueText(amiLines('ami-0abc'), 'Bottlerocket', NODE_AMI.key)).toBe('')
+    expect(anotherValueText(amiLines('AmazonLinux2023'), 'AmazonLinux2023', NODE_AMI.key)).toBe('')
+    const nullable = { ...NODE_AMI, can_be_unset: true }
+    expect(anotherValueText(allChoiceLines(choiceRow(nullable, null)), null, NODE_AMI.key)).toBe('')
+  })
+
+  it('starts the text empty on a value that is not set, never as the text null', () => {
+    expect(anotherValueText(amiLines(null), null, NODE_AMI.key)).toBe('')
+    expect(anotherValueText(amiLines(undefined), undefined, NODE_AMI.key)).toBe('')
+  })
+
+  it('shows the current value on "Use another value" only when that line holds it', () => {
+    const lines = amiLines('AmazonLinux2023')
+    const another = lines[3]
+
+    expect(displayedLine(another, another, ' ami-0def ')).toEqual({ ...another, valueText: ' ami-0def ' })
+    expect(displayedLine(another, lines[0], 'AmazonLinux2023')).toBe(another)
+    expect(displayedLine(another, undefined, undefined)).toBe(another)
+    expect(displayedLine(lines[0], lines[0], 'AmazonLinux2023')).toBe(lines[0])
   })
 })
 

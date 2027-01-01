@@ -5,7 +5,13 @@ import {
 } from 'qovery-typescript-axios'
 import { act, renderHook } from '@qovery/shared/util-tests'
 import { type AdvancedSettingsPageRow, buildAdvancedSettingsPage } from './build-advanced-settings-page'
-import { CLUSTER_PROFILE, LOAD_BALANCER_SIZE, TRANSITION_TO_IA, ZONES_COUNT } from './setting-choices.fixtures'
+import {
+  CLUSTER_PROFILE,
+  LOAD_BALANCER_SIZE,
+  NODE_AMI,
+  TRANSITION_TO_IA,
+  ZONES_COUNT,
+} from './setting-choices.fixtures'
 import { ENTER_A_NUMBER, ENTER_A_VALUE, type FieldInput, defaultOf } from './setting-codec'
 import {
   type DraftAction,
@@ -537,6 +543,20 @@ describe('choice settings', () => {
 
   it('drops the draft when the unknown stored value is picked back', () => {
     expect(apply([edit(profile, choice('Small')), edit(profile, choice('Forbidden'))])).toEqual({})
+  })
+
+  it('sends a typed other value exactly as typed, and makes no draft for the saved one', () => {
+    const ami = pageRow(NODE_AMI, 'ami-0abc')
+
+    expect(pendingChanges(apply([edit(ami, choice(' ami-0DEF '))]), [ami]).values).toEqual({
+      'aws.eks.ec2.ami': ' ami-0DEF ',
+    })
+    expect(pendingChanges(apply([edit(ami, choice('Bottlerocket'))]), [ami]).values).toEqual({
+      'aws.eks.ec2.ami': 'Bottlerocket',
+    })
+    expect(apply([edit(ami, choice('ami-0abc'))])).toEqual({})
+    expect(apply([edit(ami, choice('ami-0def')), edit(ami, choice('ami-0abc'))])).toEqual({})
+    expect(apply([edit(ami, choice('AMI-0ABC'))])).toHaveProperty(['aws.eks.ec2.ami'])
   })
 
   it('shows Was for a picked choice', () => {

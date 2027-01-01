@@ -10,6 +10,7 @@ export const MOST_CHOSEN_BADGE = 'Most chosen'
 export const SEARCH_ABOVE_CHOICES = 8
 export const ALL_SELECTED = 'All'
 export const NONE_SELECTED = 'None'
+export const USE_ANOTHER_VALUE = 'Use another value'
 
 export interface UnsupportedChoice {
   value: unknown
@@ -25,8 +26,9 @@ export interface ChoiceRow {
 }
 
 export interface ChoiceLine {
-  // `unknown`: a stored value that is no choice; `other`: the same on a key that accepts other values
-  kind: 'unset' | 'unknown' | 'other' | 'choice'
+  // `unknown`: a stored value that is no choice; `other`: the same on a key that accepts other values;
+  // `another`: the line that opens a text field for a value of one's own
+  kind: 'unset' | 'unknown' | 'other' | 'choice' | 'another'
   value: unknown
   title: string
   valueText?: string
@@ -147,9 +149,14 @@ function knownChoiceLines(row: ChoiceRow): ChoiceLine[] {
   })
 }
 
+function anotherLines(row: ChoiceRow): ChoiceLine[] {
+  if (row.definition?.accepts_other_values !== true) return []
+  return [{ kind: 'another', value: undefined, title: USE_ANOTHER_VALUE, refused: false, badges: [] }]
+}
+
 export function allChoiceLines(row: ChoiceRow): ChoiceLine[] {
   const stored = storedLine(row)
-  return [...unsetLines(row), ...(stored ? [stored] : []), ...knownChoiceLines(row)]
+  return [...unsetLines(row), ...(stored ? [stored] : []), ...knownChoiceLines(row), ...anotherLines(row)]
 }
 
 function includesValue(values: unknown[], value: unknown): boolean {
@@ -258,6 +265,24 @@ export function selectedLineIndex(lines: ChoiceLine[], value: unknown, key: stri
   const exact = lines.findIndex((line) => equal(line.value, value ?? null))
   if (exact !== -1) return exact
   return lines.findIndex((line) => line.kind === 'choice' && isCaseFoldedMatch(line.value, value, key))
+}
+
+// A value no line holds (a typed one not saved yet) is held by "Use another value".
+export function currentLineIndex(lines: ChoiceLine[], value: unknown, key: string): number {
+  const index = selectedLineIndex(lines, value, key)
+  if (index !== -1 || (value ?? null) === null) return index
+  return lines.findIndex(({ kind }) => kind === 'another')
+}
+
+// The text "Use another value" starts with: the current value, unless a choice or "Not set" holds it.
+export function anotherValueText(lines: ChoiceLine[], value: unknown, key: string): string {
+  const current = lines[currentLineIndex(lines, value, key)]
+  if (!current || current.kind === 'choice' || current.kind === 'unset' || (value ?? null) === null) return ''
+  return typeof value === 'string' ? value : JSON.stringify(value)
+}
+
+export function displayedLine(line: ChoiceLine, current: ChoiceLine | undefined, value: unknown): ChoiceLine {
+  return line.kind === 'another' && line === current ? { ...line, valueText: rawValueText(value) } : line
 }
 
 // After a search, Enter must land on a match, never on "Not set" or a stored line the search always keeps.
