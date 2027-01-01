@@ -102,6 +102,7 @@ export * from './lib/components/date-picker/date-picker-period-list/date-picker-
 export * from './lib/components/date-picker/date-picker.types'
 export * from './lib/components/code-editor/code-editor'
 export * from './lib/components/code-editor-inline-setting/code-editor-inline-setting'
+export * from './lib/components/full-screen-editor-frame/full-screen-editor-frame'
 export * from './lib/components/code-diff-editor/code-diff-editor'
 export * from './lib/components/radio-group/radio-group'
 export * from './lib/components/checkbox/checkbox'

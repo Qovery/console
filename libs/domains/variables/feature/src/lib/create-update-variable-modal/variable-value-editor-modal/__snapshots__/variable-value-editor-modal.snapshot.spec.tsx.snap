@@ -1,0 +1,243 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`VariableValueEditorModal DOM and behaviour should render the open modal with the plain code editor 1`] = `
+<body
+  data-scroll-locked="1"
+  style="pointer-events: none;"
+>
+  <span
+    aria-hidden="true"
+    data-aria-hidden="true"
+    data-radix-focus-guard=""
+    style="outline: none; opacity: 0; position: fixed; pointer-events: none;"
+    tabindex="0"
+  />
+  <div
+    aria-hidden="true"
+    data-aria-hidden="true"
+  />
+  <div
+    aria-hidden="true"
+    class="fixed inset-0 bg-background-overlay"
+    data-aria-hidden="true"
+    data-state="open"
+    style="pointer-events: auto;"
+  />
+  <div
+    aria-describedby="radix-_r_h_"
+    aria-labelledby="radix-_r_g_"
+    class="fixed left-1/2 top-6 z-modal h-[calc(100dvh-48px)] w-[calc(100vw-48px)] -translate-x-1/2 rounded-md border border-neutral bg-background shadow-[0_0_32px_rgba(0,0,0,0.08)]"
+    data-state="open"
+    data-testid="value-full-screen-editor"
+    id="radix-_r_f_"
+    role="dialog"
+    style="pointer-events: auto;"
+    tabindex="-1"
+  >
+    <h2
+      class="sr-only"
+      id="radix-_r_g_"
+    >
+      Value editor
+    </h2>
+    <p
+      class="sr-only"
+      id="radix-_r_h_"
+    >
+      Edit the value in a larger editor.
+    </p>
+    <div
+      class="h-full overflow-auto"
+    >
+      <button
+        aria-label="Close fullscreen editor"
+        class="inline-flex items-center shrink-0 font-medium transition-[background-color,transform] active:scale-[0.97] disabled:scale-100 disabled:pointer-events-none disabled:border disabled:border-neutral disabled:text-neutral-disabled disabled:bg-surface-neutral-component focus-visible:[&:not(:active)]:outline-2 outline-0 select-none touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-y-2 [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:content-[''] outline-neutral-strong text-sm h-8 gap-x-1.5 rounded-full justify-center px-0 w-8 text-neutral-subtle hover:bg-surface-neutral-subtle absolute right-4 top-4"
+        type="button"
+      >
+        <i
+          aria-hidden="true"
+          class="fa-solid fa-xmark "
+        />
+      </button>
+      <div
+        class="p-5"
+      >
+        <h2
+          class="h4 max-w-sm truncate text-neutral"
+        >
+          Value editor
+        </h2>
+        <p
+          class="mt-2 text-sm text-neutral-subtle"
+        >
+          Edit the value in a larger editor.
+        </p>
+        <form
+          class="mt-6"
+        >
+          <div
+            class="overflow-hidden rounded-md border border-neutral"
+          >
+            <textarea
+              data-height="calc(100dvh - 238px)"
+              data-language="plaintext"
+              data-testid="mock-code-editor"
+            >
+              first line
+second line
+            </textarea>
+          </div>
+          <div
+            class="mt-6 flex justify-end gap-3"
+          >
+            <button
+              class="inline-flex items-center shrink-0 font-medium transition-[background-color,transform] active:scale-[0.97] disabled:scale-100 disabled:pointer-events-none disabled:border disabled:border-neutral disabled:text-neutral-disabled disabled:bg-surface-neutral-component focus-visible:[&:not(:active)]:outline-2 outline-0 select-none touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-y-2 [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:content-[''] outline-neutral-strong text-sm h-10 px-3 gap-x-1.5 rounded-lg text-neutral-subtle hover:bg-surface-neutral-subtle"
+              data-testid="cancel-button"
+              type="button"
+            >
+              Cancel
+            </button>
+            <button
+              class="inline-flex items-center shrink-0 font-medium transition-[background-color,transform] active:scale-[0.97] disabled:scale-100 disabled:pointer-events-none disabled:border disabled:border-neutral disabled:text-neutral-disabled disabled:bg-surface-neutral-component focus-visible:[&:not(:active)]:outline-2 outline-0 select-none touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-y-2 [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:content-[''] outline-brand-strong text-sm h-10 px-3 gap-x-1.5 rounded-lg bg-surface-brand-solid hover:bg-surface-brand-solidHover border border-brand-component text-neutralInvert"
+              data-testid="submit-button"
+              type="submit"
+            >
+              Confirm
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <span
+    aria-hidden="true"
+    data-aria-hidden="true"
+    data-radix-focus-guard=""
+    style="outline: none; opacity: 0; position: fixed; pointer-events: none;"
+    tabindex="0"
+  />
+</body>
+`;
+
+exports[`VariableValueEditorModal DOM and behaviour should render the open modal with the variable code editor 1`] = `
+<body
+  data-scroll-locked="1"
+  style="pointer-events: none;"
+>
+  <span
+    aria-hidden="true"
+    data-aria-hidden="true"
+    data-radix-focus-guard=""
+    style="outline: none; opacity: 0; position: fixed; pointer-events: none;"
+    tabindex="0"
+  />
+  <div
+    aria-hidden="true"
+    data-aria-hidden="true"
+  />
+  <div
+    aria-hidden="true"
+    class="fixed inset-0 bg-background-overlay"
+    data-aria-hidden="true"
+    data-state="open"
+    style="pointer-events: auto;"
+  />
+  <div
+    aria-describedby="radix-_r_8_"
+    aria-labelledby="radix-_r_7_"
+    class="fixed left-1/2 top-6 z-modal h-[calc(100dvh-48px)] w-[calc(100vw-48px)] -translate-x-1/2 rounded-md border border-neutral bg-background shadow-[0_0_32px_rgba(0,0,0,0.08)]"
+    data-state="open"
+    data-testid="value-full-screen-editor"
+    id="radix-_r_6_"
+    role="dialog"
+    style="pointer-events: auto;"
+    tabindex="-1"
+  >
+    <h2
+      class="sr-only"
+      id="radix-_r_7_"
+    >
+      Value editor
+    </h2>
+    <p
+      class="sr-only"
+      id="radix-_r_8_"
+    >
+      Edit the value in a larger editor.
+    </p>
+    <div
+      class="h-full overflow-auto"
+    >
+      <button
+        aria-label="Close fullscreen editor"
+        class="inline-flex items-center shrink-0 font-medium transition-[background-color,transform] active:scale-[0.97] disabled:scale-100 disabled:pointer-events-none disabled:border disabled:border-neutral disabled:text-neutral-disabled disabled:bg-surface-neutral-component focus-visible:[&:not(:active)]:outline-2 outline-0 select-none touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-y-2 [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:content-[''] outline-neutral-strong text-sm h-8 gap-x-1.5 rounded-full justify-center px-0 w-8 text-neutral-subtle hover:bg-surface-neutral-subtle absolute right-4 top-4"
+        type="button"
+      >
+        <i
+          aria-hidden="true"
+          class="fa-solid fa-xmark "
+        />
+      </button>
+      <div
+        class="p-5"
+      >
+        <h2
+          class="h4 max-w-sm truncate text-neutral"
+        >
+          Value editor
+        </h2>
+        <p
+          class="mt-2 text-sm text-neutral-subtle"
+        >
+          Edit the value in a larger editor.
+        </p>
+        <form
+          class="mt-6"
+        >
+          <div
+            class="overflow-hidden rounded-md border border-neutral"
+          >
+            <textarea
+              data-environment-id="environment-id"
+              data-height="calc(100dvh - 238px)"
+              data-language="yaml"
+              data-scope="APPLICATION"
+              data-service-id="service-id"
+              data-testid="mock-code-editor-variable"
+            >
+              first line
+second line
+            </textarea>
+          </div>
+          <div
+            class="mt-6 flex justify-end gap-3"
+          >
+            <button
+              class="inline-flex items-center shrink-0 font-medium transition-[background-color,transform] active:scale-[0.97] disabled:scale-100 disabled:pointer-events-none disabled:border disabled:border-neutral disabled:text-neutral-disabled disabled:bg-surface-neutral-component focus-visible:[&:not(:active)]:outline-2 outline-0 select-none touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-y-2 [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:content-[''] outline-neutral-strong text-sm h-10 px-3 gap-x-1.5 rounded-lg text-neutral-subtle hover:bg-surface-neutral-subtle"
+              data-testid="cancel-button"
+              type="button"
+            >
+              Cancel
+            </button>
+            <button
+              class="inline-flex items-center shrink-0 font-medium transition-[background-color,transform] active:scale-[0.97] disabled:scale-100 disabled:pointer-events-none disabled:border disabled:border-neutral disabled:text-neutral-disabled disabled:bg-surface-neutral-component focus-visible:[&:not(:active)]:outline-2 outline-0 select-none touch-target [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-y-2 [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:content-[''] outline-brand-strong text-sm h-10 px-3 gap-x-1.5 rounded-lg bg-surface-brand-solid hover:bg-surface-brand-solidHover border border-brand-component text-neutralInvert"
+              data-testid="submit-button"
+              disabled=""
+              type="submit"
+            >
+              Confirm
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <span
+    aria-hidden="true"
+    data-aria-hidden="true"
+    data-radix-focus-guard=""
+    style="outline: none; opacity: 0; position: fixed; pointer-events: none;"
+    tabindex="0"
+  />
+</body>
+`;
