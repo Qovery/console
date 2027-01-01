@@ -9,18 +9,25 @@ export interface DraftEntry {
   base: unknown
   input: FieldInput
   parsed: Parsed
-  /**
-   * Set on blur, or after a pause in typing. An own error shows once revealed while invalid; a pair error, once revealed,
-   * stays through valid edits while the pair stays violated.
-   */
+  /** Set on blur, or after a pause in typing. An own error shows once revealed while invalid. */
   revealed?: boolean
+  /** Set by a reveal while the row's pair is violated; cleared by any change that leaves the pair not violated. */
+  pairShown?: boolean
 }
 
 export type Drafts = Readonly<Record<string, DraftEntry>>
 
 export type DraftRow = Pick<AdvancedSettingsPageRow, 'key' | 'saved' | 'default' | 'definition'>
 
-export type DraftAction =
+export type PairRow = Pick<AdvancedSettingsPageRow, 'key' | 'saved' | 'definition' | 'editable'>
+
+export interface PairRows {
+  low: PairRow
+  high: PairRow
+}
+
+// `pair` holds both rows of the pair the acted-on row belongs to: a pair error's visibility depends on the two.
+export type DraftAction = (
   | { type: 'edit'; row: DraftRow; input: FieldInput }
   | { type: 'undo'; key: string }
   | { type: 'reset'; row: DraftRow }
@@ -29,6 +36,7 @@ export type DraftAction =
   | { type: 'keep-mine'; key: string; base: unknown }
   | { type: 'reveal'; key: string }
   | { type: 'blur'; row: DraftRow }
+) & { pair?: PairRows }
 
 export interface RowState {
   badge: 'unsaved' | 'customized' | null
@@ -60,7 +68,10 @@ function withEntry(drafts: Drafts, row: DraftRow, input: FieldInput, parsed: Par
   const previous = ownValue(drafts, row.key)
   const base = previous ? previous.base : row.saved
   const revealed = previous?.revealed === true && (parsed.ok || !previous.parsed.ok)
-  return { ...drafts, [row.key]: revealed ? { base, input, parsed, revealed } : { base, input, parsed } }
+  const entry: DraftEntry = { base, input, parsed }
+  if (revealed) entry.revealed = true
+  if (previous?.pairShown) entry.pairShown = true
+  return { ...drafts, [row.key]: entry }
 }
 
 function trimmedOrNull(text: string | null): string | null {
@@ -106,7 +117,7 @@ function isCleared(input: FieldInput): boolean {
   return (input.type === 'text' || input.type === 'number') && trimmedOrNull(input.text) === null
 }
 
-export function draftsReducer(drafts: Drafts, action: DraftAction): Drafts {
+function changedDrafts(drafts: Drafts, action: DraftAction): Drafts {
   switch (action.type) {
     case 'edit': {
       const { row } = action
@@ -137,7 +148,6 @@ export function draftsReducer(drafts: Drafts, action: DraftAction): Drafts {
       const draft = ownValue(drafts, action.key)
       return draft ? { ...drafts, [action.key]: { ...draft, base: action.base } } : drafts
     }
-    // A valid draft is revealed too: a pair error on it, and on its partner row, waits for the reveal.
     case 'reveal': {
       const draft = ownValue(drafts, action.key)
       if (!draft || draft.revealed) return drafts
@@ -147,7 +157,7 @@ export function draftsReducer(drafts: Drafts, action: DraftAction): Drafts {
       const { row } = action
       const draft = ownValue(drafts, row.key)
       if (draft && !hasChange(row, draft)) return without(drafts, row.key)
-      return draftsReducer(drafts, { type: 'reveal', key: row.key })
+      return changedDrafts(drafts, { type: 'reveal', key: row.key })
     }
   }
 }
@@ -163,12 +173,32 @@ function withSaved(drafts: Drafts, key: string, sent: DraftEntry, stored: Readon
   return { ...drafts, [key]: { ...draft, base } }
 }
 
+function withPairShown(drafts: Drafts, { low, high }: PairRows, pairShown: boolean): Drafts {
+  let next = drafts
+  for (const key of [low.key, high.key]) {
+    const draft = next[key]
+    if (!draft || (draft.pairShown === true) === pairShown) continue
+    const entry = { ...draft }
+    if (pairShown) entry.pairShown = true
+    else delete entry.pairShown
+    next = { ...next, [key]: entry }
+  }
+  return next
+}
+
+// A pair error shows from a reveal while the pair is violated, until a change leaves it not violated.
+export function draftsReducer(drafts: Drafts, action: DraftAction): Drafts {
+  const next = changedDrafts(drafts, action)
+  if (!action.pair) return next
+  const { low, high } = action.pair
+  if (!isViolated(pairSide(low, next), pairSide(high, next))) return withPairShown(next, action.pair, false)
+  return action.type === 'reveal' || action.type === 'blur' ? withPairShown(next, action.pair, true) : next
+}
+
 export interface PairError {
   text: string
   shown: boolean
 }
-
-type PairRow = Pick<AdvancedSettingsPageRow, 'key' | 'saved' | 'definition' | 'editable'>
 
 interface PairSide {
   value: number
@@ -187,6 +217,10 @@ function pairSide(row: PairRow | undefined, drafts: Drafts): PairSide | undefine
   return { value, definition: row.definition, draft: changedDraft }
 }
 
+function isViolated(low: PairSide | undefined, high: PairSide | undefined): boolean {
+  return low !== undefined && high !== undefined && low.value > high.value
+}
+
 function isStoredViolation(low: PairRow | undefined, high: PairRow | undefined): boolean {
   const lowValue = storedNumber(low?.saved)
   const highValue = storedNumber(high?.saved)
@@ -202,12 +236,26 @@ export function pairErrors(drafts: Drafts, rows: readonly PairRow[]): Record<str
     const highRow = rowsByKey.get(highKey)
     const low = pairSide(lowRow, drafts)
     const high = pairSide(highRow, drafts)
-    if (!low || !high || low.value <= high.value) continue
-    const shown = isStoredViolation(lowRow, highRow) || low.draft?.revealed === true || high.draft?.revealed === true
+    if (!low || !high || !isViolated(low, high)) continue
+    const shown = isStoredViolation(lowRow, highRow) || low.draft?.pairShown === true || high.draft?.pairShown === true
     errors[lowKey] = { text: aboveHighError(highName, numberWithUnitText(high.value, high.definition)), shown }
     errors[highKey] = { text: belowLowError(lowName, numberWithUnitText(low.value, low.definition)), shown }
   }
   return errors
+}
+
+/** Both rows of each pair whose two sides are on the page, under each side's key. */
+export function pairRowsByKey(rows: PairRow[]): Record<string, PairRows> {
+  const rowsByKey = new Map(rows.map((row) => [row.key, row]))
+  const pairs: Record<string, PairRows> = {}
+  for (const { low: lowKey, high: highKey } of NUMBER_PAIRS) {
+    const low = rowsByKey.get(lowKey)
+    const high = rowsByKey.get(highKey)
+    if (!low || !high) continue
+    pairs[lowKey] = { low, high }
+    pairs[highKey] = { low, high }
+  }
+  return pairs
 }
 
 export function isCustomized({ saved, default: settingDefault, definition }: DraftRow): boolean {

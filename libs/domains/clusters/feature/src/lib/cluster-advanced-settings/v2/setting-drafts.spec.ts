@@ -36,6 +36,7 @@ import {
   type DraftAction,
   type Drafts,
   type HiddenDraft,
+  type PairRows,
   discardedDraftMessage,
   draftsReducer,
   hasChange,
@@ -782,6 +783,13 @@ describe('number fields', () => {
 describe('pairs', () => {
   const number = (value: string | null) => ({ type: 'number', text: value }) as const
   const blur = (row: AdvancedSettingsPageRow): DraftAction => ({ type: 'blur', row })
+  const reveal = (row: AdvancedSettingsPageRow): DraftAction => ({ type: 'reveal', key: row.key })
+  // The page gives each action of a pair row both rows of its pair.
+  const applyInPair = (pair: PairRows, actions: DraftAction[], drafts: Drafts = {}) =>
+    apply(
+      actions.map((action) => ({ ...action, pair })),
+      drafts
+    )
   const shownErrors = (drafts: Drafts, rows: AdvancedSettingsPageRow[]) =>
     rows.map((row) => rowState(row, drafts[row.key], pairErrors(drafts, rows)[row.key]).error)
 
@@ -843,7 +851,7 @@ describe('pairs', () => {
       it('shows the error on both rows once the edited side is left, and blocks the edited key', () => {
         const low = pageRow(lowDefinition, lowValue)
         const high = pageRow(highDefinition, lowValue)
-        const drafts = apply([edit(high, number(String(highValue)))])
+        const drafts = applyInPair({ low, high }, [edit(high, number(String(highValue)))])
 
         expect(pairErrors(drafts, [low, high])).toEqual({
           [low.key]: { text: lowText, shown: false },
@@ -851,7 +859,7 @@ describe('pairs', () => {
         })
         expect(shownErrors(drafts, [low, high])).toEqual([undefined, undefined])
 
-        const left = apply([blur(high)], drafts)
+        const left = applyInPair({ low, high }, [blur(high)], drafts)
         expect(shownErrors(left, [low, high])).toEqual([lowText, highText])
         expect(pendingChanges(left, [low, high])).toEqual({ values: {}, invalid: [high.key], stale: [] })
       })
@@ -876,7 +884,7 @@ describe('pairs', () => {
   it("reads the other side's valid draft before its saved value, in its unit", () => {
     const low = pageRow(GATEWAY_CPU_REQUEST, 500)
     const high = pageRow(GATEWAY_CPU_LIMIT, 250)
-    const drafts = apply([edit(low, number('1 CPU')), edit(high, number('750')), blur(high)])
+    const drafts = applyInPair({ low, high }, [edit(low, number('1 CPU')), edit(high, number('750')), blur(high)])
 
     expect(shownErrors(drafts, [low, high])).toEqual([
       'Must not be above the limit (750 mCPU).',
@@ -888,7 +896,7 @@ describe('pairs', () => {
   it('skips the check while either side is invalid, showing only its own error', () => {
     const low = pageRow(MIN_INSTANCES, 30)
     const high = pageRow(MAX_INSTANCES, 25)
-    const drafts = apply([edit(high, number('2x')), blur(high)])
+    const drafts = applyInPair({ low, high }, [edit(high, number('2x')), blur(high)])
 
     expect(pairErrors(drafts, [low, high])).toEqual({})
     expect(shownErrors(drafts, [low, high])).toEqual([undefined, 'Enter a number.'])
@@ -914,14 +922,14 @@ describe('pairs', () => {
   it('shows the error on both rows after a reveal of either draft', () => {
     const low = pageRow(MIN_INSTANCES, 3)
     const high = pageRow(MAX_INSTANCES, 25)
-    const drafts = apply([edit(low, number('30')), edit(high, number('20'))])
+    const drafts = applyInPair({ low, high }, [edit(low, number('30')), edit(high, number('20'))])
 
     expect(shownErrors(drafts, [low, high])).toEqual([undefined, undefined])
-    expect(shownErrors(apply([{ type: 'reveal', key: low.key }], drafts), [low, high])).toEqual([
+    expect(shownErrors(applyInPair({ low, high }, [reveal(low)], drafts), [low, high])).toEqual([
       'Must not be above the maximum (20).',
       'Must not be below the minimum (30).',
     ])
-    expect(shownErrors(apply([{ type: 'reveal', key: high.key }], drafts), [low, high])).toEqual([
+    expect(shownErrors(applyInPair({ low, high }, [reveal(high)], drafts), [low, high])).toEqual([
       'Must not be above the maximum (20).',
       'Must not be below the minimum (30).',
     ])
@@ -931,11 +939,11 @@ describe('pairs', () => {
     const low = pageRow(MIN_INSTANCES, 30)
     const high = pageRow(MAX_INSTANCES, 25)
 
-    const highFixed = apply([edit(high, number('40')), blur(high)])
+    const highFixed = applyInPair({ low, high }, [edit(high, number('40')), blur(high)])
     expect(shownErrors(highFixed, [low, high])).toEqual([undefined, undefined])
     expect(pendingChanges(highFixed, [low, high]).values).toEqual({ [high.key]: 40 })
 
-    const lowFixed = apply([edit(low, number('20')), blur(low)])
+    const lowFixed = applyInPair({ low, high }, [edit(low, number('20')), blur(low)])
     expect(shownErrors(lowFixed, [low, high])).toEqual([undefined, undefined])
     expect(pendingChanges(lowFixed, [low, high]).values).toEqual({ [low.key]: 20 })
   })
@@ -943,12 +951,48 @@ describe('pairs', () => {
   it('keeps a shown error on both rows through a keystroke that keeps the pair violated', () => {
     const low = pageRow(MIN_INSTANCES, 3)
     const high = pageRow(MAX_INSTANCES, 25)
-    const revealed = apply([edit(high, number('2')), blur(high)])
+    const revealed = applyInPair({ low, high }, [edit(high, number('2')), blur(high)])
 
-    expect(shownErrors(apply([edit(high, number('1'))], revealed), [low, high])).toEqual([
+    expect(shownErrors(applyInPair({ low, high }, [edit(high, number('1'))], revealed), [low, high])).toEqual([
       'Must not be above the maximum (1).',
       'Must not be below the minimum (3).',
     ])
+  })
+
+  it('waits for a reveal when a revealed draft that kept the pair valid turns it violated', () => {
+    const low = pageRow(MIN_INSTANCES, 3)
+    const high = pageRow(MAX_INSTANCES, 25)
+    const left = applyInPair({ low, high }, [edit(high, number('30')), blur(high)])
+
+    const violated = applyInPair({ low, high }, [edit(high, number('2'))], left)
+    expect(shownErrors(violated, [low, high])).toEqual([undefined, undefined])
+    expect(shownErrors(applyInPair({ low, high }, [reveal(high)], violated), [low, high])).toEqual([
+      'Must not be above the maximum (2).',
+      'Must not be below the minimum (3).',
+    ])
+  })
+
+  it('waits for a reveal when an edit on the partner of a revealed valid draft makes the pair violated', () => {
+    const low = pageRow(MIN_INSTANCES, 3)
+    const high = pageRow(MAX_INSTANCES, 25)
+    const left = applyInPair({ low, high }, [edit(low, number('10')), blur(low)])
+
+    const violated = applyInPair({ low, high }, [edit(high, number('5'))], left)
+    expect(shownErrors(violated, [low, high])).toEqual([undefined, undefined])
+    expect(shownErrors(applyInPair({ low, high }, [reveal(high)], violated), [low, high])).toEqual([
+      'Must not be above the maximum (5).',
+      'Must not be below the minimum (10).',
+    ])
+  })
+
+  it('waits for a new reveal when a shown error is fixed and the pair turns violated again', () => {
+    const low = pageRow(MIN_INSTANCES, 3)
+    const high = pageRow(MAX_INSTANCES, 25)
+    const shown = applyInPair({ low, high }, [edit(high, number('2')), blur(high), edit(low, number('1'))])
+    expect(shownErrors(shown, [low, high])).toEqual([undefined, undefined])
+
+    const violatedAgain = applyInPair({ low, high }, [edit(low, number('4'))], shown)
+    expect(shownErrors(violatedAgain, [low, high])).toEqual([undefined, undefined])
   })
 
   it('keeps a stored violation shown on both rows through a keystroke that keeps it violated', () => {

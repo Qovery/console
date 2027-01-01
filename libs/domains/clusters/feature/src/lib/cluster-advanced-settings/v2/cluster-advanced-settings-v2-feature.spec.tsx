@@ -3754,6 +3754,42 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       expect(rowWith(minInput()).getByText(ABOVE_MAX)).toBeInTheDocument()
       expect(rowWith(maxInput()).getByText(BELOW_MIN)).toBeInTheDocument()
     })
+
+    it('waits 500 ms when a left field that kept the pair valid is typed into a violation', async () => {
+      jest.useFakeTimers()
+      withValues({ [MIN_INSTANCES.key]: 3, [MAX_INSTANCES.key]: 25 })
+      const { userEvent } = renderPage()
+
+      await userEvent.type(maxInput(), '30', { initialSelectionStart: 0, initialSelectionEnd: 2 })
+      await userEvent.tab()
+      await userEvent.type(maxInput(), '2', { initialSelectionStart: 0, initialSelectionEnd: 2 })
+      act(() => jest.advanceTimersByTime(REVEAL_DELAY_MS - 1))
+
+      expect(screen.queryByText(/^Must not be/)).not.toBeInTheDocument()
+
+      act(() => jest.advanceTimersByTime(1))
+
+      expect(rowWith(minInput()).getByText('Must not be above the maximum (2).')).toBeInTheDocument()
+      expect(rowWith(maxInput()).getByText('Must not be below the minimum (3).')).toBeInTheDocument()
+    })
+
+    it('waits 500 ms when the partner of a left field that kept the pair valid is typed into a violation', async () => {
+      jest.useFakeTimers()
+      withValues({ [MIN_INSTANCES.key]: 3, [MAX_INSTANCES.key]: 25 })
+      const { userEvent } = renderPage()
+
+      await userEvent.type(minInput(), '10', { initialSelectionStart: 0, initialSelectionEnd: 1 })
+      await userEvent.tab()
+      await userEvent.type(maxInput(), '5', { initialSelectionStart: 0, initialSelectionEnd: 2 })
+      act(() => jest.advanceTimersByTime(REVEAL_DELAY_MS - 1))
+
+      expect(screen.queryByText(/^Must not be/)).not.toBeInTheDocument()
+
+      act(() => jest.advanceTimersByTime(1))
+
+      expect(rowWith(minInput()).getByText('Must not be above the maximum (5).')).toBeInTheDocument()
+      expect(rowWith(maxInput()).getByText('Must not be below the minimum (10).')).toBeInTheDocument()
+    })
   })
 })
 

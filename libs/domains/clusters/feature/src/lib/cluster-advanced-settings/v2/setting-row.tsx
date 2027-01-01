@@ -24,6 +24,7 @@ import {
   type DraftAction,
   type DraftEntry,
   type PairError,
+  type PairRows,
   type RowState,
   draftsReducer,
   hasChange,
@@ -38,6 +39,7 @@ const CONFLICT_TIME_TICK_MS = 60_000
 export interface SettingRowProps {
   row: AdvancedSettingsPageRow
   draft?: DraftEntry
+  pair?: PairRows
   pairError?: PairError
   apiError?: string
   conflict?: RowConflict
@@ -189,6 +191,7 @@ function NoteLine({ text, action, rowLabel }: NoteLineProps) {
 export function SettingRow({
   row,
   draft,
+  pair,
   pairError,
   apiError,
   conflict,
@@ -197,7 +200,7 @@ export function SettingRow({
   showKey = true,
   topicName,
   note,
-  dispatch,
+  dispatch: dispatchDraft,
   announce,
 }: SettingRowProps) {
   const fieldRef = useRef<HTMLDivElement>(null)
@@ -209,6 +212,7 @@ export function SettingRow({
   const meaningId = useId()
 
   const state = rowState(row, draft, pairError)
+  const dispatch = (action: DraftAction) => dispatchDraft(pair ? { ...action, pair } : action)
   const { definition } = row
   const controlName = topicName ? `${row.label}, in ${topicName}` : row.label
   const shownConflict = conflict && !state.error && !apiError ? conflict : undefined
