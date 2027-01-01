@@ -9,6 +9,8 @@ import { ENTER_A_NUMBER, ENTER_A_VALUE, type FieldInput, defaultOf } from './set
 import {
   type DraftAction,
   type Drafts,
+  type HiddenDraft,
+  discardedDraftMessage,
   draftsReducer,
   isCustomized,
   pendingChanges,
@@ -529,27 +531,33 @@ describe('useAdvancedSettingsDrafts', () => {
   describe('a draft whose row no longer takes a change', () => {
     const timeout = pageRow(TIMEOUT, 60)
     const tag = pageRow(TAG, '1.10')
+    const messages = (discarded: readonly HiddenDraft[]) => discarded.map(discardedDraftMessage)
 
-    function renderWithTwoDrafts() {
-      const announce = jest.fn()
+    function renderWithTwoDrafts(clusterId = 'cluster-1') {
+      const renders: Drafts[] = []
       const rendered = renderHook(
-        ({ rows }: { rows?: AdvancedSettingsPageRow[] }) => useAdvancedSettingsDrafts('cluster-1', rows, announce),
-        { initialProps: { rows: [timeout, tag] } }
+        ({ rows, clusterId }: { rows?: AdvancedSettingsPageRow[]; clusterId: string }) => {
+          const result = useAdvancedSettingsDrafts(clusterId, rows)
+          renders.push(result[0])
+          return result
+        },
+        { initialProps: { rows: [timeout, tag], clusterId } }
       )
       act(() => rendered.result.current[1](edit(timeout, text('90'))))
       act(() => rendered.result.current[1](edit(tag, text('1.11'))))
-      return { ...rendered, announce }
+      renders.length = 0
+      return { ...rendered, renders }
     }
 
     it('drops it once read-only, says so, and sends nothing for it once editable again', () => {
-      const { result, rerender, announce } = renderWithTwoDrafts()
+      const { result, rerender } = renderWithTwoDrafts()
 
-      rerender({ rows: [{ ...timeout, editable: false }, tag] })
+      rerender({ rows: [{ ...timeout, editable: false }, tag], clusterId: 'cluster-1' })
 
       expect(Object.keys(result.current[0])).toEqual(['envoy.default_backend.tag'])
-      expect(announce).toHaveBeenLastCalledWith('envoy.timeout: change discarded, the setting is now read-only')
+      expect(messages(result.current[2])).toEqual(['envoy.timeout: change discarded, the setting is now read-only'])
 
-      rerender({ rows: [timeout, tag] })
+      rerender({ rows: [timeout, tag], clusterId: 'cluster-1' })
 
       expect(result.current[0]['envoy.timeout']).toBeUndefined()
       expect(rowState(timeout, result.current[0]['envoy.timeout'])).toEqual({
@@ -560,26 +568,72 @@ describe('useAdvancedSettingsDrafts', () => {
       expect(pendingChanges(result.current[0], [timeout, tag]).values).toEqual({ 'envoy.default_backend.tag': '1.11' })
     })
 
-    it('drops it once unsupported or gone, and says each one', () => {
-      const { result, rerender, announce } = renderWithTwoDrafts()
+    it('never returns the hidden draft, not even from the render that hides it', () => {
+      const { rerender, renders } = renderWithTwoDrafts()
 
-      rerender({ rows: [{ ...timeout, unsupported: true, editable: false }] })
+      rerender({ rows: [{ ...timeout, editable: false }, tag], clusterId: 'cluster-1' })
+
+      expect(renders.length).toBeGreaterThan(0)
+      renders.forEach((drafts) => expect(Object.keys(drafts)).toEqual(['envoy.default_backend.tag']))
+    })
+
+    it('drops it once unsupported or gone, and says each one', () => {
+      const { result, rerender } = renderWithTwoDrafts()
+
+      rerender({ rows: [{ ...timeout, unsupported: true, editable: false }], clusterId: 'cluster-1' })
 
       expect(result.current[0]).toEqual({})
-      expect(announce).toHaveBeenCalledTimes(1)
-      expect(announce).toHaveBeenCalledWith(
-        'envoy.timeout: change discarded, the setting is no longer supported. ' +
-          'envoy.default_backend.tag: change discarded, the setting is no longer supported'
-      )
+      expect(messages(result.current[2])).toEqual([
+        'envoy.timeout: change discarded, the setting is no longer supported',
+        'envoy.default_backend.tag: change discarded, the setting is no longer supported',
+      ])
+    })
+
+    it('names a row that is gone by the label it was last shown with, across unknown rows', () => {
+      const labelledTag = { ...tag, label: 'Default backend tag' }
+      const { result, rerender } = renderWithTwoDrafts()
+      rerender({ rows: [timeout, labelledTag], clusterId: 'cluster-1' })
+
+      rerender({ rows: undefined, clusterId: 'cluster-1' })
+      expect(Object.keys(result.current[0])).toEqual(['envoy.timeout', 'envoy.default_backend.tag'])
+
+      rerender({ rows: [timeout], clusterId: 'cluster-1' })
+
+      expect(Object.keys(result.current[0])).toEqual(['envoy.timeout'])
+      expect(messages(result.current[2])).toEqual([
+        'Default backend tag: change discarded, the setting is no longer supported',
+      ])
+    })
+
+    it('takes new rows with the same content on every render', () => {
+      const { result } = renderHook(() => useAdvancedSettingsDrafts('cluster-1', [{ ...timeout }, { ...tag }]))
+
+      act(() => result.current[1](edit(timeout, text('90'))))
+
+      expect(Object.keys(result.current[0])).toEqual(['envoy.timeout'])
+      expect(result.current[2]).toEqual([])
     })
 
     it('keeps every draft while the rows are unknown', () => {
-      const { result, rerender, announce } = renderWithTwoDrafts()
+      const { result, rerender } = renderWithTwoDrafts()
 
-      rerender({ rows: undefined })
+      rerender({ rows: undefined, clusterId: 'cluster-1' })
 
       expect(Object.keys(result.current[0])).toEqual(['envoy.timeout', 'envoy.default_backend.tag'])
-      expect(announce).not.toHaveBeenCalled()
+      expect(result.current[2]).toEqual([])
+    })
+
+    it('keeps the same discard until the next one, and forgets it on another cluster', () => {
+      const { result, rerender } = renderWithTwoDrafts()
+      rerender({ rows: [{ ...timeout, editable: false }, tag], clusterId: 'cluster-1' })
+      const discarded = result.current[2]
+
+      rerender({ rows: [{ ...timeout, editable: false }, { ...tag }], clusterId: 'cluster-1' })
+      expect(result.current[2]).toBe(discarded)
+
+      rerender({ rows: [timeout, tag], clusterId: 'cluster-2' })
+      expect(result.current[2]).toEqual([])
+      expect(result.current[0]).toEqual({})
     })
   })
 })

@@ -11,10 +11,11 @@ import { ClusterAdvancedSettingsV2Feature } from './cluster-advanced-settings-v2
 
 const mockNavigate = jest.fn()
 let mockHash = ''
+let mockClusterId = 'cluster-id'
 
 jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
-  useParams: () => ({ organizationId: 'organization-id', clusterId: 'cluster-id' }),
+  useParams: () => ({ organizationId: 'organization-id', clusterId: mockClusterId }),
   useNavigate: () => mockNavigate,
   useLocation: ({ select }: { select: (location: { hash: string }) => unknown }) => select({ hash: mockHash }),
 }))
@@ -162,6 +163,7 @@ function rowOf(label: string) {
 describe('ClusterAdvancedSettingsV2Feature', () => {
   beforeEach(() => {
     mockHash = ''
+    mockClusterId = 'cluster-id'
     window.location.hash = ''
     mockNavigate.mockReset()
     scrolls.length = 0
@@ -454,6 +456,22 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       expect(cluster.refetch).toHaveBeenCalledTimes(1)
     })
 
+    it('has the status region, empty, while the layout failed and after a retry', async () => {
+      const cluster = query({ data: undefined })
+      cluster.refetch.mockImplementation(() => mockUseCluster.mockReturnValue(query({ data: CLUSTER })))
+      mockUseCluster.mockReturnValue(cluster)
+      const { userEvent } = renderWithProviders(<PageWithRerender />)
+      const region = pageStatus()
+      expect(region).toBeEmptyDOMElement()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+
+      expect(screen.getByRole('navigation', { name: 'Setting categories' })).toBeInTheDocument()
+      expect(pageStatus()).toBe(region)
+      expect(region).toBeEmptyDOMElement()
+    })
+
     it('shows an empty state without tabs when there is nothing to show', () => {
       mockUseClusterAdvancedSettings.mockReturnValue(query({ data: {} }))
       mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(query({ data: { categories: [], settings: [] } }))
@@ -697,6 +715,7 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       let context: AdvancedSettingsContextResponse = { settings: [] }
       mockUseClusterAdvancedSettingsContext.mockImplementation(() => query({ data: context }))
       const { userEvent } = renderWithProviders(<PageWithRerender />)
+      const region = pageStatus()
       const input = within(editingRow(TIMEOUT)).getByRole('textbox', { name: label(TIMEOUT) })
       await userEvent.clear(input)
       await userEvent.type(input, '90')
@@ -705,7 +724,61 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
 
       expect(screen.getByText('No advanced settings for this cluster')).toBeInTheDocument()
-      expect(pageStatus()).toHaveTextContent(`${label(TIMEOUT)}: change discarded, the setting is no longer supported`)
+      expect(pageStatus()).toBe(region)
+      expect(region).toHaveTextContent(`${label(TIMEOUT)}: change discarded, the setting is no longer supported`)
+
+      context = { settings: [] }
+      await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+
+      expect(within(editingRow(TIMEOUT)).getByRole('textbox', { name: label(TIMEOUT) })).toHaveValue('60')
+      expect(region).toBeEmptyDOMElement()
+    })
+
+    it('says a change is discarded when the page comes back from a failed layout with its setting read-only', async () => {
+      let cluster = query({ data: CLUSTER })
+      let context = EDITING_CONTEXT
+      mockUseCluster.mockImplementation(() => cluster)
+      mockUseClusterAdvancedSettingsContext.mockImplementation(() => query({ data: context }))
+      const { userEvent } = renderWithProviders(<PageWithRerender />)
+      const region = pageStatus()
+      const input = within(editingRow(TIMEOUT)).getByRole('textbox', { name: label(TIMEOUT) })
+      await userEvent.clear(input)
+      await userEvent.type(input, '90')
+
+      cluster = query({ data: undefined })
+      context = { settings: [...(EDITING_CONTEXT.settings ?? []), { key: TIMEOUT, editable: false }] }
+      await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+
+      expect(screen.getByText("Advanced settings couldn't load")).toBeInTheDocument()
+      expect(pageStatus()).toBe(region)
+      expect(region).not.toHaveTextContent('change discarded')
+
+      cluster.refetch.mockImplementation(() => {
+        cluster = query({ data: CLUSTER })
+      })
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+
+      expect(pageStatus()).toBe(region)
+      expect(region).toHaveTextContent(`${label(TIMEOUT)}: change discarded, the setting is now read-only`)
+      expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
+    })
+
+    it('forgets the discard message on another cluster', async () => {
+      let context = EDITING_CONTEXT
+      mockUseClusterAdvancedSettingsContext.mockImplementation(() => query({ data: context }))
+      const { userEvent } = renderWithProviders(<PageWithRerender />)
+      const input = within(editingRow(TIMEOUT)).getByRole('textbox', { name: label(TIMEOUT) })
+      await userEvent.clear(input)
+      await userEvent.type(input, '90')
+      context = { settings: [...(EDITING_CONTEXT.settings ?? []), { key: TIMEOUT, editable: false }] }
+      await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+      expect(pageStatus()).toHaveTextContent('change discarded')
+
+      mockClusterId = 'other-cluster-id'
+      await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+
+      expect(pageStatus()).toBeEmptyDOMElement()
     })
   })
 })

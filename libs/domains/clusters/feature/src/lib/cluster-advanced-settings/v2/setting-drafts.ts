@@ -1,5 +1,5 @@
 import equal from 'fast-deep-equal'
-import { useEffect, useReducer, useRef } from 'react'
+import { useReducer } from 'react'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
 import { type CodecDefinition, type FieldInput, type Parsed, decode, isSame, parse } from './setting-codec'
 
@@ -130,13 +130,12 @@ export interface HiddenDraft {
 export function hiddenDrafts(
   drafts: Drafts,
   rows: readonly ShownRow[],
-  previousRows: readonly ShownRow[] = []
+  previousLabels: Readonly<Record<string, string>> = {}
 ): HiddenDraft[] {
   const rowsByKey = new Map(rows.map((row) => [row.key, row]))
-  const previousLabels = new Map(previousRows.map(({ key, label }) => [key, label]))
   return Object.keys(drafts).flatMap((key): HiddenDraft[] => {
     const row = rowsByKey.get(key)
-    if (!row) return [{ key, label: previousLabels.get(key) ?? key, reason: 'unsupported' }]
+    if (!row) return [{ key, label: previousLabels[key] ?? key, reason: 'unsupported' }]
     if (row.unsupported) return [{ key, label: row.label, reason: 'unsupported' }]
     return row.editable ? [] : [{ key, label: row.label, reason: 'read-only' }]
   })
@@ -147,19 +146,39 @@ export function discardedDraftMessage({ label, reason }: HiddenDraft): string {
   return `${label}: change discarded, the setting ${state}`
 }
 
+const NO_DISCARDS: readonly HiddenDraft[] = []
+
 interface ClusterDrafts {
   clusterId: string
   drafts: Drafts
+  labels: Readonly<Record<string, string>>
+  // A new array on each discard, so its identity marks one announcement.
+  discarded: readonly HiddenDraft[]
 }
 
-type ClusterDraftsAction = DraftAction | { type: 'switch'; clusterId: string } | { type: 'discard'; keys: string[] }
+type ClusterDraftsAction = DraftAction | { type: 'sync'; clusterId: string; rows?: readonly ShownRow[] }
+
+function emptyDrafts(clusterId: string): ClusterDrafts {
+  return { clusterId, drafts: NO_DRAFTS, labels: {}, discarded: NO_DISCARDS }
+}
+
+function draftLabels(drafts: Drafts, rows: readonly ShownRow[]): Record<string, string> {
+  return Object.fromEntries(rows.filter(({ key }) => key in drafts).map(({ key, label }) => [key, label]))
+}
+
+// Returns `state` itself when nothing changed, whatever the rows' identity: the hook syncs during render.
+function withShownRows(state: ClusterDrafts, rows?: readonly ShownRow[]): ClusterDrafts {
+  if (!rows) return state
+  const hidden = hiddenDrafts(state.drafts, rows, state.labels)
+  const drafts = hidden.reduce((remaining, { key }) => without(remaining, key), state.drafts)
+  const labels = draftLabels(drafts, rows)
+  if (hidden.length === 0 && equal(labels, state.labels)) return state
+  return { ...state, drafts, labels, discarded: hidden.length > 0 ? hidden : state.discarded }
+}
 
 function clusterDraftsReducer(state: ClusterDrafts, action: ClusterDraftsAction): ClusterDrafts {
-  if (action.type === 'switch') {
-    return state.clusterId === action.clusterId ? state : { clusterId: action.clusterId, drafts: NO_DRAFTS }
-  }
-  if (action.type === 'discard') {
-    return { ...state, drafts: action.keys.reduce(without, state.drafts) }
+  if (action.type === 'sync') {
+    return withShownRows(state.clusterId === action.clusterId ? state : emptyDrafts(action.clusterId), action.rows)
   }
   const drafts = draftsReducer(state.drafts, action)
   return drafts === state.drafts ? state : { ...state, drafts }
@@ -167,23 +186,12 @@ function clusterDraftsReducer(state: ClusterDrafts, action: ClusterDraftsAction)
 
 export function useAdvancedSettingsDrafts(
   clusterId: string,
-  rows?: readonly ShownRow[],
-  announce?: (message: string) => void
-): [Drafts, (action: DraftAction) => void] {
-  const [state, dispatch] = useReducer(clusterDraftsReducer, { clusterId, drafts: NO_DRAFTS })
-  // Adjusts state to the new prop during render, so no render shows another cluster's drafts.
-  if (state.clusterId !== clusterId) dispatch({ type: 'switch', clusterId })
-  const drafts = state.clusterId === clusterId ? state.drafts : NO_DRAFTS
-
-  // Discards during render too: a draft its row hides must never wait there to be saved later.
-  const shownRowsRef = useRef(rows)
-  useEffect(() => {
-    if (rows) shownRowsRef.current = rows
-  }, [rows])
-  const hidden = rows ? hiddenDrafts(drafts, rows, shownRowsRef.current) : []
-  if (hidden.length > 0) {
-    dispatch({ type: 'discard', keys: hidden.map(({ key }) => key) })
-    announce?.(hidden.map(discardedDraftMessage).join('. '))
-  }
-  return [drafts, dispatch]
+  rows?: readonly ShownRow[]
+): [Drafts, (action: DraftAction) => void, readonly HiddenDraft[]] {
+  const [stored, dispatch] = useReducer(clusterDraftsReducer, clusterId, emptyDrafts)
+  // Adjusts state to the new props during render, so no render shows another cluster's drafts or a hidden one.
+  const sync: ClusterDraftsAction = { type: 'sync', clusterId, rows }
+  const state = clusterDraftsReducer(stored, sync)
+  if (state !== stored) dispatch(sync)
+  return [state.drafts, dispatch, state.discarded]
 }

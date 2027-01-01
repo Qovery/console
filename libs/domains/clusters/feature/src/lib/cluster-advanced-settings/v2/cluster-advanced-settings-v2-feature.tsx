@@ -10,7 +10,7 @@ import { useClusterAdvancedSettings } from '../../hooks/use-cluster-advanced-set
 import { useCluster } from '../../hooks/use-cluster/use-cluster'
 import { ClusterAdvancedSettingsFeature } from '../cluster-advanced-settings-feature'
 import { type AdvancedSettingsPageCategory, buildAdvancedSettingsPage } from './build-advanced-settings-page'
-import { type DraftAction, type Drafts, useAdvancedSettingsDrafts } from './setting-drafts'
+import { type DraftAction, type Drafts, discardedDraftMessage, useAdvancedSettingsDrafts } from './setting-drafts'
 import { SettingRow } from './setting-row'
 
 const OTHER_CATEGORY_DESCRIPTION = 'No description yet. Each one is listed by its key.'
@@ -129,7 +129,7 @@ export function ClusterAdvancedSettingsV2Feature() {
     [values, definitions, context, cluster]
   )
   const rows = useMemo(() => categories?.flatMap(({ topics }) => topics.flatMap((topic) => topic.rows)), [categories])
-  const [drafts, dispatch] = useAdvancedSettingsDrafts(clusterId, rows, setAnnouncement)
+  const [drafts, dispatch, discarded] = useAdvancedSettingsDrafts(clusterId, rows)
 
   const layoutQueries: UseQueryResult[] = [definitionsQuery, contextQuery, clusterQuery]
   const allQueries: UseQueryResult[] = [valuesQuery, ...layoutQueries]
@@ -147,9 +147,19 @@ export function ClusterAdvancedSettingsV2Feature() {
     return categories.length === 0 ? 'empty' : 'ready'
   })()
 
+  // Clears before announcing: effects run in order, and a discard can come with the return to `ready`.
   useEffect(() => {
+    if (state === 'ready' && settledStateRef.current !== 'ready') setAnnouncement('')
     settledStateRef.current = state
   }, [state])
+
+  useEffect(() => {
+    setAnnouncement('')
+  }, [clusterId])
+
+  useEffect(() => {
+    if (discarded.length > 0) setAnnouncement(discarded.map(discardedDraftMessage).join('. '))
+  }, [discarded])
 
   const content = match(state)
     .with('loading', () => <SettingsCatalog.Skeleton />)
