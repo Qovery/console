@@ -2,7 +2,7 @@ import { type UseQueryResult } from '@tanstack/react-query'
 import { useLocation, useNavigate, useParams } from '@tanstack/react-router'
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { match } from 'ts-pattern'
-import { Button, Callout, EmptyState, Icon, SettingsCatalog } from '@qovery/shared/ui'
+import { Button, EmptyState, SettingsCatalog } from '@qovery/shared/ui'
 import { isForbiddenError, scrollToElement } from '@qovery/shared/util-js'
 import { useClusterAdvancedSettingsContext } from '../../hooks/use-cluster-advanced-settings-context/use-cluster-advanced-settings-context'
 import { useClusterAdvancedSettingsDefinitions } from '../../hooks/use-cluster-advanced-settings-definitions/use-cluster-advanced-settings-definitions'
@@ -43,16 +43,23 @@ interface AdvancedSettingsCategoriesProps {
   categories: AdvancedSettingsPageCategory[]
   drafts: Drafts
   dispatch: (action: DraftAction) => void
+  announcement: string
+  announce: (message: string) => void
 }
 
-function AdvancedSettingsCategories({ categories, drafts, dispatch }: AdvancedSettingsCategoriesProps) {
+function AdvancedSettingsCategories({
+  categories,
+  drafts,
+  dispatch,
+  announcement,
+  announce,
+}: AdvancedSettingsCategoriesProps) {
   const navigate = useNavigate()
   const locationHash = useLocation({ select: ({ hash }) => hash })
   const headerRef = useRef<HTMLDivElement>(null)
   const hashes = useMemo(() => categories.map(({ hash }) => hash), [categories])
   const { currentId, setCurrentId } = SettingsCatalog.useSettingsScrollSpy({ ids: hashes, headerRef })
   const initialHashRef = useRef(locationHash)
-  const [announcement, setAnnouncement] = useState('')
 
   // A passive effect, so it runs after the organization layout's scroll to top (a layout effect).
   useEffect(() => {
@@ -99,7 +106,7 @@ function AdvancedSettingsCategories({ categories, drafts, dispatch }: AdvancedSe
                   draft={drafts[row.key]}
                   showKey={!category.isOther}
                   dispatch={dispatch}
-                  announce={setAnnouncement}
+                  announce={announce}
                 />
               ))}
             </SettingsCatalog.Topic>
@@ -117,7 +124,7 @@ export function ClusterAdvancedSettingsV2Feature() {
   const definitionsQuery = useClusterAdvancedSettingsDefinitions()
   const contextQuery = useClusterAdvancedSettingsContext({ organizationId, clusterId })
   const clusterQuery = useCluster({ organizationId, clusterId })
-  const [drafts, dispatch] = useAdvancedSettingsDrafts(clusterId)
+  const [announcement, setAnnouncement] = useState('')
 
   const { data: values } = valuesQuery
   const { data: definitions } = definitionsQuery
@@ -131,6 +138,8 @@ export function ClusterAdvancedSettingsV2Feature() {
         : undefined,
     [values, definitions, context, cluster]
   )
+  const rows = useMemo(() => categories?.flatMap(({ topics }) => topics.flatMap((topic) => topic.rows)), [categories])
+  const [drafts, dispatch] = useAdvancedSettingsDrafts(clusterId, rows, setAnnouncement)
 
   const layoutQueries: UseQueryResult[] = [definitionsQuery, contextQuery, clusterQuery]
   const allQueries: UseQueryResult[] = [valuesQuery, ...layoutQueries]
@@ -139,7 +148,7 @@ export function ClusterAdvancedSettingsV2Feature() {
 
   const state: PageState = (() => {
     if (allQueries.some(isFirstLoad)) return 'loading'
-    // Keeps today's form, and its unsaved edits, mounted while a failed query is fetched again.
+    // Keeps the settled page, today's form and its unsaved edits included, mounted while a failed query is fetched again.
     if (allQueries.some(isRetryingAfterError)) return settledStateRef.current ?? 'loading'
     if (valuesQuery.isLoadingError) {
       return isForbiddenError(valuesQuery.error) ? 'values-forbidden' : 'values-failed'
@@ -155,7 +164,7 @@ export function ClusterAdvancedSettingsV2Feature() {
   return match(state)
     .with('loading', () => <SettingsCatalog.Skeleton />)
     .with('values-forbidden', () => <ClusterAdvancedSettingsFeature />)
-    .with('values-failed', () => (
+    .with('values-failed', 'layout-failed', () => (
       <EmptyState
         icon="cloud-exclamation"
         title="Advanced settings couldn't load"
@@ -172,30 +181,15 @@ export function ClusterAdvancedSettingsV2Feature() {
         </Button>
       </EmptyState>
     ))
-    .with('layout-failed', () => (
-      <div className="flex flex-col gap-8">
-        <Callout.Root color="neutral">
-          <Callout.Icon>
-            <Icon iconName="circle-info" iconStyle="regular" />
-          </Callout.Icon>
-          <Callout.Text>This page's new layout couldn't load. Here are your settings as a list, by key.</Callout.Text>
-          <Button
-            size="sm"
-            variant="plain"
-            color="brand"
-            className="-my-1"
-            loading={isRefetchingFailed(layoutQueries)}
-            onClick={() => refetchFailed(layoutQueries)}
-          >
-            Try again
-          </Button>
-        </Callout.Root>
-        <ClusterAdvancedSettingsFeature />
-      </div>
-    ))
     .with('empty', () => <EmptyState icon="sliders" title="No advanced settings for this cluster" />)
     .with('ready', () => (
-      <AdvancedSettingsCategories categories={categories ?? []} drafts={drafts} dispatch={dispatch} />
+      <AdvancedSettingsCategories
+        categories={categories ?? []}
+        drafts={drafts}
+        dispatch={dispatch}
+        announcement={announcement}
+        announce={setAnnouncement}
+      />
     ))
     .exhaustive()
 }

@@ -268,6 +268,37 @@ describe('clearing and invalid text', () => {
   })
 })
 
+describe('a text setting whose default is ""', () => {
+  const EXTRA_CONFIG = definition('dns.coredns.extra_config', 'TEXT', { default: '' })
+  const NULLABLE_EXTRA_CONFIG = definition('dns.coredns.extra_config', 'TEXT', { default: '', can_be_unset: true })
+
+  it('keeps the Reset as it was after typing then deleting, with no "Enter a value"', () => {
+    const row = pageRow(EXTRA_CONFIG, 'forward . 10.0.0.10')
+    const reset: DraftAction = { type: 'reset', row }
+    const drafts = apply([reset, edit(row, text('a')), edit(row, text(null))])
+
+    expect(drafts).toEqual(apply([reset]))
+    expect(rowState(row, drafts['dns.coredns.extra_config']).error).toBeUndefined()
+    expect(pendingChanges(drafts, [row])).toEqual({
+      values: { 'dns.coredns.extra_config': '' },
+      invalid: [],
+      stale: [],
+    })
+  })
+
+  it('leaves no draft when a field saved as "" is typed into then emptied', () => {
+    const row = pageRow(EXTRA_CONFIG, '')
+
+    expect(apply([edit(row, text('a')), edit(row, text(null))])).toEqual({})
+  })
+
+  it('still sends null for an emptied field that can be unset', () => {
+    const row = pageRow(NULLABLE_EXTRA_CONFIG, 'forward . 10.0.0.10')
+
+    expect(pendingChanges(apply([edit(row, text(null))]), [row]).values).toEqual({ 'dns.coredns.extra_config': null })
+  })
+})
+
 describe('Undo and Reset', () => {
   it('Undo goes back to the saved value', () => {
     const row = pageRow(TIMEOUT, 90)
@@ -493,5 +524,62 @@ describe('useAdvancedSettingsDrafts', () => {
     rerender({ clusterId: 'cluster-1' })
 
     expect(result.current[0]).toEqual({})
+  })
+
+  describe('a draft whose row no longer takes a change', () => {
+    const timeout = pageRow(TIMEOUT, 60)
+    const tag = pageRow(TAG, '1.10')
+
+    function renderWithTwoDrafts() {
+      const announce = jest.fn()
+      const rendered = renderHook(
+        ({ rows }: { rows?: AdvancedSettingsPageRow[] }) => useAdvancedSettingsDrafts('cluster-1', rows, announce),
+        { initialProps: { rows: [timeout, tag] } }
+      )
+      act(() => rendered.result.current[1](edit(timeout, text('90'))))
+      act(() => rendered.result.current[1](edit(tag, text('1.11'))))
+      return { ...rendered, announce }
+    }
+
+    it('drops it once read-only, says so, and sends nothing for it once editable again', () => {
+      const { result, rerender, announce } = renderWithTwoDrafts()
+
+      rerender({ rows: [{ ...timeout, editable: false }, tag] })
+
+      expect(Object.keys(result.current[0])).toEqual(['envoy.default_backend.tag'])
+      expect(announce).toHaveBeenLastCalledWith('envoy.timeout: change discarded, the setting is now read-only')
+
+      rerender({ rows: [timeout, tag] })
+
+      expect(result.current[0]['envoy.timeout']).toBeUndefined()
+      expect(rowState(timeout, result.current[0]['envoy.timeout'])).toEqual({
+        badge: null,
+        line: null,
+        canReset: false,
+      })
+      expect(pendingChanges(result.current[0], [timeout, tag]).values).toEqual({ 'envoy.default_backend.tag': '1.11' })
+    })
+
+    it('drops it once unsupported or gone, and says each one', () => {
+      const { result, rerender, announce } = renderWithTwoDrafts()
+
+      rerender({ rows: [{ ...timeout, unsupported: true, editable: false }] })
+
+      expect(result.current[0]).toEqual({})
+      expect(announce).toHaveBeenCalledTimes(1)
+      expect(announce).toHaveBeenCalledWith(
+        'envoy.timeout: change discarded, the setting is no longer supported. ' +
+          'envoy.default_backend.tag: change discarded, the setting is no longer supported'
+      )
+    })
+
+    it('keeps every draft while the rows are unknown', () => {
+      const { result, rerender, announce } = renderWithTwoDrafts()
+
+      rerender({ rows: undefined })
+
+      expect(Object.keys(result.current[0])).toEqual(['envoy.timeout', 'envoy.default_backend.tag'])
+      expect(announce).not.toHaveBeenCalled()
+    })
   })
 })

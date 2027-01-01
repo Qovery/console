@@ -393,48 +393,46 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       ['context', mockUseClusterAdvancedSettingsContext, forbidden],
       ['cluster', mockUseCluster, serverError],
       ['cluster', mockUseCluster, forbidden],
-    ])("shows today's page under a callout when the %s fail (%o)", async (_, mockQuery: jest.Mock, error: unknown) => {
-      const failed = query({ error })
-      mockQuery.mockReturnValue(failed)
-      const values = query({ data: VALUES })
-      mockUseClusterAdvancedSettings.mockReturnValue(values)
-      const { userEvent } = renderPage()
+    ])(
+      "shows the error state, never today's page, when the %s fail (%o)",
+      async (_, mockQuery: jest.Mock, error: unknown) => {
+        const failed = query({ error })
+        mockQuery.mockReturnValue(failed)
+        const values = query({ data: VALUES })
+        mockUseClusterAdvancedSettings.mockReturnValue(values)
+        const { userEvent } = renderPage()
 
-      expect(
-        screen.getByText("This page's new layout couldn't load. Here are your settings as a list, by key.")
-      ).toBeInTheDocument()
-      expect(screen.getByText("Today's advanced settings")).toBeInTheDocument()
-      expect(screen.queryByRole('navigation', { name: 'Setting categories' })).not.toBeInTheDocument()
+        expect(screen.getByText("Advanced settings couldn't load")).toBeInTheDocument()
+        expect(screen.queryByText("Today's advanced settings")).not.toBeInTheDocument()
+        expect(screen.queryByRole('navigation', { name: 'Setting categories' })).not.toBeInTheDocument()
 
-      await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+        await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
 
-      expect(failed.refetch).toHaveBeenCalledTimes(1)
-      expect(values.refetch).not.toHaveBeenCalled()
-    })
+        expect(failed.refetch).toHaveBeenCalledTimes(1)
+        expect(values.refetch).not.toHaveBeenCalled()
+      }
+    )
 
     it.each([
       ['definitions', mockUseClusterAdvancedSettingsDefinitions],
       ['context', mockUseClusterAdvancedSettingsContext],
       ['cluster', mockUseCluster],
-    ])(
-      "keeps today's page mounted, the button loading, while the %s are fetched again",
-      async (_, mockQuery: jest.Mock) => {
-        const failed = query({ error: serverError })
-        failed.refetch.mockImplementation(() => mockQuery.mockReturnValue(retrying()))
-        mockQuery.mockReturnValue(failed)
-        const { userEvent } = renderWithProviders(<PageWithRerender />)
-        const todaysPage = screen.getByText("Today's advanced settings")
+    ])('keeps the error state, its button loading, while the %s are fetched again', async (_, mockQuery: jest.Mock) => {
+      const failed = query({ error: serverError })
+      failed.refetch.mockImplementation(() => mockQuery.mockReturnValue(retrying()))
+      mockQuery.mockReturnValue(failed)
+      const { userEvent } = renderWithProviders(<PageWithRerender />)
 
-        await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
-        await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
 
-        expect(screen.getByText("Today's advanced settings")).toBe(todaysPage)
-        expect(screen.queryByTestId('settings-catalog-skeleton')).not.toBeInTheDocument()
-        expect(isLoadingButton(screen.getByRole('button', { name: 'Try again' }))).toBe(true)
-      }
-    )
+      expect(screen.getByText("Advanced settings couldn't load")).toBeInTheDocument()
+      expect(screen.queryByText("Today's advanced settings")).not.toBeInTheDocument()
+      expect(screen.queryByTestId('settings-catalog-skeleton')).not.toBeInTheDocument()
+      expect(isLoadingButton(screen.getByRole('button', { name: 'Try again' }))).toBe(true)
+    })
 
-    it("doesn't show the callout's button loading while the definitions refetch in the background", () => {
+    it("doesn't show the Try again button loading while the definitions refetch in the background", () => {
       mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(query({ data: DEFINITIONS, isFetching: true }))
       mockUseCluster.mockReturnValue(query({ error: serverError }))
 
@@ -443,13 +441,13 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       expect(isLoadingButton(screen.getByRole('button', { name: 'Try again' }))).toBe(false)
     })
 
-    it("shows today's page under a callout when the cluster isn't in the list", async () => {
+    it("shows the error state, never today's page, when the cluster isn't in the list", async () => {
       const cluster = query({ data: undefined })
       mockUseCluster.mockReturnValue(cluster)
       const { userEvent } = renderPage()
 
-      expect(screen.getByText(/new layout couldn't load/)).toBeInTheDocument()
-      expect(screen.getByText("Today's advanced settings")).toBeInTheDocument()
+      expect(screen.getByText("Advanced settings couldn't load")).toBeInTheDocument()
+      expect(screen.queryByText("Today's advanced settings")).not.toBeInTheDocument()
 
       await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
 
@@ -662,6 +660,35 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       expect(within(row).getByText('Unsaved')).toBeInTheDocument()
       expect(within(row).getByText('Was: 60')).toBeInTheDocument()
     })
+
+    it.each([
+      ['read-only', { editable: false }, 'is now read-only'],
+      ['unsupported', { supported: false }, 'is no longer supported'],
+    ])(
+      'discards a change whose setting turns %s, says so, and brings no change back',
+      async (_, timeoutContext, reason) => {
+        let context = EDITING_CONTEXT
+        mockUseClusterAdvancedSettingsContext.mockImplementation(() => query({ data: context }))
+        const { userEvent } = renderWithProviders(<PageWithRerender />)
+        const input = within(editingRow(TIMEOUT)).getByRole('textbox', { name: label(TIMEOUT) })
+        await userEvent.clear(input)
+        await userEvent.type(input, '90')
+        expect(within(editingRow(TIMEOUT)).getByText('Unsaved')).toBeInTheDocument()
+
+        context = { settings: [...(EDITING_CONTEXT.settings ?? []), { key: TIMEOUT, ...timeoutContext }] }
+        await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+
+        expect(pageStatus()).toHaveTextContent(`${label(TIMEOUT)}: change discarded, the setting ${reason}`)
+        expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
+
+        context = EDITING_CONTEXT
+        await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+
+        const editableAgain = within(editingRow(TIMEOUT)).getByRole('textbox', { name: label(TIMEOUT) })
+        expect(editableAgain).toHaveValue('60')
+        expect(within(editingRow(TIMEOUT)).queryByText('Unsaved')).not.toBeInTheDocument()
+      }
+    )
   })
 })
 
