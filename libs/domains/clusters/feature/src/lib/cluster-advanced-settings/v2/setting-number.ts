@@ -63,7 +63,10 @@ const SUFFIXES: Readonly<Record<string, Readonly<Record<string, number>>>> = {
 const CASE_FREE_UNITS = ['seconds', 'days', 'weeks']
 
 // Groups of three digits split by one same separator ("1 000 000", "1,000"), then an optional decimal and exponent.
-const NUMBER_TEXT = /^([-+]?)(\d{1,3}(?:([ ,])\d{3})(?:\3\d{3})*|\d+)(?:\.(\d*))?(?:e([-+]?\d+))?\s*([a-z%]*)$/i
+// A pasted number may group with a no-break space (U+00A0) or a narrow no-break space (U+202F).
+const NUMBER_TEXT =
+  /^([-+]?)(\d{1,3}(?:([ ,\u00A0\u202F])\d{3})(?:\3\d{3})*|\d+)(?:\.(\d*))?(?:e([-+]?\d+))?\s*([a-z%]*)$/i
+const GROUP_SEPARATOR = /[ ,\u00A0\u202F]/g
 const DECIMAL_COMMA = /^[-+]?\d+,\d+$/
 
 interface Scale {
@@ -111,7 +114,7 @@ export function unitText(unit: string | null, value?: number): string {
   if (unit === PERCENT) return '%'
   const words = UNIT_WORDS[unit]
   if (!words) return unit
-  return value === 1 ? words[0] : words[1]
+  return value !== undefined && Math.abs(value) === 1 ? words[0] : words[1]
 }
 
 function withUnit(value: number, unit: string | null): string {
@@ -232,7 +235,7 @@ function parseShown(text: string, unit: string | null): ShownParsed {
   if (fraction !== undefined && suffix === '') return { ok: false, error: NUMBER_ERRORS.notWhole }
 
   // Kept as digits over a power of ten, so "1.5m" gives exactly 90 and "1.01m" is refused.
-  const digits = Number(whole.replace(/[ ,]/g, '') + (fraction ?? '')) * factor
+  const digits = Number(whole.replace(GROUP_SEPARATOR, '') + (fraction ?? '')) * factor
   // Zero first: a huge exponent would turn it into 0 * Infinity, which is NaN.
   if (digits === 0) return { ok: true, value: 0 }
   const places = (fraction ?? '').length - Number(exponent ?? 0)
