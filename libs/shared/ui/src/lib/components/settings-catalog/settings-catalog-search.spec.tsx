@@ -55,6 +55,19 @@ describe('SettingsCatalog.Search', () => {
     expect(field).toHaveAttribute('aria-expanded', 'false')
   })
 
+  it('keeps the closed list out of the accessibility tree, and still owned by the field', async () => {
+    const { userEvent, field } = renderSearch()
+    const menu = document.getElementById(field.getAttribute('aria-controls') ?? '')
+    expect(menu).toHaveAttribute('hidden')
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+
+    await userEvent.click(field)
+    expect(screen.getByRole('listbox', { name: 'Suggestions' })).toBe(menu)
+
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+  })
+
   it('leaves spell checking off, as the field takes keys and errors', () => {
     const { field } = renderSearch()
 

@@ -1,4 +1,3 @@
-import clsx from 'clsx'
 import { type UseComboboxState, type UseComboboxStateChangeOptions, useCombobox } from 'downshift'
 import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState } from 'react'
 import { twMerge } from '@qovery/shared/util-js'
@@ -197,10 +196,8 @@ export const Search = forwardRef<HTMLInputElement, SearchProps>(function Search(
       )}
       <div
         {...getMenuProps({ 'aria-label': 'Suggestions' })}
-        className={clsx(
-          'absolute left-0 top-full z-dropdown mt-1 max-h-96 w-full max-w-[640px] overflow-y-auto rounded-md border border-neutral bg-surface-neutral p-2 shadow-xl',
-          !isOpen && 'hidden'
-        )}
+        hidden={!isOpen}
+        className="absolute left-0 top-full z-dropdown mt-1 max-h-96 w-full max-w-[640px] overflow-y-auto rounded-md border border-neutral bg-surface-neutral p-2 shadow-xl"
       >
         {isOpen && (
           <>
