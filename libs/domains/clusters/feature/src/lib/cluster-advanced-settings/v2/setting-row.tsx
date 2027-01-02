@@ -1,9 +1,23 @@
-import { Fragment, useEffect, useId, useRef } from 'react'
+import clsx from 'clsx'
+import { type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
+import { Fragment, type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { match } from 'ts-pattern'
-import { Badge, Button, Icon, InputTextSmall, InputToggle, SettingsCatalog } from '@qovery/shared/ui'
+import {
+  Badge,
+  Button,
+  Icon,
+  InputTextSmall,
+  InputToggle,
+  OpenEditorButton,
+  SettingsCatalog,
+  SettingsValueEditor,
+} from '@qovery/shared/ui'
 import { useIntervalTick } from '@qovery/shared/util-hooks'
 import { generateAdvancedSettingDocUrl } from '@qovery/shared/util-js'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
+import { editorModeFor } from './editor-modes/editor-mode-for'
+import { type TextValue } from './editor-modes/mode-row'
 import { commonValueOptions } from './number-common-values'
 import { type RowConflict, conflictText } from './save-problem'
 import { SettingChoiceField } from './setting-choice-field'
@@ -20,7 +34,14 @@ import {
   refusedReasonOf,
   toggleMultiValue,
 } from './setting-choices'
-import { type FieldInput, decode, isChoiceDefinition, isMultiChoiceDefinition, multiItems } from './setting-codec'
+import {
+  type FieldInput,
+  decode,
+  isChoiceDefinition,
+  isJsonTextKey,
+  isMultiChoiceDefinition,
+  multiItems,
+} from './setting-codec'
 import {
   type DraftAction,
   type DraftEntry,
@@ -113,6 +134,7 @@ interface SettingTextFieldProps {
   ariaDescribedBy?: string
   emptyText: '' | null
   onChange: (text: string | null) => void
+  opener?: ReactNode
 }
 
 function SettingTextField({
@@ -125,6 +147,7 @@ function SettingTextField({
   ariaDescribedBy,
   emptyText,
   onChange,
+  opener,
 }: SettingTextFieldProps) {
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -138,7 +161,7 @@ function SettingTextField({
     else input.removeAttribute('aria-describedby')
   }, [invalid, ariaDescribedBy])
 
-  return (
+  const input = (
     <InputTextSmall
       ref={inputRef}
       id={id}
@@ -147,18 +170,86 @@ function SettingTextField({
       value={text ?? ''}
       error={error}
       errorMessagePosition="none"
+      inputClassName={opener ? 'pr-9' : undefined}
       onChange={(event) => onChange(event.currentTarget.value === '' ? emptyText : event.currentTarget.value)}
     />
   )
+  if (!opener) return input
+  return (
+    <div className="relative">
+      {input}
+      <div className="absolute right-1 top-1">{opener}</div>
+    </div>
+  )
+}
+
+function firstFilledLine(lines: string[]): string {
+  return lines.find((line) => line.trim() !== '') ?? ''
 }
 
 function MultiLineText({ lines }: { lines: string[] }) {
   return (
     <p className="flex min-h-9 items-center gap-2">
-      <span className="min-w-0 truncate">{lines[0]}</span>
+      <span className="min-w-0 truncate">{firstFilledLine(lines)}</span>
       <span className="shrink-0 text-neutral-subtle">{linesText(lines)}</span>
     </p>
   )
+}
+
+interface MultiLineTriggerProps {
+  triggerRef: RefObject<HTMLButtonElement | null>
+  label: string
+  lines: string[]
+  invalid: boolean
+  hasError: boolean
+  describedBy?: string
+  onClick: () => void
+}
+
+function MultiLineTrigger({
+  triggerRef,
+  label,
+  lines,
+  invalid,
+  hasError,
+  describedBy,
+  onClick,
+}: MultiLineTriggerProps) {
+  const summary = [firstFilledLine(lines), linesText(lines)].filter(Boolean).join(', ')
+  return (
+    // aria-invalid marks a refused value or a conflict, whose line is the button's description
+    // eslint-disable-next-line jsx-a11y/role-supports-aria-props
+    <button
+      ref={triggerRef}
+      type="button"
+      aria-label={`Open editor for ${label}: ${summary}`}
+      aria-invalid={invalid || undefined}
+      aria-describedby={describedBy}
+      className={clsx(
+        'group relative flex h-9 w-full items-center gap-2 rounded border bg-surface-neutral pl-3 pr-8 text-left text-sm text-neutral transition-colors hover:bg-surface-neutral-component focus-visible:border-brand-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-brand-outline',
+        hasError ? 'border-negative' : 'border-neutral'
+      )}
+      onClick={onClick}
+    >
+      <span className="min-w-0 truncate">{firstFilledLine(lines)}</span>
+      <span className="shrink-0 text-neutral-subtle">{linesText(lines)}</span>
+      <Icon
+        iconName="arrows-maximize"
+        iconStyle="regular"
+        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs leading-3 text-neutral-subtle group-hover:text-neutral"
+      />
+    </button>
+  )
+}
+
+function editorDescription(definition: ClusterAdvancedSettingDefinition): string {
+  if (definition.kind === 'STATUS_CODES') return 'One status code per line, or separated by commas or spaces.'
+  if (isJsonTextKey(definition.key)) return 'A JSON object, one key per field of the log line.'
+  return 'The text is sent as typed, with its line breaks, spaces and tabs.'
+}
+
+function textValueOf(value: unknown): TextValue {
+  return typeof value === 'string' ? value : null
 }
 
 function MultiItemsText({ items }: { items: MultiItemText[] }) {
@@ -243,6 +334,10 @@ export function SettingRow({
   const meaningId = useId()
   const notesId = useId()
   const lockedId = useId()
+  // One trigger shows at a time, so the ref always holds the current one for the editor to focus on close.
+  const editorTriggerRef = useRef<HTMLButtonElement>(null)
+  const [isEditorOpen, setIsEditorOpen] = useState(false)
+  const editorMode = useMemo(() => editorModeFor(row), [row])
 
   const state = rowState(row, draft, pairError)
   const dispatch = (action: DraftAction) => dispatchDraft(pair ? { ...action, pair } : action)
@@ -289,22 +384,48 @@ export function SettingRow({
       </>
     ),
   }
+  const openEditor = () => setIsEditorOpen(true)
+  const editorDialogProps = definition && {
+    open: isEditorOpen,
+    onOpenChange: setIsEditorOpen,
+    title: row.label,
+    description: editorDescription(definition),
+    settingKey: row.key,
+    triggerRef: editorTriggerRef,
+  }
 
   if (!row.editable || !definition) {
-    const unknownChoice =
-      isChoiceDefinition(definition) && row.valueText !== NOT_SET && !isKnownChoiceValue(row.saved, row)
-    const multiTexts =
-      isMultiChoiceDefinition(definition) && row.valueText !== NOT_SET ? multiItemTexts(row.saved, row) : null
+    const hasValue = row.valueText !== NOT_SET
+    const unknownChoice = isChoiceDefinition(definition) && hasValue && !isKnownChoiceValue(row.saved, row)
+    const multiTexts = isMultiChoiceDefinition(definition) && hasValue ? multiItemTexts(row.saved, row) : null
+    const readOnlyLines = hasValue ? textLines(row.saved) : undefined
+    const viewMode = hasValue ? editorMode : undefined
+    const valueField = unknownChoice ? (
+      <span className="font-code">{row.valueText}</span>
+    ) : multiTexts ? (
+      <MultiItemsText items={multiTexts} />
+    ) : readOnlyLines ? (
+      <MultiLineText lines={readOnlyLines} />
+    ) : (
+      row.valueText
+    )
     return (
       <SettingsCatalog.Row
         {...shared}
         field={
-          unknownChoice ? (
-            <span className="font-code">{row.valueText}</span>
-          ) : multiTexts ? (
-            <MultiItemsText items={multiTexts} />
+          viewMode && editorDialogProps ? (
+            <div className="flex min-h-9 items-center gap-2">
+              <div className="min-w-0 flex-1">{valueField}</div>
+              <OpenEditorButton
+                ref={editorTriggerRef}
+                readOnly
+                aria-label={`View ${controlName}`}
+                onClick={openEditor}
+              />
+              <SettingsValueEditor {...editorDialogProps} readOnly value={textValueOf(row.saved)} mode={viewMode} />
+            </div>
           ) : (
-            row.valueText
+            valueField
           )
         }
         fieldNote={row.lockedReason}
@@ -358,16 +479,27 @@ export function SettingRow({
     if (!isUnsaved && wasUnsaved) announce(`${row.label}: back to ${savedText}`)
   }
 
+  // Rendered before the focus: going to or from several lines swaps the field's element.
   const undo = () => {
-    dispatch({ type: 'undo', key: row.key })
+    flushSync(() => dispatch({ type: 'undo', key: row.key }))
     announce(`${row.label}: back to ${savedText}`)
     focusField()
   }
 
   const reset = () => {
-    dispatch({ type: 'reset', row })
+    flushSync(() => dispatch({ type: 'reset', row }))
     announce(`${row.label}: reset to ${defaultText}, unsaved`)
     focusField()
+  }
+
+  // The dialog only confirms a value that differs from the one it opened with, which may be a draft.
+  const confirmEditorValue = (next: TextValue) => {
+    if (draft && editorMode?.isSame(next, textValueOf(row.saved))) {
+      dispatch({ type: 'undo', key: row.key })
+      announce(`${row.label}: back to ${savedText}`)
+      return
+    }
+    edit({ type: 'text', text: next })
   }
 
   const keepMine = (chosen: RowConflict) => {
@@ -408,7 +540,19 @@ export function SettingRow({
   // A one-line input would drop the line breaks of a Corefile or an NGINX snippet on the first keystroke.
   const multiLines = input.type === 'text' ? textLines(input.text) : undefined
   const field = multiLines ? (
-    <MultiLineText lines={multiLines} />
+    editorMode ? (
+      <MultiLineTrigger
+        triggerRef={editorTriggerRef}
+        label={controlName}
+        lines={multiLines}
+        invalid={invalid}
+        hasError={Boolean(error)}
+        describedBy={fieldDescribedBy}
+        onClick={openEditor}
+      />
+    ) : (
+      <MultiLineText lines={multiLines} />
+    )
   ) : (
     match(input)
       .with({ type: 'toggle' }, ({ on, unknownText }) => (
@@ -493,6 +637,15 @@ export function SettingRow({
           ariaDescribedBy={fieldDescribedBy}
           emptyText={emptyText}
           onChange={(next) => edit({ type: 'text', text: next })}
+          opener={
+            editorMode && (
+              <OpenEditorButton
+                ref={editorTriggerRef}
+                aria-label={`Open editor for ${controlName}`}
+                onClick={openEditor}
+              />
+            )
+          }
         />
       ))
       .exhaustive()
@@ -560,6 +713,14 @@ export function SettingRow({
       field={
         <div ref={fieldRef} data-setting-field={row.key}>
           {field}
+          {editorMode && editorDialogProps && (
+            <SettingsValueEditor
+              {...editorDialogProps}
+              value={input.type === 'text' ? input.text : null}
+              mode={editorMode}
+              onConfirm={confirmEditorValue}
+            />
+          )}
         </div>
       }
       fieldNote={fieldNote}

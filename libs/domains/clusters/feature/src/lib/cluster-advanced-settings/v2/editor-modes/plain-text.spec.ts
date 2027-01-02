@@ -28,6 +28,10 @@ describe('plainTextMode', () => {
     expect(mode.toValue('  ')).toBe('  ')
   })
 
+  it('turns a lone CR line break into LF in a changed text', () => {
+    expect(mode.toValue('example.org {\r\tlog\r\n}\r')).toBe('example.org {\n\tlog\n}\n')
+  })
+
   describe('an empty text', () => {
     it('is "Empty" and unsets a setting that can be unset', () => {
       expect(mode.validate('')).toEqual({ errors: [], status: 'Empty' })

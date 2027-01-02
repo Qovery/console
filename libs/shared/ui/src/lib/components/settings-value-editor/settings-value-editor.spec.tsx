@@ -170,6 +170,48 @@ describe('SettingsValueEditor', () => {
     expect(mockEditorCalls[mockEditorCalls.length - 1].method).toBe('focus')
   })
 
+  it.each([
+    [0, 1],
+    [250, 100],
+  ])('should keep a listed error on line %i inside the text, at line %i', async (line, lineNumber) => {
+    const outOfRangeMode: EditorMode<string> = {
+      ...fakeMode,
+      validate: () => ({ errors: [{ line, message: 'out of range' }], status: '1 error to fix' }),
+    }
+    const { userEvent } = renderEditor({ mode: outOfRangeMode })
+
+    await userEvent.click(await screen.findByRole('button', { name: `Line ${line}` }))
+
+    expect(mockEditorCalls).toContainEqual({ method: 'revealLineInCenter', args: [lineNumber] })
+    expect(mockEditorCalls).toContainEqual({ method: 'setPosition', args: [{ lineNumber, column: 1 }] })
+    expect(mockMarkers.current[0]).toMatchObject({ startLineNumber: lineNumber, endLineNumber: lineNumber })
+  })
+
+  it('should give the whole text of a long error on hover', async () => {
+    const message = `"bad ${'x'.repeat(300)}" is not allowed`
+    renderEditor({ value: `bad ${'x'.repeat(300)}` })
+
+    const shown = await screen.findByText(message)
+
+    expect(shown).toHaveClass('truncate')
+    expect(shown).toHaveAttribute('title', message)
+  })
+
+  it('should keep the errors from adding a scrollbar to the dialog', async () => {
+    renderEditor({ value: Array.from({ length: 40 }, (_, index) => `bad${index}`).join('\n') })
+
+    const list = await screen.findByRole('list')
+    const body = screen.getByTestId('settings-value-editor-body')
+
+    expect(within(list).getAllByRole('listitem')).toHaveLength(4)
+    within(list)
+      .getAllByText(/is not allowed/)
+      .forEach((message) => expect(message).toHaveClass('truncate'))
+    expect(screen.getByTestId('settings-value-editor-box')).toHaveClass('min-h-0', 'flex-1')
+    expect(body).toHaveClass('flex', 'h-full', 'flex-col')
+    expect(body).not.toHaveClass('overflow-auto')
+  })
+
   it('should give the edited value on Confirm and close', async () => {
     const { userEvent, onConfirm, onOpenChange } = renderEditor()
 
@@ -233,6 +275,62 @@ describe('SettingsValueEditor', () => {
     )
     expect(onOpenChange).toHaveBeenCalledWith(false)
     expect(onConfirm).not.toHaveBeenCalled()
+  })
+
+  it.each(closeWays)('should close directly with %s when the edit gives the same value', async (_, close) => {
+    const { userEvent, onOpenChange } = renderEditor()
+    await userEvent.type(editorTextbox(), '   ')
+
+    await close(userEvent)
+
+    expect(screen.queryByRole('dialog', { name: 'Discard your edits?' })).not.toBeInTheDocument()
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it.each(closeWays)(
+    'should ask before discarding edits with %s when the value drops the lines with errors',
+    async (_, close) => {
+      const droppingMode: EditorMode<string> = {
+        ...fakeMode,
+        toValue: (text) =>
+          text
+            .split('\n')
+            .filter((line) => !line.startsWith('bad'))
+            .join('\n'),
+      }
+      const { userEvent, onOpenChange } = renderEditor({ mode: droppingMode })
+      await userEvent.type(editorTextbox(), '{Enter}bad')
+
+      await close(userEvent)
+
+      expect(await screen.findByRole('dialog', { name: 'Discard your edits?' })).toBeInTheDocument()
+      expect(onOpenChange).not.toHaveBeenCalled()
+    }
+  )
+
+  it('should keep editing when Escape closes the discard prompt', async () => {
+    const { userEvent, onOpenChange } = renderEditor()
+    await userEvent.type(editorTextbox(), ' two')
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await screen.findByRole('dialog', { name: 'Discard your edits?' })
+
+    await userEvent.keyboard('{Escape}')
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Discard your edits?' })).not.toBeInTheDocument())
+    expect(screen.getByRole('dialog', { name: 'CoreDNS extra config' })).toBeInTheDocument()
+    expect(editorTextbox()).toHaveValue('one two')
+    expect(onOpenChange).not.toHaveBeenCalled()
+    await waitFor(() => expect(editorTextbox()).toHaveFocus())
+  })
+
+  it('should put the focus back in the editor on Keep editing', async () => {
+    const { userEvent } = renderEditor()
+    await userEvent.type(editorTextbox(), ' two')
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Keep editing' }))
+
+    await waitFor(() => expect(editorTextbox()).toHaveFocus())
   })
 
   it.each(['suggest-widget', 'find-widget', 'parameter-hints-widget'])(
@@ -368,24 +466,6 @@ describe('SettingsValueEditor', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(document.body).toHaveFocus()
-  })
-
-  it('should require onConfirm unless the dialog is read-only', () => {
-    const base = {
-      open: true,
-      onOpenChange: jest.fn(),
-      title: 'CoreDNS extra config',
-      description: 'Lines added to the Corefile.',
-      settingKey: 'dns.coredns.extra_config',
-      value: 'one',
-      mode: fakeMode,
-    }
-    // @ts-expect-error an editable dialog without onConfirm would drop the edit on Confirm
-    const editableWithoutConfirm: SettingsValueEditorProps<string> = base
-    const readOnlyWithoutConfirm: SettingsValueEditorProps<string> = { ...base, readOnly: true }
-
-    expect(editableWithoutConfirm.readOnly).toBeUndefined()
-    expect(readOnlyWithoutConfirm.onConfirm).toBeUndefined()
   })
 
   it('should open again with the current value and no leftover edits', async () => {

@@ -13,7 +13,7 @@ export function plainTextMode(row: ModeRow): EditorMode<TextValue> {
     initialText: (value) => value ?? '',
     validate: (text) => (text === '' ? emptyValidation(row) : { errors: [], status: linesStatus(text) }),
     // The dialog converts only a changed text: an untouched value keeps its CRLF line breaks.
-    toValue: (text) => (text === '' ? emptyValue(row) : text.replace(/\r\n/g, '\n')),
+    toValue: (text) => (text === '' ? emptyValue(row) : text.replace(/\r\n?/g, '\n')),
     isSame: (a, b) => isSame(a, b, row.definition),
   }
 }

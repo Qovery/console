@@ -54,14 +54,38 @@ export function readEnvoyLogFormat(text: string): LogFormatRead {
   return { problems: problems.slice(0, 1).map(({ message }) => ({ line, message })), value }
 }
 
+type CanonicalPart = { text: string } | { value: unknown }
+
 // Keys sorted: two objects that differ only in key order give the same text.
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
-  if (!isPlainObject(value)) return JSON.stringify(value)
-  const entries = Object.keys(value)
-    .sort()
-    .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
-  return `{${entries.join(',')}}`
+// Iterative: a deeply nested value must not overflow the call stack.
+function canonicalJson(root: unknown): string {
+  const output: string[] = []
+  const pending: CanonicalPart[] = [{ value: root }]
+  while (pending.length > 0) {
+    const part = pending.pop() as CanonicalPart
+    if ('text' in part) {
+      output.push(part.text)
+      continue
+    }
+    const { value } = part
+    if (!Array.isArray(value) && !isPlainObject(value)) {
+      output.push(JSON.stringify(value))
+      continue
+    }
+    const parts: CanonicalPart[] = Array.isArray(value)
+      ? value.map((entry) => ({ value: entry }))
+      : Object.keys(value)
+          .sort()
+          .flatMap((key) => [{ text: `${JSON.stringify(key)}:` }, { value: value[key] }])
+    const itemSize = Array.isArray(value) ? 1 : 2
+    pending.push({ text: Array.isArray(value) ? ']' : '}' })
+    for (let index = parts.length - 1; index >= 0; index -= 1) {
+      pending.push(parts[index])
+      if (index > 0 && index % itemSize === 0) pending.push({ text: ',' })
+    }
+    pending.push({ text: Array.isArray(value) ? '[' : '{' })
+  }
+  return output.join('')
 }
 
 export function isSameLogFormat(a: unknown, b: unknown): boolean {

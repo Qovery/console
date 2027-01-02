@@ -28,7 +28,8 @@ function codeError(word: string, { min, max }: CodeRange): string {
   const shown = word.length > SHOWN_WORD_LENGTH ? `${word.slice(0, SHOWN_WORD_LENGTH)}…` : word
   if (!/^\d+$/.test(word)) return `"${shown}" is not a status code. ${expected}`
   const code = Number(word)
-  if (code < LOWEST_CODE || code > HIGHEST_CODE) return `${shown} is not a status code. ${expected}`
+  if (word.startsWith('0') || code < LOWEST_CODE || code > HIGHEST_CODE)
+    return `${shown} is not a status code. ${expected}`
   return code < low || code > high ? `${shown} is not accepted here. ${expected}` : ''
 }
 

@@ -1,4 +1,5 @@
 import { scanJson } from './json-scanner'
+import { TYPING_BUDGET_MS, validationTime } from './mode-fixtures'
 
 const lines = (...textLines: string[]) => textLines.join('\n')
 
@@ -108,6 +109,19 @@ describe('scanJson', () => {
     expect(scanJson('{"b": -1e400}').problems).toEqual([
       { line: 1, column: 7, message: '-1e400 is too large a number. Write a smaller one, such as 503.' },
     ])
+  })
+
+  it('reads 20,000 nested brackets while the person types', () => {
+    const depth = 20_000
+    const balanced = `${'['.repeat(depth)}${']'.repeat(depth)}`
+    const closedByAnOuterBrace = `{"a":${'['.repeat(depth)}}`
+
+    expect(scanJson(balanced).problems).toEqual([])
+    expect(scanJson(closedByAnOuterBrace).problems).toEqual([
+      { line: 1, column: depth + 5, message: 'this [ is never closed. Add ] after its last entry.' },
+    ])
+    expect(validationTime(() => scanJson(balanced))).toBeLessThan(TYPING_BUDGET_MS)
+    expect(validationTime(() => scanJson(closedByAnOuterBrace))).toBeLessThan(TYPING_BUDGET_MS)
   })
 
   it('keeps the first error of each line and goes on to the next lines', () => {
