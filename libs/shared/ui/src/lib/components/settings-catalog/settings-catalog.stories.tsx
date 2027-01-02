@@ -680,6 +680,15 @@ export const SearchSuggestionsOpen: Story = {
 
 export const SearchSuggestionsOpenDark = dark(SearchSuggestionsOpen)
 
+export const SearchSuggestionsOnFocus: Story = {
+  render: () => <SearchStory />,
+  play: async ({ userEvent }) => {
+    await userEvent.keyboard('/')
+  },
+}
+
+export const SearchSuggestionsOnFocusDark = dark(SearchSuggestionsOnFocus)
+
 export const SearchWithoutCommonNeeds: Story = {
   render: () => <SearchStory commonNeeds={[]} />,
   play: async ({ canvas, userEvent }) => {
@@ -701,6 +710,25 @@ export const SearchNarrowWidth: Story = {
 }
 
 export const SearchNarrowWidthDark = dark(SearchNarrowWidth)
+
+const SIMILAR_POPULAR_SETTINGS: SettingsCatalog.PopularSetting[] = [
+  { key: 'nginx.controller.proxy_read_timeout_seconds', label: 'Request timeout' },
+  { key: 'load_balancer.aws.idle_connection_timeout_seconds', label: 'Idle connection timeout' },
+  { key: 'load_balancer.aws.idle_connection_draining_seconds', label: 'Idle connection draining' },
+]
+
+export const SearchSuggestionsNarrowWidth: Story = {
+  render: () => (
+    <div className="w-[520px]">
+      <SettingsCatalog.Search value="" onValueChange={() => undefined} popularSettings={SIMILAR_POPULAR_SETTINGS} />
+    </div>
+  ),
+  play: async ({ userEvent }) => {
+    await userEvent.keyboard('/')
+  },
+}
+
+export const SearchSuggestionsNarrowWidthDark = dark(SearchSuggestionsNarrowWidth)
 
 export const SearchSummary: Story = {
   render: () => (

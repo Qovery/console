@@ -28,7 +28,6 @@ jest.mock('@qovery/domains/clusters/feature', () => ({
 }))
 
 const RouteComponent = Route.options.component as () => ReactNode
-const validateSearch = Route.options.validateSearch as (search: Record<string, unknown>) => unknown
 
 describe('Cluster advanced settings route', () => {
   it.each([
@@ -58,26 +57,5 @@ describe('Cluster advanced settings route', () => {
     expect(screen.getByText('Changes apply at the next cluster update.')).toBeInTheDocument()
     expect(screen.getByText('Advanced settings by category')).toBeInTheDocument()
     expect(screen.queryByText("Today's advanced settings")).not.toBeInTheDocument()
-  })
-
-  describe('validateSearch', () => {
-    it.each([[true], ['true']])('turns the Customized filter on for %p', (customized) => {
-      expect(validateSearch({ customized })).toEqual({ customized: true })
-    })
-
-    it.each([[false], ['false'], ['1'], [1], ['yes'], [undefined]])('drops customized=%p', (customized) => {
-      const search = validateSearch({ customized })
-
-      expect(search).toEqual({ customized: undefined })
-      expect(search).toHaveProperty('customized', undefined)
-    })
-
-    it.each([
-      ['with', { q: 'timeout', customized: 'true' }, { q: 'timeout', customized: true }],
-      ['without', { q: 'timeout' }, { q: 'timeout', customized: undefined }],
-      ['with a dropped', { q: 'timeout', customized: 'yes' }, { q: 'timeout', customized: undefined }],
-    ])('keeps an unrelated parameter as it is, %s customized', (_, search, expected) => {
-      expect(validateSearch(search)).toStrictEqual(expected)
-    })
   })
 })

@@ -55,6 +55,37 @@ describe('SettingsCatalog.Search', () => {
     expect(field).toHaveAttribute('aria-expanded', 'false')
   })
 
+  it('keeps the closed list out of the accessibility tree, and still owned by the field', async () => {
+    const { userEvent, field } = renderSearch()
+    const menu = document.getElementById(field.getAttribute('aria-controls') ?? '')
+    expect(menu).toHaveAttribute('hidden')
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+
+    await userEvent.click(field)
+    expect(screen.getByRole('listbox', { name: 'Suggestions' })).toBe(menu)
+
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+  })
+
+  it('leaves spell checking off, as the field takes keys and errors', () => {
+    const { field } = renderSearch()
+
+    expect(field).toHaveAttribute('spellcheck', 'false')
+  })
+
+  it('names each popular setting in full, label and key, for a narrow list that cuts them', async () => {
+    const { userEvent, field } = renderSearch()
+
+    await userEvent.click(field)
+
+    const option = screen.getByRole('option', { name: /Request timeout/ })
+    expect(option).toHaveAttribute('title', 'Request timeout\nnginx.proxy_read_timeout')
+    expect(within(option).getByText('Request timeout')).toHaveClass('shrink-0', 'max-w-full', 'truncate')
+    expect(within(option).getByText('nginx.proxy_read_timeout')).not.toHaveClass('shrink-0')
+    expect(screen.getByRole('option', { name: 'My requests time out' })).not.toHaveAttribute('title')
+  })
+
   it('opens the two groups with Down on an empty field, and moves into the list', async () => {
     const { userEvent, field } = renderSearch()
 
@@ -73,6 +104,71 @@ describe('SettingsCatalog.Search', () => {
     await userEvent.keyboard('{ArrowDown}')
 
     expect(field).toHaveAttribute('aria-activedescendant', screen.getByRole('option', { name: /Load balancer/ }).id)
+  })
+
+  it('opens the two groups when Tab focuses the empty field, with no option highlighted', async () => {
+    const { userEvent } = renderWithProviders(
+      <>
+        <button type="button">Before</button>
+        <ControlledSearch />
+      </>
+    )
+    const field = screen.getByRole('combobox', { name: 'Search settings' })
+    screen.getByRole('button', { name: 'Before' }).focus()
+
+    await userEvent.tab()
+
+    expect(field).toHaveFocus()
+    expect(field).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('group', { name: 'Popular settings' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Common needs' })).toBeInTheDocument()
+    expect(field).toHaveAttribute('aria-activedescendant', '')
+
+    await userEvent.keyboard('{ArrowDown}')
+
+    expect(field).toHaveAttribute('aria-activedescendant', screen.getByRole('option', { name: /Request timeout/ }).id)
+  })
+
+  it('opens the two groups when "/" focuses the empty field', async () => {
+    const { userEvent, field } = renderSearch()
+    screen.getByRole('button', { name: 'After' }).focus()
+
+    await userEvent.keyboard('/')
+
+    expect(field).toHaveFocus()
+    expect(field).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('group', { name: 'Popular settings' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Common needs' })).toBeInTheDocument()
+  })
+
+  it('opens no list when Tab focuses a field holding a search', async () => {
+    const { userEvent, field } = renderSearch({ initialValue: 'timeout' })
+    screen.getByRole('button', { name: 'After' }).focus()
+
+    await userEvent.tab({ shift: true })
+    await userEvent.tab({ shift: true })
+
+    expect(field).toHaveFocus()
+    expect(field).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('keeps the list closed after Clear moves focus to the field', async () => {
+    const { userEvent, field } = renderSearch({ initialValue: 'timeout' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+
+    expect(field).toHaveFocus()
+    expect(field).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('opens the list once on a click, and closes it on a second click', async () => {
+    const { userEvent, field } = renderSearch()
+
+    await userEvent.click(field)
+    expect(field).toHaveAttribute('aria-expanded', 'true')
+
+    await userEvent.click(field)
+    expect(field).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('picks a popular setting with Enter, leaves the field empty and closes the list', async () => {
@@ -117,7 +213,7 @@ describe('SettingsCatalog.Search', () => {
   it('keeps every letter typed with no delay between keys', async () => {
     const { userEvent, field, onValueChange } = renderSearch()
 
-    await userEvent.type(field, 'request timeout on the gateway', { delay: null })
+    await userEvent.setup({ delay: null }).type(field, 'request timeout on the gateway')
 
     expect(field).toHaveValue('request timeout on the gateway')
     expect(onValueChange).toHaveBeenLastCalledWith('request timeout on the gateway')

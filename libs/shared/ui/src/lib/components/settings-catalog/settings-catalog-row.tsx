@@ -136,7 +136,7 @@ function DetailsDisclosure({
   const regionId = useId()
 
   const toggle = () => {
-    setOwnOpen(!open)
+    if (detailsOpen === undefined) setOwnOpen(!open)
     onDetailsOpenChange?.(!open)
   }
 

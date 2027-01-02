@@ -231,11 +231,19 @@ describe('searchSettings', () => {
   it.each([
     ['spaces only', '   '],
     ['punctuation only', ' .:-_/=,;()"!? '],
+    ['"@", "#" and "&" only', ' @ # & '],
   ])('treats a query of %s as the empty query: every row, in catalogue order', (_, query) => {
     const items: SearchableSetting[] = [{ key: 'b.second' }, { key: 'a.first', label: 'First' }]
 
     expect(search(items, query)).toEqual(search(items, ''))
     expect(search(items, query).order).toEqual(['b.second', 'a.first'])
+  })
+
+  it('matches the words around "@", "#" and "&"', () => {
+    const items: SearchableSetting[] = [{ key: 'a.b', label: 'TCP and UDP ports' }]
+
+    expect(search(items, 'tcp&udp').order).toEqual(['a.b'])
+    expect(search(items, '#ports').order).toEqual(['a.b'])
   })
 
   it('keeps every row in catalogue order for an empty query', () => {

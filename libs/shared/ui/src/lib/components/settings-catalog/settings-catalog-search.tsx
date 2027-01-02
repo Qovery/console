@@ -1,4 +1,3 @@
-import clsx from 'clsx'
 import { type UseComboboxState, type UseComboboxStateChangeOptions, useCombobox } from 'downshift'
 import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState } from 'react'
 import { twMerge } from '@qovery/shared/util-js'
@@ -70,6 +69,8 @@ export const Search = forwardRef<HTMLInputElement, SearchProps>(function Search(
   useImperativeHandle(forwardedRef, () => inputRef.current as HTMLInputElement)
   const [menuOpen, setMenuOpen] = useState(false)
   const [focused, setFocused] = useState(false)
+  // A click opens the list itself (downshift toggles it on InputClick): its focus must not open it first.
+  const pointerFocusRef = useRef(false)
   const popularHeadingId = useId()
   const needsHeadingId = useId()
 
@@ -127,13 +128,13 @@ export const Search = forwardRef<HTMLInputElement, SearchProps>(function Search(
               'flex h-9 min-w-0 cursor-pointer items-center gap-2 rounded px-2 text-sm font-medium text-neutral',
               highlightedIndex === index && 'bg-surface-brand-component text-brand'
             )}
+            title={item.group === 'popular' ? `${item.label}\n${item.key}` : undefined}
             {...getItemProps({ item, index })}
           >
-            <span className="truncate">{suggestionText(item)}</span>
+            {/* The key gives its room first: two labels starting alike must stay readable. */}
+            <span className="max-w-full shrink-0 truncate">{suggestionText(item)}</span>
             {item.group === 'popular' && (
-              <span className="min-w-0 shrink truncate font-code text-ssm font-normal text-neutral-subtle">
-                {item.key}
-              </span>
+              <span className="min-w-0 truncate font-code text-ssm font-normal text-neutral-subtle">{item.key}</span>
             )}
           </div>
         ))}
@@ -154,11 +155,25 @@ export const Search = forwardRef<HTMLInputElement, SearchProps>(function Search(
           'aria-keyshortcuts': '/',
           // A controlled input must get its new value inside the change event, or fast typing loses letters.
           onChange: (event) => onValueChange(event.currentTarget.value),
-          onFocus: () => setFocused(true),
-          onBlur: () => setFocused(false),
+          onMouseDown: () => {
+            pointerFocusRef.current = true
+          },
+          onClick: () => {
+            pointerFocusRef.current = false
+          },
+          // `value` is still the one before a Clear that moves focus here, so a Clear leaves the list closed.
+          onFocus: () => {
+            setFocused(true)
+            if (!pointerFocusRef.current && value === '') setMenuOpen(true)
+          },
+          onBlur: () => {
+            setFocused(false)
+            pointerFocusRef.current = false
+          },
         })}
         type="text"
         name="search"
+        spellCheck={false}
         placeholder="Describe what you need, or paste an error or a key"
         className={twMerge(inputSearchVariants({ size: 'md' }), 'h-8 text-ellipsis pr-8')}
       />
@@ -181,10 +196,8 @@ export const Search = forwardRef<HTMLInputElement, SearchProps>(function Search(
       )}
       <div
         {...getMenuProps({ 'aria-label': 'Suggestions' })}
-        className={clsx(
-          'absolute left-0 top-full z-dropdown mt-1 max-h-96 w-full max-w-[640px] overflow-y-auto rounded-md border border-neutral bg-surface-neutral p-2 shadow-xl',
-          !isOpen && 'hidden'
-        )}
+        hidden={!isOpen}
+        className="absolute left-0 top-full z-dropdown mt-1 max-h-96 w-full max-w-[640px] overflow-y-auto rounded-md border border-neutral bg-surface-neutral p-2 shadow-xl"
       >
         {isOpen && (
           <>

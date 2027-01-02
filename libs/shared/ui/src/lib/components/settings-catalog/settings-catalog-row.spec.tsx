@@ -577,6 +577,23 @@ describe('SettingsCatalog.Row', () => {
       expect(screen.queryByText(DETAILS)).not.toBeInTheDocument()
     })
 
+    it('leaves its own state untouched while controlled, so it comes back as it was', async () => {
+      const draw = (detailsOpen?: boolean) => (
+        <ul>
+          <Row label="Allowed source ranges" field="On" details={DETAILS} detailsOpen={detailsOpen} />
+        </ul>
+      )
+      const { userEvent, rerender } = renderWithProviders(draw(false))
+
+      await userEvent.click(screen.getByRole('button', { name: 'Details' }))
+      expect(screen.queryByText(DETAILS)).not.toBeInTheDocument()
+
+      rerender(draw(undefined))
+
+      expect(screen.getByRole('button', { name: 'Details' })).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryByText(DETAILS)).not.toBeInTheDocument()
+    })
+
     it('keeps its own state without detailsOpen, and still reports each toggle', async () => {
       const onDetailsOpenChange = jest.fn()
       const { userEvent } = renderRow({ details: DETAILS, onDetailsOpenChange })
