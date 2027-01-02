@@ -74,7 +74,7 @@ import {
 } from './setting-drafts'
 import { settingFieldNotes } from './setting-field-notes'
 import { type SettingNoteTarget, buildSettingNotes, effectiveValueOf } from './setting-notes'
-import { SettingRow, focusSettingControl } from './setting-row'
+import { SettingRow } from './setting-row'
 import { opensDetails, searchView, settingRowId, topicTitleRanges } from './settings-search-view'
 import { type ClusterUpdate, useClusterUpdate } from './use-cluster-update'
 import { whenScrollLands } from './when-scroll-lands'
@@ -161,6 +161,14 @@ function focusSetting(container: HTMLElement | null, key: string) {
   const field = settingField(container, key)
   scrollToElement(field ?? settingContainer(container, key), 'center')
   field?.focus({ preventScroll: true })
+}
+
+// A row with no control (locked) takes focus on its label, which SettingsCatalog.Row makes focusable.
+function focusRow(rowElement: HTMLElement) {
+  const target =
+    fieldIn(rowElement.querySelector<HTMLElement>('[data-setting-field]')) ??
+    document.getElementById(`${rowElement.id}-label`)
+  target?.focus({ preventScroll: true })
 }
 
 function showResultsLine(resultsRef: RefObject<HTMLElement | null>) {
@@ -1030,12 +1038,13 @@ function AdvancedSettingsCategories({
       hasDraft: hasChange(row, draft),
       effectiveValue: effectiveValueOf(row, draft),
       historyAvailable,
+      saveRefused: ownValue(rowProblems, row.key) !== undefined,
       lookup,
     })
   }
 
   // "Go to setting" lands on the category's copy, the one with the row id.
-  function goToSetting(key: string) {
+  const goToSetting = (key: string) => {
     const placed = rowsByKey.get(key)
     if (!placed) return
     const rowElement = document.getElementById(settingRowId(key))
@@ -1045,7 +1054,7 @@ function AdvancedSettingsCategories({
     }
     scrollToElement(rowElement, 'center')
     setCurrentId(placed.categoryHash)
-    focusSettingControl(rowElement)
+    focusRow(rowElement)
     announceAgain(`Moved to ${placed.row.label}`)
     setHighlightedKey(key)
     clearTimeout(highlightTimerRef.current)

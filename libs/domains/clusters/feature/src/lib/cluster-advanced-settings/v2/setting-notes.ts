@@ -55,6 +55,8 @@ export interface SettingNotesInput {
   hasDraft: boolean
   effectiveValue: unknown
   historyAvailable: boolean
+  /** The row holds an open API refusal: it already says the save is refused. */
+  saveRefused: boolean
   lookup: (key: string) => SettingNoteTarget | undefined
 }
 
@@ -70,7 +72,8 @@ const KIND_ORDER: SettingNoteKind[] = [
   'unsupported',
 ]
 
-const SAVE_REFUSED = '. The save is refused until it is.'
+const SAVE_REFUSED = ' The save is refused until it is.'
+const SAVE_REFUSED_KEYLESS = ' The save is refused until there is one.'
 const REDEPLOY_TEXT = 'Services use this value after their next deployment.'
 const PENDING_TEXT = 'Instances that cannot be placed stay pending.'
 const TERRAFORM_TEXT = 'Last set with Terraform. Update your code too, or the next terraform apply reverts this change.'
@@ -120,7 +123,12 @@ function lowercaseLeadingArticle(label: string): string {
   return label.replace(/^(A|An|The)\b/, (article) => article.toLowerCase())
 }
 
-function needsText(label: string, needed: unknown, definition?: NotesDefinition): SettingNoteText {
+function needsText(
+  label: string,
+  needed: unknown,
+  definition: NotesDefinition | undefined,
+  saveRefused: boolean
+): SettingNoteText {
   const value = settingValueText(needed, definition)
   const what =
     definition?.kind === 'MULTI_CHOICE'
@@ -128,10 +136,10 @@ function needsText(label: string, needed: unknown, definition?: NotesDefinition)
       : isOnValue(needed, definition)
         ? ' turned on'
         : ` set to ${value}`
-  return ['Needs ', { strong: label }, what + SAVE_REFUSED]
+  return ['Needs ', { strong: label }, `${what}.${saveRefused ? '' : SAVE_REFUSED}`]
 }
 
-function needsNotes({ row, lookup }: SettingNotesInput): SettingNote[] {
+function needsNotes({ row, saveRefused, lookup }: SettingNotesInput): SettingNote[] {
   const unmet = row.unmetRequirements ?? []
   const unmetByKey = new Map(unmet.filter(({ key }) => key).map((entry) => [entry.key as string, entry]))
   const requiredKeys = new Set<string>()
@@ -144,7 +152,7 @@ function needsNotes({ row, lookup }: SettingNotesInput): SettingNote[] {
         id: `needs-${index}`,
         kind: 'needs',
         tone: 'warning',
-        text: [`Needs ${lowercaseLeadingArticle(entry.label)}.`],
+        text: [`Needs ${lowercaseLeadingArticle(entry.label)}.${saveRefused ? '' : SAVE_REFUSED_KEYLESS}`],
       }
     }
     const target = lookup(entry.key)
@@ -152,7 +160,7 @@ function needsNotes({ row, lookup }: SettingNotesInput): SettingNote[] {
       id: `needs-${entry.key}`,
       kind: 'needs',
       tone: 'warning',
-      text: needsText(target?.label || entry.label || entry.key, entry.needed_value, target?.definition),
+      text: needsText(target?.label || entry.label || entry.key, entry.needed_value, target?.definition, saveRefused),
       target: target?.rendered ? entry.key : undefined,
     }
   }
@@ -169,7 +177,7 @@ function needsNotes({ row, lookup }: SettingNotesInput): SettingNote[] {
           id: `needs-${key}`,
           kind: 'needs',
           tone: 'warning',
-          text: needsText(target.label, requirement.value, target.definition),
+          text: needsText(target.label, requirement.value, target.definition, saveRefused),
           target: target.rendered ? key : undefined,
         })
       }

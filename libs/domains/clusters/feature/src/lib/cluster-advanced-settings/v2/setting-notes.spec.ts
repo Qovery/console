@@ -41,12 +41,14 @@ function notesOf({
   hasDraft = false,
   effectiveValue = null,
   historyAvailable = true,
+  saveRefused = false,
   targets = {},
 }: {
   row?: Partial<SettingNotesRow>
   hasDraft?: boolean
   effectiveValue?: unknown
   historyAvailable?: boolean
+  saveRefused?: boolean
   targets?: Record<string, SettingNoteTarget>
 }) {
   const input: SettingNotesInput = {
@@ -54,6 +56,7 @@ function notesOf({
     hasDraft,
     effectiveValue,
     historyAvailable,
+    saveRefused,
     lookup: (key) => targets[key],
   }
   return buildSettingNotes(input)
@@ -283,14 +286,16 @@ describe('buildSettingNotes', () => {
         effectiveValue: true,
       })
 
-      expect(texts(notes)).toEqual(['Needs a Docker Hub container registry with credentials in the organization.'])
+      expect(texts(notes)).toEqual([
+        'Needs a Docker Hub container registry with credentials in the organization. The save is refused until there is one.',
+      ])
       expect(notes[0].target).toBeUndefined()
     })
 
     it.each([
-      ['An', 'An S3 bucket', 'Needs an S3 bucket.'],
-      ['The', 'The organization registry', 'Needs the organization registry.'],
-      ['no article', 'Another registry', 'Needs Another registry.'],
+      ['An', 'An S3 bucket', 'Needs an S3 bucket. The save is refused until there is one.'],
+      ['The', 'The organization registry', 'Needs the organization registry. The save is refused until there is one.'],
+      ['no article', 'Another registry', 'Needs Another registry. The save is refused until there is one.'],
     ])('lowercases a leading article only (%s)', (_, label, expected) => {
       const notes = notesOf({
         row: { unmetRequirements: [{ key: null, label, needed_value: true, scope: 'ORGANIZATION' }] },
@@ -298,6 +303,41 @@ describe('buildSettingNotes', () => {
       })
 
       expect(texts(notes)).toEqual([expected])
+    })
+
+    describe('after a refused save on the row', () => {
+      it('drops the refusal sentence from a keyed note and keeps its "Go to setting"', () => {
+        const notes = notesOf({
+          row: { ...requiresKarpenter, unmetRequirements: [unmetKarpenter] },
+          effectiveValue: true,
+          saveRefused: true,
+          targets: { [KARPENTER]: target() },
+        })
+
+        expect(texts(notes)).toEqual(['Needs **Karpenter** turned on.'])
+        expect(notes[0].target).toBe(KARPENTER)
+      })
+
+      it('drops the refusal sentence from a note on a drafted target', () => {
+        const notes = notesOf({
+          row: requiresKarpenter,
+          effectiveValue: true,
+          saveRefused: true,
+          targets: { [KARPENTER]: target({ hasDraft: true, effectiveValue: false }) },
+        })
+
+        expect(texts(notes)).toEqual(['Needs **Karpenter** turned on.'])
+      })
+
+      it('keeps a keyless note without its refusal sentence', () => {
+        const notes = notesOf({
+          row: { unmetRequirements: [{ key: null, label: 'A registry', needed_value: true, scope: 'ORGANIZATION' }] },
+          effectiveValue: true,
+          saveRefused: true,
+        })
+
+        expect(texts(notes)).toEqual(['Needs a registry.'])
+      })
     })
 
     it('shows no note for a requirement with neither key nor label', () => {

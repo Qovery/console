@@ -2,7 +2,7 @@ import { type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
 import { useState } from 'react'
 import { act, renderWithProviders, screen, within } from '@qovery/shared/util-tests'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
-import { CPU_THRESHOLD, IMAGE_RETENTION } from './number-fixtures'
+import { CPU_THRESHOLD, IMAGE_RETENTION, REQUEST_TIMEOUT } from './number-fixtures'
 import { type RowConflict } from './save-problem'
 import { CLUSTER_PROFILE, EKS_LOGS_TYPES } from './setting-choices.fixtures'
 import { defaultOf } from './setting-codec'
@@ -552,6 +552,31 @@ describe('SettingRow', () => {
   })
 
   describe('notes', () => {
+    it.each<[string, ClusterAdvancedSettingDefinition, 'combobox' | 'textbox']>([
+      ['with common values', REQUEST_TIMEOUT, 'combobox'],
+      ['without common values', { ...REQUEST_TIMEOUT, common_values: [], most_chosen: null }, 'textbox'],
+    ])(
+      'describes a number field with its unit, meaning, error, Locked line, then warnings (%s)',
+      (_, definition, role) => {
+        const lockedReason = 'It can be replaced, not emptied.'
+        renderWithProviders(
+          <ul>
+            <SettingRow
+              row={{ ...pageRow(definition, 60), lockedReason }}
+              notes={[NEEDS_NOTE, REDEPLOY_NOTE]}
+              apiError="Refused by the API."
+              dispatch={jest.fn()}
+              announce={jest.fn()}
+            />
+          </ul>
+        )
+
+        expect(screen.getByRole(role, { name: 'Request timeout' })).toHaveAccessibleDescription(
+          `seconds 1 minute Refused by the API. ${lockedReason} ${NEEDS_TEXT}`
+        )
+      }
+    )
+
     it('shows the same notes in both copies, with ids unique per copy, and only the category copy owns setting-<key>', () => {
       renderWithProviders(<TwoInstances row={pageRow(TAG, '1.10')} notes={[NEEDS_NOTE, REDEPLOY_NOTE]} />)
 

@@ -5065,9 +5065,45 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
         expect(noteTexts(STATIC_IP)).toEqual([
           'Needs Registry mirror turned on. The save is refused until it is.',
-          'Needs a Docker Hub registry.',
+          'Needs a Docker Hub registry. The save is refused until there is one.',
         ])
         expect(within(rowElement(STATIC_IP)).queryByRole('button', { name: 'Go to setting' })).not.toBeInTheDocument()
+      })
+
+      it('says the refusal once after a refused save: the red line, then the notes without it', async () => {
+        const refused = `The setting '${STATIC_IP}' requires '${KARPENTER}' to be enabled.`
+        const { userEvent } = renderNotes({
+          settings: [STATIC_IP_DEFINITION, KARPENTER_DEFINITION],
+          context: [
+            {
+              key: STATIC_IP,
+              unmet_requirements: [
+                unmet(KARPENTER),
+                { key: null, label: 'A Docker Hub registry', needed_value: true, scope: 'ORGANIZATION' },
+              ],
+            },
+          ],
+        })
+        await userEvent.click(switchOf(STATIC_IP))
+        expect(noteTexts(STATIC_IP)).toEqual([
+          needsText(KARPENTER),
+          'Needs a Docker Hub registry. The save is refused until there is one.',
+          'Nodes restart.',
+        ])
+
+        await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+        answerSave(refusal([{ key: STATIC_IP, message: refused, source: 'REQUEST' }]))
+
+        expect(within(rowElement(STATIC_IP)).getAllByText(refused)).toHaveLength(1)
+        expect(noteTexts(STATIC_IP)).toEqual([
+          `Needs ${label(KARPENTER)} turned on.`,
+          'Needs a Docker Hub registry.',
+          'Nodes restart.',
+        ])
+        expect(goToSetting(STATIC_IP)).toBeInTheDocument()
+        expect(switchOf(STATIC_IP)).toHaveAccessibleDescription(
+          `${refused} Needs ${label(KARPENTER)} turned on. Needs a Docker Hub registry. Nodes restart.`
+        )
       })
     })
 
@@ -5239,6 +5275,31 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
         expect(rowElement(KARPENTER)).toHaveClass('bg-surface-neutral-subtle')
         act(() => jest.advanceTimersByTime(100))
         expect(pageStatus()).toHaveTextContent(`Moved to ${label(KARPENTER)}`)
+      })
+
+      it('clears a search that hides the setting, then moves there', async () => {
+        mockNavigate.mockImplementation(navigateLikeTheRouter)
+        mockLocation.search = { q: 'static_ip' }
+        const { userEvent } = renderNeedsKarpenter()
+        expect(rowElement(KARPENTER)).toBeNull()
+
+        await userEvent.click(goToSetting(STATIC_IP))
+
+        expect(mockLocation.search).toEqual({})
+        expect(switchOf(KARPENTER)).toHaveFocus()
+        expect(rowElement(KARPENTER)).toHaveClass('bg-surface-neutral-subtle')
+      })
+
+      it('moves to a setting the search shows without clearing it', async () => {
+        mockNavigate.mockImplementation(navigateLikeTheRouter)
+        mockLocation.search = { q: 'enable' }
+        const { userEvent } = renderNeedsKarpenter()
+        expect(rowElement(KARPENTER)).not.toBeNull()
+
+        await userEvent.click(goToSetting(STATIC_IP))
+
+        expect(mockLocation.search).toEqual({ q: 'enable' })
+        expect(switchOf(KARPENTER)).toHaveFocus()
       })
     })
 

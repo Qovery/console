@@ -40,8 +40,6 @@ const CONFLICT_TIME_TICK_MS = 60_000
 
 const GO_TO_SETTING = 'Go to setting'
 
-const FIELD_CONTROL_SELECTOR = '[data-setting-field] button, [data-setting-field] input'
-
 export interface SettingRowProps {
   row: AdvancedSettingsPageRow
   draft?: DraftEntry
@@ -67,13 +65,6 @@ export interface SettingRowProps {
   detailsOpen?: boolean
   onDetailsOpenChange?: (open: boolean) => void
   flash?: boolean
-}
-
-// A row with no control (locked) takes focus on its label, which SettingsCatalog.Row makes focusable.
-export function focusSettingControl(rowElement: HTMLElement) {
-  const target =
-    rowElement.querySelector<HTMLElement>(FIELD_CONTROL_SELECTOR) ?? document.getElementById(`${rowElement.id}-label`)
-  target?.focus({ preventScroll: true })
 }
 
 function describedBy(...ids: (string | false | undefined)[]): string | undefined {
