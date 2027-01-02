@@ -322,6 +322,11 @@ function SaveBar({
     if (isSavingRef.current || forbidden) return
     const request = buildSaveRequest(drafts, rows)
     if (request.type === 'nothing') return
+    // Ctrl/Cmd+S can come before the blur or the pause that would show why the save is blocked.
+    if (request.type === 'fix') {
+      const pairs = pairRowsByKey(rows)
+      request.keys.forEach((key) => dispatch({ type: 'reveal', key, pair: ownValue(pairs, key) }))
+    }
     const refusedKeys = Object.keys(rowProblems).filter((key) => rowProblems[key].blocksSave)
     const toFocus = firstInPageOrder(pageOrder, [
       ...(request.type === 'fix' ? request.keys : []),

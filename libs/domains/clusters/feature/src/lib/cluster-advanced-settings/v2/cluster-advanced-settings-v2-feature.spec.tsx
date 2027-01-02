@@ -3613,6 +3613,22 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
           expect(mockMutate).not.toHaveBeenCalled()
         })
+
+        it.each([
+          ['Ctrl+S', '{Control>}s{/Control}'],
+          ['Cmd+S', '{Meta>}s{/Meta}'],
+        ])('%s shows the error of a field it finds invalid while the field keeps focus', async (_, keys) => {
+          const { userEvent } = renderPage()
+          await userEvent.clear(timeoutInput())
+          await userEvent.type(timeoutInput(), 'abc')
+
+          await userEvent.keyboard(keys)
+
+          expect(mockMutate).not.toHaveBeenCalled()
+          expect(timeoutInput()).toHaveFocus()
+          expect(within(editingRow(TIMEOUT)).getByText('Enter a number.')).toHaveClass('text-negative')
+          expect(timeoutInput()).toHaveAttribute('aria-invalid', 'true')
+        })
       })
 
       describe('leave warning', () => {
@@ -3808,6 +3824,21 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
       expect(rowWith(minInput()).getByText('Must not be above the maximum (5).')).toBeInTheDocument()
       expect(rowWith(maxInput()).getByText('Must not be below the minimum (10).')).toBeInTheDocument()
+    })
+
+    it('shows the error on both rows on Ctrl+S while the edited field keeps focus', async () => {
+      withValues({ [MIN_INSTANCES.key]: 3, [MAX_INSTANCES.key]: 25 })
+      const { userEvent } = renderPage()
+      await userEvent.type(minInput(), '30', { initialSelectionStart: 0, initialSelectionEnd: 1 })
+
+      await userEvent.keyboard('{Control>}s{/Control}')
+
+      expect(mockMutate).not.toHaveBeenCalled()
+      expect(minInput()).toHaveFocus()
+      expect(rowWith(minInput()).getByText(ABOVE_MAX)).toHaveClass('text-negative')
+      expect(rowWith(maxInput()).getByText(BELOW_MIN)).toHaveClass('text-negative')
+      expect(minInput()).toHaveAttribute('aria-invalid', 'true')
+      expect(maxInput()).toHaveAttribute('aria-invalid', 'true')
     })
 
     it('sends nothing while a stored violation shows, focuses its first row, and sends once it is fixed', async () => {
