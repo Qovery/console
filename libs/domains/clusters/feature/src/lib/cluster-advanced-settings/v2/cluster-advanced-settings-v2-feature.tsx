@@ -1,7 +1,8 @@
 import { type UseQueryResult, useQueryClient } from '@tanstack/react-query'
 import { useBlocker, useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { type ClusterAdvancedSettings } from 'qovery-typescript-axios'
+import { type ClusterAdvancedSettings, type ClusterAdvancedSettingsDefinitionsResponse } from 'qovery-typescript-axios'
 import {
+  type FocusEvent,
   type MouseEvent,
   type ReactNode,
   type RefObject,
@@ -12,8 +13,24 @@ import {
   useState,
 } from 'react'
 import { match } from 'ts-pattern'
-import { Button, Callout, EmptyState, Icon, SettingsCatalog, StickyActionFormToaster, toast } from '@qovery/shared/ui'
-import { isForbiddenError, pluralize, scrollToElement } from '@qovery/shared/util-js'
+import {
+  Button,
+  Callout,
+  EmptyState,
+  HighlightText,
+  Icon,
+  SettingsCatalog,
+  StickyActionFormToaster,
+  toast,
+} from '@qovery/shared/ui'
+import {
+  type SettingsSearchMode,
+  buildSettingsIndex,
+  isForbiddenError,
+  pluralize,
+  scrollToElement,
+  searchSettings,
+} from '@qovery/shared/util-js'
 import { queries } from '@qovery/state/util-queries'
 import { useClusterAdvancedSettingsContext } from '../../hooks/use-cluster-advanced-settings-context/use-cluster-advanced-settings-context'
 import { useClusterAdvancedSettingsDefinitions } from '../../hooks/use-cluster-advanced-settings-definitions/use-cluster-advanced-settings-definitions'
@@ -30,6 +47,7 @@ import {
   filterRows,
   popularRows,
 } from './build-advanced-settings-page'
+import { clusterSearchItems, matchesSettingsSearch } from './cluster-search-items'
 import { type ClusterUpdateLine } from './cluster-update-line'
 import { customizedCount, isShownWhenCustomized, noCustomizedDescription, uncertainDifferCount } from './customized'
 import {
@@ -55,12 +73,16 @@ import {
 } from './setting-drafts'
 import { settingFieldNotes } from './setting-field-notes'
 import { SettingRow } from './setting-row'
+import { opensDetails, searchView, settingRowId, topicTitleRanges } from './settings-search-view'
 import { type ClusterUpdate, useClusterUpdate } from './use-cluster-update'
 
 const OTHER_CATEGORY_DESCRIPTION = 'No description yet. Each one is listed by its key.'
 const POPULAR_CATEGORY_TITLE = 'Popular'
 const POPULAR_CATEGORY_DESCRIPTION = 'What Qovery customers change most often.'
 const ALL_TAB_LABEL = 'All'
+const POPULAR_SUGGESTION_COUNT = 5
+const SEARCH_DOCS_URL = 'https://www.qovery.com/docs/configuration/cluster-advanced-settings'
+const NO_KEYS: string[] = []
 const ADVANCED_SETTINGS_PATH = '/organization/$organizationId/cluster/$clusterId/settings/advanced-settings'
 // Matches SettingsCatalog.Header's sticky `top`, so the catalog lands just under the layout's tab bar.
 const CATALOG_SCROLL_MARGIN_CLASS_NAME = 'scroll-mt-[calc(2.75rem+1px)]'
@@ -499,6 +521,7 @@ function SaveBar({
 
 interface AdvancedSettingsCategoriesProps {
   categories: AdvancedSettingsPageCategory[]
+  definitions: ClusterAdvancedSettingsDefinitionsResponse
   popular: AdvancedSettingsPageRow[]
   rows: AdvancedSettingsPageRow[]
   drafts: Drafts
@@ -512,6 +535,33 @@ function totalCount(categories: AdvancedSettingsPageCategory[]) {
 
 function settingsText(count: number) {
   return count === 1 ? ' setting' : ' settings'
+}
+
+function searchAnnouncement(count: number, mode: SettingsSearchMode, isCustomizedOn: boolean) {
+  if (count === 0)
+    return isCustomizedOn ? 'No customized setting matches your search' : 'No setting matches your search'
+  const matches = count === 1 ? '1 setting matches' : `${count} settings match`
+  return mode === 'closest' ? `${matches} some of your words` : matches
+}
+
+function rowKeys(categories: AdvancedSettingsPageCategory[]): string[] {
+  return categories.flatMap(({ topics }) => topics.flatMap(({ rows }) => rows.map(({ key }) => key)))
+}
+
+// Rows a search keeps shown until the query changes: focused or edited while it was on.
+interface EditedRows {
+  query: string
+  keys: string[]
+}
+
+interface DetailsChoices {
+  query: string
+  open: Readonly<Record<string, boolean>>
+}
+
+interface PendingReveal {
+  key: string
+  target: 'field' | 'label'
 }
 
 function CustomizedButton({ on, count, onClick }: { on: boolean; count: number; onClick: () => void }) {
@@ -537,6 +587,7 @@ function CustomizedButton({ on, count, onClick }: { on: boolean; count: number; 
 
 function AdvancedSettingsCategories({
   categories,
+  definitions,
   popular,
   rows,
   drafts,
@@ -548,36 +599,96 @@ function AdvancedSettingsCategories({
   const navigate = useNavigate({ from: ADVANCED_SETTINGS_PATH })
   const locationHash = useLocation({ select: ({ hash }) => hash })
   const isCustomizedOn = useSearch({ strict: false, select: ({ customized }) => customized === true })
+  const urlQuery = useSearch({ strict: false, select: ({ q }) => (typeof q === 'string' ? q : undefined) })
   const catalogRef = useRef<HTMLDivElement>(null)
   const headerRef = useRef<HTMLDivElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const resultsRef = useRef<HTMLDivElement>(null)
+  const session = SettingsCatalog.useSettingsSearchSession({
+    query: urlQuery,
+    hash: locationHash,
+    onQueryChange: ({ query, replace, hash }) =>
+      navigate({
+        search: (previous) => ({ ...previous, q: query }),
+        hash,
+        replace,
+        hashScrollIntoView: false,
+        resetScroll: false,
+      }),
+    containerRef: catalogRef,
+    resultsRef,
+  })
+  const { searching } = session
+  const narrowed = searching || isCustomizedOn
+  const searchIndex = useMemo(
+    () => buildSettingsIndex(clusterSearchItems(categories, definitions)),
+    [categories, definitions]
+  )
+  // A blank query is no search: its result, which lists every setting, is never read.
+  const searchResult = useMemo(
+    () => (searching ? searchSettings(searchIndex, session.value) : undefined),
+    [searching, searchIndex, session.value]
+  )
+  const [editedRows, setEditedRows] = useState<EditedRows>({ query: '', keys: [] })
+  const keptKeys = searching && editedRows.query === session.value ? editedRows.keys : NO_KEYS
+  const [detailsChoices, setDetailsChoices] = useState<DetailsChoices>({ query: '', open: {} })
+  const [flashKey, setFlashKey] = useState<string>()
+  const focusedRowKeyRef = useRef<string | undefined>(undefined)
   const customizedTotal = useMemo(() => customizedCount(categories), [categories])
   const customizedCategories = useMemo(
     () => filterRows(categories, isShownWhenCustomized(drafts)),
     [categories, drafts]
   )
-  const shownCategories = isCustomizedOn ? customizedCategories : categories
-  const navItems = useMemo(
-    () =>
-      isCustomizedOn
-        ? [
-            { id: ALL_HASH, label: ALL_TAB_LABEL, count: totalCount(customizedCategories) },
-            ...customizedCategories.map(({ hash, title, count }) => ({ id: hash, label: title, count })),
-          ]
-        : [
-            ...(popular.length > 0
-              ? [{ id: POPULAR_CATEGORY_HASH, label: POPULAR_CATEGORY_TITLE, count: popular.length }]
-              : []),
-            ...categories.map(({ hash, title, count }) => ({ id: hash, label: title, count })),
-          ],
-    [isCustomizedOn, categories, customizedCategories, popular]
-  )
+  const searchCategories = useMemo(() => {
+    if (!searchResult) return undefined
+    const matchesSearch = matchesSettingsSearch(searchResult)
+    const isShownCustomized = isShownWhenCustomized(drafts)
+    return searchView(
+      categories,
+      (row) => keptKeys.includes(row.key) || (matchesSearch(row) && (!isCustomizedOn || isShownCustomized(row))),
+      searchResult.order
+    )
+  }, [searchResult, categories, drafts, keptKeys, isCustomizedOn])
+  const searchTotal = searchCategories ? totalCount(searchCategories) : 0
+  const shownCategories = searchCategories ?? (isCustomizedOn ? customizedCategories : categories)
+  const navItems = useMemo(() => {
+    if (searchCategories) {
+      const counts = new Map(searchCategories.map(({ hash, count }) => [hash, count]))
+      return [
+        { id: ALL_HASH, label: ALL_TAB_LABEL, count: totalCount(searchCategories) },
+        ...categories.map(({ hash, title }) => {
+          const count = counts.get(hash) ?? 0
+          return { id: hash, label: title, count, disabled: count === 0 }
+        }),
+      ]
+    }
+    return isCustomizedOn
+      ? [
+          { id: ALL_HASH, label: ALL_TAB_LABEL, count: totalCount(customizedCategories) },
+          ...customizedCategories.map(({ hash, title, count }) => ({ id: hash, label: title, count })),
+        ]
+      : [
+          ...(popular.length > 0
+            ? [{ id: POPULAR_CATEGORY_HASH, label: POPULAR_CATEGORY_TITLE, count: popular.length }]
+            : []),
+          ...categories.map(({ hash, title, count }) => ({ id: hash, label: title, count })),
+        ]
+  }, [searchCategories, isCustomizedOn, categories, customizedCategories, popular])
   const hashes = useMemo(() => navItems.map(({ id }) => id), [navItems])
   const { currentId: spiedId, setCurrentId } = SettingsCatalog.useSettingsScrollSpy({
-    ids: isCustomizedOn ? [] : hashes,
+    ids: narrowed ? [] : hashes,
     headerRef,
   })
-  const narrowedId = customizedCategories.some(({ hash }) => hash === locationHash) ? locationHash : ALL_HASH
-  const currentId = isCustomizedOn ? narrowedId : spiedId
+  const narrowedId = shownCategories.some(({ hash }) => hash === locationHash) ? locationHash : ALL_HASH
+  const currentId = narrowed ? narrowedId : spiedId
+  const popularSuggestions = useMemo(
+    () => popular.slice(0, POPULAR_SUGGESTION_COUNT).map(({ key, label }) => ({ key, label })),
+    [popular]
+  )
+  const commonNeeds = useMemo(
+    () => (definitions.common_needs ?? []).flatMap(({ text, search }) => (text && search ? [{ text, search }] : [])),
+    [definitions]
+  )
   const pairs = useMemo(() => pairRowsByKey(rows), [rows])
   const errorsOfPairs = pairErrors(drafts, rows)
   const initialHashRef = useRef(locationHash)
@@ -658,16 +769,17 @@ function AdvancedSettingsCategories({
   }, [drafts, rows])
 
   // A passive effect, so it runs after the organization layout's scroll to top (a layout effect).
+  // In a search from a link, the hash only picks the tab.
   useEffect(() => {
     const initialHash = initialHashRef.current
     initialHashRef.current = ''
-    if (!isCustomizedOn && initialHash && hashes.includes(initialHash)) {
+    if (!narrowed && initialHash && hashes.includes(initialHash)) {
       document.getElementById(initialHash)?.scrollIntoView({ behavior: 'instant', block: 'start' })
     }
-  }, [hashes, isCustomizedOn])
+  }, [hashes, narrowed])
 
   // A hash with no tab in the narrowed list leaves the URL: a reload must not land on a tab that isn't there.
-  const isStaleHash = isCustomizedOn && locationHash !== '' && locationHash !== narrowedId
+  const isStaleHash = narrowed && locationHash !== '' && locationHash !== narrowedId
   useEffect(() => {
     if (isStaleHash) navigate({ search: true, replace: true, hashScrollIntoView: false, resetScroll: false })
   }, [isStaleHash, navigate])
@@ -682,7 +794,7 @@ function AdvancedSettingsCategories({
   })
 
   const focusNarrowedHeading = (hash: string) => {
-    const shownHash = hash === ALL_HASH ? customizedCategories[0]?.hash : hash
+    const shownHash = hash === ALL_HASH ? shownCategories[0]?.hash : hash
     if (!shownHash) return
     const headingId = `${shownHash}-heading`
     const heading = document.getElementById(headingId)
@@ -700,7 +812,7 @@ function AdvancedSettingsCategories({
   const onTabClick = (hash: string, event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault()
     pendingFocusRef.current = undefined
-    if (isCustomizedOn) {
+    if (narrowed) {
       navigate({ hash, search: true, replace: true, hashScrollIntoView: false, resetScroll: false })
       scrollToCatalogTop()
       focusNarrowedHeading(hash)
@@ -730,34 +842,128 @@ function AdvancedSettingsCategories({
   }
 
   const pageOrder = useMemo(
-    () => [...(isCustomizedOn ? [] : popular), ...rows].map(({ key }) => key),
-    [isCustomizedOn, popular, rows]
+    () => [...(narrowed ? [] : popular), ...rows].map(({ key }) => key),
+    [narrowed, popular, rows]
   )
 
-  // A setting the Customized filter hides is shown by turning the filter off, then focused once it is back.
-  const revealAfterCommitRef = useRef<string | undefined>(undefined)
+  const clearSearch = session.clearSearch
+
+  const clearSearchFromSummary = () => {
+    clearSearch()
+    searchRef.current?.focus({ preventScroll: true })
+  }
+
+  const turnOffFilterFromNoResults = () => {
+    toggleCustomized()
+    searchRef.current?.focus({ preventScroll: true })
+  }
+
+  const showPicked = (key: string) => {
+    const id = settingRowId(key)
+    scrollToElement(document.getElementById(id), 'start')
+    document.getElementById(`${id}-label`)?.focus({ preventScroll: true })
+    setFlashKey(key)
+  }
+
+  useEffect(() => {
+    if (flashKey === undefined) return
+    const timeout = setTimeout(() => setFlashKey(undefined), SettingsCatalog.FLASH_DURATION_MS)
+    return () => clearTimeout(timeout)
+  }, [flashKey])
+
+  // A setting the search or the Customized filter hides is shown by clearing them, then focused once it is back.
+  const revealAfterCommitRef = useRef<PendingReveal | undefined>(undefined)
+  const revealHidden = (reveal: PendingReveal) => {
+    revealAfterCommitRef.current = reveal
+    if (searching) clearSearch()
+    if (isCustomizedOn) setCustomized(false)
+  }
   const revealSetting = (key: string) => {
-    if (isCustomizedOn && !settingContainer(catalogRef.current, key)) {
-      revealAfterCommitRef.current = key
-      setCustomized(false)
+    if (narrowed && !settingContainer(catalogRef.current, key)) {
+      revealHidden({ key, target: 'field' })
       return
     }
     focusSetting(catalogRef.current, key)
   }
+  const pickPopular = (key: string) => {
+    if (narrowed && !document.getElementById(settingRowId(key))) {
+      revealHidden({ key, target: 'label' })
+      return
+    }
+    showPicked(key)
+  }
   useLayoutEffect(() => {
-    const key = revealAfterCommitRef.current
-    if (key === undefined || isCustomizedOn) return
+    const reveal = revealAfterCommitRef.current
+    if (reveal === undefined || narrowed) return
     revealAfterCommitRef.current = undefined
-    focusSetting(catalogRef.current, key)
+    if (reveal.target === 'field') focusSetting(catalogRef.current, reveal.key)
+    else showPicked(reveal.key)
   })
 
+  const markEdited = (key: string) => {
+    if (!searching) return
+    const query = session.value
+    setEditedRows((previous) => {
+      if (previous.query !== query) return { query, keys: [key] }
+      return previous.keys.includes(key) ? previous : { query, keys: [...previous.keys, key] }
+    })
+  }
+
+  const dispatchFromRow = (action: DraftAction) => {
+    if (action.type === 'edit' || action.type === 'reset') markEdited(action.row.key)
+    dispatch(action)
+  }
+
+  const onCatalogFocus = (event: FocusEvent<HTMLDivElement>) => {
+    const field = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('[data-setting-field]') : null
+    const key = field?.dataset.settingField
+    focusedRowKeyRef.current = key
+    if (key !== undefined) markEdited(key)
+  }
+
+  const detailsOpenOf = (key: string): boolean | undefined => {
+    if (!searchResult) return undefined
+    const chosen = detailsChoices.query === session.value ? ownValue(detailsChoices.open, key) : undefined
+    if (chosen !== undefined) return chosen
+    const found = searchResult.matches.get(key)
+    return found ? opensDetails(found) : false
+  }
+
+  const setDetailsOpen = (key: string, open: boolean) => {
+    const query = session.value
+    setDetailsChoices((previous) => ({
+      query,
+      open: { ...(previous.query === query ? previous.open : {}), [key]: open },
+    }))
+  }
+
+  const topicTitle = (topic: AdvancedSettingsPageCategory['topics'][number]): ReactNode => {
+    const ranges = searchResult && topicTitleRanges(topic.title, topic.rows, searchResult.matches)
+    return ranges && topic.title ? <HighlightText text={topic.title} ranges={ranges} /> : topic.title
+  }
+
   const visibleCategories =
-    isCustomizedOn && narrowedId !== ALL_HASH
-      ? shownCategories.filter(({ hash }) => hash === narrowedId)
-      : shownCategories
+    narrowed && narrowedId !== ALL_HASH ? shownCategories.filter(({ hash }) => hash === narrowedId) : shownCategories
+  const visibleKeys = rowKeys(visibleCategories).join('\n')
+
+  // Focus in a row the search takes away would fall back to <body>.
+  useLayoutEffect(() => {
+    const key = focusedRowKeyRef.current
+    if (!searching || key === undefined || visibleKeys.split('\n').includes(key)) return
+    focusedRowKeyRef.current = undefined
+    const active = document.activeElement
+    if (active && active !== document.body && active.isConnected) return
+    searchRef.current?.focus({ preventScroll: true })
+  }, [searching, visibleKeys])
+
+  const navMode = searching ? 'search' : isCustomizedOn ? 'customized' : 'catalog'
 
   return (
-    <div ref={catalogRef} className={`flex flex-col gap-8 ${CATALOG_SCROLL_MARGIN_CLASS_NAME}`}>
+    <div
+      ref={catalogRef}
+      className={`flex flex-col gap-8 ${CATALOG_SCROLL_MARGIN_CLASS_NAME}`}
+      onFocus={onCatalogFocus}
+    >
       {(clusterUpdate.line || deployProblem) && (
         <div ref={updateRef} className="flex flex-col gap-2">
           {clusterUpdate.line && (
@@ -775,25 +981,55 @@ function AdvancedSettingsCategories({
         </div>
       )}
       <SettingsCatalog.Header ref={headerRef}>
-        <div className="flex items-center justify-end gap-2 py-1.5">
+        <div className="flex items-center gap-2 py-1.5">
+          <SettingsCatalog.Search
+            ref={searchRef}
+            className="flex-1"
+            value={session.value}
+            onValueChange={session.onValueChange}
+            popularSettings={popularSuggestions}
+            commonNeeds={commonNeeds}
+            onPopularSettingPick={pickPopular}
+          />
           <CustomizedButton on={isCustomizedOn} count={customizedTotal} onClick={toggleCustomized} />
         </div>
+        {/* A new key per mode, so the tabs register, and move with the arrow keys, in the order shown. */}
         <SettingsCatalog.Nav
+          key={navMode}
           ariaLabel="Setting categories"
           currentId={currentId}
           items={navItems}
           onItemClick={onTabClick}
-          itemAriaCurrent={isCustomizedOn ? 'true' : 'location'}
+          itemAriaCurrent={narrowed ? 'true' : 'location'}
         />
       </SettingsCatalog.Header>
-      {isCustomizedOn && visibleCategories.length === 0 && (
+      <div role="status" className="sr-only">
+        {searchResult && session.settled ? searchAnnouncement(searchTotal, searchResult.mode, isCustomizedOn) : ''}
+      </div>
+      {searchResult && (
+        <div ref={resultsRef} className={SettingsCatalog.SCROLL_MARGIN_CLASS_NAME}>
+          {searchTotal > 0 ? (
+            <SettingsCatalog.SearchSummary
+              count={searchTotal}
+              closest={searchResult.mode === 'closest'}
+              onClear={clearSearchFromSummary}
+            />
+          ) : (
+            <SettingsCatalog.NoResults
+              docsUrl={SEARCH_DOCS_URL}
+              onTurnOffFilter={isCustomizedOn ? turnOffFilterFromNoResults : undefined}
+            />
+          )}
+        </div>
+      )}
+      {isCustomizedOn && !searching && visibleCategories.length === 0 && (
         <EmptyState
           icon="sliders"
           title="No customized setting"
           description={noCustomizedDescription(uncertainDifferCount(categories))}
         />
       )}
-      {!isCustomizedOn && popular.length > 0 && (
+      {!narrowed && popular.length > 0 && (
         <SettingsCatalog.Category id={POPULAR_CATEGORY_HASH} title={POPULAR_CATEGORY_TITLE}>
           <SettingsCatalog.Topic description={POPULAR_CATEGORY_DESCRIPTION}>
             {popular.map((row) => (
@@ -820,12 +1056,13 @@ function AdvancedSettingsCategories({
           {category.topics.map((topic, index) => (
             <SettingsCatalog.Topic
               key={topic.id ?? index}
-              title={topic.title}
+              title={topicTitle(topic)}
               description={category.isOther ? OTHER_CATEGORY_DESCRIPTION : topic.description}
             >
               {topic.rows.map((row) => (
                 <SettingRow
                   key={row.key}
+                  id={settingRowId(row.key)}
                   row={row}
                   draft={ownValue(drafts, row.key)}
                   pair={ownValue(pairs, row.key)}
@@ -836,8 +1073,12 @@ function AdvancedSettingsCategories({
                   onUseTheirs={showTheirs}
                   showKey={!category.isOther}
                   note={ownValue(notes, row.key)}
-                  dispatch={dispatch}
+                  dispatch={dispatchFromRow}
                   announce={announce}
+                  highlight={searchResult?.matches.get(row.key)?.terms}
+                  detailsOpen={detailsOpenOf(row.key)}
+                  onDetailsOpenChange={searching ? (open) => setDetailsOpen(row.key, open) : undefined}
+                  flash={flashKey === row.key}
                 />
               ))}
             </SettingsCatalog.Topic>
@@ -955,6 +1196,7 @@ export function ClusterAdvancedSettingsV2Feature() {
     .with('ready', () => (
       <AdvancedSettingsCategories
         categories={categories ?? []}
+        definitions={definitions ?? {}}
         popular={popular}
         rows={rows ?? []}
         drafts={drafts}

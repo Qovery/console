@@ -73,10 +73,38 @@ describe('Cluster advanced settings route', () => {
     })
 
     it.each([
-      ['with', { q: 'timeout', customized: 'true' }, { q: 'timeout', customized: true }],
-      ['without', { q: 'timeout' }, { q: 'timeout', customized: undefined }],
-      ['with a dropped', { q: 'timeout', customized: 'yes' }, { q: 'timeout', customized: undefined }],
+      ['with', { tab: 'x', customized: 'true' }, { tab: 'x', customized: true, q: undefined }],
+      ['without', { tab: 'x' }, { tab: 'x', customized: undefined, q: undefined }],
+      ['with a dropped', { tab: 'x', customized: 'yes' }, { tab: 'x', customized: undefined, q: undefined }],
     ])('keeps an unrelated parameter as it is, %s customized', (_, search, expected) => {
+      expect(validateSearch(search)).toStrictEqual(expected)
+    })
+
+    it.each([
+      ['a text', 'idle timeout', 'idle timeout'],
+      ['a number the router parsed', 504, '504'],
+      ['a boolean the router parsed', true, 'true'],
+      ['an encoded slash, never decoded', '%252F', '%252F'],
+      ['an empty text', '', ''],
+    ])('reads the search from %s', (_, q, expected) => {
+      expect(validateSearch({ q })).toStrictEqual({ customized: undefined, q: expected })
+    })
+
+    it.each([
+      ['an object', { a: 1 }],
+      ['a list', ['a', 'b']],
+      ['no value', undefined],
+    ])('drops a search made of %s', (_, q) => {
+      const search = validateSearch({ q })
+
+      expect(search).toStrictEqual({ customized: undefined, q: undefined })
+      expect(search).toHaveProperty('q', undefined)
+    })
+
+    it.each([
+      ['on', { q: '504', customized: 'true' }, { q: '504', customized: true }],
+      ['off', { q: 504, customized: 'no' }, { q: '504', customized: undefined }],
+    ])('reads the search and the Customized filter together, the filter %s', (_, search, expected) => {
       expect(validateSearch(search)).toStrictEqual(expected)
     })
   })

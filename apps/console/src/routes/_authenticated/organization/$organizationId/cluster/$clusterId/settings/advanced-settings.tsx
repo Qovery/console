@@ -4,16 +4,22 @@ import { ClusterAdvancedSettingsFeature, ClusterAdvancedSettingsV2Feature } from
 import { SettingsHeading } from '@qovery/shared/console-shared'
 import { Section } from '@qovery/shared/ui'
 import { useDocumentTitle } from '@qovery/shared/util-hooks'
+import { settingsSearchParam } from '@qovery/shared/util-js'
 
 const ADVANCED_SETTINGS_V2_FLAG = 'advanced-settings-v2'
 
 interface AdvancedSettingsSearch {
   customized?: boolean
+  q?: string
 }
 
-function validateSearch({ customized, ...search }: Record<string, unknown>): AdvancedSettingsSearch {
+function validateSearch({ customized, q, ...search }: Record<string, unknown>): AdvancedSettingsSearch {
   // An explicit undefined drops a stale `customized` that the router would otherwise keep from the raw URL.
-  return { ...search, customized: customized === true || customized === 'true' ? true : undefined }
+  return {
+    ...search,
+    customized: customized === true || customized === 'true' ? true : undefined,
+    q: settingsSearchParam.parse(q),
+  }
 }
 
 export const Route = createFileRoute(

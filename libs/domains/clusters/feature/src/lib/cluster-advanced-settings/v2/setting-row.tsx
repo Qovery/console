@@ -53,6 +53,12 @@ export interface SettingRowProps {
   note?: string
   dispatch: (action: DraftAction) => void
   announce: (message: string) => void
+  /** Makes the row a scroll and focus target; give it to one copy of a setting only. */
+  id?: string
+  highlight?: string[]
+  detailsOpen?: boolean
+  onDetailsOpenChange?: (open: boolean) => void
+  flash?: boolean
 }
 
 function describedBy(...ids: (string | false | undefined)[]): string | undefined {
@@ -203,6 +209,11 @@ export function SettingRow({
   note,
   dispatch: dispatchDraft,
   announce,
+  id,
+  highlight,
+  detailsOpen,
+  onDetailsOpenChange,
+  flash,
 }: SettingRowProps) {
   const fieldRef = useRef<HTMLDivElement>(null)
   const fieldId = useId()
@@ -221,6 +232,11 @@ export function SettingRow({
   // Keeps "2 minutes ago" true while the choice waits.
   useIntervalTick(Boolean(shownConflict?.changedAt), CONFLICT_TIME_TICK_MS)
   const shared = {
+    id,
+    highlight,
+    detailsOpen,
+    onDetailsOpenChange,
+    flash,
     label: row.label,
     settingKey: showKey ? row.key : undefined,
     copyKeyLabel: topicName ? `Copy ${row.key}, in ${topicName}` : undefined,

@@ -42,6 +42,10 @@ describe('parseSettingsQuery', () => {
     ])
   })
 
+  it('splits words on "@", "#" and "&"', () => {
+    expect(parseSettingsQuery('user@domain #504 tcp&udp').terms).toEqual(['user', 'domain', '504', 'tcp', 'udp'])
+  })
+
   it('keeps an encoded slash as typed', () => {
     expect(parseSettingsQuery('redirect %2F').terms).toEqual(['redirect', '%2f'])
     expect(parseSettingsQuery('%252F').terms).toEqual(['%252f'])
@@ -64,6 +68,10 @@ describe('parseSettingsQuery', () => {
     ['= value', 'idle timeout = 30', ['idle', 'timeout']],
     ['=value', 'idle timeout=30', ['idle', 'timeout']],
     ['= quoted value', 'idle timeout = "30s"', ['idle', 'timeout']],
+    ['= quoted value with spaces', 'timeout = "30 seconds"', ['timeout']],
+    ['= quoted value with a colon', 'timeout = "a: b"', ['timeout']],
+    ['= single-quoted value with spaces', "timeout = '30 seconds'", ['timeout']],
+    ['= value in typographic quotes', 'timeout = “30 seconds”', ['timeout']],
   ])('drops a trailing %s from a query that is not a key', (_, query, terms) => {
     expect(parseSettingsQuery(query)).toEqual({ terms })
   })
@@ -78,6 +86,8 @@ describe('parseSettingsQuery', () => {
     ['a value alone', '= 30', ['30']],
     ['a trailing colon and value', 'idle timeout: true', ['idle', 'timeout', 'true']],
     ['an error ending in a colon and one word', 'reset reason: timeout', ['reset', 'reason', 'timeout']],
+    ['an error ending in a colon and a status', 'status: 504', ['status', '504']],
+    ['a colon and a quoted value', 'timeout: "30 seconds"', ['timeout', '30', 'seconds']],
   ])('keeps every word with %s', (_, query, terms) => {
     expect(parseSettingsQuery(query).terms).toEqual(terms)
   })
@@ -94,6 +104,7 @@ describe('parseSettingsQuery', () => {
     ['an empty query', ''],
     ['spaces only', '  \t '],
     ['punctuation only', ' .:-_/=,;()"!? '],
+    ['"@", "#" and "&" only', ' @ # & @#& '],
   ])('has no term and no key token for %s', (_, query) => {
     expect(parseSettingsQuery(query)).toEqual({ terms: [] })
   })

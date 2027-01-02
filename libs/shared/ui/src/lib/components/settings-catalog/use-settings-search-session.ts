@@ -1,0 +1,141 @@
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { parseSettingsQuery, scrollToElement } from '@qovery/shared/util-js'
+import { scrollParentOf } from './use-settings-scroll-spy'
+
+export const SEARCH_PAUSE_MS = 500
+
+export interface SettingsSearchUrlChange {
+  /** `undefined` drops the search from the URL. */
+  query: string | undefined
+  /** `false` only for the first character of a search session, which adds a history entry. */
+  replace: boolean
+  /** `true` keeps the hash, `undefined` drops it, a string writes it back. */
+  hash: string | true | undefined
+}
+
+export interface UseSettingsSearchSessionProps {
+  /** The search read from the URL. */
+  query: string | undefined
+  /** The URL's hash, without `#`: saved when a search starts and written back when it is cleared. */
+  hash: string
+  onQueryChange: (change: SettingsSearchUrlChange) => void
+  /** Its scroll parent's position is saved when a search starts and restored when it is cleared. */
+  containerRef: RefObject<HTMLElement | null>
+  /** Scrolled into view once typing pauses. */
+  resultsRef: RefObject<HTMLElement | null>
+}
+
+export interface UseSettingsSearchSessionResult {
+  /** What the field holds. */
+  value: string
+  onValueChange: (value: string) => void
+  /** `false` for a blank value: empty, spaces or separators only. */
+  searching: boolean
+  /** `true` once typing has paused on the current value. */
+  settled: boolean
+  clearSearch: () => void
+}
+
+interface SavedPlace {
+  scrollTop: number
+  hash: string
+}
+
+export function isSettingsSearch(value: string | undefined): boolean {
+  if (value === undefined) return false
+  const { keyToken, terms } = parseSettingsQuery(value)
+  return keyToken !== undefined || terms.length > 0
+}
+
+function scrollerOf(element: HTMLElement | null): Element | undefined {
+  return scrollParentOf(element) ?? document.scrollingElement ?? undefined
+}
+
+export function useSettingsSearchSession({
+  query,
+  hash,
+  onQueryChange,
+  containerRef,
+  resultsRef,
+}: UseSettingsSearchSessionProps): UseSettingsSearchSessionResult {
+  const [value, setValue] = useState(query ?? '')
+  const [settledValue, setSettledValue] = useState(value)
+  // The search the URL holds once every write sent lands.
+  const urlQueryRef = useRef(query)
+  // Writes sent to the router and not read back yet: they land in order, after a delay.
+  const pendingRef = useRef<(string | undefined)[]>([])
+  const savedRef = useRef<SavedPlace | undefined>(undefined)
+  const restoreRef = useRef(false)
+  const pauseRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const latestRef = useRef({ value, hash })
+  const searching = isSettingsSearch(value)
+
+  useLayoutEffect(() => {
+    latestRef.current = { value, hash }
+  })
+
+  useEffect(() => () => clearTimeout(pauseRef.current), [])
+
+  const moveTo = (next: string) => {
+    const wasSearching = isSettingsSearch(latestRef.current.value)
+    const isSearching = isSettingsSearch(next)
+    if (!wasSearching && isSearching) {
+      savedRef.current = { scrollTop: scrollerOf(containerRef.current)?.scrollTop ?? 0, hash: latestRef.current.hash }
+    }
+    if (wasSearching && !isSearching) restoreRef.current = true
+    latestRef.current = { ...latestRef.current, value: next }
+    setValue(next)
+  }
+
+  const onValueChange = (next: string) => {
+    moveTo(next)
+    const nextQuery = isSettingsSearch(next) ? next : undefined
+    if (nextQuery !== urlQueryRef.current) {
+      const starts = !isSettingsSearch(urlQueryRef.current)
+      const nextHash = starts ? undefined : nextQuery === undefined ? savedRef.current?.hash || undefined : true
+      pendingRef.current.push(nextQuery)
+      urlQueryRef.current = nextQuery
+      onQueryChange({ query: nextQuery, replace: !starts, hash: nextHash })
+    }
+    clearTimeout(pauseRef.current)
+    pauseRef.current = setTimeout(() => {
+      setSettledValue(next)
+      if (isSettingsSearch(next)) scrollToElement(resultsRef.current, 'start')
+    }, SEARCH_PAUSE_MS)
+  }
+
+  // Back and Forward change the URL without the field: it follows.
+  useEffect(() => {
+    const pending = pendingRef.current
+    const landed = pending.indexOf(query)
+    if (landed >= 0) {
+      pending.splice(0, landed + 1)
+      return
+    }
+    if (query === urlQueryRef.current) return
+    pending.length = 0
+    urlQueryRef.current = query
+    clearTimeout(pauseRef.current)
+    moveTo(query ?? '')
+    setSettledValue(query ?? '')
+    // `moveTo` reads the latest state from refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query])
+
+  // After the commit that shows every setting again, so the position exists.
+  useLayoutEffect(() => {
+    if (!restoreRef.current) return
+    restoreRef.current = false
+    const scroller = scrollerOf(containerRef.current)
+    if (scroller) scroller.scrollTop = savedRef.current?.scrollTop ?? 0
+    savedRef.current = undefined
+  }, [value, containerRef])
+
+  return {
+    value,
+    onValueChange,
+    searching,
+    settled: settledValue === value,
+    clearSearch: () => onValueChange(''),
+  }
+}

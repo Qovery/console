@@ -9,6 +9,14 @@ export { FLASH_DURATION_MS, Row, type RowProps } from './settings-catalog-row'
 export { RowNotes, type RowNote, type RowNoteTone, type RowNotesProps } from './settings-catalog-row-notes'
 export { Skeleton } from './settings-catalog-skeleton'
 export {
+  isSettingsSearch,
+  SEARCH_PAUSE_MS,
+  type SettingsSearchUrlChange,
+  useSettingsSearchSession,
+  type UseSettingsSearchSessionProps,
+  type UseSettingsSearchSessionResult,
+} from './use-settings-search-session'
+export {
   scrollParentOf,
   useSettingsScrollSpy,
   type UseSettingsScrollSpyProps,

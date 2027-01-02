@@ -70,6 +70,8 @@ export const Search = forwardRef<HTMLInputElement, SearchProps>(function Search(
   useImperativeHandle(forwardedRef, () => inputRef.current as HTMLInputElement)
   const [menuOpen, setMenuOpen] = useState(false)
   const [focused, setFocused] = useState(false)
+  // A click opens the list itself (downshift toggles it on InputClick): its focus must not open it first.
+  const pointerFocusRef = useRef(false)
   const popularHeadingId = useId()
   const needsHeadingId = useId()
 
@@ -154,8 +156,21 @@ export const Search = forwardRef<HTMLInputElement, SearchProps>(function Search(
           'aria-keyshortcuts': '/',
           // A controlled input must get its new value inside the change event, or fast typing loses letters.
           onChange: (event) => onValueChange(event.currentTarget.value),
-          onFocus: () => setFocused(true),
-          onBlur: () => setFocused(false),
+          onMouseDown: () => {
+            pointerFocusRef.current = true
+          },
+          onClick: () => {
+            pointerFocusRef.current = false
+          },
+          // `value` is still the one before a Clear that moves focus here, so a Clear leaves the list closed.
+          onFocus: () => {
+            setFocused(true)
+            if (!pointerFocusRef.current && value === '') setMenuOpen(true)
+          },
+          onBlur: () => {
+            setFocused(false)
+            pointerFocusRef.current = false
+          },
         })}
         type="text"
         name="search"

@@ -9,7 +9,7 @@ import {
   ClustersApi,
 } from 'qovery-typescript-axios'
 import { useState } from 'react'
-import { Section, useModal } from '@qovery/shared/ui'
+import { Section, SettingsCatalog, useModal } from '@qovery/shared/ui'
 import { act, renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
 import { queries } from '@qovery/state/util-queries'
 import { useDeployCluster } from '../../hooks/use-deploy-cluster/use-deploy-cluster'
@@ -1225,6 +1225,642 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
     })
   })
 
+  describe('search', () => {
+    const TIMEOUT = 'traffic.timeout'
+    const RETRIES = 'traffic.retries'
+    const BUFFERING = 'traffic.buffering'
+    const ISOLATION = 'security.isolation'
+    const RETENTION = 'registry.image_retention_time'
+    const NUMBER = { kind: 'NUMBER', stored_as: 'NUMBER', can_be_unset: false } as const
+    const TOGGLE = { kind: 'TOGGLE', stored_as: 'BOOLEAN', boolean_texts: null, can_be_unset: false } as const
+    const DOCS = 'https://www.qovery.com/docs/configuration/cluster-advanced-settings'
+
+    const SEARCH_DEFINITIONS: ClusterAdvancedSettingsDefinitionsResponse = {
+      categories: [
+        {
+          id: 'traffic',
+          title: 'Traffic',
+          topics: [
+            { id: 'timeouts', title: 'Timeouts', description: 'How long requests wait.', search_words: ['latency'] },
+          ],
+        },
+        {
+          id: 'security_and_access',
+          title: 'Security and access',
+          topics: [{ id: 'network_isolation', title: 'Network isolation', description: 'Who reaches what.' }],
+        },
+        {
+          id: 'registry',
+          title: 'Registry',
+          topics: [{ id: 'images', title: 'Images', description: 'Stored images.' }],
+        },
+      ],
+      common_needs: [
+        { text: 'My requests time out', search: '504' },
+        { text: 'Uploads are refused', search: '413' },
+      ],
+      settings: [
+        definition(TIMEOUT, {
+          ...NUMBER,
+          label: 'Request timeout',
+          summary: 'How long the gateway waits for your service.',
+          search_words: ['504'],
+          default: 60,
+          popular_rank: 1,
+        }),
+        definition(RETRIES, {
+          ...NUMBER,
+          position: 2,
+          label: 'Retries',
+          summary: 'How many times a failed request is tried again.',
+          details: 'Only idempotent methods are tried again.',
+          default: 3,
+          popular_rank: 2,
+        }),
+        definition(BUFFERING, {
+          ...TOGGLE,
+          position: 3,
+          label: 'Request buffering',
+          summary: 'Holds the request body before it reaches your service.',
+          default: false,
+          popular_rank: 3,
+        }),
+        definition(ISOLATION, {
+          ...TOGGLE,
+          category: 'security_and_access',
+          topic: 'network_isolation',
+          label: 'Namespace isolation',
+          summary: 'Blocks traffic between namespaces.',
+          default: false,
+          popular_rank: 4,
+        }),
+        definition(RETENTION, {
+          ...NUMBER,
+          category: 'registry',
+          topic: 'images',
+          label: 'Image retention',
+          summary: 'Days an image is kept.',
+          default: 30,
+          popular_rank: 5,
+        }),
+      ],
+    }
+
+    const SEARCH_VALUES = { [TIMEOUT]: 30, [RETRIES]: 3, [BUFFERING]: false, [ISOLATION]: false, [RETENTION]: 60 }
+
+    const searchField = () => screen.getByRole('combobox', { name: 'Search settings' })
+    const nav = () => screen.getByRole('navigation', { name: 'Setting categories' })
+    const tab = (name: RegExp) => within(nav()).getByRole('link', { name })
+    const tabTexts = () =>
+      within(nav())
+        .getAllByRole('link')
+        .map(({ textContent }) => textContent)
+    const categoryTitles = () => screen.queryAllByRole('heading', { level: 2 }).map(({ textContent }) => textContent)
+    const row = (key: string) => document.getElementById(`setting-${key}`)
+    const shownKeys = () =>
+      Array.from(document.querySelectorAll<HTMLElement>('li[id^="setting-"]'), ({ id }) => id.slice('setting-'.length))
+    const switchOf = (name: string) => screen.getByRole('switch', { name })
+    const summary = (text: string) => screen.getByText(text, { selector: 'p' })
+    const navigations = () => mockNavigate.mock.calls.map(([options]) => options)
+    const searchWrites = () =>
+      navigations()
+        .filter((options) => typeof options.search === 'function')
+        .map(({ search, replace, hash }) => ({ q: search({}).q, replace, hash }))
+
+    beforeEach(() => {
+      mockNavigate.mockImplementation(navigateLikeTheRouter)
+      mockUseClusterAdvancedSettings.mockReturnValue(query({ data: SEARCH_VALUES }))
+      mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(query({ data: SEARCH_DEFINITIONS }))
+      mockUseClusterAdvancedSettingsContext.mockReturnValue(query({ data: { settings: [] } }))
+    })
+
+    afterEach(() => {
+      jest.useRealTimers()
+    })
+
+    it('shows the field, its placeholder and the "/" shortcut in the toolbar, left of Customized', () => {
+      renderPage()
+
+      const field = searchField()
+      expect(field).toHaveAttribute('placeholder', 'Describe what you need, or paste an error or a key')
+      expect(field).toHaveValue('')
+      const toolbar = field.closest('.flex.items-center') as HTMLElement
+      expect(within(toolbar).getByRole('button', { name: /^Customized/ })).toBeInTheDocument()
+    })
+
+    it('filters in place as you type, with the count, and hides Popular', async () => {
+      const { userEvent } = renderPage()
+      expect(screen.getByRole('region', { name: 'Popular' })).toBeInTheDocument()
+
+      await userEvent.type(searchField(), 'retries')
+
+      expect(shownKeys()).toEqual([RETRIES])
+      expect(summary('1 setting matches')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Clear' })).toBeInTheDocument()
+      expect(screen.queryByRole('region', { name: 'Popular' })).not.toBeInTheDocument()
+      expect(categoryTitles()).toEqual(['Traffic'])
+      expect(searchField()).toHaveFocus()
+    })
+
+    it('says how many settings match, in both forms, outside the sticky header', async () => {
+      const { userEvent } = renderPage()
+
+      await userEvent.type(searchField(), 'request')
+
+      const line = summary('3 settings match')
+      expect(line.closest('.sticky')).toBeNull()
+    })
+
+    it('ranks the rows inside their topic, and keeps categories in page order', async () => {
+      const { userEvent } = renderPage()
+
+      await userEvent.type(searchField(), 'request')
+
+      expect(shownKeys()).toEqual([TIMEOUT, BUFFERING, RETRIES])
+    })
+
+    it('says "some of your words" for the closest matches', async () => {
+      const { userEvent } = renderPage()
+
+      await userEvent.type(searchField(), 'request buffering body upload')
+
+      expect(shownKeys()).toEqual([BUFFERING])
+      expect(summary('1 setting matches some of your words')).toBeInTheDocument()
+    })
+
+    it('marks the words found in the label, the key and the sentence', async () => {
+      const { userEvent } = renderPage()
+
+      await userEvent.type(searchField(), 'request')
+
+      const timeout = row(TIMEOUT) as HTMLElement
+      expect(Array.from(timeout.querySelectorAll('mark'), ({ textContent }) => textContent)).toEqual(['Request'])
+      const retries = row(RETRIES) as HTMLElement
+      expect(Array.from(retries.querySelectorAll('mark'), ({ textContent }) => textContent)).toEqual(['request'])
+    })
+
+    it('marks the topic heading of rows found through its topic words alone', async () => {
+      const { userEvent } = renderPage()
+
+      await userEvent.type(searchField(), 'latency')
+
+      expect(shownKeys()).toEqual([TIMEOUT, RETRIES, BUFFERING])
+      const heading = screen.getByRole('heading', { level: 3, name: 'Timeouts' })
+      expect(heading.querySelector('mark')).toHaveTextContent('Timeouts')
+    })
+
+    it('gives every category row an id and the scroll margin, and none to its Popular copy', () => {
+      renderPage()
+
+      expect(row(TIMEOUT)).toHaveClass(SettingsCatalog.SCROLL_MARGIN_CLASS_NAME)
+      expect(within(screen.getByRole('region', { name: 'Traffic' })).getAllByRole('listitem')[0]).toBe(row(TIMEOUT))
+      expect(
+        within(screen.getByRole('region', { name: 'Popular' }))
+          .getAllByRole('listitem')
+          .some(({ id }) => id !== '')
+      ).toBe(false)
+    })
+
+    describe('tabs', () => {
+      it('shows All first, then every category with its count, disabled at 0', async () => {
+        const { userEvent } = renderPage()
+
+        await userEvent.type(searchField(), 'request')
+
+        expect(tabTexts()).toEqual([
+          'All, 3 settings',
+          'Traffic, 3 settings',
+          'Security and access, 0 settings',
+          'Registry, 0 settings',
+        ])
+        expect(tab(/^All/)).toHaveAttribute('aria-current', 'true')
+        expect(tab(/^Security and access/)).toHaveAttribute('aria-disabled', 'true')
+        expect(tab(/^Traffic/)).not.toHaveAttribute('aria-disabled')
+      })
+
+      it('narrows to a category on its tab click, and does nothing on a disabled one', async () => {
+        const { userEvent } = renderPage()
+        await userEvent.type(searchField(), 'request')
+        mockNavigate.mockClear()
+
+        await userEvent.click(tab(/^Security and access/))
+        expect(mockNavigate).not.toHaveBeenCalled()
+        expect(categoryTitles()).toEqual(['Traffic'])
+
+        await userEvent.click(tab(/^Traffic/))
+        expect(mockLocation.hash).toBe('traffic')
+        expect(mockLocation.search).toEqual({ q: 'request' })
+        expect(tab(/^Traffic/)).toHaveAttribute('aria-current', 'true')
+        expect(screen.getByRole('heading', { level: 2, name: 'Traffic' })).toHaveFocus()
+      })
+
+      it('keeps the narrowed tab from a link with the search, without scrolling to it', () => {
+        mockLocation = { hash: 'security-and-access', search: { q: 'isolation' } }
+
+        renderPage()
+
+        expect(categoryTitles()).toEqual(['Security and access'])
+        expect(tab(/^Security and access/)).toHaveAttribute('aria-current', 'true')
+        expect(scrolls).toEqual([])
+      })
+
+      it('never filters outside a search: a tab click scrolls and every category stays', async () => {
+        const { userEvent } = renderPage()
+
+        await userEvent.click(tab(/^Security and access/))
+
+        expect(categoryTitles()).toEqual(['Popular', 'Traffic', 'Security and access', 'Registry'])
+        expect(tab(/^Security and access/)).toHaveAttribute('aria-current', 'location')
+        expect(scrolls).toContainEqual({ id: 'security-and-access', options: { behavior: 'smooth', block: 'start' } })
+      })
+    })
+
+    describe('URL', () => {
+      it('pushes the first character of a search, replaces the next ones, and Clear replaces and drops it', async () => {
+        const { userEvent } = renderPage()
+
+        await userEvent.type(searchField(), 'ret')
+        await userEvent.click(screen.getByRole('button', { name: 'Clear' }))
+
+        expect(searchWrites()).toEqual([
+          { q: 'r', replace: false, hash: undefined },
+          { q: 're', replace: true, hash: true },
+          { q: 'ret', replace: true, hash: true },
+          { q: undefined, replace: true, hash: undefined },
+        ])
+        expect(mockLocation.search).toEqual({})
+        expect(searchField()).toHaveValue('')
+        expect(searchField()).toHaveFocus()
+        expect(searchField()).toHaveAttribute('aria-expanded', 'false')
+      })
+
+      it('opens with the search of a link', () => {
+        mockLocation.search = { q: '504' }
+
+        renderPage()
+
+        expect(searchField()).toHaveValue('504')
+        expect(shownKeys()).toEqual([TIMEOUT])
+        expect(summary('1 setting matches')).toBeInTheDocument()
+      })
+
+      it.each([
+        ['empty', ''],
+        ['spaces', '   '],
+        ['separators', ' @#&.- '],
+      ])('is no search with a %s q', (_, q) => {
+        mockLocation.search = { q }
+
+        renderPage()
+
+        expect(screen.queryByText(/^\d+ settings? match/)).not.toBeInTheDocument()
+        expect(screen.getByRole('region', { name: 'Popular' })).toBeInTheDocument()
+        expect(tabTexts()[0]).toBe('Popular, 5 settings')
+        expect(tab(/^Popular/)).toHaveAttribute('aria-current', 'location')
+        expect(shownKeys()).toEqual([TIMEOUT, RETRIES, BUFFERING, ISOLATION, RETENTION])
+      })
+
+      it('follows Back and Forward', async () => {
+        renderPage()
+
+        act(() => setLocation({ search: { q: 'isolation' } }))
+        expect(searchField()).toHaveValue('isolation')
+        expect(shownKeys()).toEqual([ISOLATION])
+
+        act(() => setLocation({ search: {} }))
+        expect(searchField()).toHaveValue('')
+        expect(shownKeys()).toEqual([TIMEOUT, RETRIES, BUFFERING, ISOLATION, RETENTION])
+      })
+
+      it('restores the hash and the scroll position on Clear', async () => {
+        mockLocation.hash = 'security-and-access'
+        const { userEvent } = renderWithProviders(
+          <div style={{ overflowY: 'auto' }} data-testid="scroller">
+            <Section>
+              <ClusterAdvancedSettingsV2Feature />
+            </Section>
+          </div>
+        )
+        const scroller = screen.getByTestId('scroller')
+        let scrollTop = 420
+        Object.defineProperty(scroller, 'scrollTop', {
+          configurable: true,
+          get: () => scrollTop,
+          set: (value: number) => {
+            scrollTop = value
+          },
+        })
+
+        await userEvent.type(searchField(), 'retries')
+        expect(mockLocation.hash).toBe('')
+        scrollTop = 0
+
+        await userEvent.click(screen.getByRole('button', { name: 'Clear' }))
+
+        expect(mockLocation.hash).toBe('security-and-access')
+        expect(scrollTop).toBe(420)
+      })
+    })
+
+    describe('suggestions', () => {
+      it('lists the first popular settings and the common needs when the empty field takes focus', async () => {
+        const { userEvent } = renderPage()
+
+        await userEvent.click(searchField())
+
+        const popular = within(screen.getByRole('group', { name: 'Popular settings' })).getAllByRole('option')
+        expect(popular.map(({ textContent }) => textContent)).toEqual([
+          `Request timeout${TIMEOUT}`,
+          `Retries${RETRIES}`,
+          `Request buffering${BUFFERING}`,
+          `Namespace isolation${ISOLATION}`,
+          `Image retention${RETENTION}`,
+        ])
+        const needs = within(screen.getByRole('group', { name: 'Common needs' })).getAllByRole('option')
+        expect(needs.map(({ textContent }) => textContent)).toEqual(['My requests time out', 'Uploads are refused'])
+      })
+
+      it('never offers a setting the cluster does not support, as the image retention on Scaleway', async () => {
+        mockUseCluster.mockReturnValue(query({ data: { ...CLUSTER, cloud_provider: 'SCW', kubernetes: 'MANAGED' } }))
+        mockUseClusterAdvancedSettingsContext.mockReturnValue(
+          query({ data: { settings: [{ key: RETENTION, supported: false, unsupported_reason: 'Not on Scaleway.' }] } })
+        )
+        const { userEvent } = renderPage()
+
+        await userEvent.click(searchField())
+
+        expect(row(RETENTION)).toBeInTheDocument()
+        expect(screen.queryByRole('option', { name: /Image retention/ })).not.toBeInTheDocument()
+      })
+
+      it('has no Common needs group without any', async () => {
+        mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(
+          query({ data: { ...SEARCH_DEFINITIONS, common_needs: undefined } })
+        )
+        const { userEvent } = renderPage()
+
+        await userEvent.click(searchField())
+
+        expect(screen.queryByRole('group', { name: 'Common needs' })).not.toBeInTheDocument()
+      })
+
+      it('scrolls to a picked popular setting in its category, flashes it and focuses its label', async () => {
+        const { userEvent } = renderPage()
+
+        await userEvent.click(searchField())
+        await userEvent.click(screen.getByRole('option', { name: /Request buffering/ }))
+
+        expect(scrolls).toContainEqual({ id: `setting-${BUFFERING}`, options: { behavior: 'smooth', block: 'start' } })
+        expect(document.getElementById(`setting-${BUFFERING}-label`)).toHaveFocus()
+        expect(row(BUFFERING)).toHaveClass('bg-surface-brand-subtle')
+        const popularCopy = within(screen.getByRole('region', { name: 'Popular' }))
+          .getByText('Request buffering')
+          .closest('li')
+        expect(popularCopy).not.toHaveClass('bg-surface-brand-subtle')
+        expect(searchField()).toHaveValue('')
+      })
+
+      it('fades the flash after two seconds', async () => {
+        jest.useFakeTimers()
+        const { userEvent } = renderPage()
+        await userEvent.click(searchField())
+        await userEvent.click(screen.getByRole('option', { name: /Request buffering/ }))
+
+        act(() => jest.advanceTimersByTime(SettingsCatalog.FLASH_DURATION_MS))
+
+        expect(row(BUFFERING)).not.toHaveClass('bg-surface-brand-subtle')
+      })
+
+      it('turns the Customized filter off to show a picked setting it hides', async () => {
+        mockLocation.search = { customized: true }
+        const { userEvent } = renderPage()
+        expect(row(BUFFERING)).toBeNull()
+
+        await userEvent.click(searchField())
+        await userEvent.click(screen.getByRole('option', { name: /Request buffering/ }))
+
+        expect(mockLocation.search).toEqual({})
+        expect(document.getElementById(`setting-${BUFFERING}-label`)).toHaveFocus()
+        expect(row(BUFFERING)).toHaveClass('bg-surface-brand-subtle')
+      })
+
+      it('fills the field with a common need and keeps the focus there', async () => {
+        const { userEvent } = renderPage()
+
+        await userEvent.click(searchField())
+        await userEvent.click(screen.getByRole('option', { name: 'My requests time out' }))
+
+        expect(searchField()).toHaveValue('504')
+        expect(searchField()).toHaveFocus()
+        expect(shownKeys()).toEqual([TIMEOUT])
+        expect(mockLocation.search).toEqual({ q: '504' })
+      })
+    })
+
+    describe('"/" shortcut', () => {
+      it('focuses the field from the page', async () => {
+        const { userEvent } = renderPage()
+
+        await userEvent.keyboard('/')
+
+        expect(searchField()).toHaveFocus()
+        expect(searchField()).toHaveValue('')
+      })
+
+      it('types the character in a setting field', async () => {
+        const { userEvent } = renderPage()
+        const retries = within(row(RETRIES) as HTMLElement).getByRole('textbox')
+        await userEvent.clear(retries)
+
+        await userEvent.type(retries, '/')
+
+        expect(retries).toHaveFocus()
+        expect(retries).toHaveValue('/')
+        expect(searchField()).not.toHaveFocus()
+      })
+    })
+
+    describe('unsaved changes', () => {
+      it('keeps a change on a row the search hides, in the count and in the save', async () => {
+        const { userEvent } = renderPage()
+        await userEvent.click(switchOf('Request buffering, in Timeouts'))
+
+        await userEvent.type(searchField(), 'isolation')
+
+        expect(row(BUFFERING)).toBeNull()
+        expect(screen.getByTestId('sticky-action-form-toaster')).toHaveTextContent('1 unsaved change')
+        await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+        expect(mockMutate).toHaveBeenCalledWith(
+          expect.objectContaining({ patchRequest: expect.objectContaining({ changes: { [BUFFERING]: true } }) }),
+          expect.anything()
+        )
+      })
+
+      it('keeps a row edited during the search until the query changes', async () => {
+        const { userEvent } = renderPage()
+        await userEvent.type(searchField(), 'buffering')
+        await userEvent.click(switchOf('Request buffering'))
+        await userEvent.click(screen.getByRole('button', { name: /^Customized/ }))
+        expect(shownKeys()).toEqual([BUFFERING])
+
+        await userEvent.click(within(row(BUFFERING) as HTMLElement).getByRole('button', { name: 'Undo' }))
+
+        expect(shownKeys()).toEqual([BUFFERING])
+
+        await userEvent.type(searchField(), ' request')
+
+        expect(shownKeys()).toEqual([])
+        expect(screen.getByText('No customized setting matches your search')).toBeInTheDocument()
+      })
+
+      it('moves the focus to the field when the row it was in leaves the results', async () => {
+        const { userEvent } = renderPage()
+        await userEvent.type(searchField(), 'retries')
+        const retries = within(row(RETRIES) as HTMLElement).getByRole('textbox')
+        await userEvent.click(retries)
+
+        act(() => setLocation({ search: { q: 'isolation' } }))
+
+        expect(row(RETRIES)).toBeNull()
+        expect(searchField()).toHaveFocus()
+        expect(searchField()).toHaveAttribute('aria-expanded', 'false')
+      })
+
+      it('clears the search to show a refused setting it hides, then focuses its first copy', async () => {
+        const { userEvent } = renderPage()
+        await userEvent.click(switchOf('Request buffering, in Timeouts'))
+        await userEvent.click(switchOf('Namespace isolation, in Network isolation'))
+        await userEvent.type(searchField(), 'isolation')
+        await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+        answerSave(refusal([{ key: BUFFERING, message: 'Needs the gateway.', source: 'REQUEST' }]))
+
+        expect(searchField()).toHaveValue('')
+        expect(mockLocation.search).toEqual({})
+        expect(switchOf('Request buffering, in Timeouts')).toHaveFocus()
+      })
+    })
+
+    describe('details', () => {
+      it('opens the Details of a row found in them, and closes them on Clear', async () => {
+        const { userEvent } = renderPage()
+
+        await userEvent.type(searchField(), 'idempotent')
+
+        const retries = row(RETRIES) as HTMLElement
+        expect(within(retries).getByRole('button', { name: 'Hide details' })).toHaveAttribute('aria-expanded', 'true')
+        expect(within(retries).getByText('idempotent', { selector: 'mark' })).toBeVisible()
+
+        await userEvent.click(screen.getByRole('button', { name: 'Clear' }))
+
+        expect(within(row(RETRIES) as HTMLElement).getByRole('button', { name: 'Details' })).toHaveAttribute(
+          'aria-expanded',
+          'false'
+        )
+      })
+
+      it('closes them once the query changes, and leaves a row found in its label closed', async () => {
+        const { userEvent } = renderPage()
+        await userEvent.type(searchField(), 'idempotent')
+
+        await userEvent.clear(searchField())
+        await userEvent.type(searchField(), 'retries')
+
+        expect(within(row(RETRIES) as HTMLElement).getByRole('button', { name: 'Details' })).toHaveAttribute(
+          'aria-expanded',
+          'false'
+        )
+      })
+
+      it('lets a row opened by the search be closed', async () => {
+        const { userEvent } = renderPage()
+        await userEvent.type(searchField(), 'idempotent')
+
+        await userEvent.click(within(row(RETRIES) as HTMLElement).getByRole('button', { name: 'Hide details' }))
+
+        expect(within(row(RETRIES) as HTMLElement).getByRole('button', { name: 'Details' })).toBeInTheDocument()
+      })
+    })
+
+    describe('announcement', () => {
+      it('announces the count in its own region once typing pauses', async () => {
+        jest.useFakeTimers()
+        const { userEvent } = renderPage()
+        const scrolled: Element[] = []
+        Element.prototype.scrollIntoView = function (this: Element) {
+          scrolled.push(this)
+        }
+
+        await userEvent.type(searchField(), 'request')
+        expect(searchStatus()).toBeEmptyDOMElement()
+        expect(pageStatus()).toBeEmptyDOMElement()
+
+        act(() => jest.advanceTimersByTime(SettingsCatalog.SEARCH_PAUSE_MS))
+
+        expect(searchStatus()).toHaveTextContent('3 settings match')
+        expect(pageStatus()).toBeEmptyDOMElement()
+        expect(scrolled).toHaveLength(1)
+        expect(scrolled[0]).toContainElement(summary('3 settings match'))
+      })
+
+      it('says when nothing matches', async () => {
+        jest.useFakeTimers()
+        const { userEvent } = renderPage()
+
+        await userEvent.type(searchField(), 'kubernetes')
+        act(() => jest.advanceTimersByTime(SettingsCatalog.SEARCH_PAUSE_MS))
+
+        expect(searchStatus()).toHaveTextContent('No setting matches your search')
+      })
+    })
+
+    describe('no result', () => {
+      it('says nothing matches, with a way forward and the documentation', async () => {
+        const { userEvent } = renderPage()
+
+        await userEvent.type(searchField(), 'kubernetes')
+
+        expect(screen.getByText('No setting matches your search')).toBeInTheDocument()
+        expect(screen.getByText('Try the error you see, or fewer words.')).toBeInTheDocument()
+        expect(screen.getByRole('link', { name: 'Open the documentation' })).toHaveAttribute('href', DOCS)
+        expect(screen.queryByRole('button', { name: 'Turn off the filter' })).not.toBeInTheDocument()
+        expect(screen.queryByText(/^\d+ settings? match/)).not.toBeInTheDocument()
+        expect(shownKeys()).toEqual([])
+      })
+
+      it('offers to turn the Customized filter off when it is on', async () => {
+        mockLocation.search = { customized: true }
+        const { userEvent } = renderPage()
+
+        await userEvent.type(searchField(), 'buffering')
+
+        expect(screen.getByText('No customized setting matches your search')).toBeInTheDocument()
+        expect(screen.queryByText('No customized setting')).not.toBeInTheDocument()
+
+        await userEvent.click(screen.getByRole('button', { name: 'Turn off the filter' }))
+
+        expect(mockLocation.search).toEqual({ q: 'buffering' })
+        expect(shownKeys()).toEqual([BUFFERING])
+        expect(searchField()).toHaveFocus()
+      })
+
+      it('applies the search and the Customized filter together', async () => {
+        mockLocation.search = { customized: true }
+        const { userEvent } = renderPage()
+
+        await userEvent.type(searchField(), 'request')
+
+        expect(shownKeys()).toEqual([TIMEOUT])
+        expect(tabTexts()).toEqual([
+          'All, 1 setting',
+          'Traffic, 1 setting',
+          'Security and access, 0 settings',
+          'Registry, 0 settings',
+        ])
+      })
+    })
+  })
+
   describe('failure matrix', () => {
     it.each([
       ['values', mockUseClusterAdvancedSettings],
@@ -1829,11 +2465,14 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       mockUseClusterAdvancedSettingsContext.mockReturnValue(query({ data: EDITING_CONTEXT }))
     })
 
-    it('has one page-level status region, outside the rows', () => {
+    it('has the page status region first and the search one apart, both outside the rows', () => {
       renderPage()
 
-      expect(screen.getAllByRole('status').filter((status) => !status.closest('li'))).toHaveLength(1)
+      const regions = screen.getAllByRole('status').filter((status) => !status.closest('li'))
+      expect(regions).toEqual([pageStatus(), searchStatus()])
+      expect(pageStatus()).not.toBe(searchStatus())
       expect(pageStatus()).toBeEmptyDOMElement()
+      expect(searchStatus()).toBeEmptyDOMElement()
     })
 
     it('names the switch after the label and hides its On/Off text from screen readers', () => {
@@ -4056,4 +4695,8 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
 function pageStatus() {
   return screen.getAllByRole('status').find((status) => !status.closest('li')) as HTMLElement
+}
+
+function searchStatus() {
+  return screen.getAllByRole('status').filter((status) => !status.closest('li'))[1]
 }

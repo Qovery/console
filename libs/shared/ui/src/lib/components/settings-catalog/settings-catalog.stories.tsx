@@ -680,6 +680,15 @@ export const SearchSuggestionsOpen: Story = {
 
 export const SearchSuggestionsOpenDark = dark(SearchSuggestionsOpen)
 
+export const SearchSuggestionsOnFocus: Story = {
+  render: () => <SearchStory />,
+  play: async ({ userEvent }) => {
+    await userEvent.keyboard('/')
+  },
+}
+
+export const SearchSuggestionsOnFocusDark = dark(SearchSuggestionsOnFocus)
+
 export const SearchWithoutCommonNeeds: Story = {
   render: () => <SearchStory commonNeeds={[]} />,
   play: async ({ canvas, userEvent }) => {
