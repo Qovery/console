@@ -14,7 +14,7 @@ import { act, renderWithProviders, screen, waitFor, within } from '@qovery/share
 import { queries } from '@qovery/state/util-queries'
 import { useDeployCluster } from '../../hooks/use-deploy-cluster/use-deploy-cluster'
 import { ClusterAdvancedSettingsV2Feature } from './cluster-advanced-settings-v2-feature'
-import { CPU_THRESHOLD, MAX_INSTANCES, MIN_INSTANCES } from './number-fixtures'
+import { CPU_THRESHOLD, IMAGE_RETENTION, MAX_INSTANCES, MIN_INSTANCES } from './number-fixtures'
 import { KAPSULE_ONLY_REASON, MIRRORING_MODE, RETRY_ON, STATUS_CODES } from './setting-choices.fixtures'
 import { REVEAL_DELAY_MS } from './setting-number-field'
 
@@ -2176,6 +2176,28 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
         mockUseClusterAdvancedSettings.mockReturnValue(query({ data: { ...EDITING_VALUES, [EXTRA_CONFIG]: saved } }))
       }
 
+      function withCommonTimeouts() {
+        const commonValues = [
+          { value: 30, explanation: 'Short' },
+          { value: 120, explanation: 'Long' },
+        ]
+        mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(
+          query({
+            data: {
+              ...EDITING_DEFINITIONS,
+              settings: EDITING_DEFINITIONS.settings?.map((setting) =>
+                setting.key === TIMEOUT ? { ...setting, common_values: commonValues } : setting
+              ),
+            },
+          })
+        )
+      }
+      const timeoutCombobox = () => within(editingRow(TIMEOUT)).getByRole('combobox', { name: label(TIMEOUT) })
+      async function pickCommonTimeout(userEvent: ReturnType<typeof renderPage>['userEvent'], name: RegExp) {
+        await userEvent.click(screen.getByRole('button', { name: `Common values for ${label(TIMEOUT)}` }))
+        await userEvent.click(screen.getByRole('option', { name }))
+      }
+
       async function editTwoSettings(userEvent: ReturnType<typeof renderPage>['userEvent']) {
         await userEvent.click(switchOf(POLICY_EVENT_LOGS))
         await userEvent.clear(timeoutInput())
@@ -2714,6 +2736,33 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
           expect(sentRequests()[1]).toMatchObject({
             patchRequest: { changes: { [POLICY_EVENT_LOGS]: 'true', [TIMEOUT]: 45 } },
           })
+        })
+
+        it('clears a refused value once a common value is picked, as for a typed one, and sends the stored number', async () => {
+          const retention = { ...IMAGE_RETENTION, category: 'traffic', topic: 'timeouts', position: 7 }
+          mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(
+            query({ data: { ...EDITING_DEFINITIONS, settings: [...(EDITING_DEFINITIONS.settings ?? []), retention] } })
+          )
+          mockUseClusterAdvancedSettings.mockReturnValue(
+            query({ data: { ...EDITING_VALUES, [retention.key]: 31536000 } })
+          )
+          const retentionField = () => screen.getByRole('combobox', { name: retention.label })
+          const { userEvent } = renderPage()
+          await userEvent.clear(retentionField())
+          await userEvent.type(retentionField(), '60')
+          await userEvent.click(saveButton())
+          refuse([{ key: retention.key, message: 'Must be at most 45 days.', source: 'REQUEST' }])
+          expect(retentionField()).toHaveAttribute('aria-invalid', 'true')
+
+          await userEvent.click(screen.getByRole('button', { name: `Common values for ${retention.label}` }))
+          await userEvent.click(screen.getByRole('option', { name: /^30 days/ }))
+
+          expect(retentionField()).toHaveValue('30')
+          expect(screen.queryByText('Must be at most 45 days.')).not.toBeInTheDocument()
+          expect(retentionField()).not.toHaveAttribute('aria-invalid')
+          expect(bar()).toHaveTextContent('1 unsaved change')
+          await userEvent.click(saveButton())
+          expect(sentRequests()[1]).toMatchObject({ patchRequest: { changes: { [retention.key]: 2592000 } } })
         })
 
         it('shows a STORED error on its row as the saved value, and never blocks Save', async () => {
@@ -3379,6 +3428,28 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
           })
         })
 
+        it('counts a common value picked as a new edit, as for a typed one', async () => {
+          withCommonTimeouts()
+          const { userEvent } = renderPage()
+          await userEvent.clear(timeoutCombobox())
+          await userEvent.type(timeoutCombobox(), '90')
+          await userEvent.click(saveButton())
+          conflict([timeoutConflict()])
+          expect(within(editingRow(TIMEOUT)).getByText(TIMEOUT_CHANGED)).toBeInTheDocument()
+
+          await pickCommonTimeout(userEvent, /^120/)
+
+          expect(timeoutCombobox()).toHaveValue('120')
+          expect(screen.queryByText(TIMEOUT_CHANGED)).not.toBeInTheDocument()
+          expect(within(editingRow(TIMEOUT)).queryByRole('button', { name: 'Keep mine' })).not.toBeInTheDocument()
+          expect(timeoutCombobox()).not.toHaveAttribute('aria-invalid')
+          expect(within(editingRow(TIMEOUT)).getByText('Unsaved')).toBeInTheDocument()
+          await userEvent.click(saveButton())
+          expect(sentRequests()[1]).toMatchObject({
+            patchRequest: { changes: { [TIMEOUT]: 120 }, expected: { [TIMEOUT]: 60 } },
+          })
+        })
+
         it('ignores a conflict on a setting the save did not send', async () => {
           const { userEvent } = renderPage()
           await editTimeoutAndSave(userEvent)
@@ -3584,6 +3655,32 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
           expect(prevented).toEqual([true])
         })
 
+        it.each([
+          ['Ctrl+S', '{Control>}s{/Control}'],
+          ['Cmd+S', '{Meta>}s{/Meta}'],
+        ])('%s saves with the Common values menu open, in place of the browser', async (_, keys) => {
+          withCommonTimeouts()
+          const { userEvent } = renderPage()
+          await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+          await userEvent.click(timeoutCombobox())
+          await userEvent.keyboard('{ArrowDown}')
+          expect(screen.getByRole('listbox')).toBeInTheDocument()
+          expect(timeoutCombobox()).toHaveFocus()
+          const prevented: boolean[] = []
+          const onKeyDown = (event: KeyboardEvent) => event.key === 's' && prevented.push(event.defaultPrevented)
+          window.addEventListener('keydown', onKeyDown)
+
+          await userEvent.keyboard(keys)
+          window.removeEventListener('keydown', onKeyDown)
+
+          expect(mockMutate).toHaveBeenCalledTimes(1)
+          expect(sentRequests()[0].patchRequest.changes).toEqual({ [POLICY_EVENT_LOGS]: 'true' })
+          expect(prevented).toEqual([true])
+          expect(timeoutCombobox()).toHaveValue('60')
+          expect(timeoutCombobox()).toHaveAttribute('aria-expanded', 'false')
+          expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+        })
+
         it('ignores a held key repeating', async () => {
           const { userEvent } = renderPage()
           await userEvent.click(switchOf(POLICY_EVENT_LOGS))
@@ -3686,7 +3783,7 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
   })
 
   describe('pairs', () => {
-    const minInput = () => screen.getByRole('textbox', { name: 'Minimum gateway instances' })
+    const minInput = () => screen.getByRole('combobox', { name: 'Minimum gateway instances' })
     const maxInput = () => screen.getByRole('textbox', { name: 'Maximum gateway instances' })
     const rowWith = (input: HTMLElement) => within(input.closest('li') as HTMLElement)
     const ABOVE_MAX = 'Must not be above the maximum (25).'
@@ -3841,6 +3938,29 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       expect(maxInput()).toHaveAttribute('aria-invalid', 'true')
     })
 
+    it.each([
+      ['Ctrl+S', '{Control>}s{/Control}'],
+      ['Cmd+S', '{Meta>}s{/Meta}'],
+    ])('shows the error on both rows on %s with the Common values menu open', async (_, keys) => {
+      withValues({ [MIN_INSTANCES.key]: 3, [MAX_INSTANCES.key]: 25 })
+      const { userEvent } = renderPage()
+      await userEvent.type(minInput(), '30', { initialSelectionStart: 0, initialSelectionEnd: 1 })
+      await userEvent.keyboard('{ArrowDown}')
+      expect(minInput()).toHaveAttribute('aria-expanded', 'true')
+
+      await userEvent.keyboard(keys)
+
+      expect(mockMutate).not.toHaveBeenCalled()
+      expect(minInput()).toHaveFocus()
+      expect(minInput()).toHaveValue('30')
+      expect(minInput()).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+      expect(rowWith(minInput()).getByText(ABOVE_MAX)).toHaveClass('text-negative')
+      expect(rowWith(maxInput()).getByText(BELOW_MIN)).toHaveClass('text-negative')
+      expect(minInput()).toHaveAttribute('aria-invalid', 'true')
+      expect(maxInput()).toHaveAttribute('aria-invalid', 'true')
+    })
+
     it('sends nothing while a stored violation shows, focuses its first row, and sends once it is fixed', async () => {
       mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(
         query({ data: { categories: DEFINITIONS.categories, settings: [MIN_INSTANCES, MAX_INSTANCES, CPU_THRESHOLD] } })
@@ -3877,7 +3997,7 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
         popular_rank: index + 1,
       }))
       const popularMinInput = () =>
-        within(screen.getByRole('region', { name: 'Popular' })).getByRole('textbox', {
+        within(screen.getByRole('region', { name: 'Popular' })).getByRole('combobox', {
           name: /^Minimum gateway instances, in /,
         })
 

@@ -10,6 +10,7 @@ import {
   PLECO_TTL,
   PROXY_CPU_REQUEST,
   REQUEST_TIMEOUT,
+  RETRY_TIMEOUT,
 } from './number-fixtures'
 import { defaultOf } from './setting-codec'
 import { pendingChanges, useAdvancedSettingsDrafts } from './setting-drafts'
@@ -54,7 +55,7 @@ function Page({ rows }: { rows: AdvancedSettingsPageRow[] }) {
 }
 
 const renderRows = (...rows: AdvancedSettingsPageRow[]) => renderWithProviders(<Page rows={rows} />)
-const field = (label: string) => screen.getByRole('textbox', { name: label })
+const field = (label: string) => screen.getByLabelText(label, { selector: 'input' })
 const rowOf = (label: string) => field(label).closest('li') as HTMLElement
 const pending = () => JSON.parse(screen.getByTestId('pending').textContent ?? '{}')
 const NOTHING_PENDING = { values: {}, invalid: [], stale: [] }
@@ -115,18 +116,47 @@ describe('SettingNumberField', () => {
     expect(field('Pleco resources ttl')).toHaveAttribute('inputmode', 'text')
   })
 
-  it('changes nothing on the wheel or the arrow keys', async () => {
-    const { userEvent } = renderRows(pageRow(REQUEST_TIMEOUT, 300))
-    const input = field('Request timeout')
+  describe('on the wheel or the arrow keys', () => {
+    const elementScrollIntoView = Element.prototype.scrollIntoView
 
-    await userEvent.click(input)
-    await userEvent.keyboard('{ArrowUp}{ArrowUp}{ArrowDown}')
-    // userEvent has no wheel action: the event is dispatched directly
-    fireEvent.wheel(input, { deltaY: -100 })
+    beforeEach(() => {
+      // jsdom has no scrollIntoView, which the Common values menu that Down opens calls
+      Element.prototype.scrollIntoView = jest.fn()
+    })
 
-    expect(input).toHaveValue('300')
-    expect(within(rowOf('Request timeout')).queryByText('Unsaved')).not.toBeInTheDocument()
-    expect(pending()).toEqual(NOTHING_PENDING)
+    afterEach(() => {
+      Element.prototype.scrollIntoView = elementScrollIntoView
+    })
+
+    it.each([
+      ['with common values', REQUEST_TIMEOUT, 300, 'Request timeout'],
+      ['without common values', RETRY_TIMEOUT, 5, 'Timeout per attempt'],
+    ])('changes nothing on a field %s', async (_, definition, saved, label) => {
+      const { userEvent } = renderRows(pageRow(definition, saved))
+      const input = field(label)
+
+      await userEvent.click(input)
+      await userEvent.keyboard('{ArrowUp}{ArrowUp}{ArrowDown}')
+      // userEvent has no wheel action: the event is dispatched directly
+      fireEvent.wheel(input, { deltaY: -100 })
+
+      expect(input).toHaveValue(String(saved))
+      expect(within(rowOf(label)).queryByText('Unsaved')).not.toBeInTheDocument()
+      expect(pending()).toEqual(NOTHING_PENDING)
+    })
+
+    it('opens nothing on a field without common values', async () => {
+      const { userEvent } = renderRows(pageRow(RETRY_TIMEOUT, 5))
+      const input = field('Timeout per attempt')
+
+      await userEvent.click(input)
+      await userEvent.keyboard('{ArrowUp}{ArrowUp}{ArrowDown}')
+      fireEvent.wheel(input, { deltaY: -100 })
+
+      expect(input).toHaveValue('5')
+      expect(input).not.toHaveAttribute('aria-expanded')
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    })
   })
 
   describe('error timing', () => {

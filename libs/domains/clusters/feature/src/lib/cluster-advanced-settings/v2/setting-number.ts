@@ -182,7 +182,7 @@ function plainValue(shown: number, unit: string | null): string | undefined {
   return unit === null ? undefined : plainTime(shown, unit)
 }
 
-function specialMeaning(value: unknown, definition: NumberDefinition): string | undefined {
+export function specialMeaning(value: unknown, definition: NumberDefinition): string | undefined {
   return definition.special_values?.find((special) => equal(special.value ?? null, value))?.meaning || undefined
 }
 

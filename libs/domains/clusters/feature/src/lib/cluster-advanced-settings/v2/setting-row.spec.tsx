@@ -398,12 +398,20 @@ describe('SettingRow', () => {
         typed: '60',
         currentValue: 2592000,
         shown: '30 days (about 1 month)',
+        role: 'combobox',
       },
-      { kind: 'percent', row: pageRow(CPU_THRESHOLD, 0.5), typed: '70%', currentValue: 0.8, shown: '80%' },
-    ])('on a $kind field', ({ row: numberRow, typed, currentValue, shown }) => {
+      {
+        kind: 'percent',
+        row: pageRow(CPU_THRESHOLD, 0.5),
+        typed: '70%',
+        currentValue: 0.8,
+        shown: '80%',
+        role: 'textbox',
+      },
+    ] as const)('on a $kind field', ({ row: numberRow, typed, currentValue, shown, role }) => {
       const input = { type: 'number', text: typed } as const
       const numberDraft = draftsReducer({}, { type: 'edit', row: numberRow, input })[numberRow.key]
-      const field = () => screen.getByRole('textbox', { name: numberRow.label })
+      const field = () => screen.getByRole(role, { name: numberRow.label })
       const renderNumberRow = (props: { conflict?: RowConflict; apiError?: string }, announce = jest.fn()) =>
         renderWithProviders(
           <ul>

@@ -42,7 +42,7 @@ import {
   saveProblem,
   settingsToFix,
 } from './save-problem'
-import { buildSaveRequest } from './save-request'
+import { buildSaveRequest, isSaveShortcut } from './save-request'
 import {
   type DraftAction,
   type Drafts,
@@ -162,10 +162,6 @@ function keepFocusOnPage(
     candidates.map(({ key }) => settingField(container, key)).find(Boolean) ??
     container?.querySelector<HTMLElement>('[id$="-heading"][tabindex="-1"]')
   target?.focus({ preventScroll: true })
-}
-
-function isSaveShortcut(event: KeyboardEvent): boolean {
-  return (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's'
 }
 
 // A dropdown or check box popover is a `dialog` too, but inside a Radix popper: only other dialogs are modals.

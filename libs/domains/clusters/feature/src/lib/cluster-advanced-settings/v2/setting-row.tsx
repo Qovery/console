@@ -4,6 +4,7 @@ import { Badge, Button, Icon, InputTextSmall, InputToggle, SettingsCatalog } fro
 import { useIntervalTick } from '@qovery/shared/util-hooks'
 import { generateAdvancedSettingDocUrl } from '@qovery/shared/util-js'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
+import { commonValueOptions } from './number-common-values'
 import { type RowConflict, conflictText } from './save-problem'
 import { SettingChoiceField } from './setting-choice-field'
 import {
@@ -424,6 +425,7 @@ export function SettingRow({
             error={error ?? pairText}
             invalid={invalid}
             describedBy={describedBy(unit !== '' && unitId, meaning && meaningId, messageIds)}
+            commonValues={commonValueOptions(definition, row.default)}
             onChange={(next) => edit({ type: 'number', text: next })}
             onPause={() => dispatch({ type: 'reveal', key: row.key })}
             onBlur={() => dispatch({ type: 'blur', row })}
