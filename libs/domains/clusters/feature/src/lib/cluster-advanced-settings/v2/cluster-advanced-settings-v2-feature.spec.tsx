@@ -1826,6 +1826,28 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
         expect(screen.getByText('No customized setting matches your search')).toBeInTheDocument()
       })
 
+      it('shows a kept row the Customized filter no longer finds without counting it as a match', async () => {
+        const { userEvent } = renderPage()
+        await userEvent.type(searchField(), 'buffering')
+        await userEvent.click(switchOf('Request buffering'))
+        await userEvent.click(screen.getByRole('button', { name: /^Customized/ }))
+        expect(summary('1 setting matches')).toBeInTheDocument()
+
+        await userEvent.click(within(row(BUFFERING) as HTMLElement).getByRole('button', { name: 'Undo' }))
+
+        expect(shownKeys()).toEqual([BUFFERING])
+        expect(screen.getByText('No customized setting matches your search')).toBeInTheDocument()
+        expect(screen.queryByText('1 setting matches')).not.toBeInTheDocument()
+        expect(tabTexts()).toEqual([
+          'All, 0 settings',
+          'Traffic, 0 settings',
+          'Security and access, 0 settings',
+          'Registry, 0 settings',
+        ])
+        expect(tab(/^Traffic/)).not.toHaveAttribute('aria-disabled')
+        expect(tab(/^Registry/)).toHaveAttribute('aria-disabled', 'true')
+      })
+
       it('moves the focus to the field when the row it was in leaves the results', async () => {
         const { userEvent } = renderPage()
         await userEvent.type(searchField(), 'retries')

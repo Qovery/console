@@ -638,27 +638,30 @@ function AdvancedSettingsCategories({
     () => filterRows(categories, isShownWhenCustomized(drafts)),
     [categories, drafts]
   )
-  const searchCategories = useMemo(() => {
+  // The rows the search finds, and the kept rows on top of them: shown, but never counted as matches.
+  const searchRows = useMemo(() => {
     if (!searchResult) return undefined
     const matchesSearch = matchesSettingsSearch(searchResult)
     const isShownCustomized = isShownWhenCustomized(drafts)
-    return searchView(
-      categories,
-      (row) => keptKeys.includes(row.key) || (matchesSearch(row) && (!isCustomizedOn || isShownCustomized(row))),
-      searchResult.order
-    )
+    const isMatch = (row: AdvancedSettingsPageRow) => matchesSearch(row) && (!isCustomizedOn || isShownCustomized(row))
+    const shown = searchView(categories, (row) => keptKeys.includes(row.key) || isMatch(row), searchResult.order)
+    return { shown, matched: keptKeys.length === 0 ? shown : filterRows(categories, isMatch) }
   }, [searchResult, categories, drafts, keptKeys, isCustomizedOn])
-  const searchTotal = searchCategories ? totalCount(searchCategories) : 0
+  const searchCategories = searchRows?.shown
+  const searchTotal = searchRows ? totalCount(searchRows.matched) : 0
   const shownCategories = searchCategories ?? (isCustomizedOn ? customizedCategories : categories)
   const navItems = useMemo(() => {
-    if (searchCategories) {
-      const counts = new Map(searchCategories.map(({ hash, count }) => [hash, count]))
+    if (searchRows) {
+      const counts = new Map(searchRows.matched.map(({ hash, count }) => [hash, count]))
+      const shownHashes = new Set(searchRows.shown.map(({ hash }) => hash))
       return [
-        { id: ALL_HASH, label: ALL_TAB_LABEL, count: totalCount(searchCategories) },
-        ...categories.map(({ hash, title }) => {
-          const count = counts.get(hash) ?? 0
-          return { id: hash, label: title, count, disabled: count === 0 }
-        }),
+        { id: ALL_HASH, label: ALL_TAB_LABEL, count: totalCount(searchRows.matched) },
+        ...categories.map(({ hash, title }) => ({
+          id: hash,
+          label: title,
+          count: counts.get(hash) ?? 0,
+          disabled: !shownHashes.has(hash),
+        })),
       ]
     }
     return isCustomizedOn
@@ -672,7 +675,7 @@ function AdvancedSettingsCategories({
             : []),
           ...categories.map(({ hash, title, count }) => ({ id: hash, label: title, count })),
         ]
-  }, [searchCategories, isCustomizedOn, categories, customizedCategories, popular])
+  }, [searchRows, isCustomizedOn, categories, customizedCategories, popular])
   const hashes = useMemo(() => navItems.map(({ id }) => id), [navItems])
   const { currentId: spiedId, setCurrentId } = SettingsCatalog.useSettingsScrollSpy({
     ids: narrowed ? [] : hashes,
