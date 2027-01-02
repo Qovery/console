@@ -1,11 +1,13 @@
 import { type HashScrollingRouter, afterRouterHashScroll } from './after-router-hash-scroll'
 
+const LINK = '/settings?q=timeout#traffic'
+
 function fakeRouter(resolvedHref?: string) {
-  const listeners = new Set<() => void>()
+  const listeners = new Set<(event: { toLocation: { href: string } }) => void>()
   const steps: string[] = []
   const router: HashScrollingRouter = {
     state: {
-      location: { href: '/settings?q=timeout#traffic' },
+      location: { href: LINK },
       resolvedLocation: resolvedHref ? { href: resolvedHref } : undefined,
     },
     subscribe: (_, listener) => {
@@ -16,8 +18,8 @@ function fakeRouter(resolvedHref?: string) {
     },
   }
   // What the router's Transitioner does once the location resolves: emit, then scroll to the hash.
-  const resolve = () => {
-    listeners.forEach((listener) => listener())
+  const resolve = (href = LINK) => {
+    listeners.forEach((listener) => listener({ toLocation: { href } }))
     steps.push('router hash scroll')
   }
   return { router, resolve, steps, listenerCount: () => listeners.size }
@@ -42,7 +44,7 @@ describe('afterRouterHashScroll', () => {
   })
 
   it('runs nothing when the router has already resolved the location', async () => {
-    const { router, resolve, steps, listenerCount } = fakeRouter('/settings?q=timeout#traffic')
+    const { router, resolve, steps, listenerCount } = fakeRouter(LINK)
 
     afterRouterHashScroll(router, () => steps.push('run'))
     expect(listenerCount()).toBe(0)
@@ -51,6 +53,19 @@ describe('afterRouterHashScroll', () => {
     await flushMicrotasks()
 
     expect(steps).toEqual(['router hash scroll'])
+  })
+
+  it('runs nothing and stops listening when another location resolves first', async () => {
+    const { router, resolve, steps, listenerCount } = fakeRouter()
+
+    afterRouterHashScroll(router, () => steps.push('run'))
+    resolve('/settings?q=retries')
+    await flushMicrotasks()
+    resolve()
+    await flushMicrotasks()
+
+    expect(steps).toEqual(['router hash scroll', 'router hash scroll'])
+    expect(listenerCount()).toBe(0)
   })
 
   it('runs nothing once cancelled, before or right after the router resolves', async () => {

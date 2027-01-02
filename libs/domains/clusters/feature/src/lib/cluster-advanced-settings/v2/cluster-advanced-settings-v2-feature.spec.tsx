@@ -32,8 +32,8 @@ const mockListeners = new Set<() => void>()
 // Resolved unless a test says otherwise: the router has then already scrolled to the hash.
 const mockRouter = {
   state: { location: { href: '/page' }, resolvedLocation: { href: '/page' } as { href: string } | undefined },
-  resolvedListeners: new Set<() => void>(),
-  subscribe: (_: 'onResolved', listener: () => void) => {
+  resolvedListeners: new Set<(event: { toLocation: { href: string } }) => void>(),
+  subscribe: (_: 'onResolved', listener: (event: { toLocation: { href: string } }) => void) => {
     mockRouter.resolvedListeners.add(listener)
     return () => {
       mockRouter.resolvedListeners.delete(listener)
@@ -1514,7 +1514,7 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
         // What the router does once it resolves the link, after the page's first render: emit, then scroll to the hash.
         await act(async () => {
-          mockRouter.resolvedListeners.forEach((listener) => listener())
+          mockRouter.resolvedListeners.forEach((listener) => listener({ toLocation: mockRouter.state.location }))
           document.getElementById('security-and-access')?.scrollIntoView()
         })
 
