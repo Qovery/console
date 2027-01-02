@@ -2712,6 +2712,24 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
         expect(confirmOf(HTTP_ERRORS)).toBeDisabled()
       })
 
+      it.each([
+        ['an unset', null, '{Enter}50'],
+        ['a saved', '502,503', '{Enter}# retry'],
+      ])('asks before discarding a line that is not a status code on %s row, on Escape', async (_, saved, typed) => {
+        mockUseClusterAdvancedSettings.mockReturnValue(
+          query({
+            data: { ...EDITING_VALUES, [LOG_FORMAT]: SAVED_LOG_FORMAT, [EXTRA_CONFIG]: COREFILE, [HTTP_ERRORS]: saved },
+          })
+        )
+        const { userEvent } = renderPage()
+
+        await openEditor(userEvent, HTTP_ERRORS)
+        await userEvent.type(editorTextOf(HTTP_ERRORS), typed)
+        await userEvent.keyboard('{Escape}')
+
+        expect(await screen.findByRole('dialog', { name: 'Discard your edits?' })).toBeInTheDocument()
+      })
+
       it('leaves no unsaved change after an untouched Confirm', async () => {
         const { userEvent } = renderPage()
 

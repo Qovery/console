@@ -68,10 +68,10 @@ export function SettingsValueEditor<TValue>({
   const validation = useMemo(() => mode.validate(text), [mode, text])
   const errors = readOnly ? NO_ERRORS : validation.errors
   const hasErrors = errors.length > 0
-  // The text as opened is never normalised into a change; past that, the mode says what counts as the same value
+  // The text as opened is never normalised into a change; text with errors is always one, as toValue may drop what is wrong
   const isDirty = useMemo(
-    () => !readOnly && text !== openedText && !mode.isSame(mode.toValue(text), value),
-    [readOnly, text, openedText, mode, value]
+    () => !readOnly && text !== openedText && (validation.errors.length > 0 || !mode.isSame(mode.toValue(text), value)),
+    [readOnly, text, openedText, validation, mode, value]
   )
   const status = readOnly && validation.errors.length > 0 ? '' : validation.status
   const [announcedStatus, setAnnouncedStatus] = useState(status)

@@ -287,6 +287,27 @@ describe('SettingsValueEditor', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
+  it.each(closeWays)(
+    'should ask before discarding edits with %s when the value drops the lines with errors',
+    async (_, close) => {
+      const droppingMode: EditorMode<string> = {
+        ...fakeMode,
+        toValue: (text) =>
+          text
+            .split('\n')
+            .filter((line) => !line.startsWith('bad'))
+            .join('\n'),
+      }
+      const { userEvent, onOpenChange } = renderEditor({ mode: droppingMode })
+      await userEvent.type(editorTextbox(), '{Enter}bad')
+
+      await close(userEvent)
+
+      expect(await screen.findByRole('dialog', { name: 'Discard your edits?' })).toBeInTheDocument()
+      expect(onOpenChange).not.toHaveBeenCalled()
+    }
+  )
+
   it('should keep editing when Escape closes the discard prompt', async () => {
     const { userEvent, onOpenChange } = renderEditor()
     await userEvent.type(editorTextbox(), ' two')
