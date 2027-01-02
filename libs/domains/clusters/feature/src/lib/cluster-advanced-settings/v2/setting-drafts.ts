@@ -45,6 +45,7 @@ export interface RowState {
   line: 'was' | 'default' | 'new-clusters' | null
   canReset: boolean
   error?: string
+  pairError?: string
 }
 
 export interface PendingChanges {
@@ -289,7 +290,7 @@ export function rowState(
 ): RowState {
   if (row.unsupported) return { badge: null, line: null, canReset: false }
   if (!row.editable) return { badge: isCustomized(row) ? 'customized' : null, line: null, canReset: false }
-  const shownPairError = pairError?.shown ? { error: pairError.text } : {}
+  const shownPairError = pairError?.shown ? { pairError: pairError.text } : {}
   if (draft && hasChange(row, draft)) {
     const { input, parsed } = draft
     const isNumber = input.type === 'number'

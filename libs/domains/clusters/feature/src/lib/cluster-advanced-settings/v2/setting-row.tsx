@@ -206,6 +206,7 @@ export function SettingRow({
   const fieldRef = useRef<HTMLDivElement>(null)
   const fieldId = useId()
   const errorId = useId()
+  const pairErrorId = useId()
   const labelId = useId()
   const unknownTextId = useId()
   const unitId = useId()
@@ -290,7 +291,11 @@ export function SettingRow({
   // Only a saved value can be refused: the field never lets a refused choice be picked.
   const refusedReason = isChoice && !draft ? refusedReasonOf(row.saved, row) : undefined
   const error = state.error ?? apiError ?? refusedReason
-  const invalid = Boolean(error || conflictLine)
+  // A pair error never hides a refused value or a conflict: each has its own line.
+  const pairText = state.pairError
+  const invalid = Boolean(error || pairText || conflictLine)
+  // In the order they show; the conflict line shows only without `error`, so it reuses its id.
+  const messageIds = describedBy(error && errorId, pairText && pairErrorId, conflictLine && errorId)
 
   const focusField = () => fieldRef.current?.querySelector<HTMLElement>('button, input')?.focus()
 
@@ -362,7 +367,7 @@ export function SettingRow({
             value={on}
             onChange={(next) => edit({ type: 'toggle', on: next })}
             ariaLabel={controlName}
-            ariaDescribedBy={describedBy(unknownText !== undefined && unknownTextId, invalid && errorId)}
+            ariaDescribedBy={describedBy(unknownText !== undefined && unknownTextId, messageIds)}
             ariaInvalid={invalid || undefined}
           />
           {unknownText !== undefined ? (
@@ -385,7 +390,7 @@ export function SettingRow({
           value={value}
           invalid={invalid}
           hasError={Boolean(error)}
-          describedBy={invalid ? errorId : undefined}
+          describedBy={messageIds}
           onPick={(next) => edit({ type: 'choice', value: next })}
         />
       ))
@@ -399,7 +404,7 @@ export function SettingRow({
           multiple
           invalid={invalid}
           hasError={Boolean(error)}
-          describedBy={invalid ? errorId : undefined}
+          describedBy={messageIds}
           onPick={(_, picked) => edit({ type: 'multi', values: toggleMultiValue(values, picked, row) })}
         />
       ))
@@ -416,9 +421,9 @@ export function SettingRow({
             unitId={unitId}
             inputMode={numberInputMode(definition)}
             placeholder={definition.can_be_unset ? NOT_SET : undefined}
-            error={error}
+            error={error ?? pairText}
             invalid={invalid}
-            describedBy={describedBy(unit !== '' && unitId, meaning && meaningId, invalid && errorId)}
+            describedBy={describedBy(unit !== '' && unitId, meaning && meaningId, messageIds)}
             onChange={(next) => edit({ type: 'number', text: next })}
             onPause={() => dispatch({ type: 'reveal', key: row.key })}
             onBlur={() => dispatch({ type: 'blur', row })}
@@ -433,7 +438,7 @@ export function SettingRow({
           text={text}
           error={error}
           invalid={invalid}
-          errorId={errorId}
+          errorId={messageIds ?? errorId}
           emptyText={emptyText}
           onChange={(next) => edit({ type: 'text', text: next })}
         />
@@ -456,11 +461,16 @@ export function SettingRow({
     </Button>
   )
 
-  const fieldNote = (error || conflictLine || note || meaning || lines.length > 0) && (
+  const fieldNote = (error || pairText || conflictLine || note || meaning || lines.length > 0) && (
     <>
       {error && (
         <p id={errorId} className="w-full text-xs text-negative">
           {error}
+        </p>
+      )}
+      {pairText && (
+        <p id={pairErrorId} className="w-full text-xs text-negative">
+          {pairText}
         </p>
       )}
       {conflictLine && (

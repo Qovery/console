@@ -14,7 +14,7 @@ import { act, renderWithProviders, screen, waitFor, within } from '@qovery/share
 import { queries } from '@qovery/state/util-queries'
 import { useDeployCluster } from '../../hooks/use-deploy-cluster/use-deploy-cluster'
 import { ClusterAdvancedSettingsV2Feature } from './cluster-advanced-settings-v2-feature'
-import { MAX_INSTANCES, MIN_INSTANCES } from './number-fixtures'
+import { CPU_THRESHOLD, MAX_INSTANCES, MIN_INSTANCES } from './number-fixtures'
 import { KAPSULE_ONLY_REASON, MIRRORING_MODE, RETRY_ON, STATUS_CODES } from './setting-choices.fixtures'
 import { REVEAL_DELAY_MS } from './setting-number-field'
 
@@ -3808,6 +3808,97 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
       expect(rowWith(minInput()).getByText('Must not be above the maximum (5).')).toBeInTheDocument()
       expect(rowWith(maxInput()).getByText('Must not be below the minimum (10).')).toBeInTheDocument()
+    })
+
+    it('sends nothing while a stored violation shows, focuses its first row, and sends once it is fixed', async () => {
+      mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(
+        query({ data: { categories: DEFINITIONS.categories, settings: [MIN_INSTANCES, MAX_INSTANCES, CPU_THRESHOLD] } })
+      )
+      mockUseClusterAdvancedSettings.mockReturnValue(
+        query({ data: { [MIN_INSTANCES.key]: 30, [MAX_INSTANCES.key]: 25, [CPU_THRESHOLD.key]: 0.5 } })
+      )
+      const { userEvent } = renderPage()
+      const cpuInput = screen.getByRole('textbox', { name: 'Scale on CPU above' })
+      await userEvent.clear(cpuInput)
+      await userEvent.type(cpuInput, '80')
+
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+      expect(mockMutate).not.toHaveBeenCalled()
+      expect(minInput()).toHaveFocus()
+      expect(screen.getByTestId('sticky-action-form-toaster')).toHaveTextContent('1 unsaved change')
+
+      await userEvent.type(maxInput(), '40', { initialSelectionStart: 0, initialSelectionEnd: 2 })
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+      expect(mockMutate.mock.calls.map(([variables]) => variables.patchRequest)).toEqual([
+        {
+          changes: { [CPU_THRESHOLD.key]: 0.8, [MAX_INSTANCES.key]: 40 },
+          expected: { [CPU_THRESHOLD.key]: 0.5, [MAX_INSTANCES.key]: 25 },
+        },
+      ])
+    })
+
+    describe('next to what the save answered', () => {
+      // Popular shows from three ranked settings on.
+      const POPULAR = [MIN_INSTANCES, MAX_INSTANCES, CPU_THRESHOLD].map((setting, index) => ({
+        ...setting,
+        popular_rank: index + 1,
+      }))
+      const popularMinInput = () =>
+        within(screen.getByRole('region', { name: 'Popular' })).getByRole('textbox', {
+          name: /^Minimum gateway instances, in /,
+        })
+
+      beforeEach(() => {
+        mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(
+          query({ data: { categories: DEFINITIONS.categories, settings: POPULAR } })
+        )
+        withValues({ [MIN_INSTANCES.key]: 3, [MAX_INSTANCES.key]: 25, [CPU_THRESHOLD.key]: 0.5 })
+      })
+
+      async function saveMinThenBreakPair(userEvent: ReturnType<typeof renderPage>['userEvent'], answer: unknown) {
+        await userEvent.type(minInput(), '10', { initialSelectionStart: 0, initialSelectionEnd: 1 })
+        await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+        answerSave(answer)
+        await userEvent.type(maxInput(), '5', { initialSelectionStart: 0, initialSelectionEnd: 2 })
+        await userEvent.tab()
+      }
+
+      it('shows the pair error and the refused value under the field, in every copy', async () => {
+        const { userEvent } = renderPage()
+
+        await saveMinThenBreakPair(
+          userEvent,
+          refusal([{ key: MIN_INSTANCES.key, message: 'Minimum refused.', source: 'REQUEST' }])
+        )
+
+        for (const field of [popularMinInput(), minInput()]) {
+          expect(rowWith(field).getByText('Minimum refused.')).toHaveClass('text-negative')
+          expect(rowWith(field).getByText('Must not be above the maximum (5).')).toHaveClass('text-negative')
+          expect(field).toHaveAttribute('aria-invalid', 'true')
+          expect(field).toHaveAccessibleDescription('Minimum refused. Must not be above the maximum (5).')
+        }
+        expect(rowWith(maxInput()).getByText('Must not be below the minimum (10).')).toBeInTheDocument()
+      })
+
+      it('shows the pair error and the conflict with its choices under the field, in every copy', async () => {
+        const { userEvent } = renderPage()
+
+        await saveMinThenBreakPair(
+          userEvent,
+          conflictOn([{ key: MIN_INSTANCES.key, current_value: 4, changed_at: null, origin: 'TERRAFORM_PROVIDER' }])
+        )
+
+        for (const field of [popularMinInput(), minInput()]) {
+          expect(rowWith(field).getByText('Must not be above the maximum (5).')).toHaveClass('text-negative')
+          expect(rowWith(field).getByText('Changed to 4 by Terraform.').closest('p')).toHaveClass('text-warning')
+          expect(rowWith(field).getByRole('button', { name: 'Keep mine' })).toBeInTheDocument()
+          expect(rowWith(field).getByRole('button', { name: 'Use theirs' })).toBeInTheDocument()
+          expect(field).toHaveAttribute('aria-invalid', 'true')
+          expect(field).toHaveAccessibleDescription('Must not be above the maximum (5). Changed to 4 by Terraform.')
+        }
+      })
     })
   })
 })

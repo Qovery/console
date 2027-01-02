@@ -791,7 +791,10 @@ describe('pairs', () => {
       drafts
     )
   const shownErrors = (drafts: Drafts, rows: AdvancedSettingsPageRow[]) =>
-    rows.map((row) => rowState(row, drafts[row.key], pairErrors(drafts, rows)[row.key]).error)
+    rows.map((row) => {
+      const state = rowState(row, drafts[row.key], pairErrors(drafts, rows)[row.key])
+      return state.error ?? state.pairError
+    })
 
   // One line per cluster pair of the error table: low and high in violation, then the text on each row.
   const PAIR_LINES = [
