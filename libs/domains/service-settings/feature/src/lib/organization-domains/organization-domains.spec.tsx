@@ -11,7 +11,7 @@ let mockSearch: {
   pageSize?: number
   search?: string
   projectId?: string
-  environmentId?: string
+  environmentName?: string
   status?: string
 } = {}
 const mockSearchListeners = new Set<() => void>()
@@ -109,6 +109,7 @@ const result = {
     {
       domain: 'app.example.com',
       environment_id: 'env',
+      environment: { id: 'env', name: 'production' },
       project: { id: 'project-1', name: 'Project one' },
       routes: [
         {
@@ -157,9 +158,15 @@ beforeEach(() => {
       } as unknown as ReturnType<typeof useQuery>
     if (key[0] === 'environments')
       return {
+        // Every environment of the organization: the same name can exist in several projects.
         data: [
-          { id: 'env-1', name: 'Production' },
-          { id: 'long-environment', name: 'production-environment-with-a-long-name' },
+          { id: 'env-1', name: 'production', project: { id: 'project-1' } },
+          { id: 'env-2', name: 'staging', project: { id: 'project-1' } },
+          { id: 'env-3', name: 'production', project: { id: 'project-2' } },
+          { id: 'env-4', name: 'preview', project: { id: 'project-2' } },
+          // The API matches names ignoring case: offered once, as `production`.
+          { id: 'env-5', name: 'Production', project: { id: 'project-2' } },
+          { id: 'long-environment', name: 'production-environment-with-a-long-name', project: { id: 'long-project' } },
         ],
       } as unknown as ReturnType<typeof useQuery>
     return { data: [] } as unknown as ReturnType<typeof useQuery>
@@ -289,10 +296,34 @@ it('renders the domains list', () => {
   expect(baseElement).toMatchSnapshot()
 })
 
-it('filters from the column headers and clears the environment when changing projects', async () => {
+it('filters by environment name in every project, without a project', async () => {
   const { userEvent } = renderWithProviders(<OrganizationDomainsContent />)
   const environmentFilter = screen.getByRole('button', { name: 'Environment' })
-  expect(environmentFilter).toBeDisabled()
+  expect(environmentFilter).toBeEnabled()
+  await userEvent.click(environmentFilter)
+  // Each name once, sorted.
+  expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+    'preview',
+    'production',
+    'production-environment-with-a-long-name',
+    'staging',
+  ])
+  await userEvent.click(screen.getByRole('menuitem', { name: 'production' }))
+  expect(mockSearch).toEqual(expect.objectContaining({ environmentName: 'production', page: 1 }))
+  expect(mockSearch.projectId).toBeUndefined()
+  expect(mockNavigate).toHaveBeenLastCalledWith(expect.objectContaining({ replace: true }))
+  expect(mockList.mock.lastCall[0]).toEqual(
+    expect.arrayContaining([expect.objectContaining({ projectId: undefined, environmentName: 'production', page: 1 })])
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'Clear Environment filter' }))
+  expect(mockSearch.environmentName).toBeUndefined()
+  expect(mockList.mock.lastCall[0]).toEqual(
+    expect.arrayContaining([expect.objectContaining({ environmentName: undefined, page: 1 })])
+  )
+})
+
+it('narrows the environment names to the project and keeps the name when changing projects', async () => {
+  const { userEvent } = renderWithProviders(<OrganizationDomainsContent />)
   const projectFilter = screen.getByRole('button', { name: 'Project' })
   expect(projectFilter.closest('th')).toBeInTheDocument()
   await userEvent.click(projectFilter)
@@ -303,20 +334,26 @@ it('filters from the column headers and clears the environment when changing pro
     'testprojectauditlogslongprojectname',
   ])
   await userEvent.click(screen.getByRole('menuitem', { name: 'Project one' }))
-  await userEvent.click(environmentFilter)
-  await userEvent.click(screen.getByRole('menuitem', { name: 'Production' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Environment' }))
+  expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['production', 'staging'])
+  await userEvent.click(screen.getByRole('menuitem', { name: 'production' }))
   await userEvent.click(screen.getByTestId('button-next-page'))
   expect(mockList.mock.lastCall[0]).toEqual(
-    expect.arrayContaining([expect.objectContaining({ projectId: 'project-1', environmentId: 'env-1', page: 2 })])
+    expect.arrayContaining([
+      expect.objectContaining({ projectId: 'project-1', environmentName: 'production', page: 2 }),
+    ])
   )
   await userEvent.click(screen.getByRole('button', { name: 'Project one' }))
   await userEvent.click(screen.getByRole('menuitem', { name: 'Project two' }))
   expect(mockList.mock.lastCall[0]).toEqual(
-    expect.arrayContaining([expect.objectContaining({ projectId: 'project-2', environmentId: undefined, page: 1 })])
+    expect.arrayContaining([
+      expect.objectContaining({ projectId: 'project-2', environmentName: 'production', page: 1 }),
+    ])
   )
+  expect(screen.getByRole('button', { name: 'production' })).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Clear Project filter' }))
   expect(mockList.mock.lastCall[0]).toEqual(
-    expect.arrayContaining([expect.objectContaining({ projectId: undefined, environmentId: undefined, page: 1 })])
+    expect.arrayContaining([expect.objectContaining({ projectId: undefined, environmentName: 'production', page: 1 })])
   )
 })
 
@@ -328,7 +365,7 @@ it('keeps the header filters available when there are no matching domains', () =
   expect(within(table).getByText(/No domains configured/)).toBeInTheDocument()
 })
 
-it('truncates long selected labels while preserving the project and environment identifiers', async () => {
+it('truncates long selected labels while preserving the project id and the environment name', async () => {
   const { userEvent } = renderWithProviders(<OrganizationDomainsContent />)
   await userEvent.click(screen.getByRole('button', { name: 'Project' }))
   await userEvent.click(screen.getByRole('menuitem', { name: 'testprojectauditlogslongprojectname' }))
@@ -337,11 +374,18 @@ it('truncates long selected labels while preserving the project and environment 
   await userEvent.click(screen.getByRole('menuitem', { name: 'production-environment-with-a-long-name' }))
   expect(screen.getByRole('button', { name: 'production-e…' })).toBeInTheDocument()
   expect(mockList.mock.lastCall[0]).toEqual(
-    expect.arrayContaining([expect.objectContaining({ projectId: 'long-project', environmentId: 'long-environment' })])
+    expect.arrayContaining([
+      expect.objectContaining({
+        projectId: 'long-project',
+        environmentName: 'production-environment-with-a-long-name',
+      }),
+    ])
   )
   await userEvent.click(screen.getByRole('button', { name: 'Clear Project filter' }))
   expect(mockList.mock.lastCall[0]).toEqual(
-    expect.arrayContaining([expect.objectContaining({ projectId: undefined, environmentId: undefined })])
+    expect.arrayContaining([
+      expect.objectContaining({ projectId: undefined, environmentName: 'production-environment-with-a-long-name' }),
+    ])
   )
 })
 
@@ -570,24 +614,29 @@ it('reads the page size from the URL and writes it back on the first page', asyn
 })
 
 it('reads the search and the filters from the URL', () => {
-  mockSearch = { search: 'app', projectId: 'project-1', environmentId: 'env-1', status: 'failing' }
+  mockSearch = { search: 'app', projectId: 'project-1', environmentName: 'production', status: 'failing' }
   mockDnsStatuses = new Map([['env:app.example.com', { status: 'failing', details: [] }]])
   renderWithProviders(<OrganizationDomainsContent />)
   expect(screen.getByRole('textbox', { name: 'Search domains' })).toHaveValue('app')
   expect(mockList.mock.lastCall[0]).toEqual(
-    expect.arrayContaining([expect.objectContaining({ search: 'app', projectId: 'project-1', environmentId: 'env-1' })])
+    expect.arrayContaining([
+      expect.objectContaining({ search: 'app', projectId: 'project-1', environmentName: 'production' }),
+    ])
   )
   expect(screen.getByRole('button', { name: 'Project one' })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Production' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'production' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: '1 failing' })).toHaveAttribute('aria-pressed', 'true')
 })
 
-it('ignores an environment without its project in the URL', () => {
-  mockSearch = { environmentId: 'env-1' }
+it('restores an environment name without a project from the URL and ignores an old environment id', () => {
+  mockSearch = { environmentName: 'production', environmentId: 'env-1' } as typeof mockSearch
   renderWithProviders(<OrganizationDomainsContent />)
   expect(mockList.mock.lastCall[0]).toEqual(
-    expect.arrayContaining([expect.objectContaining({ environmentId: undefined })])
+    expect.arrayContaining([
+      expect.objectContaining({ projectId: undefined, environmentId: undefined, environmentName: 'production' }),
+    ])
   )
+  expect(screen.getByRole('button', { name: 'production' })).toBeInTheDocument()
 })
 
 it('writes the filters to the URL', async () => {

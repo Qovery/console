@@ -26,6 +26,7 @@ describe('useEditEnvironment', () => {
 
     expect(invalidateQueries.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
       queries.environments.list({ projectId: 'proj-1' }).queryKey,
+      queries.environments.listByOrganization._def,
       queries.environments.details({ environmentId: 'env-1' }).queryKey,
       queries.environments.networkIsolationStatus({ environmentId: 'env-1' }).queryKey,
       queries.environments.allowedTrafficSources({ environmentId: 'env-1' }).queryKey,

@@ -145,8 +145,8 @@ export function OrganizationDomainsContent() {
   const { page = 1, pageSize = 30, search = '', projectId = '' } = urlSearch
   // Statuses are only known for the domains on screen, so this filter applies to the current page.
   const status: DomainDnsStatus | '' = urlSearch.status ?? ''
-  // An environment only filters within its project.
-  const environmentId = projectId ? urlSearch.environmentId ?? '' : ''
+  // Environments are matched by name, so one filter covers the environment of that name in every project.
+  const environmentName = urlSearch.environmentName ?? ''
   // The input shows what is typed; the URL, and so the requests, get the search once typing pauses.
   const [searchInput, setSearchInput] = useState(search)
   // A search changed elsewhere, such as through browser history, replaces what was typed.
@@ -156,10 +156,10 @@ export function OrganizationDomainsContent() {
     if (searchInput.trim() !== search) setSearchInput(search)
   }
   const debouncedSearch = useDebounce(searchInput, SEARCH_DEBOUNCE_MS).trim()
-  const filters = { projectId, environmentId, search: searchInput, status, page, pageSize }
+  const filters = { projectId, environmentName, search: searchInput, status, page, pageSize }
   // Selection belongs to the page and the filters it was made with: leaving them clears it, including through browser
   // history, so coming back does not bring back bulk-action targets.
-  const selectionKey = JSON.stringify([page, pageSize, projectId, environmentId, searchInput.trim(), status])
+  const selectionKey = JSON.stringify([page, pageSize, projectId, environmentName, searchInput.trim(), status])
   const [selection, setSelection] = useState<{ key: string; rows: RowSelectionState }>({
     key: selectionKey,
     rows: {},
@@ -178,7 +178,7 @@ export function OrganizationDomainsContent() {
     const filtersChanged =
       nextSearch !== search ||
       nextFilters.projectId !== projectId ||
-      nextFilters.environmentId !== environmentId ||
+      nextFilters.environmentName !== environmentName ||
       nextFilters.status !== status ||
       nextFilters.pageSize !== pageSize
     if (!filtersChanged && nextFilters.page === page) return
@@ -190,7 +190,7 @@ export function OrganizationDomainsContent() {
         pageSize: nextFilters.pageSize === pageSize ? prev.pageSize : nextFilters.pageSize,
         search: nextSearch || undefined,
         projectId: nextFilters.projectId || undefined,
-        environmentId: nextFilters.environmentId || undefined,
+        environmentName: nextFilters.environmentName || undefined,
         status: nextFilters.status || undefined,
       }),
       replace: filtersChanged,
@@ -204,15 +204,24 @@ export function OrganizationDomainsContent() {
     navigate({ search: (prev) => ({ ...prev, page: 1, search: debouncedSearch || undefined }), replace: true })
   }, [debouncedSearch, typedSearch, search, navigate])
   const { data: projects = [] } = useQuery(queries.projects.list({ organizationId }))
-  const { data: environments = [] } = useQuery({
-    ...queries.environments.list({ projectId: filters.projectId }),
-    enabled: Boolean(filters.projectId),
-  })
+  const { data: environments = [] } = useQuery(queries.environments.listByOrganization({ organizationId }))
+  // The names to filter on, narrowed to the selected project's environments. The API ignores case, so names that only
+  // differ by case are one option.
+  const environmentNames = [
+    ...environments
+      .filter((environment) => !filters.projectId || environment.project.id === filters.projectId)
+      // The first spelling of a name is kept.
+      .reduce((names, { name }) => {
+        const key = name.toLowerCase()
+        return names.has(key) ? names : names.set(key, name)
+      }, new Map<string, string>())
+      .values(),
+  ].sort((a, b) => a.localeCompare(b))
   // The list and its DNS checks select the same page of domains.
   const listFilters = {
     organizationId,
     projectId: filters.projectId || undefined,
-    environmentId: filters.environmentId || undefined,
+    environmentName: filters.environmentName || undefined,
     search: search || undefined,
     page: filters.page,
     pageSize: filters.pageSize,
@@ -275,36 +284,46 @@ export function OrganizationDomainsContent() {
           DOMAIN_DNS_STATUS_DISPLAY[filterValue[0] as DomainDnsStatus]?.label,
       },
     },
-    ...[
-      { id: 'projectId', header: 'Project', options: projects },
-      { id: 'environmentId', header: 'Environment', options: environments },
-    ].map(({ id, header, options }) => ({
-      id,
-      header,
-      accessorFn: (domain: OrganizationCustomDomainResponse) =>
-        id === 'projectId' ? domain.project.id : domain.environment_id,
+    {
+      id: 'projectId',
+      header: 'Project',
+      accessorFn: (domain) => domain.project.id,
       meta: {
         // Listed by name: the facets are keyed by id.
         facetedValues: new Map(
-          [...options].sort((a, b) => a.name.localeCompare(b.name)).map(({ id }) => [id, 1] as const)
+          [...projects].sort((a, b) => a.name.localeCompare(b.name)).map(({ id }) => [id, 1] as const)
         ),
         customFacetEntry: ({ value }: { value: string }) => (
           <span className="min-w-0 truncate text-sm font-medium">
-            {options.find((option) => option.id === value)?.name}
+            {projects.find((project) => project.id === value)?.name}
           </span>
         ),
         customFilterValue: ({ filterValue }: { filterValue: string[] }) => (
-          <Truncate text={options.find((option) => option.id === filterValue[0])?.name ?? ''} truncateLimit={12} />
+          <Truncate text={projects.find((project) => project.id === filterValue[0])?.name ?? ''} truncateLimit={12} />
         ),
       },
-    })),
+    },
+    {
+      id: 'environmentName',
+      header: 'Environment',
+      accessorFn: (domain) => domain.environment.name,
+      meta: {
+        facetedValues: new Map(environmentNames.map((name) => [name, 1] as const)),
+        customFacetEntry: ({ value }: { value: string }) => (
+          <span className="min-w-0 truncate text-sm font-medium">{value}</span>
+        ),
+        customFilterValue: ({ filterValue }: { filterValue: string[] }) => (
+          <Truncate text={filterValue[0] ?? ''} truncateLimit={12} />
+        ),
+      },
+    },
     { id: 'routes', header: 'Routes', enableColumnFilter: false },
     { id: 'actions', header: 'Actions', enableColumnFilter: false },
   ]
   const columnFilters: ColumnFiltersState = [
     ...(filters.status ? [{ id: 'status', value: [filters.status] }] : []),
     ...(filters.projectId ? [{ id: 'projectId', value: [filters.projectId] }] : []),
-    ...(filters.environmentId ? [{ id: 'environmentId', value: [filters.environmentId] }] : []),
+    ...(filters.environmentName ? [{ id: 'environmentName', value: [filters.environmentName] }] : []),
   ]
   const table = useReactTable({
     data: visibleDomains,
@@ -315,18 +334,18 @@ export function OrganizationDomainsContent() {
     onColumnFiltersChange: (updater) => {
       const nextFilters = functionalUpdate(updater, columnFilters)
       const projectId = (nextFilters.find(({ id }) => id === 'projectId')?.value as string[] | undefined)?.[0] ?? ''
-      const environmentId =
-        (nextFilters.find(({ id }) => id === 'environmentId')?.value as string[] | undefined)?.[0] ?? ''
+      const environmentName =
+        (nextFilters.find(({ id }) => id === 'environmentName')?.value as string[] | undefined)?.[0] ?? ''
       const status = ((nextFilters.find(({ id }) => id === 'status')?.value as string[] | undefined)?.[0] ?? '') as
         | DomainDnsStatus
         | ''
+      // The environment name is kept when the project changes: it applies to any project.
       setFilters((current) => {
-        const nextEnvironmentId = projectId === current.projectId ? environmentId : ''
-        const serverFiltersChanged = projectId !== current.projectId || nextEnvironmentId !== current.environmentId
+        const serverFiltersChanged = projectId !== current.projectId || environmentName !== current.environmentName
         return {
           ...current,
           projectId,
-          environmentId: nextEnvironmentId,
+          environmentName,
           status,
           page: serverFiltersChanged ? 1 : current.page,
         }
@@ -455,12 +474,9 @@ export function OrganizationDomainsContent() {
                             <TableFilter
                               column={header.column}
                               multiple={false}
-                              // Nothing to choose: no project yet, or no DNS status known on this page, including while
-                              // the checks run. An active filter can still be cleared.
-                              disabled={
-                                (header.column.id === 'environmentId' && !filters.projectId) ||
-                                (header.column.id === 'status' && statusFacets.size === 0)
-                              }
+                              // Nothing to choose: no DNS status known on this page, including while the checks run.
+                              // An active filter can still be cleared.
+                              disabled={header.column.id === 'status' && statusFacets.size === 0}
                             />
                           ) : (
                             flexRender(header.column.columnDef.header, header.getContext())
@@ -487,7 +503,7 @@ export function OrganizationDomainsContent() {
                       <Table.Cell colSpan={6} className="py-8 text-center text-sm text-neutral-subtle">
                         {getEmptyMessage({
                           status: pageDomains.length ? filters.status : '',
-                          filtered: Boolean(search || projectId),
+                          filtered: Boolean(search || projectId || environmentName),
                           page: filters.page,
                         })}
                       </Table.Cell>
