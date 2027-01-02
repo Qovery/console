@@ -101,6 +101,15 @@ describe('scanJson', () => {
     ])
   })
 
+  it('names a number too large to read', () => {
+    expect(scanJson('{"a": 1e400, "b": -1e400}').problems).toEqual([
+      { line: 1, column: 7, message: '1e400 is too large a number. Write a smaller one, such as 503.' },
+    ])
+    expect(scanJson('{"b": -1e400}').problems).toEqual([
+      { line: 1, column: 7, message: '-1e400 is too large a number. Write a smaller one, such as 503.' },
+    ])
+  })
+
   it('keeps the first error of each line and goes on to the next lines', () => {
     const { problems, value } = scanJson(lines('{', "  'a': 'b',,", '  "c": "d",', '  "e": x,', '}'))
     expect(problems.map(({ line, message }) => [line, message])).toEqual([

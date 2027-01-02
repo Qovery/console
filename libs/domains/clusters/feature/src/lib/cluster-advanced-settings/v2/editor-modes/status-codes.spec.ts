@@ -46,6 +46,12 @@ describe('statusCodesMode', () => {
     ])
   })
 
+  it('shortens a long pasted word or number in the error', () => {
+    const shortened = `${'5'.repeat(20)}…`
+    expect(mode.validate('5'.repeat(40)).errors).toEqual([{ line: 1, message: notAStatusCode(shortened) }])
+    expect(mode.validate('x'.repeat(40)).errors).toEqual([{ line: 1, message: notAStatusCode(`"${'x'.repeat(20)}…"`) }])
+  })
+
   it('names the first mistake of a line only', () => {
     expect(mode.validate('6000 7000\n8000')).toEqual({
       errors: [

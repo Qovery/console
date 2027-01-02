@@ -27,6 +27,22 @@ describe('jsonTextMode', () => {
       expect(mode.validate('"{"path": "%REQ(:PATH)%"}"')).toEqual(VALID)
     })
 
+    it('drops several pairs of double quotes, as the engine does', () => {
+      expect(mode.validate('""{"path": "%REQ(:PATH)%"}""')).toEqual(VALID)
+    })
+
+    it('keeps a quote with no match at the other end, as the engine does', () => {
+      expect(mode.validate('"{"path": "%REQ(:PATH)%"}""')).toEqual({
+        errors: [{ line: 1, message: 'Column 26: this text has no closing ". Add " at its end.' }],
+        status: '1 error to fix',
+      })
+      expect(mode.validate('""{"path": "%REQ(:PATH)%"}"').errors).toHaveLength(1)
+    })
+
+    it('keeps quotes that are not at the very ends, as the engine does', () => {
+      expect(mode.validate(' "{"path": "%REQ(:PATH)%"}"').errors).toHaveLength(1)
+    })
+
     it('reads raw line breaks and tabs inside a text as spaces', () => {
       expect(mode.validate('{"path": "%REQ(:PATH)%\n%RESPONSE_CODE%\t"}')).toEqual(VALID)
     })
@@ -93,6 +109,13 @@ describe('jsonTextMode', () => {
     const reordered = '{"code":"%RESPONSE_CODE%","path":"%REQ(:PATH)%"}'
     expect(mode.isSame(mode.toValue(reordered), LOG_LINE)).toBe(true)
     expect(mode.isSame(mode.toValue('{"path":"%REQ(:PATH)%"}'), LOG_LINE)).toBe(false)
+  })
+
+  it('refuses a number too large to read, so it never passes for null', () => {
+    expect(mode.validate('{"size": 1e400}').errors).toEqual([
+      { line: 1, message: 'Column 10: 1e400 is too large a number. Write a smaller one, such as 503.' },
+    ])
+    expect(mode.isSame('{"size": 1e400}', '{"size": null}')).toBe(false)
   })
 
   it('validates several hundred lines while the person types', () => {

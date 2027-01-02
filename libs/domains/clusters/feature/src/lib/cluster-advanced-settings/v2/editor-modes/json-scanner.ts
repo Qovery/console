@@ -160,7 +160,13 @@ function tokenize(text: string, report: Report): Token[] {
 
 function wordToken(word: string, index: number, report: Report): Token {
   if (Object.prototype.hasOwnProperty.call(LITERALS, word)) return { kind: 'value', index, value: LITERALS[word] }
-  if (NUMBER.test(word)) return { kind: 'value', index, value: Number(word) }
+  if (NUMBER.test(word)) {
+    const value = Number(word)
+    // The engine refuses a number out of range, and Infinity would read back as null
+    if (!Number.isFinite(value))
+      report(index, `${shortWord(word)} is too large a number. Write a smaller one, such as 503.`)
+    return { kind: 'value', index, value }
+  }
   if (/^[-+.\d]/.test(word)) {
     report(index, `${shortWord(word)} is not a JSON number. Write numbers such as 503 or 0.5.`)
   } else {

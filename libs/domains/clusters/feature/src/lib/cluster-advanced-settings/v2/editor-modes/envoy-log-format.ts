@@ -25,16 +25,13 @@ function jsonStringContent(text: string): string | undefined {
   }
 }
 
-// Quotes become spaces so every line and column still points at the editor's text.
+// As the engine does: matched pairs at the very ends only. Quotes become spaces so lines and columns still match.
 function withoutSurroundingQuotes(text: string): string {
-  const start = text.search(/\S/)
-  const end = text.search(/\s*$/)
-  if (start === -1 || end - start < 2 || text[start] !== '"' || text[end - 1] !== '"') return text
-  let from = start
-  while (from < end && text[from] === '"') from += 1
-  let to = end
-  while (to > from && text[to - 1] === '"') to -= 1
-  return `${text.slice(0, start)}${' '.repeat(from - start)}${text.slice(from, to)}${' '.repeat(end - to)}${text.slice(end)}`
+  let pairs = 0
+  while (text.length - 2 * pairs > 2 && text[pairs] === '"' && text[text.length - 1 - pairs] === '"') pairs += 1
+  if (pairs === 0) return text
+  const blank = ' '.repeat(pairs)
+  return `${blank}${text.slice(pairs, text.length - pairs)}${blank}`
 }
 
 function readObject(text: string): LogFormatRead {
@@ -45,8 +42,8 @@ function readObject(text: string): LogFormatRead {
 }
 
 /**
- * Reads the text as the engine does before it parses it: a value that parses as a JSON string is unwrapped, surrounding
- * double quotes are dropped, and raw line breaks and tabs inside a text are spaces. Then it reads strict JSON.
+ * Reads the text as the engine does before it parses it: a value that parses as a JSON string is unwrapped, pairs of
+ * double quotes around it are dropped, and raw line breaks and tabs inside a text are spaces. Then it reads strict JSON.
  */
 export function readEnvoyLogFormat(text: string): LogFormatRead {
   const content = jsonStringContent(text.trim())

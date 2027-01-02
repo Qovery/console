@@ -25,13 +25,11 @@ function codeError(word: string, { min, max }: CodeRange): string {
   const high = Math.min(HIGHEST_CODE, max ?? HIGHEST_CODE)
   const example = EXAMPLE_CODE >= low && EXAMPLE_CODE <= high ? EXAMPLE_CODE : low
   const expected = `Expected a number from ${low} to ${high}, such as ${example}.`
-  if (!/^\d+$/.test(word)) {
-    const shown = word.length > SHOWN_WORD_LENGTH ? `${word.slice(0, SHOWN_WORD_LENGTH)}…` : word
-    return `"${shown}" is not a status code. ${expected}`
-  }
+  const shown = word.length > SHOWN_WORD_LENGTH ? `${word.slice(0, SHOWN_WORD_LENGTH)}…` : word
+  if (!/^\d+$/.test(word)) return `"${shown}" is not a status code. ${expected}`
   const code = Number(word)
-  if (code < LOWEST_CODE || code > HIGHEST_CODE) return `${word} is not a status code. ${expected}`
-  return code < low || code > high ? `${word} is not accepted here. ${expected}` : ''
+  if (code < LOWEST_CODE || code > HIGHEST_CODE) return `${shown} is not a status code. ${expected}`
+  return code < low || code > high ? `${shown} is not accepted here. ${expected}` : ''
 }
 
 // The first error of a line only: one wrong entry can't bury the lines after it.
