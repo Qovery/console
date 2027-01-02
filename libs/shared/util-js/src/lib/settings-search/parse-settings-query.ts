@@ -4,7 +4,8 @@ const KEY_SHAPE = /^[a-z0-9]+(?:[._-][a-z0-9]+)+$/
 const SURROUNDING_BRACES = /^[\s{]+|[\s},]+$/g
 const TRAILING_VALUE = /[:=][\s\S]*$/
 // `= 30` or `= "30 seconds"` closing a query: one value. A colon stays a separator, as errors put words after it.
-const TRAILING_ASSIGNED_VALUE = /\s*=\s*(?:"[^"]*"|'[^']*'|`[^`]*`|\u201c[^\u201d]*\u201d|[^\s:=]+)\s*$/
+const TRAILING_ASSIGNED_VALUE =
+  /\s*=\s*(?:"[^"]*"|'[^']*'|`[^`]*`|\u201c[^\u201d]*\u201d|\u2018[^\u2019]*\u2019|[^\s:=]+)\s*$/
 const SURROUNDING_QUOTES = /^["'`\u2018\u2019\u201c\u201d\s]+|["'`\u2018\u2019\u201c\u201d\s]+$/g
 
 export interface ParsedSettingsQuery {

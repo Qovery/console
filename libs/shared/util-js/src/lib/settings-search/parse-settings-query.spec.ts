@@ -72,6 +72,7 @@ describe('parseSettingsQuery', () => {
     ['= quoted value with a colon', 'timeout = "a: b"', ['timeout']],
     ['= single-quoted value with spaces', "timeout = '30 seconds'", ['timeout']],
     ['= value in typographic quotes', 'timeout = “30 seconds”', ['timeout']],
+    ['= value in typographic single quotes', 'timeout = ‘30 seconds’', ['timeout']],
   ])('drops a trailing %s from a query that is not a key', (_, query, terms) => {
     expect(parseSettingsQuery(query)).toEqual({ terms })
   })
