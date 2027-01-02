@@ -138,6 +138,7 @@ describe('SettingsCatalog.Search', () => {
     expect(field).toHaveFocus()
     expect(field).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('group', { name: 'Popular settings' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Common needs' })).toBeInTheDocument()
   })
 
   it('opens no list when Tab focuses a field holding a search', async () => {
