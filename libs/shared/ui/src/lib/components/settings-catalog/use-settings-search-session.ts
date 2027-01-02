@@ -67,7 +67,6 @@ export function useSettingsSearchSession({
   // Writes sent to the router and not read back yet: they land in order, after a delay.
   const pendingRef = useRef<(string | undefined)[]>([])
   const savedRef = useRef<SavedPlace | undefined>(undefined)
-  const restoreRef = useRef(false)
   const pauseRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const latestRef = useRef({ value, hash })
   const isOwnWrite = (next: string | undefined) => pendingRef.current.includes(next) || next === urlQueryRef.current
@@ -78,7 +77,6 @@ export function useSettingsSearchSession({
     setSeenQuery(query)
     if (!isOwnWrite(query)) {
       const next = query ?? ''
-      if (isSettingsSearch(value) && !isSettingsSearch(next)) restoreRef.current = true
       setValue(next)
       setSettledValue(next)
     }
@@ -115,7 +113,6 @@ export function useSettingsSearchSession({
     if (!wasSearching && isSearching) {
       savedRef.current = { scrollTop: scrollerOf(containerRef.current)?.scrollTop ?? 0, hash: latestRef.current.hash }
     }
-    if (wasSearching && !isSearching) restoreRef.current = true
     latestRef.current = { ...latestRef.current, value: next }
     setValue(next)
   }
@@ -137,15 +134,17 @@ export function useSettingsSearchSession({
     }, SEARCH_PAUSE_MS)
   }
 
-  // After the commit that shows every setting again, so the position exists.
+  // After the commit that shows every setting again, so the position exists: on Clear, and on Back out of a search.
+  const wasSearchingRef = useRef(searching)
   useLayoutEffect(() => {
-    if (!restoreRef.current) return
-    restoreRef.current = false
+    const wasSearching = wasSearchingRef.current
+    wasSearchingRef.current = searching
+    if (!wasSearching || searching) return
     const saved = savedRef.current
     savedRef.current = undefined
     const scroller = scrollerOf(containerRef.current)
     if (scroller && saved?.scrollTop !== undefined) scroller.scrollTop = saved.scrollTop
-  }, [value, containerRef])
+  }, [searching, containerRef])
 
   return {
     value,

@@ -29,6 +29,17 @@ const mockUseBlocker = jest.fn()
 let mockClusterId = 'cluster-id'
 let mockLocation: MockLocation = { hash: '', search: {} }
 const mockListeners = new Set<() => void>()
+// Resolved unless a test says otherwise: the router has then already scrolled to the hash.
+const mockRouter = {
+  state: { location: { href: '/page' }, resolvedLocation: { href: '/page' } as { href: string } | undefined },
+  resolvedListeners: new Set<() => void>(),
+  subscribe: (_: 'onResolved', listener: () => void) => {
+    mockRouter.resolvedListeners.add(listener)
+    return () => {
+      mockRouter.resolvedListeners.delete(listener)
+    }
+  },
+}
 
 function mockSubscribe(listener: () => void) {
   mockListeners.add(listener)
@@ -61,6 +72,7 @@ jest.mock('@tanstack/react-router', () => ({
   ...jest.requireActual('@tanstack/react-router'),
   useParams: () => ({ organizationId: 'organization-id', clusterId: mockClusterId }),
   useNavigate: () => mockNavigate,
+  useRouter: () => mockRouter,
   useLocation: ({ select }: { select: (location: MockLocation) => unknown }) =>
     select(jest.requireActual('react').useSyncExternalStore(mockSubscribe, () => mockLocation)),
   useSearch: ({ select }: { select: (search: Record<string, unknown>) => unknown }) =>
@@ -287,6 +299,8 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
     mockClusterId = 'cluster-id'
     mockLocation = { hash: '', search: {} }
     mockListeners.clear()
+    mockRouter.state.resolvedLocation = { href: '/page' }
+    mockRouter.resolvedListeners.clear()
     window.location.hash = ''
     mockNavigate.mockReset()
     mockUseBlocker.mockReset()
@@ -1381,7 +1395,9 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
       const line = summary('3 settings match')
       expect(line.closest('.sticky')).toBeNull()
-      expect(resultsLine('3 settings match')).toHaveClass('-my-4')
+      const results = resultsLine('3 settings match') as HTMLElement
+      expect(results).toHaveClass('gap-4')
+      expect(within(results).getByRole('region', { name: 'Traffic' })).toBeInTheDocument()
     })
 
     it('ranks the rows inside their topic, and keeps categories in page order', async () => {
@@ -1488,6 +1504,33 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
         expect(categoryTitles()).toEqual(['Security and access'])
         expect(tab(/^Security and access/)).toHaveAttribute('aria-current', 'true')
         expect(scrolled).toEqual([resultsLine('1 setting matches')])
+      })
+
+      it("brings the results line back into view after the router's own scroll to the link's hash", async () => {
+        mockLocation = { hash: 'security-and-access', search: { q: 'isolation' } }
+        mockRouter.state.resolvedLocation = undefined
+        const scrolled = recordScrolledElements()
+        renderPage()
+
+        // What the router does once it resolves the link, after the page's first render: emit, then scroll to the hash.
+        await act(async () => {
+          mockRouter.resolvedListeners.forEach((listener) => listener())
+          document.getElementById('security-and-access')?.scrollIntoView()
+        })
+
+        const results = resultsLine('1 setting matches')
+        expect(scrolled).toEqual([results, document.getElementById('security-and-access'), results])
+        expect(mockRouter.resolvedListeners.size).toBe(0)
+      })
+
+      it("leaves the scroll to a link's hash as it is outside a search, whenever the router resolves", () => {
+        mockLocation = { hash: 'security-and-access', search: {} }
+        mockRouter.state.resolvedLocation = undefined
+
+        renderPage()
+
+        expect(mockRouter.resolvedListeners.size).toBe(0)
+        expect(scrolls).toEqual([{ id: 'security-and-access', options: { behavior: 'instant', block: 'start' } }])
       })
 
       it('scrolls to nothing from a link with a search and no hash', () => {

@@ -1,6 +1,5 @@
 import { type UseQueryResult, useQueryClient } from '@tanstack/react-query'
-import { useBlocker, useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import clsx from 'clsx'
+import { useBlocker, useLocation, useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router'
 import { type ClusterAdvancedSettings, type ClusterAdvancedSettingsDefinitionsResponse } from 'qovery-typescript-axios'
 import {
   type FocusEvent,
@@ -38,6 +37,7 @@ import { useClusterAdvancedSettings } from '../../hooks/use-cluster-advanced-set
 import { useCluster } from '../../hooks/use-cluster/use-cluster'
 import { usePatchClusterAdvancedSettings } from '../../hooks/use-patch-cluster-advanced-settings/use-patch-cluster-advanced-settings'
 import { ClusterAdvancedSettingsFeature } from '../cluster-advanced-settings-feature'
+import { afterRouterHashScroll } from './after-router-hash-scroll'
 import {
   ALL_HASH,
   type AdvancedSettingsPageCategory,
@@ -83,8 +83,6 @@ const POPULAR_CATEGORY_DESCRIPTION = 'What Qovery customers change most often.'
 const ALL_TAB_LABEL = 'All'
 const POPULAR_SUGGESTION_COUNT = 5
 const SEARCH_DOCS_URL = 'https://www.qovery.com/docs/configuration/cluster-advanced-settings'
-// The summary line reads with the results: 16 px off each side of the page's 32 px gap.
-const SUMMARY_SPACING_CLASS_NAME = '-my-4'
 const NO_KEYS: string[] = []
 const ADVANCED_SETTINGS_PATH = '/organization/$organizationId/cluster/$clusterId/settings/advanced-settings'
 // Matches SettingsCatalog.Header's sticky `top`, so the catalog lands just under the layout's tab bar.
@@ -160,6 +158,10 @@ function focusSetting(container: HTMLElement | null, key: string) {
   const field = settingField(container, key)
   scrollToElement(field ?? settingContainer(container, key), 'center')
   field?.focus({ preventScroll: true })
+}
+
+function showResultsLine(resultsRef: RefObject<HTMLElement | null>) {
+  resultsRef.current?.scrollIntoView({ behavior: 'instant', block: 'start' })
 }
 
 function firstInPageOrder(pageOrder: string[], keys: string[]): string | undefined {
@@ -593,6 +595,7 @@ function AdvancedSettingsCategories({
   const { organizationId = '', clusterId = '' } = useParams({ strict: false })
   const queryClient = useQueryClient()
   const navigate = useNavigate({ from: ADVANCED_SETTINGS_PATH })
+  const router = useRouter()
   const locationHash = useLocation({ select: ({ hash }) => hash })
   const isCustomizedOn = useSearch({ strict: false, select: ({ customized }) => customized === true })
   const urlQuery = useSearch({ strict: false, select: ({ q }) => (typeof q === 'string' ? q : undefined) })
@@ -764,18 +767,28 @@ function AdvancedSettingsCategories({
     keepFocusOnPage(catalogRef.current, rows, [choice.key], choice.copy)
   }, [drafts, rows])
 
-  // A passive effect, so it runs after the organization layout's scroll to top and the router's hash scroll (layout
-  // effects). In a search from a link, the hash only picks the tab, and the results line comes into view.
+  // A passive effect, so it runs after the organization layout's scroll to top (a layout effect). In a search from a
+  // link, the hash only picks the tab, and the results line comes into view.
   useEffect(() => {
     const initialHash = initialHashRef.current
     initialHashRef.current = ''
     if (!initialHash) return
     if (searching) {
-      resultsRef.current?.scrollIntoView({ behavior: 'instant', block: 'start' })
+      showResultsLine(resultsRef)
     } else if (!narrowed && hashes.includes(initialHash)) {
       document.getElementById(initialHash)?.scrollIntoView({ behavior: 'instant', block: 'start' })
     }
   }, [hashes, narrowed, searching])
+
+  // The router scrolls to the hash once it resolves the link, which can be after this page's first render.
+  const isSearchLinkWithHashRef = useRef(searching && locationHash !== '')
+  useEffect(() => {
+    if (!isSearchLinkWithHashRef.current) return
+    return afterRouterHashScroll(router, () => {
+      isSearchLinkWithHashRef.current = false
+      showResultsLine(resultsRef)
+    })
+  }, [router])
 
   // A hash with no tab in the narrowed list leaves the URL: a reload must not land on a tab that isn't there.
   const isStaleHash = narrowed && locationHash !== '' && locationHash !== narrowedId
@@ -1020,12 +1033,13 @@ function AdvancedSettingsCategories({
             })
           : ''}
       </div>
-      {searchResult && (
-        <div
-          ref={resultsRef}
-          className={clsx(SettingsCatalog.SCROLL_MARGIN_CLASS_NAME, searchTotal > 0 && SUMMARY_SPACING_CLASS_NAME)}
-        >
-          {searchTotal > 0 ? (
+      {/* One block in every mode, so the rows stay mounted as a search starts or ends. */}
+      <div
+        ref={searchResult ? resultsRef : undefined}
+        className={`flex flex-col gap-4 ${SettingsCatalog.SCROLL_MARGIN_CLASS_NAME}`}
+      >
+        {searchResult &&
+          (searchTotal > 0 ? (
             <SettingsCatalog.SearchSummary
               count={searchTotal}
               closest={searchResult.mode === 'closest'}
@@ -1036,72 +1050,73 @@ function AdvancedSettingsCategories({
               docsUrl={SEARCH_DOCS_URL}
               onTurnOffFilter={isCustomizedOn ? turnOffFilterFromNoResults : undefined}
             />
-          )}
-        </div>
-      )}
-      {isCustomizedOn && !searching && visibleCategories.length === 0 && (
-        <EmptyState
-          icon="sliders"
-          title="No customized setting"
-          description={noCustomizedDescription(uncertainDifferCount(categories))}
-        />
-      )}
-      {!narrowed && popular.length > 0 && (
-        <SettingsCatalog.Category id={POPULAR_CATEGORY_HASH} title={POPULAR_CATEGORY_TITLE}>
-          <SettingsCatalog.Topic description={POPULAR_CATEGORY_DESCRIPTION}>
-            {popular.map((row) => (
-              <SettingRow
-                key={row.key}
-                row={row}
-                draft={ownValue(drafts, row.key)}
-                pair={ownValue(pairs, row.key)}
-                pairError={ownValue(errorsOfPairs, row.key)}
-                apiError={ownValue(rowProblems, row.key)?.message}
-                conflict={ownValue(conflicts, row.key)}
-                onConflictAnswered={onConflictAnswered}
-                onUseTheirs={showTheirs}
-                topicName={row.topicTitle}
-                dispatch={dispatch}
-                announce={announce}
-              />
-            ))}
-          </SettingsCatalog.Topic>
-        </SettingsCatalog.Category>
-      )}
-      {visibleCategories.map((category) => (
-        <SettingsCatalog.Category key={category.hash} id={category.hash} title={category.title}>
-          {category.topics.map((topic, index) => (
-            <SettingsCatalog.Topic
-              key={topic.id ?? index}
-              title={topicTitle(topic)}
-              description={category.isOther ? OTHER_CATEGORY_DESCRIPTION : topic.description}
-            >
-              {topic.rows.map((row) => (
-                <SettingRow
-                  key={row.key}
-                  id={settingRowId(row.key)}
-                  row={row}
-                  draft={ownValue(drafts, row.key)}
-                  pair={ownValue(pairs, row.key)}
-                  pairError={ownValue(errorsOfPairs, row.key)}
-                  apiError={ownValue(rowProblems, row.key)?.message}
-                  conflict={ownValue(conflicts, row.key)}
-                  onConflictAnswered={onConflictAnswered}
-                  onUseTheirs={showTheirs}
-                  showKey={!category.isOther}
-                  note={ownValue(notes, row.key)}
-                  dispatch={dispatchFromRow}
-                  announce={announce}
-                  highlight={searchResult?.matches.get(row.key)?.terms}
-                  detailsOpen={detailsOpenOf(row.key)}
-                  onDetailsOpenChange={searching ? (open) => setDetailsOpen(row.key, open) : undefined}
-                  flash={flashKey === row.key}
-                />
-              ))}
-            </SettingsCatalog.Topic>
           ))}
-        </SettingsCatalog.Category>
-      ))}
+        {isCustomizedOn && !searching && visibleCategories.length === 0 && (
+          <EmptyState
+            icon="sliders"
+            title="No customized setting"
+            description={noCustomizedDescription(uncertainDifferCount(categories))}
+          />
+        )}
+        <div className="flex flex-col gap-8 empty:hidden">
+          {!narrowed && popular.length > 0 && (
+            <SettingsCatalog.Category id={POPULAR_CATEGORY_HASH} title={POPULAR_CATEGORY_TITLE}>
+              <SettingsCatalog.Topic description={POPULAR_CATEGORY_DESCRIPTION}>
+                {popular.map((row) => (
+                  <SettingRow
+                    key={row.key}
+                    row={row}
+                    draft={ownValue(drafts, row.key)}
+                    pair={ownValue(pairs, row.key)}
+                    pairError={ownValue(errorsOfPairs, row.key)}
+                    apiError={ownValue(rowProblems, row.key)?.message}
+                    conflict={ownValue(conflicts, row.key)}
+                    onConflictAnswered={onConflictAnswered}
+                    onUseTheirs={showTheirs}
+                    topicName={row.topicTitle}
+                    dispatch={dispatch}
+                    announce={announce}
+                  />
+                ))}
+              </SettingsCatalog.Topic>
+            </SettingsCatalog.Category>
+          )}
+          {visibleCategories.map((category) => (
+            <SettingsCatalog.Category key={category.hash} id={category.hash} title={category.title}>
+              {category.topics.map((topic, index) => (
+                <SettingsCatalog.Topic
+                  key={topic.id ?? index}
+                  title={topicTitle(topic)}
+                  description={category.isOther ? OTHER_CATEGORY_DESCRIPTION : topic.description}
+                >
+                  {topic.rows.map((row) => (
+                    <SettingRow
+                      key={row.key}
+                      id={settingRowId(row.key)}
+                      row={row}
+                      draft={ownValue(drafts, row.key)}
+                      pair={ownValue(pairs, row.key)}
+                      pairError={ownValue(errorsOfPairs, row.key)}
+                      apiError={ownValue(rowProblems, row.key)?.message}
+                      conflict={ownValue(conflicts, row.key)}
+                      onConflictAnswered={onConflictAnswered}
+                      onUseTheirs={showTheirs}
+                      showKey={!category.isOther}
+                      note={ownValue(notes, row.key)}
+                      dispatch={dispatchFromRow}
+                      announce={announce}
+                      highlight={searchResult?.matches.get(row.key)?.terms}
+                      detailsOpen={detailsOpenOf(row.key)}
+                      onDetailsOpenChange={searching ? (open) => setDetailsOpen(row.key, open) : undefined}
+                      flash={flashKey === row.key}
+                    />
+                  ))}
+                </SettingsCatalog.Topic>
+              ))}
+            </SettingsCatalog.Category>
+          ))}
+        </div>
+      </div>
       <SaveBar
         rows={rows}
         pageOrder={pageOrder}
