@@ -1,15 +1,18 @@
-import { type QueryClient, onlineManager, useQuery, useQueryClient } from '@tanstack/react-query'
+import { QueryClient, QueryObserver, onlineManager, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MotionGlobalConfig } from 'framer-motion'
 import {
   type AdvancedSettingsContextResponse,
   type Cluster,
   type ClusterAdvancedSettingDefinition,
   type ClusterAdvancedSettingsDefinitionsResponse,
+  type ClusterStatus,
+  ClustersApi,
 } from 'qovery-typescript-axios'
 import { useState } from 'react'
-import { Section } from '@qovery/shared/ui'
+import { Section, useModal } from '@qovery/shared/ui'
 import { act, renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
 import { queries } from '@qovery/state/util-queries'
+import { useDeployCluster } from '../../hooks/use-deploy-cluster/use-deploy-cluster'
 import { ClusterAdvancedSettingsV2Feature } from './cluster-advanced-settings-v2-feature'
 import { KAPSULE_ONLY_REASON, MIRRORING_MODE, RETRY_ON, STATUS_CODES } from './setting-choices.fixtures'
 
@@ -95,8 +98,27 @@ jest.mock('../../hooks/use-cluster-advanced-settings-context/use-cluster-advance
   useClusterAdvancedSettingsContext: () => mockUseClusterAdvancedSettingsContext(),
 }))
 jest.mock('../../hooks/use-cluster/use-cluster', () => ({
-  useCluster: () => mockUseCluster(),
+  useCluster: (props: unknown) => mockUseCluster(props),
 }))
+
+const mockUseClusterStatus = jest.fn()
+jest.mock('../../hooks/use-cluster-status/use-cluster-status', () => ({
+  useClusterStatus: (props: unknown) => mockUseClusterStatus(props),
+}))
+
+const mockOpenInstructions = jest.fn()
+jest.mock('../../hooks/use-wide-credentials-instructions/use-wide-credentials-instructions', () => ({
+  useWideCredentialsInstructions: () => ({ isRequired: false, openInstructions: mockOpenInstructions }),
+}))
+
+const mockDeployCluster = jest.fn()
+jest.mock('@qovery/domains/clusters/data-access', () => {
+  const actual = jest.requireActual('@qovery/domains/clusters/data-access')
+  return {
+    ...actual,
+    mutations: { ...actual.mutations, deployCluster: (...args: unknown[]) => mockDeployCluster(...args) },
+  }
+})
 jest.mock('../cluster-advanced-settings-feature', () => ({
   ClusterAdvancedSettingsFeature: () => <div>Today's advanced settings</div>,
 }))
@@ -164,6 +186,19 @@ const CLUSTER: Pick<Cluster, 'id' | 'cloud_provider' | 'kubernetes'> = {
   kubernetes: 'MANAGED',
 }
 
+const UPDATABLE_CLUSTER = {
+  ...CLUSTER,
+  name: 'production',
+  organization: { id: 'organization-id' },
+  deployment_status: 'OUT_OF_DATE',
+} as Cluster
+
+const DEPLOYED_STATUS: Pick<ClusterStatus, 'cluster_id' | 'status' | 'is_deployed'> = {
+  cluster_id: 'cluster-id',
+  status: 'DEPLOYED',
+  is_deployed: true,
+}
+
 function query({
   data,
   error,
@@ -179,7 +214,7 @@ function query({
     isLoadingError: error !== undefined && data === undefined,
     isFetching,
     errorUpdateCount,
-    refetch: jest.fn(),
+    refetch: jest.fn().mockResolvedValue({ data, isError: error !== undefined }),
   }
 }
 
@@ -264,6 +299,9 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
     mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(query({ data: DEFINITIONS }))
     mockUseClusterAdvancedSettingsContext.mockReturnValue(query({ data: CONTEXT }))
     mockUseCluster.mockReturnValue(query({ data: CLUSTER }))
+    mockUseClusterStatus.mockReturnValue(query({ data: DEPLOYED_STATUS }))
+    mockOpenInstructions.mockReset()
+    mockDeployCluster.mockReset()
   })
 
   it('shows every category with its tab, topics and rows', () => {
@@ -1289,6 +1327,388 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
     })
   })
 
+  describe('cluster update line', () => {
+    const WAITING = 'Saved changes are waiting for the next cluster update.'
+    const UPDATING = 'A cluster update is running. Changes saved after it started wait for the next one.'
+    const NEVER_DEPLOYED = 'Applied when the cluster is installed.'
+    const STOPPED = 'Applied when the cluster is started.'
+    const FAILED = 'The last cluster update failed, so saved changes may not be applied.'
+    const DEPLOY_FORBIDDEN = 'Someone with the right to deploy must update the cluster.'
+    const updateButton = () => screen.queryByRole('button', { name: 'Update cluster' })
+    const withStatus = (status: Partial<ClusterStatus>) =>
+      mockUseClusterStatus.mockReturnValue(query({ data: { ...DEPLOYED_STATUS, ...status } }))
+
+    beforeEach(() => {
+      mockUseCluster.mockReturnValue(query({ data: UPDATABLE_CLUSTER }))
+    })
+
+    async function openAndConfirm(userEvent: ReturnType<typeof renderPage>['userEvent']) {
+      await userEvent.click(updateButton() as HTMLElement)
+      await userEvent.type(await screen.findByPlaceholderText('Enter the current name'), 'production')
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    }
+
+    it('shows after a reload on an OUT_OF_DATE cluster, first in the column, with Update cluster', () => {
+      renderPage()
+
+      const line = screen.getByText(WAITING)
+      expect(screen.getByText('Some settings also reach your services at their next deploy.')).toBeInTheDocument()
+      expect(updateButton()).toBeInTheDocument()
+      expect(
+        line.compareDocumentPosition(screen.getByRole('navigation', { name: 'Setting categories' })) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy()
+    })
+
+    it.each<[string, Partial<Cluster>, Partial<ClusterStatus>, string | undefined, boolean]>([
+      ['OUT_OF_DATE and final', {}, {}, WAITING, true],
+      ['an update running', {}, { status: 'DEPLOYING' }, UPDATING, false],
+      ['an update building', {}, { status: 'BUILDING' }, UPDATING, false],
+      ['a dry run running', {}, { status: 'DRY_RUN' }, WAITING, false],
+      ['last update failed at its build', {}, { status: 'BUILD_ERROR' }, FAILED, true],
+      [
+        'never deployed',
+        { deployment_status: 'NEVER_DEPLOYED' },
+        { status: 'READY', is_deployed: false },
+        NEVER_DEPLOYED,
+        false,
+      ],
+      ['stopped', {}, { status: 'STOPPED' }, STOPPED, false],
+      ['last update failed', {}, { status: 'DEPLOYMENT_ERROR' }, FAILED, true],
+      ['UP_TO_DATE', { deployment_status: 'UP_TO_DATE' }, {}, undefined, false],
+    ])('%s', (_, cluster, status, text, hasButton) => {
+      mockUseCluster.mockReturnValue(query({ data: { ...UPDATABLE_CLUSTER, ...cluster } }))
+      withStatus(status)
+
+      renderPage()
+
+      const shown = [WAITING, UPDATING, NEVER_DEPLOYED, STOPPED, FAILED].filter((line) => screen.queryByText(line))
+      expect(shown).toEqual(text === undefined ? [] : [text])
+      expect(updateButton() !== null).toBe(hasButton)
+    })
+
+    it('has no Update cluster where the header offers no Update, on a self-managed cluster', () => {
+      mockUseCluster.mockReturnValue(query({ data: { ...UPDATABLE_CLUSTER, kubernetes: 'SELF_MANAGED' } }))
+
+      renderPage()
+
+      expect(screen.getByText(WAITING)).toBeInTheDocument()
+      expect(updateButton()).not.toBeInTheDocument()
+    })
+
+    it('Update cluster reads the cluster again and opens the header confirmation', async () => {
+      const refetch = jest.fn().mockResolvedValue({ data: UPDATABLE_CLUSTER })
+      mockUseCluster.mockReturnValue({ ...query({ data: UPDATABLE_CLUSTER }), refetch })
+      const { userEvent } = renderPage()
+
+      await userEvent.click(updateButton() as HTMLElement)
+
+      expect(refetch).toHaveBeenCalled()
+      expect(await screen.findByText('Confirm update')).toBeInTheDocument()
+      expect(screen.getByText('Dry-run')).toBeInTheDocument()
+      expect(mockDeployCluster).not.toHaveBeenCalled()
+      expect(mockOpenInstructions).not.toHaveBeenCalled()
+    })
+
+    it('opens the instructions instead when the cluster read at click time requires wide credentials', async () => {
+      const refetch = jest.fn().mockResolvedValue({
+        data: { ...UPDATABLE_CLUSTER, wide_permissions: { require_wide_access_to_deploy: true } },
+      })
+      mockUseCluster.mockReturnValue({ ...query({ data: UPDATABLE_CLUSTER }), refetch })
+      const { userEvent } = renderPage()
+
+      await userEvent.click(updateButton() as HTMLElement)
+
+      await waitFor(() => expect(mockOpenInstructions).toHaveBeenCalledTimes(1))
+      expect(screen.queryByText('Confirm update')).not.toBeInTheDocument()
+    })
+
+    it('opens nothing when the cluster read at click time is gone', async () => {
+      const refetch = jest.fn().mockResolvedValue({ data: undefined, isError: false })
+      mockUseCluster.mockReturnValue({ ...query({ data: UPDATABLE_CLUSTER }), refetch })
+      const { userEvent } = renderPage()
+
+      await userEvent.click(updateButton() as HTMLElement)
+
+      await waitFor(() => expect(refetch).toHaveBeenCalled())
+      await act(() => Promise.resolve())
+      expect(screen.queryByText('Confirm update')).not.toBeInTheDocument()
+      expect(mockOpenInstructions).not.toHaveBeenCalled()
+    })
+
+    it('opens the confirmation for the cluster shown when the read at click time fails', async () => {
+      const refetch = jest.fn().mockResolvedValue({ data: undefined, isError: true })
+      mockUseCluster.mockReturnValue({ ...query({ data: UPDATABLE_CLUSTER }), refetch })
+      const { userEvent } = renderPage()
+
+      await userEvent.click(updateButton() as HTMLElement)
+
+      expect(await screen.findByText('Confirm update')).toBeInTheDocument()
+    })
+
+    describe('deploy answers', () => {
+      beforeEach(() => {
+        jest.spyOn(console, 'error').mockImplementation(() => undefined)
+      })
+
+      afterEach(() => {
+        jest.restoreAllMocks()
+      })
+
+      it('closes the confirmation and says who must update the cluster after a 403, with focus on it', async () => {
+        mockDeployCluster.mockRejectedValue({ response: { status: 403, data: { detail: 'Forbidden' } } })
+        const { userEvent } = renderPage()
+
+        await openAndConfirm(userEvent)
+
+        const alert = await screen.findByRole('alert')
+        expect(alert).toHaveTextContent(DEPLOY_FORBIDDEN)
+        expect(alert).toHaveFocus()
+        expect(screen.queryByText('Confirm update')).not.toBeInTheDocument()
+        expect(mockDeployCluster).toHaveBeenCalledTimes(1)
+        expect(mockDeployCluster).toHaveBeenCalledWith(
+          expect.objectContaining({ organizationId: 'organization-id', clusterId: 'cluster-id' })
+        )
+      })
+
+      it('shows the message of a 400 as text, with the confirmation closed', async () => {
+        mockDeployCluster.mockRejectedValue({ response: { status: 400, data: { detail: 'Cluster <b>locked</b>' } } })
+        const { userEvent } = renderPage()
+
+        await openAndConfirm(userEvent)
+
+        const alert = await screen.findByRole('alert')
+        expect(alert).toHaveTextContent('Cluster <b>locked</b>')
+        expect(alert.querySelector('b')).toBeNull()
+        expect(alert).toHaveFocus()
+        expect(screen.queryByText('Confirm update')).not.toBeInTheDocument()
+      })
+
+      it('keeps the confirmation open, as the header does, after a failure with no message of its own', async () => {
+        mockDeployCluster.mockRejectedValue({ response: { status: 500 } })
+        const { userEvent } = renderPage()
+
+        await openAndConfirm(userEvent)
+
+        await waitFor(() => expect(mockDeployCluster).toHaveBeenCalledTimes(1))
+        expect(screen.getByText('Confirm update')).toBeInTheDocument()
+        expect(screen.queryByRole('alert', { hidden: true })).not.toBeInTheDocument()
+      })
+
+      it('still answers a second Confirm from the confirmation left open by a failure with no message', async () => {
+        mockDeployCluster.mockRejectedValueOnce({ response: { status: 500 } })
+        mockDeployCluster.mockRejectedValueOnce({ response: { status: 403 } })
+        const { userEvent } = renderPage()
+        await openAndConfirm(userEvent)
+        await waitFor(() => expect(mockDeployCluster).toHaveBeenCalledTimes(1))
+
+        await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(DEPLOY_FORBIDDEN)
+        expect(screen.queryByText('Confirm update')).not.toBeInTheDocument()
+      })
+
+      it('drops the deploy answer once the page shows another cluster', async () => {
+        mockDeployCluster.mockRejectedValue({ response: { status: 403 } })
+        const { userEvent } = renderWithProviders(<PageWithRerender />)
+        await openAndConfirm(userEvent)
+        await screen.findByText(DEPLOY_FORBIDDEN)
+
+        mockClusterId = 'other-cluster-id'
+        await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+        expect(screen.queryByText(DEPLOY_FORBIDDEN)).not.toBeInTheDocument()
+        mockClusterId = 'cluster-id'
+        await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+
+        expect(screen.queryByText(DEPLOY_FORBIDDEN)).not.toBeInTheDocument()
+      })
+
+      it('fetches the cluster list again after the deploy succeeds, with focus on the line, not <body>', async () => {
+        const invalidate = jest.spyOn(QueryClient.prototype, 'invalidateQueries')
+        mockDeployCluster.mockResolvedValue({})
+        const { userEvent } = renderPage()
+
+        await openAndConfirm(userEvent)
+
+        await waitFor(() =>
+          expect(invalidate).toHaveBeenCalledWith({
+            queryKey: queries.clusters.list({ organizationId: 'organization-id' }).queryKey,
+          })
+        )
+        await waitFor(() => expect(screen.queryByText('Confirm update')).not.toBeInTheDocument())
+        expect(screen.getByText(WAITING).closest('[data-cluster-update-line]')).toHaveFocus()
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      })
+
+      it('puts focus on the first heading after the deploy succeeds once the line is gone, not <body>', async () => {
+        mockDeployCluster.mockImplementation(async () => {
+          mockUseCluster.mockReturnValue(query({ data: { ...UPDATABLE_CLUSTER, deployment_status: 'UP_TO_DATE' } }))
+          return {}
+        })
+        const { userEvent } = renderPage()
+
+        await openAndConfirm(userEvent)
+
+        await waitFor(() => expect(screen.queryByText('Confirm update')).not.toBeInTheDocument())
+        expect(screen.queryByText(WAITING)).not.toBeInTheDocument()
+        await waitFor(() => expect(document.getElementById('traffic-heading')).toHaveFocus())
+      })
+
+      describe('a deploy from the header', () => {
+        function HeaderDeploy() {
+          const { mutate } = useDeployCluster()
+          return (
+            <button onClick={() => mutate({ organizationId: 'organization-id', clusterId: 'cluster-id' })}>
+              Header deploy
+            </button>
+          )
+        }
+
+        type UserEvent = ReturnType<typeof renderPage>['userEvent']
+
+        it.each([
+          ['Cancel', (userEvent: UserEvent) => userEvent.click(screen.getByRole('button', { name: 'Cancel' }))],
+          ['Escape', (userEvent: UserEvent) => userEvent.keyboard('{Escape}')],
+        ])('is not the page one after the page confirmation closed with %s', async (_, close) => {
+          mockDeployCluster.mockRejectedValue({ response: { status: 403 } })
+          const { userEvent } = renderWithProviders(
+            <>
+              <Section>
+                <ClusterAdvancedSettingsV2Feature />
+              </Section>
+              <HeaderDeploy />
+            </>
+          )
+          await userEvent.click(updateButton() as HTMLElement)
+          await screen.findByText('Confirm update')
+          await close(userEvent)
+          await waitFor(() => expect(screen.queryByText('Confirm update')).not.toBeInTheDocument())
+
+          await userEvent.click(screen.getByRole('button', { name: 'Header deploy' }))
+
+          await waitFor(() => expect(mockDeployCluster).toHaveBeenCalledTimes(1))
+          await act(() => Promise.resolve())
+          expect(screen.queryByText(DEPLOY_FORBIDDEN)).not.toBeInTheDocument()
+          expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+        })
+      })
+
+      describe('once the confirmation is dismissed during its deploy and another modal opened', () => {
+        function OtherModal() {
+          const { openModal } = useModal()
+          return <button onClick={() => openModal({ content: <p>Other modal</p> })}>Open other modal</button>
+        }
+
+        async function dismissDuringDeployAndOpenOther() {
+          let settle: { resolve: (value: unknown) => void; reject: (reason: unknown) => void } | undefined
+          mockDeployCluster.mockImplementation(() => new Promise((resolve, reject) => (settle = { resolve, reject })))
+          const { userEvent } = renderWithProviders(
+            <>
+              <Section>
+                <ClusterAdvancedSettingsV2Feature />
+              </Section>
+              <OtherModal />
+            </>
+          )
+          await openAndConfirm(userEvent)
+          await waitFor(() => expect(mockDeployCluster).toHaveBeenCalledTimes(1))
+          await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+          await waitFor(() => expect(screen.queryByText('Confirm update')).not.toBeInTheDocument())
+          await userEvent.click(screen.getByRole('button', { name: 'Open other modal' }))
+          await screen.findByText('Other modal')
+          return settle as NonNullable<typeof settle>
+        }
+
+        it('leaves it open after a success, and fetches the cluster list again', async () => {
+          const invalidate = jest.spyOn(QueryClient.prototype, 'invalidateQueries')
+          const settle = await dismissDuringDeployAndOpenOther()
+          const focused = document.activeElement as HTMLElement
+          expect(focused.closest('[role="dialog"]')).toHaveTextContent('Other modal')
+
+          await act(async () => settle.resolve({}))
+
+          await waitFor(() =>
+            expect(invalidate).toHaveBeenCalledWith({
+              queryKey: queries.clusters.list({ organizationId: 'organization-id' }).queryKey,
+            })
+          )
+          await act(() => new Promise((resolve) => setTimeout(resolve)))
+          expect(screen.getByText('Other modal')).toBeInTheDocument()
+          expect(focused).toHaveFocus()
+        })
+
+        it('leaves it open after a 403, and the page still says who must update the cluster', async () => {
+          const settle = await dismissDuringDeployAndOpenOther()
+
+          await act(async () => settle.reject({ response: { status: 403 } }))
+
+          expect(await screen.findByText(DEPLOY_FORBIDDEN)).toBeInTheDocument()
+          await act(() => new Promise((resolve) => setTimeout(resolve)))
+          expect(screen.getByText('Other modal')).toBeInTheDocument()
+        })
+      })
+    })
+
+    describe('refresh', () => {
+      type StatusOptions = { refetchInterval: (status?: Partial<ClusterStatus>) => number | false }
+      const statusOptions = () => mockUseClusterStatus.mock.calls.at(-1)?.[0] as StatusOptions
+
+      afterEach(() => {
+        jest.restoreAllMocks()
+      })
+
+      it('polls the live status every 4 s only while it is not final', () => {
+        renderPage()
+
+        const { refetchInterval } = statusOptions()
+        expect(refetchInterval({ status: 'DEPLOYING' })).toBe(4000)
+        expect(refetchInterval({ status: 'DEPLOYMENT_QUEUED' })).toBe(4000)
+        expect(refetchInterval({ status: 'DRY_RUN' })).toBe(4000)
+        expect(refetchInterval({ status: 'DEPLOYED' })).toBe(false)
+        expect(refetchInterval({ status: 'DEPLOYMENT_ERROR' })).toBe(false)
+        expect(refetchInterval(undefined)).toBe(false)
+      })
+
+      it('never polls the cluster list, on a real query client', async () => {
+        const listKey = queries.clusters.list({ organizationId: 'organization-id' }).queryKey
+        jest
+          .spyOn(ClustersApi.prototype, 'listOrganizationCluster')
+          .mockResolvedValue({ data: { results: [UPDATABLE_CLUSTER] } } as Awaited<
+            ReturnType<ClustersApi['listOrganizationCluster']>
+          >)
+        const setOptions = jest.spyOn(QueryObserver.prototype, 'setOptions')
+        const { useCluster } = jest.requireActual('../../hooks/use-cluster/use-cluster')
+        mockUseCluster.mockImplementation((props: unknown) => useCluster(props))
+        // The poll that matters is the live status one: it stays on, as an update is running.
+        withStatus({ status: 'DEPLOYING' })
+
+        renderPage()
+
+        await screen.findByText(UPDATING)
+        const listOptions = setOptions.mock.calls
+          .map(([options]) => options)
+          .filter((options) => JSON.stringify(options?.queryKey) === JSON.stringify(listKey))
+        expect(listOptions.length).toBeGreaterThan(0)
+        for (const options of listOptions) expect(options?.refetchInterval).toBeFalsy()
+      })
+
+      it('fetches the cluster list again once the status turns final, and not before', async () => {
+        const invalidate = jest.spyOn(QueryClient.prototype, 'invalidateQueries')
+        const listKey = { queryKey: queries.clusters.list({ organizationId: 'organization-id' }).queryKey }
+        withStatus({ status: 'DEPLOYING' })
+        const { userEvent } = renderWithProviders(<PageWithRerender />)
+        await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+        expect(invalidate).not.toHaveBeenCalledWith(listKey)
+
+        withStatus({ status: 'DEPLOYED' })
+        await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+
+        expect(invalidate).toHaveBeenCalledWith(listKey)
+        invalidate.mockRestore()
+      })
+    })
+  })
+
   describe('editing', () => {
     const toggle = (key: string, overrides: Partial<ClusterAdvancedSettingDefinition> = {}) =>
       definition(key, { kind: 'TOGGLE', stored_as: 'BOOLEAN', boolean_texts: null, can_be_unset: false, ...overrides })
@@ -1773,7 +2193,13 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
           callbacksOf().onSettled()
         })
 
-        expect(mockToast).toHaveBeenCalledWith('success', '2 settings saved', 'Applied at the next cluster update.')
+        expect(mockToast).toHaveBeenCalledWith(
+          'success',
+          '2 settings saved',
+          'Applied at the next cluster update.',
+          expect.any(Function),
+          'Update cluster now'
+        )
         expect(pageStatus()).toHaveTextContent('2 settings saved')
         expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
         expect(switchOf(POLICY_EVENT_LOGS)).toHaveFocus()
@@ -1788,7 +2214,89 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
         act(() => succeed())
 
-        expect(mockToast).toHaveBeenCalledWith('success', 'Setting saved', 'Applied at the next cluster update.')
+        expect(mockToast).toHaveBeenCalledWith(
+          'success',
+          'Setting saved',
+          'Applied at the next cluster update.',
+          expect.any(Function),
+          'Update cluster now'
+        )
+      })
+
+      describe('the toast after a 200', () => {
+        const SAVED_DURING_UPDATE = "The update running now doesn't include it. Update the cluster again once it ends."
+        const toastCallback = () => mockToast.mock.calls[0][3] as () => Promise<void>
+
+        async function saveOne(userEvent: ReturnType<typeof renderPage>['userEvent']) {
+          await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+          await userEvent.click(saveButton())
+          act(() => {
+            succeed()
+            callbacksOf().onSettled()
+          })
+        }
+
+        it('Update cluster now opens the header confirmation for the cluster saved', async () => {
+          mockUseCluster.mockReturnValue(query({ data: UPDATABLE_CLUSTER }))
+          const { userEvent } = renderPage()
+          await saveOne(userEvent)
+
+          await act(() => toastCallback()())
+
+          expect(await screen.findByText('Confirm update')).toBeInTheDocument()
+        })
+
+        it('says the running update does not include the change, with no button, when an update started during the save', async () => {
+          const { userEvent } = renderWithProviders(<PageWithRerender />)
+          await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+          await userEvent.click(saveButton())
+          mockUseClusterStatus.mockReturnValue(query({ data: { ...DEPLOYED_STATUS, status: 'DEPLOYMENT_QUEUED' } }))
+          await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+
+          act(() => succeed())
+
+          expect(mockToast).toHaveBeenCalledWith('success', 'Setting saved', SAVED_DURING_UPDATE)
+        })
+
+        it.each([
+          ['stopped', { ...DEPLOYED_STATUS, status: 'STOPPED' }],
+          ['never deployed', { ...DEPLOYED_STATUS, status: 'READY', is_deployed: false }],
+          ['running a dry run', { ...DEPLOYED_STATUS, status: 'DRY_RUN' }],
+        ])('has no Update cluster now button when the cluster is %s', async (_, status) => {
+          mockUseClusterStatus.mockReturnValue(query({ data: status }))
+          const { userEvent } = renderPage()
+          await saveOne(userEvent)
+
+          expect(mockToast).toHaveBeenCalledWith('success', 'Setting saved', 'Applied at the next cluster update.')
+        })
+
+        it('has no Update cluster now button when the 200 arrives after a move to another cluster', async () => {
+          mockUseCluster.mockReturnValue(query({ data: UPDATABLE_CLUSTER }))
+          const { userEvent } = renderWithProviders(<PageWithRerender />)
+          await userEvent.click(switchOf(POLICY_EVENT_LOGS))
+          await userEvent.click(saveButton())
+          mockClusterId = 'other-cluster-id'
+          await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+
+          act(() => succeed())
+
+          expect(mockToast).toHaveBeenCalledWith('success', 'Setting saved', 'Applied at the next cluster update.')
+        })
+
+        it('does nothing when Update cluster now is clicked after a move to another cluster', async () => {
+          const refetch = jest.fn().mockResolvedValue({ data: UPDATABLE_CLUSTER })
+          mockUseCluster.mockReturnValue({ ...query({ data: UPDATABLE_CLUSTER }), refetch })
+          const { userEvent } = renderWithProviders(<PageWithRerender />)
+          await saveOne(userEvent)
+          mockClusterId = 'other-cluster-id'
+          await userEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+
+          await act(() => toastCallback()())
+
+          expect(refetch).not.toHaveBeenCalled()
+          expect(screen.queryByText('Confirm update')).not.toBeInTheDocument()
+          expect(mockOpenInstructions).not.toHaveBeenCalled()
+        })
       })
 
       it('keeps a change made while the save was in flight', async () => {

@@ -30,6 +30,7 @@ import {
   filterRows,
   popularRows,
 } from './build-advanced-settings-page'
+import { type ClusterUpdateLine } from './cluster-update-line'
 import { customizedCount, isShownWhenCustomized, noCustomizedDescription, uncertainDifferCount } from './customized'
 import {
   type PageProblem,
@@ -51,6 +52,7 @@ import {
 } from './setting-drafts'
 import { settingFieldNotes } from './setting-field-notes'
 import { SettingRow } from './setting-row'
+import { type ClusterUpdate, useClusterUpdate } from './use-cluster-update'
 
 const OTHER_CATEGORY_DESCRIPTION = 'No description yet. Each one is listed by its key.'
 const POPULAR_CATEGORY_TITLE = 'Popular'
@@ -66,6 +68,22 @@ const LEAVE_UNSAVED_CHANGES_MESSAGE =
 const SAVE_FAILED_MESSAGE = "Couldn't save. Your changes are still here."
 const SAVE_BUSY_MESSAGE = "Couldn't save: these settings are being saved elsewhere. Try again in a few seconds."
 const SAVE_FORBIDDEN_MESSAGE = 'You no longer have the right to change these settings.'
+const SAVED_MESSAGE = 'Applied at the next cluster update.'
+const SAVED_DURING_UPDATE_MESSAGE = "The update running now doesn't include it. Update the cluster again once it ends."
+const UPDATE_LINE_TEXT: Record<ClusterUpdateLine, { text: string; description?: string; canAct: boolean }> = {
+  waiting: {
+    text: 'Saved changes are waiting for the next cluster update.',
+    description: 'Some settings also reach your services at their next deploy.',
+    canAct: true,
+  },
+  updating: {
+    text: 'A cluster update is running. Changes saved after it started wait for the next one.',
+    canAct: false,
+  },
+  'never-deployed': { text: 'Applied when the cluster is installed.', canAct: false },
+  stopped: { text: 'Applied when the cluster is started.', canAct: false },
+  failed: { text: 'The last cluster update failed, so saved changes may not be applied.', canAct: true },
+}
 // The API asks for 2 s, but CORS hides its `Retry-After` from the browser.
 const BUSY_RETRY_DELAY_MS = 2000
 const SAVE_KEY_SHORTCUTS = 'Control+S Meta+S'
@@ -214,6 +232,38 @@ function ForbiddenProblem() {
   )
 }
 
+function ClusterUpdateCallout({
+  line,
+  canUpdate,
+  onUpdate,
+}: {
+  line: ClusterUpdateLine
+  canUpdate: boolean
+  onUpdate: () => void
+}) {
+  const { text, description, canAct } = UPDATE_LINE_TEXT[line]
+  return (
+    <Callout.Root color="yellow" tabIndex={-1} className="w-full" data-cluster-update-line>
+      <Callout.Icon>
+        <Icon iconName="triangle-exclamation" iconStyle="regular" />
+      </Callout.Icon>
+      {description ? (
+        <Callout.Text className={CALLOUT_TEXT_WRAP}>
+          <Callout.TextHeading>{text}</Callout.TextHeading>
+          <Callout.TextDescription>{description}</Callout.TextDescription>
+        </Callout.Text>
+      ) : (
+        <Callout.Text className={CALLOUT_TEXT_WRAP}>{text}</Callout.Text>
+      )}
+      {canAct && canUpdate && (
+        <Button type="button" variant="outline" color="neutral" size="sm" onClick={onUpdate}>
+          Update cluster
+        </Button>
+      )}
+    </Callout.Root>
+  )
+}
+
 interface SaveBarProps {
   rows: AdvancedSettingsPageRow[]
   // Row keys in the order their first copy shows on the page, Popular first.
@@ -229,6 +279,7 @@ interface SaveBarProps {
   dispatch: (action: DraftAction) => void
   announce: (message: string) => void
   containerRef: RefObject<HTMLDivElement | null>
+  clusterUpdate: Pick<ClusterUpdate, 'openUpdate' | 'toastAfterSave'>
 }
 
 function SaveBar({
@@ -244,6 +295,7 @@ function SaveBar({
   dispatch,
   announce,
   containerRef,
+  clusterUpdate,
 }: SaveBarProps) {
   const { organizationId = '', clusterId = '' } = useParams({ strict: false })
   const queryClient = useQueryClient()
@@ -293,7 +345,15 @@ function SaveBar({
           onAnswer(undefined)
           const title = sentKeys.length === 1 ? 'Setting saved' : `${sentKeys.length} settings saved`
           announce(title)
-          toast('success', title, 'Applied at the next cluster update.')
+          const saved = { organizationId, clusterId }
+          const { variant, canUpdate } = clusterUpdate.toastAfterSave(saved)
+          if (variant === 'update-running') {
+            toast('success', title, SAVED_DURING_UPDATE_MESSAGE)
+          } else if (canUpdate) {
+            toast('success', title, SAVED_MESSAGE, () => clusterUpdate.openUpdate(saved), 'Update cluster now')
+          } else {
+            toast('success', title, SAVED_MESSAGE)
+          }
           focusAfterCommitRef.current = sentKeys
         },
         // The error can carry the request: only its status, `errors`, `conflicts` and `detail` are read, and it is never logged.
@@ -535,6 +595,26 @@ function AdvancedSettingsCategories({
   const onAnswer = (next?: SaveAnswer) => setAnswer((previous) => next && { ...next, id: (previous?.id ?? 0) + 1 })
   const focusAfterChoiceRef = useRef<{ key: string; copy: HTMLElement | null }>(undefined)
   const theirsWrittenRef = useRef<{ answerId: number; valuesUpdateCount: number }>(undefined)
+  const clusterUpdate = useClusterUpdate()
+  const deployProblem = clusterUpdate.deployAnswer?.problem
+  const deployAnswerId = clusterUpdate.deployAnswer?.id
+  const updateRef = useRef<HTMLDivElement>(null)
+
+  // The shared modal has no trigger to give focus back to. Its focus trap lets go in the passive effects of the
+  // commit that closes it, so focus moves on the next task: a layout effect's focus would be pulled back inside.
+  useEffect(() => {
+    if (deployAnswerId === undefined) return
+    const timeout = setTimeout(() => {
+      const update = updateRef.current
+      const target =
+        update?.querySelector<HTMLElement>('[role="alert"]') ??
+        update?.querySelector<HTMLElement>('[data-cluster-update-line]') ??
+        catalogRef.current?.querySelector<HTMLElement>('[id$="-heading"][tabindex="-1"]')
+      scrollToElement(target, 'center')
+      target?.focus({ preventScroll: true })
+    })
+    return () => clearTimeout(timeout)
+  }, [deployAnswerId])
 
   // Unless the server's values landed since the 409, which are fresher than the conflict's: so also after a failed
   // or paused refetch. A refetch landing after this write still replaces it.
@@ -672,6 +752,22 @@ function AdvancedSettingsCategories({
 
   return (
     <div ref={catalogRef} className={`flex flex-col gap-8 ${CATALOG_SCROLL_MARGIN_CLASS_NAME}`}>
+      {(clusterUpdate.line || deployProblem) && (
+        <div ref={updateRef} className="flex flex-col gap-2">
+          {clusterUpdate.line && (
+            <ClusterUpdateCallout
+              line={clusterUpdate.line}
+              canUpdate={clusterUpdate.canUpdate}
+              onUpdate={() => void clusterUpdate.openUpdate({ organizationId, clusterId })}
+            />
+          )}
+          {deployProblem && (
+            <SaveProblemCallout>
+              <Callout.Text className={CALLOUT_TEXT_WRAP}>{deployProblem}</Callout.Text>
+            </SaveProblemCallout>
+          )}
+        </div>
+      )}
       <SettingsCatalog.Header ref={headerRef}>
         <div className="flex items-center justify-end gap-2 py-1.5">
           <CustomizedButton on={isCustomizedOn} count={customizedTotal} onClick={toggleCustomized} />
@@ -751,6 +847,7 @@ function AdvancedSettingsCategories({
         dispatch={dispatch}
         announce={announce}
         containerRef={catalogRef}
+        clusterUpdate={clusterUpdate}
       />
     </div>
   )
