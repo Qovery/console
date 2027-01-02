@@ -1,5 +1,6 @@
 import equal from 'fast-deep-equal'
 import { type AdvancedSettingContext, type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
+import { type NumberDefinition, isNumberField, numberText, parseNumberText, rawText } from './setting-number'
 
 export const ENTER_A_VALUE = 'Enter a value'
 export const ENTER_A_NUMBER = 'Enter a number'
@@ -9,11 +10,13 @@ export type FieldInput =
   | { type: 'text'; text: string | null }
   | { type: 'choice'; value: unknown }
   | { type: 'multi'; values: unknown[] | null }
+  | { type: 'number'; text: string | null }
 export type Parsed = { ok: true; value: unknown } | { ok: false; error: string }
 export type SettingDefault = { known: true; value: unknown; uncertain: boolean } | { known: false }
 
 export type CodecDefinition = Pick<ClusterAdvancedSettingDefinition, 'stored_as' | 'boolean_texts' | 'can_be_unset'> &
-  Partial<Pick<ClusterAdvancedSettingDefinition, 'kind' | 'choices'>>
+  Partial<Pick<ClusterAdvancedSettingDefinition, 'kind' | 'choices'>> &
+  Partial<NumberDefinition>
 
 export type SameDefinition = Partial<Pick<ClusterAdvancedSettingDefinition, 'stored_as' | 'key' | 'kind'>>
 
@@ -44,6 +47,7 @@ export function fieldTypeOf(definition: CodecDefinition | undefined): FieldInput
   if (isChoiceDefinition(definition)) return 'choice'
   if (isMultiChoiceDefinition(definition)) return 'multi'
   const storedAs = definition?.stored_as ?? ''
+  if (isNumberField(definition)) return 'number'
   if (TOGGLE_STORAGE.includes(storedAs)) return 'toggle'
   if (TEXT_STORAGE.includes(storedAs)) return 'text'
   return undefined
@@ -52,10 +56,6 @@ export function fieldTypeOf(definition: CodecDefinition | undefined): FieldInput
 function toggleValue(on: boolean, definition: CodecDefinition): unknown {
   if (definition.stored_as !== 'BOOLEAN_TEXT') return on
   return on ? definition.boolean_texts?.on : definition.boolean_texts?.off
-}
-
-function rawText(value: unknown): string {
-  return typeof value === 'string' ? value : JSON.stringify(value)
 }
 
 function decodeToggle(value: unknown, definition: CodecDefinition): FieldInput {
@@ -82,6 +82,7 @@ export function decode(value: unknown, definition: CodecDefinition): FieldInput 
   if (fieldType === 'toggle') return decodeToggle(value, definition)
   if (fieldType === 'choice') return { type: 'choice', value: value ?? null }
   if (fieldType === 'multi') return { type: 'multi', values: multiItems(value, definition) }
+  if (fieldType === 'number') return { type: 'number', text: numberText(value, definition) }
   return { type: 'text', text: value === null || value === undefined ? null : rawText(value) }
 }
 
@@ -115,6 +116,7 @@ export function parse(input: FieldInput, definition: CodecDefinition): Parsed {
     return { ok: true, value: input.value }
   }
   if (input.type === 'multi') return parseMulti(input.values, definition)
+  if (input.type === 'number') return parseNumberText(input.text, definition)
   const isNumber = definition.stored_as === 'NUMBER'
   // A blank number field has nothing to parse: it reads as cleared, like a null text.
   const cleared = input.text === null || (isNumber && input.text.trim() === '')

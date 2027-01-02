@@ -2,10 +2,11 @@ import { type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
 import { useState } from 'react'
 import { act, renderWithProviders, screen, within } from '@qovery/shared/util-tests'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
+import { CPU_THRESHOLD, IMAGE_RETENTION } from './number-fixtures'
 import { type RowConflict } from './save-problem'
 import { CLUSTER_PROFILE, EKS_LOGS_TYPES } from './setting-choices.fixtures'
 import { defaultOf } from './setting-codec'
-import { type DraftEntry, useAdvancedSettingsDrafts } from './setting-drafts'
+import { type DraftEntry, draftsReducer, useAdvancedSettingsDrafts } from './setting-drafts'
 import { SettingRow } from './setting-row'
 
 const POLICY_EVENT_LOGS: ClusterAdvancedSettingDefinition = {
@@ -387,6 +388,58 @@ describe('SettingRow', () => {
         expect(trigger()).toHaveAttribute('aria-invalid', 'true')
         expect(trigger()).toHaveAccessibleDescription('Not on this plan.')
         expect(trigger()).toHaveClass('border-negative')
+      })
+    })
+
+    describe.each([
+      {
+        kind: 'duration',
+        row: pageRow(IMAGE_RETENTION, 31536000),
+        typed: '60',
+        currentValue: 2592000,
+        shown: '30 days (about 1 month)',
+      },
+      { kind: 'percent', row: pageRow(CPU_THRESHOLD, 0.5), typed: '70%', currentValue: 0.8, shown: '80%' },
+    ])('on a $kind field', ({ row: numberRow, typed, currentValue, shown }) => {
+      const input = { type: 'number', text: typed } as const
+      const numberDraft = draftsReducer({}, { type: 'edit', row: numberRow, input })[numberRow.key]
+      const field = () => screen.getByRole('textbox', { name: numberRow.label })
+      const renderNumberRow = (props: { conflict?: RowConflict; apiError?: string }, announce = jest.fn()) =>
+        renderWithProviders(
+          <ul>
+            <SettingRow row={numberRow} draft={numberDraft} {...props} dispatch={jest.fn()} announce={announce} />
+          </ul>
+        )
+
+      it('writes the value in its unit in the conflict line and Use theirs, tied to the field with no red border', async () => {
+        jest.useRealTimers()
+        const announce = jest.fn()
+        const changed = `Changed to ${shown} by Terraform.`
+        const { userEvent } = renderNumberRow(
+          { conflict: { currentValue, changedAt: null, origin: 'TERRAFORM_PROVIDER', input } },
+          announce
+        )
+
+        const line = screen.getByText(changed).closest('p') as HTMLElement
+        expect(line).toHaveClass('text-warning')
+        expect(field()).toHaveAttribute('aria-invalid', 'true')
+        expect(field().getAttribute('aria-describedby')?.split(' ')).toContain(line.id)
+        expect(field().closest('[data-testid="input"]')).not.toHaveClass('input--error')
+        expect(screen.getByRole('button', { name: 'Keep mine' })).toBeInTheDocument()
+
+        await userEvent.click(screen.getByRole('button', { name: 'Use theirs' }))
+
+        expect(announce).toHaveBeenCalledWith(`${numberRow.label}: back to ${shown}`)
+      })
+
+      it('shows a refused value under the field, with the red border', () => {
+        renderNumberRow({ apiError: 'Not on this plan.' })
+
+        const error = screen.getByText('Not on this plan.')
+        expect(error).toHaveClass('text-negative')
+        expect(field()).toHaveAttribute('aria-invalid', 'true')
+        expect(field().getAttribute('aria-describedby')?.split(' ')).toContain(error.id)
+        expect(field().closest('[data-testid="input"]')).toHaveClass('input--error')
       })
     })
 

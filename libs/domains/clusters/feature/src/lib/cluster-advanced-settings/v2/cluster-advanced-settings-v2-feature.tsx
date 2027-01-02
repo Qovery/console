@@ -46,6 +46,7 @@ import { buildSaveRequest } from './save-request'
 import {
   type DraftAction,
   type Drafts,
+  changedDraftCount,
   discardedDraftMessage,
   ownValue,
   useAdvancedSettingsDrafts,
@@ -307,7 +308,7 @@ function SaveBar({
   const focusProblemAfterCommitRef = useRef(false)
   const focusAnswerAfterCommitRef = useRef(false)
   const stickyRef = useRef<HTMLDivElement>(null)
-  const count = Object.keys(drafts).length
+  const count = changedDraftCount(drafts, rows)
   const visible = count > 0
   const forbidden = problem?.type === 'forbidden'
   const toFix = match(problem)
@@ -877,7 +878,7 @@ export function ClusterAdvancedSettingsV2Feature() {
   const rows = useMemo(() => categories?.flatMap(({ topics }) => topics.flatMap((topic) => topic.rows)), [categories])
   const [drafts, dispatch, discarded] = useAdvancedSettingsDrafts(clusterId, rows)
   const popular = useMemo(() => (categories ? popularRows(categories) : []), [categories])
-  const hasDrafts = Object.keys(drafts).length > 0
+  const hasDrafts = changedDraftCount(drafts, rows ?? []) > 0
 
   // Category tabs only change the hash: the same route on the same cluster keeps the drafts.
   useBlocker({

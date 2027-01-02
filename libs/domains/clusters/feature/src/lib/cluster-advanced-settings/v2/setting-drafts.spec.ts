@@ -6,19 +6,28 @@ import {
 import { act, renderHook } from '@qovery/shared/util-tests'
 import { type AdvancedSettingsPageRow, buildAdvancedSettingsPage } from './build-advanced-settings-page'
 import {
+  CPU_THRESHOLD,
+  IMAGE_RETENTION,
+  LOG_RETENTION,
+  MIN_INSTANCES,
+  REQUEST_TIMEOUT,
+  RETRY_TIMEOUT,
+} from './number-fixtures'
+import {
   CLUSTER_PROFILE,
   LOAD_BALANCER_SIZE,
   NODE_AMI,
   TRANSITION_TO_IA,
   ZONES_COUNT,
 } from './setting-choices.fixtures'
-import { ENTER_A_NUMBER, ENTER_A_VALUE, type FieldInput, defaultOf } from './setting-codec'
+import { ENTER_A_NUMBER, ENTER_A_VALUE, type FieldInput, decode, defaultOf } from './setting-codec'
 import {
   type DraftAction,
   type Drafts,
   type HiddenDraft,
   discardedDraftMessage,
   draftsReducer,
+  hasChange,
   isCustomized,
   ownValue,
   pendingChanges,
@@ -596,6 +605,157 @@ describe('choice settings', () => {
     const drafts = apply([edit(profile, choice('Small'))])
 
     expect(rowState(profile, drafts[profile.key])).toEqual({ badge: 'unsaved', line: 'was', canReset: false })
+  })
+})
+
+describe('number fields', () => {
+  const number = (value: string | null) => ({ type: 'number', text: value }) as const
+  const valuesOf = (drafts: Drafts, rows: AdvancedSettingsPageRow[]) => pendingChanges(drafts, rows).values
+
+  function pageRowsOf(settings: ClusterAdvancedSettingDefinition[], values: Record<string, unknown>) {
+    const page = buildAdvancedSettingsPage({
+      definitions: {
+        categories: [{ id: 'traffic', title: 'Traffic', topics: [] }],
+        settings: settings.map((setting) => ({ ...setting, category: 'traffic' })),
+      },
+      context: { settings: [] },
+      values: values as ClusterAdvancedSettings,
+      cluster: { cloud_provider: 'AWS', kubernetes: 'MANAGED' },
+    })
+    return page.flatMap(({ topics }) => topics.flatMap((topic) => topic.rows))
+  }
+
+  it('makes 0.8 the pending change when 80 is typed in "Scale on CPU above", and 0.29 for 29', () => {
+    const [row] = pageRowsOf([CPU_THRESHOLD], { [CPU_THRESHOLD.key]: 0.6 })
+
+    expect(valuesOf(apply([edit(row, number('80'))]), [row])).toEqual({ [CPU_THRESHOLD.key]: 0.8 })
+    expect(valuesOf(apply([edit(row, number('29'))]), [row])).toEqual({ [CPU_THRESHOLD.key]: 0.29 })
+  })
+
+  it.each([
+    ['a stored 30.5 days', IMAGE_RETENTION, 2635200, '30.5'],
+    ['a noisy fraction', CPU_THRESHOLD, 0.800000011920929, '80'],
+    ['a fraction shown rounded', CPU_THRESHOLD, 0.333, '33.3'],
+    ['a number stored as text', REQUEST_TIMEOUT, '300', '300'],
+  ])('sends nothing for %s typed back as shown', (_, settingDefinition, saved, shown) => {
+    const [row] = pageRowsOf([settingDefinition], { [settingDefinition.key]: saved })
+
+    expect(decode(row.saved, settingDefinition)).toEqual(number(shown))
+    expect(apply([edit(row, number('1')), edit(row, number(shown))])).toEqual({})
+    expect(apply([edit(row, number(` ${shown} `))])).toEqual({})
+  })
+
+  it('sends a number stored as text as a number once edited', () => {
+    const row = pageRow(REQUEST_TIMEOUT, '300')
+
+    expect(valuesOf(apply([edit(row, number('301'))]), [row])).toEqual({ [REQUEST_TIMEOUT.key]: 301 })
+  })
+
+  it('keeps "1 000" for a saved 1000 as typed, unchanged, and drops it on blur', () => {
+    const row = pageRow(REQUEST_TIMEOUT, 1000)
+    const drafts = apply([edit(row, number('1 000'))])
+
+    expect(drafts[row.key].input).toEqual(number('1 000'))
+    expect(hasChange(row, drafts[row.key])).toBe(false)
+    expect(rowState(row, drafts[row.key])).toEqual(rowState(row))
+    expect(pendingChanges(drafts, [row])).toEqual({ values: {}, invalid: [], stale: [] })
+    expect(apply([{ type: 'blur', row }], drafts)).toEqual({})
+  })
+
+  it.each([
+    ['5m over a saved "300"', REQUEST_TIMEOUT, '300', '5m'],
+    ['80% over a saved 0.800000011920929', CPU_THRESHOLD, 0.800000011920929, '80%'],
+    ['300 s over a saved 300', REQUEST_TIMEOUT, 300, '300 s'],
+  ])('reads %s as unchanged, like the shown text, and drops it on blur', (_, settingDefinition, saved, typed) => {
+    const row = pageRow(settingDefinition, saved)
+    const drafts = apply([edit(row, number(typed))])
+
+    expect(hasChange(row, drafts[row.key])).toBe(false)
+    expect(rowState(row, drafts[row.key]).badge).not.toBe('unsaved')
+    expect(pendingChanges(drafts, [row])).toEqual({ values: {}, invalid: [], stale: [] })
+    expect(apply([{ type: 'blur', row }], drafts)).toEqual({})
+  })
+
+  it('keeps a real change on blur', () => {
+    const row = pageRow(REQUEST_TIMEOUT, 1000)
+    const drafts = apply([edit(row, number('2 000')), { type: 'blur', row }])
+
+    expect(valuesOf(drafts, [row])).toEqual({ [REQUEST_TIMEOUT.key]: 2000 })
+  })
+
+  describe('error visibility', () => {
+    const row = pageRow(MIN_INSTANCES, 2)
+
+    it('hides the error until it is revealed, while listing the draft as invalid', () => {
+      const drafts = apply([edit(row, number('0'))])
+
+      expect(rowState(row, drafts[row.key])).toEqual({ badge: 'unsaved', line: 'was', canReset: false })
+      expect(pendingChanges(drafts, [row]).invalid).toEqual([row.key])
+
+      const revealed = apply([{ type: 'reveal', key: row.key }], drafts)
+      expect(rowState(row, revealed[row.key]).error).toBe('Must be 1 or more.')
+    })
+
+    it('reveals on blur too', () => {
+      const drafts = apply([edit(row, number('2.5')), { type: 'blur', row }])
+
+      expect(rowState(row, drafts[row.key]).error).toBe('Enter a whole number.')
+    })
+
+    it('keeps a shown error shown while the text stays invalid, and clears it at once when valid', () => {
+      const shown = apply([edit(row, number('0')), { type: 'reveal', key: row.key }, edit(row, number('0x'))])
+      expect(rowState(row, shown[row.key]).error).toBe('Enter a number.')
+
+      const valid = apply([edit(row, number('3'))], shown)
+      expect(rowState(row, valid[row.key]).error).toBeUndefined()
+
+      const invalidAgain = apply([edit(row, number('0'))], valid)
+      expect(rowState(row, invalidAgain[row.key]).error).toBeUndefined()
+    })
+
+    it('reveals nothing on a valid draft or a row without a draft', () => {
+      const drafts = apply([edit(row, number('3'))])
+
+      expect(apply([{ type: 'reveal', key: row.key }], drafts)).toBe(drafts)
+      expect(apply([{ type: 'reveal', key: 'other.key' }], drafts)).toBe(drafts)
+      expect(apply([{ type: 'blur', row: pageRow(RETRY_TIMEOUT, 15) }], drafts)).toBe(drafts)
+    })
+
+    it('keeps the error of a text field immediate', () => {
+      const tag = pageRow(TAG, '1.10')
+
+      expect(rowState(tag, apply([edit(tag, text(null))])[tag.key]).error).toBe(ENTER_A_VALUE)
+    })
+  })
+
+  describe('clearing', () => {
+    it('sends null when a setting that can be unset is cleared', () => {
+      const row = pageRow(REQUEST_TIMEOUT, 60)
+
+      expect(valuesOf(apply([edit(row, number(null))]), [row])).toEqual({ [REQUEST_TIMEOUT.key]: null })
+    })
+
+    it('asks for a value when a setting that cannot be unset is cleared, offering Reset without applying it', () => {
+      const row = pageRow(LOG_RETENTION, 4)
+      const drafts = apply([edit(row, number(null)), { type: 'blur', row }])
+
+      expect(rowState(row, drafts[row.key])).toEqual({
+        badge: 'unsaved',
+        line: 'was',
+        canReset: true,
+        error: 'Enter a value.',
+      })
+      expect(pendingChanges(drafts, [row]).values).toEqual({})
+
+      const reset = apply([{ type: 'reset', row }], drafts)
+      expect(reset[row.key]).toEqual({ base: 4, input: number('12'), parsed: { ok: true, value: 12 } })
+    })
+
+    it('offers no Reset for a cleared setting whose default is not known', () => {
+      const row = pageRow(MIN_INSTANCES, 2)
+
+      expect(rowState(row, apply([edit(row, number(null))])[row.key]).canReset).toBe(false)
+    })
   })
 })
 

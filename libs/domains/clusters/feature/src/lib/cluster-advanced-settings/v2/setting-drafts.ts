@@ -2,11 +2,14 @@ import equal from 'fast-deep-equal'
 import { useReducer } from 'react'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
 import { type CodecDefinition, type FieldInput, type Parsed, decode, isSame, parse } from './setting-codec'
+import { numberText } from './setting-number'
 
 export interface DraftEntry {
   base: unknown
   input: FieldInput
   parsed: Parsed
+  /** A number field shows its error only once revealed: on blur, or after a pause in typing. */
+  revealed?: boolean
 }
 
 export type Drafts = Readonly<Record<string, DraftEntry>>
@@ -20,6 +23,8 @@ export type DraftAction =
   | { type: 'discard'; keys: string[] }
   | { type: 'saved'; clusterId: string; sent: Drafts; stored: Readonly<Record<string, unknown>> }
   | { type: 'keep-mine'; key: string; base: unknown }
+  | { type: 'reveal'; key: string }
+  | { type: 'blur'; row: DraftRow }
 
 export interface RowState {
   badge: 'unsaved' | 'customized' | null
@@ -46,10 +51,17 @@ function without(drafts: Drafts, key: string): Drafts {
   return Object.fromEntries(Object.entries(drafts).filter(([draftKey]) => draftKey !== key))
 }
 
+// An error already shown stays shown while the text stays invalid; a valid text clears it at once.
 function withEntry(drafts: Drafts, row: DraftRow, input: FieldInput, parsed: Parsed): Drafts {
   const previous = ownValue(drafts, row.key)
   const base = previous ? previous.base : row.saved
-  return { ...drafts, [row.key]: { base, input, parsed } }
+  const revealed = previous?.revealed === true && !parsed.ok
+  return { ...drafts, [row.key]: revealed ? { base, input, parsed, revealed } : { base, input, parsed } }
+}
+
+function trimmedOrNull(text: string | null): string | null {
+  const trimmed = text?.trim() ?? ''
+  return trimmed === '' ? null : trimmed
 }
 
 // An emptied field reads as `null`; on a setting that can't be unset but defaults to `""`, it means `""`.
@@ -60,16 +72,34 @@ function withEmptyText(input: FieldInput, { default: settingDefault, definition 
 
 function textAsParsed(text: string | null, definition: CodecDefinition): string | null {
   if (text === null || definition.stored_as !== 'NUMBER') return text
-  const trimmed = text.trim()
-  return trimmed === '' ? null : trimmed
+  return trimmedOrNull(text)
 }
 
 // A typed text that parses back to the saved value ("60." for 60) is still being typed: only the shown text clears it.
 function isBackToSaved({ saved, definition }: DraftRow, input: FieldInput, parsed: Parsed): boolean {
   if (!definition) return false
   const shown = decode(saved, definition)
+  if (input.type === 'number') return shown.type === 'number' && trimmedOrNull(input.text) === shown.text
   if (input.type === 'text') return shown.type === 'text' && textAsParsed(input.text, definition) === shown.text
   return (parsed.ok && isSame(parsed.value, saved, definition)) || equal(input, shown)
+}
+
+/**
+ * False for a number draft that shows as the saved value ("1 000" or "5m" for a saved 300, "80%" for 0.800000011920929):
+ * it shows and sends nothing.
+ */
+export function hasChange(
+  { saved, definition }: Pick<DraftRow, 'saved' | 'definition'>,
+  draft: DraftEntry | undefined
+): boolean {
+  if (!draft) return false
+  if (draft.input.type !== 'number' || !draft.parsed.ok) return true
+  if (!definition) return !isSame(draft.parsed.value, saved, definition)
+  return numberText(draft.parsed.value, definition) !== numberText(saved, definition)
+}
+
+function isCleared(input: FieldInput): boolean {
+  return (input.type === 'text' || input.type === 'number') && trimmedOrNull(input.text) === null
 }
 
 export function draftsReducer(drafts: Drafts, action: DraftAction): Drafts {
@@ -103,6 +133,17 @@ export function draftsReducer(drafts: Drafts, action: DraftAction): Drafts {
       const draft = ownValue(drafts, action.key)
       return draft ? { ...drafts, [action.key]: { ...draft, base: action.base } } : drafts
     }
+    case 'reveal': {
+      const draft = ownValue(drafts, action.key)
+      if (!draft || draft.parsed.ok || draft.revealed) return drafts
+      return { ...drafts, [action.key]: { ...draft, revealed: true } }
+    }
+    case 'blur': {
+      const { row } = action
+      const draft = ownValue(drafts, row.key)
+      if (draft && !hasChange(row, draft)) return without(drafts, row.key)
+      return draftsReducer(drafts, { type: 'reveal', key: row.key })
+    }
   }
 }
 
@@ -131,8 +172,13 @@ export function rowState(
 ): RowState {
   if (row.unsupported) return { badge: null, line: null, canReset: false }
   if (!row.editable) return { badge: isCustomized(row) ? 'customized' : null, line: null, canReset: false }
-  if (draft) {
-    return { badge: 'unsaved', line: 'was', canReset: false, error: draft.parsed.ok ? undefined : draft.parsed.error }
+  if (draft && hasChange(row, draft)) {
+    const { input, parsed } = draft
+    const isNumber = input.type === 'number'
+    const showsError = !parsed.ok && (!isNumber || draft.revealed === true)
+    // A cleared number that can't be unset keeps Reset beside Undo: the default is never put back silently.
+    const canReset = isNumber && !parsed.ok && isCleared(input) && row.default.known && !row.default.uncertain
+    return { badge: 'unsaved', line: 'was', canReset, error: showsError ? parsed.error : undefined }
   }
   if (isCustomized(row)) return { badge: 'customized', line: 'default', canReset: true }
   return { badge: null, line: differsForNewClusters(row) ? 'new-clusters' : null, canReset: false }
@@ -149,12 +195,18 @@ export function pendingChanges(
   const stale: string[] = []
   for (const [key, draft] of Object.entries(drafts)) {
     const row = editableRows.get(key)
-    if (!row) continue
+    if (!row || !hasChange(row, draft)) continue
     if (draft.parsed.ok) values.set(key, draft.parsed.value)
     else invalid.push(key)
     if (!isSame(draft.base, row.saved, row.definition)) stale.push(key)
   }
   return { values: Object.fromEntries(values), invalid, stale }
+}
+
+// What the save bar and the leave guard count: a number draft that shows as the saved value is none.
+export function changedDraftCount(drafts: Drafts, rows: Parameters<typeof pendingChanges>[1]): number {
+  const { values, invalid } = pendingChanges(drafts, rows)
+  return Object.keys(values).length + invalid.length
 }
 
 export type ShownRow = Pick<AdvancedSettingsPageRow, 'key' | 'label' | 'editable' | 'unsupported'>

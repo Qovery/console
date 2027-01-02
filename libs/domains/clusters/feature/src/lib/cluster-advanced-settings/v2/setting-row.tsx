@@ -20,7 +20,9 @@ import {
   toggleMultiValue,
 } from './setting-choices'
 import { type FieldInput, decode, isChoiceDefinition, isMultiChoiceDefinition, multiItems } from './setting-codec'
-import { type DraftAction, type DraftEntry, type RowState, draftsReducer, rowState } from './setting-drafts'
+import { type DraftAction, type DraftEntry, type RowState, draftsReducer, hasChange, rowState } from './setting-drafts'
+import { numberInputMode, numberMeaning, numberText, numberValueText, shownUnitOf, unitText } from './setting-number'
+import { SettingNumberField } from './setting-number-field'
 import { NOT_SET, linesText, settingSummaryText, textLines } from './setting-value-text'
 
 const CONFLICT_TIME_TICK_MS = 60_000
@@ -140,6 +142,41 @@ function MultiItemsText({ items }: { items: MultiItemText[] }) {
   )
 }
 
+interface NoteLineProps {
+  text: string
+  action?: { name: string; onClick: () => void }
+  rowLabel: string
+}
+
+function NoteLine({ text, action, rowLabel }: NoteLineProps) {
+  const textId = useId()
+  const labelId = useId()
+
+  return (
+    <span className="flex w-full flex-wrap items-center gap-1">
+      <span id={textId}>{text}</span>
+      {action && (
+        <>
+          <Button
+            type="button"
+            variant="plain"
+            color="brand"
+            size="xs"
+            className="px-0"
+            aria-describedby={`${textId} ${labelId}`}
+            onClick={action.onClick}
+          >
+            {action.name}
+          </Button>
+          <span id={labelId} hidden>
+            {rowLabel}
+          </span>
+        </>
+      )}
+    </span>
+  )
+}
+
 export function SettingRow({
   row,
   draft,
@@ -156,9 +193,10 @@ export function SettingRow({
   const fieldRef = useRef<HTMLDivElement>(null)
   const fieldId = useId()
   const errorId = useId()
-  const lineId = useId()
   const labelId = useId()
   const unknownTextId = useId()
+  const unitId = useId()
+  const meaningId = useId()
 
   const state = rowState(row, draft)
   const { definition } = row
@@ -220,6 +258,7 @@ export function SettingRow({
     match(savedInput.type)
       .with('choice', () => choiceTitle(value, row))
       .with('multi', () => multiSummary(multiItems(value, definition), multiLines))
+      .with('number', () => numberValueText(value, definition))
       .otherwise(() => settingSummaryText(value, definition))
   const savedText = valueText(row.saved, choiceMultiLines)
   // The saved value's unknown items are no lines of another value's summary.
@@ -243,10 +282,11 @@ export function SettingRow({
 
   const edit = (next: FieldInput) => {
     const action: DraftAction = { type: 'edit', row, input: next }
-    const isUnsaved = row.key in draftsReducer(draft ? { [row.key]: draft } : {}, action)
+    const isUnsaved = hasChange(row, draftsReducer(draft ? { [row.key]: draft } : {}, action)[row.key])
+    const wasUnsaved = hasChange(row, draft)
     dispatch(action)
-    if (isUnsaved && !draft) announce(`${row.label}: unsaved change`)
-    if (!isUnsaved && draft) announce(`${row.label}: back to ${savedText}`)
+    if (isUnsaved && !wasUnsaved) announce(`${row.label}: unsaved change`)
+    if (!isUnsaved && wasUnsaved) announce(`${row.label}: back to ${savedText}`)
   }
 
   const undo = () => {
@@ -279,17 +319,22 @@ export function SettingRow({
     { name: 'Use theirs', onClick: () => takeTheirs(shownConflict) },
   ]
 
+  const wasLine = { text: `Was: ${savedText}`, action: { name: 'Undo', onClick: undo } }
+  const resetLine = { text: `Default: ${defaultText}`, action: { name: 'Reset', onClick: reset } }
   // The choices replace Undo, which would do what Use theirs does.
-  const line = match(shownConflict ? null : state.line)
-    .with('was', () => ({ text: `Was: ${savedText}`, action: { name: 'Undo', onClick: undo } }))
-    .with('default', () => ({
-      text: `Default: ${defaultText}`,
-      action: state.canReset ? { name: 'Reset', onClick: reset } : undefined,
-    }))
-    .with('new-clusters', () => ({ text: `Default for new clusters: ${defaultText}`, action: undefined }))
-    .with(null, () => undefined)
-    .exhaustive()
+  const lines: Omit<NoteLineProps, 'rowLabel'>[] = shownConflict
+    ? []
+    : match(state)
+        .with({ line: 'was', canReset: true }, () => [wasLine, resetLine])
+        .with({ line: 'was' }, () => [wasLine])
+        .with({ line: 'default', canReset: true }, () => [resetLine])
+        .with({ line: 'default' }, () => [{ text: `Default: ${defaultText}` }])
+        .with({ line: 'new-clusters' }, () => [{ text: `Default for new clusters: ${defaultText}` }])
+        .otherwise(() => [])
 
+  const currentValue = draft ? (draft.parsed.ok ? draft.parsed.value : undefined) : row.saved
+  const meaning =
+    input.type === 'number' && currentValue !== undefined ? numberMeaning(currentValue, definition) : undefined
   // A one-line input would drop the line breaks of a Corefile or an NGINX snippet on the first keystroke.
   const multiLines = input.type === 'text' ? textLines(input.text) : undefined
   const field = multiLines ? (
@@ -344,6 +389,28 @@ export function SettingRow({
           onPick={(_, picked) => edit({ type: 'multi', values: toggleMultiValue(values, picked, row) })}
         />
       ))
+      .with({ type: 'number' }, ({ text }) => {
+        const shownValue = currentValue === undefined ? undefined : Number(numberText(currentValue, definition))
+        const unit = unitText(shownUnitOf(definition), shownValue)
+        return (
+          <SettingNumberField
+            id={fieldId}
+            name={row.key}
+            label={controlName}
+            text={text}
+            unit={unit}
+            unitId={unitId}
+            inputMode={numberInputMode(definition)}
+            placeholder={definition.can_be_unset ? NOT_SET : undefined}
+            error={error}
+            invalid={invalid}
+            describedBy={describedBy(unit !== '' && unitId, meaning && meaningId, invalid && errorId)}
+            onChange={(next) => edit({ type: 'number', text: next })}
+            onPause={() => dispatch({ type: 'reveal', key: row.key })}
+            onBlur={() => dispatch({ type: 'blur', row })}
+          />
+        )
+      })
       .with({ type: 'text' }, ({ text }) => (
         <SettingTextField
           id={fieldId}
@@ -375,7 +442,7 @@ export function SettingRow({
     </Button>
   )
 
-  const fieldNote = (error || conflictLine || note || line) && (
+  const fieldNote = (error || conflictLine || note || meaning || lines.length > 0) && (
     <>
       {error && (
         <p id={errorId} className="w-full text-xs text-negative">
@@ -390,13 +457,15 @@ export function SettingRow({
       )}
       {choices && <div className="flex items-center gap-3">{choices.map((choice) => noteButton(choice, errorId))}</div>}
       {note && <p className="w-full">{note}</p>}
-      {line && (
-        <>
-          <span id={lineId}>{line.text}</span>
-          {line.action && noteButton(line.action, lineId)}
-        </>
+      {meaning && (
+        <span id={meaningId} className="w-full">
+          {meaning}
+        </span>
       )}
-      {(choices || line?.action) && (
+      {lines.map((line) => (
+        <NoteLine key={line.text} text={line.text} action={line.action} rowLabel={row.label} />
+      ))}
+      {choices && (
         <span id={labelId} hidden>
           {row.label}
         </span>

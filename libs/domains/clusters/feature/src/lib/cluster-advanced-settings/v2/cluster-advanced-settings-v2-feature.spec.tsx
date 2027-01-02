@@ -594,6 +594,69 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       expect(popularSection().getByRole('switch', { name: `${ISOLATION}, in Network isolation` })).toHaveFocus()
     })
 
+    describe('on a number field', () => {
+      const TIMEOUT_LABEL = 'Label of traffic.timeout'
+      const popularField = () => popularSection().getByRole('textbox', { name: `${TIMEOUT_LABEL}, in Timeouts` })
+      const categoryField = () => categorySection('Traffic').getByRole('textbox', { name: TIMEOUT_LABEL })
+
+      beforeEach(() => {
+        mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(
+          query({
+            data: {
+              ...POPULAR_DEFINITIONS,
+              settings: POPULAR_DEFINITIONS.settings?.map((setting) =>
+                setting.key === 'traffic.timeout'
+                  ? { ...setting, kind: 'DURATION', stored_as: 'NUMBER', unit: 'seconds', can_be_unset: false }
+                  : setting
+              ),
+            },
+          })
+        )
+      })
+
+      async function saveTimeout(userEvent: ReturnType<typeof renderPage>['userEvent'], answer: unknown) {
+        await userEvent.clear(categoryField())
+        await userEvent.type(categoryField(), '50')
+        await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+        answerSave(answer)
+      }
+
+      it('shows a refused value under the field in every copy, next to its meaning and Was lines', async () => {
+        const { userEvent } = renderPage()
+
+        await saveTimeout(
+          userEvent,
+          refusal([{ key: 'traffic.timeout', message: 'Timeout refused.', source: 'REQUEST' }])
+        )
+
+        for (const field of [popularField(), categoryField()]) {
+          const row = field.closest('li') as HTMLElement
+          expect(within(row).getByText('Timeout refused.')).toHaveClass('text-negative')
+          expect(within(row).getByText('Was: 30 seconds')).toBeInTheDocument()
+          expect(field).toHaveAttribute('aria-invalid', 'true')
+        }
+        expect(popularField()).toHaveFocus()
+      })
+
+      it('shows the conflict, in seconds, and its choices in every copy', async () => {
+        const { userEvent } = renderPage()
+
+        await saveTimeout(
+          userEvent,
+          conflictOn([{ key: 'traffic.timeout', current_value: 45, changed_at: null, origin: 'TERRAFORM_PROVIDER' }])
+        )
+
+        for (const field of [popularField(), categoryField()]) {
+          const row = field.closest('li') as HTMLElement
+          expect(within(row).getByText('Changed to 45 seconds by Terraform.').closest('p')).toHaveClass('text-warning')
+          expect(within(row).getByRole('button', { name: 'Keep mine' })).toBeInTheDocument()
+          expect(within(row).getByRole('button', { name: 'Use theirs' })).toBeInTheDocument()
+          expect(field).toHaveAttribute('aria-invalid', 'true')
+          expect(field).toHaveAccessibleDescription(/Changed to 45 seconds by Terraform\.$/)
+        }
+      })
+    })
+
     describe('with a conflict', () => {
       const ISOLATION_CHANGED = 'Changed to On by Terraform.'
       const popularSwitch = () => popularSection().getByRole('switch', { name: `${ISOLATION}, in Network isolation` })
@@ -1889,18 +1952,20 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       expect(within(row).getByText('Was: auto')).toBeInTheDocument()
     })
 
-    it('keeps an invalid number as typed, with its error under the field', async () => {
+    it('keeps an invalid number as typed, with its error under the field once the field is left', async () => {
       const { userEvent } = renderPage()
       const row = editingRow(TIMEOUT)
       const input = within(row).getByRole('textbox', { name: label(TIMEOUT) })
 
       await userEvent.clear(input)
       await userEvent.type(input, '6O')
+      expect(within(row).queryByText('Enter a number.')).not.toBeInTheDocument()
+      await userEvent.tab()
 
       expect(input).toHaveValue('6O')
       expect(input).toHaveAttribute('aria-invalid', 'true')
-      expect(input).toHaveAccessibleDescription('Enter a number')
-      expect(within(row).getByText('Enter a number')).toHaveClass('text-negative')
+      expect(input).toHaveAccessibleDescription('Enter a number.')
+      expect(within(row).getByText('Enter a number.')).toHaveClass('text-negative')
       expect(within(row).getByText('Unsaved')).toBeInTheDocument()
       expect(within(row).getByText('Was: 60')).toBeInTheDocument()
     })
@@ -2130,6 +2195,20 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
         expect(saveButton()).toBeEnabled()
         expect(saveButton()).toHaveAttribute('aria-keyshortcuts', 'Control+S Meta+S')
         expect(bar()?.closest('[aria-live]')).toBeNull()
+      })
+
+      it('shows no bar and arms no leave prompt for "1 000" typed over a saved 1000, while the field keeps focus', async () => {
+        mockUseClusterAdvancedSettings.mockReturnValue(query({ data: { ...EDITING_VALUES, [TIMEOUT]: 1000 } }))
+        const { userEvent } = renderPage()
+
+        await userEvent.clear(timeoutInput())
+        await userEvent.type(timeoutInput(), '1 000')
+
+        expect(timeoutInput()).toHaveFocus()
+        expect(timeoutInput()).toHaveValue('1 000')
+        expect(within(editingRow(TIMEOUT)).queryByText('Unsaved')).not.toBeInTheDocument()
+        expect(bar()).not.toBeInTheDocument()
+        expect(blocker()).toMatchObject({ disabled: true, enableBeforeUnload: false })
       })
 
       it('sends exactly the two changed settings, each with the value it started from, to this cluster', async () => {
