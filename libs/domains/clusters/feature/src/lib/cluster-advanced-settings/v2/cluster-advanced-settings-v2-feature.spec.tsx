@@ -1351,7 +1351,11 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
     const searchWrites = () =>
       navigations()
         .filter((options) => typeof options.search === 'function')
-        .map(({ search, replace, hash }) => ({ q: search({}).q, replace, hash }))
+        .map(({ search, replace, hash }) => {
+          const next = search({ customized: true })
+          if (next.customized !== true) throw new Error('A search write dropped the other search params')
+          return { q: next.q, replace, hash }
+        })
 
     beforeEach(() => {
       mockNavigate.mockImplementation(navigateLikeTheRouter)
