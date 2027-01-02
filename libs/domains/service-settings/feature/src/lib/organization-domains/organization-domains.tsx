@@ -1,16 +1,22 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, useParams } from '@tanstack/react-router'
 import {
+  type Column,
   type ColumnDef,
   type ColumnFiltersState,
   type OnChangeFn,
   type RowSelectionState,
+  type SortingState,
   flexRender,
   functionalUpdate,
   getCoreRowModel,
   useReactTable,
 } from '@tanstack/react-table'
-import { type OrganizationCustomDomainResponse } from 'qovery-typescript-axios'
+import {
+  type OrganizationCustomDomainResponse,
+  type OrganizationCustomDomainSortBy,
+  type SortOrder,
+} from 'qovery-typescript-axios'
 import { useEffect, useMemo, useState } from 'react'
 import { P, match } from 'ts-pattern'
 import {
@@ -48,6 +54,32 @@ const route = getRouteApi('/_authenticated/organization/$organizationId/domains'
 
 // Each search runs a list request and a DNS check of the whole page.
 const SEARCH_DEBOUNCE_MS = 300
+
+// The columns the API sorts by. The status is only known per page, in the browser, so it is not sortable.
+const SORT_BY_COLUMN = {
+  domain: 'DOMAIN',
+  projectId: 'PROJECT',
+  environmentId: 'ENVIRONMENT',
+} as const satisfies Record<string, OrganizationCustomDomainSortBy>
+const COLUMN_BY_SORT = Object.fromEntries(Object.entries(SORT_BY_COLUMN).map(([id, sortBy]) => [sortBy, id])) as Record<
+  OrganizationCustomDomainSortBy,
+  keyof typeof SORT_BY_COLUMN
+>
+const DEFAULT_SORT_BY: OrganizationCustomDomainSortBy = 'DOMAIN'
+const DEFAULT_SORT_ORDER: SortOrder = 'ASC'
+
+function SortIcon({ column }: { column: Column<OrganizationCustomDomainResponse> }) {
+  return match(column.getIsSorted())
+    .with('asc', () => <Icon className="text-xs" iconName="arrow-down" />)
+    .with('desc', () => <Icon className="text-xs" iconName="arrow-up" />)
+    .with(false, () => (
+      <Icon
+        className="text-xs opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
+        iconName="arrow-down-arrow-up"
+      />
+    ))
+    .exhaustive()
+}
 
 const SKELETON_ROWS = 10
 const SKELETON_ROUTE_WIDTHS = [[120], [96, 112], [140], [104, 88, 120]]
@@ -142,7 +174,14 @@ export function OrganizationDomainsContent() {
   const { openModal, closeModal } = useModal()
   const navigate = route.useNavigate()
   const urlSearch = route.useSearch()
-  const { page = 1, pageSize = 30, search = '', projectId = '' } = urlSearch
+  const {
+    page = 1,
+    pageSize = 30,
+    search = '',
+    projectId = '',
+    sortBy = DEFAULT_SORT_BY,
+    sortOrder = DEFAULT_SORT_ORDER,
+  } = urlSearch
   // Statuses are only known for the domains on screen, so this filter applies to the current page.
   const status: DomainDnsStatus | '' = urlSearch.status ?? ''
   // An environment only filters within its project.
@@ -159,7 +198,16 @@ export function OrganizationDomainsContent() {
   const filters = { projectId, environmentId, search: searchInput, status, page, pageSize }
   // Selection belongs to the page and the filters it was made with: leaving them clears it, including through browser
   // history, so coming back does not bring back bulk-action targets.
-  const selectionKey = JSON.stringify([page, pageSize, projectId, environmentId, searchInput.trim(), status])
+  const selectionKey = JSON.stringify([
+    page,
+    pageSize,
+    projectId,
+    environmentId,
+    searchInput.trim(),
+    status,
+    sortBy,
+    sortOrder,
+  ])
   const [selection, setSelection] = useState<{ key: string; rows: RowSelectionState }>({
     key: selectionKey,
     rows: {},
@@ -216,6 +264,9 @@ export function OrganizationDomainsContent() {
     search: search || undefined,
     page: filters.page,
     pageSize: filters.pageSize,
+    // Always sent: without it, the API keeps its legacy order.
+    sortBy,
+    sortOrder,
   }
   const { data, isLoading, isFetching, isPreviousData, isError, refetch } = useQuery({
     ...queries.customDomains.organizationList(listFilters),
@@ -261,11 +312,12 @@ export function OrganizationDomainsContent() {
   )
   // Not memoized: the status facets change with every DNS check result.
   const columns: ColumnDef<OrganizationCustomDomainResponse>[] = [
-    { id: 'domain', header: 'Domain', enableColumnFilter: false },
+    { id: 'domain', header: 'Domain', accessorFn: (domain) => domain.domain, enableColumnFilter: false },
     {
       id: 'status',
       header: 'Status',
       accessorFn: (domain) => getStatus(domain) ?? null,
+      enableSorting: false,
       meta: {
         facetedValues: statusFacets,
         customFacetEntry: ({ value }: { value: DomainDnsStatus }) => (
@@ -298,18 +350,42 @@ export function OrganizationDomainsContent() {
         ),
       },
     })),
-    { id: 'routes', header: 'Routes', enableColumnFilter: false },
-    { id: 'actions', header: 'Actions', enableColumnFilter: false },
+    { id: 'routes', header: 'Routes', enableColumnFilter: false, enableSorting: false },
+    { id: 'actions', header: 'Actions', enableColumnFilter: false, enableSorting: false },
   ]
   const columnFilters: ColumnFiltersState = [
     ...(filters.status ? [{ id: 'status', value: [filters.status] }] : []),
     ...(filters.projectId ? [{ id: 'projectId', value: [filters.projectId] }] : []),
     ...(filters.environmentId ? [{ id: 'environmentId', value: [filters.environmentId] }] : []),
   ]
+  const sorting: SortingState = [{ id: COLUMN_BY_SORT[sortBy], desc: sortOrder === 'DESC' }]
+  // The sort lives in the URL, left out when it is the default. Another order starts again from the first page.
+  const onSortingChange: OnChangeFn<SortingState> = (updater) => {
+    const [next] = functionalUpdate(updater, sorting)
+    if (!next) return
+    const nextSortBy = SORT_BY_COLUMN[next.id as keyof typeof SORT_BY_COLUMN]
+    const nextSortOrder: SortOrder = next.desc ? 'DESC' : 'ASC'
+    if (!nextSortBy || (nextSortBy === sortBy && nextSortOrder === sortOrder)) return
+    navigate({
+      search: (prev) => ({
+        ...prev,
+        page: 1,
+        sortBy: nextSortBy === DEFAULT_SORT_BY ? undefined : nextSortBy,
+        sortOrder: nextSortOrder === DEFAULT_SORT_ORDER ? undefined : nextSortOrder,
+      }),
+      replace: true,
+    })
+  }
   const table = useReactTable({
     data: visibleDomains,
     columns,
-    state: { columnFilters, rowSelection },
+    state: { columnFilters, rowSelection, sorting },
+    onSortingChange,
+    manualSorting: true,
+    // One column at a time, ascending then descending: the list always has an order.
+    enableSortingRemoval: false,
+    enableMultiSort: false,
+    sortDescFirst: false,
     onRowSelectionChange: setRowSelection,
     enableRowSelection: (row) => getDomainTargets(row.original).length > 0,
     onColumnFiltersChange: (updater) => {
@@ -419,7 +495,7 @@ export function OrganizationDomainsContent() {
                 <colgroup>
                   <col className="w-[30%]" />
                   <col className="w-[140px]" />
-                  <col className="w-[180px]" />
+                  <col className="w-[200px]" />
                   <col className="w-[200px]" />
                   <col />
                   <col className="w-[118px]" />
@@ -432,7 +508,16 @@ export function OrganizationDomainsContent() {
                       {headerGroup.headers.map((header) => (
                         <Table.ColumnHeaderCell
                           key={header.id}
-                          className="border-r font-medium text-neutral-subtle last:border-r-0"
+                          aria-sort={
+                            header.column.getCanSort()
+                              ? match(header.column.getIsSorted())
+                                  .with('asc', () => 'ascending' as const)
+                                  .with('desc', () => 'descending' as const)
+                                  .with(false, () => 'none' as const)
+                                  .exhaustive()
+                              : undefined
+                          }
+                          className="group border-r font-medium text-neutral-subtle last:border-r-0"
                         >
                           {header.column.id === 'domain' ? (
                             <div className="flex items-center gap-3">
@@ -449,19 +534,40 @@ export function OrganizationDomainsContent() {
                                 disabled={isFetching || !table.getRowModel().rows.some((row) => row.getCanSelect())}
                                 onCheckedChange={(checked) => table.toggleAllPageRowsSelected(checked === true)}
                               />
-                              Domain
+                              {/* Next to the checkbox, not around it: selecting all must not change the order. */}
+                              <button
+                                type="button"
+                                className="flex cursor-pointer select-none items-center gap-1"
+                                onClick={header.column.getToggleSortingHandler()}
+                              >
+                                Domain
+                                <SortIcon column={header.column} />
+                              </button>
                             </div>
                           ) : header.column.getCanFilter() ? (
-                            <TableFilter
-                              column={header.column}
-                              multiple={false}
-                              // Nothing to choose: no project yet, or no DNS status known on this page, including while
-                              // the checks run. An active filter can still be cleared.
-                              disabled={
-                                (header.column.id === 'environmentId' && !filters.projectId) ||
-                                (header.column.id === 'status' && statusFacets.size === 0)
-                              }
-                            />
+                            <div className="flex items-center gap-1">
+                              <TableFilter
+                                column={header.column}
+                                multiple={false}
+                                // Nothing to choose: no project yet, or no DNS status known on this page, including
+                                // while the checks run. An active filter can still be cleared.
+                                disabled={
+                                  (header.column.id === 'environmentId' && !filters.projectId) ||
+                                  (header.column.id === 'status' && statusFacets.size === 0)
+                                }
+                              />
+                              {/* The filter owns the header label, so sorting gets its own button beside it. */}
+                              {header.column.getCanSort() ? (
+                                <button
+                                  type="button"
+                                  aria-label={`Sort by ${header.column.columnDef.header?.toString()}`}
+                                  className="flex h-7 cursor-pointer select-none items-center px-1"
+                                  onClick={header.column.getToggleSortingHandler()}
+                                >
+                                  <SortIcon column={header.column} />
+                                </button>
+                              ) : null}
+                            </div>
                           ) : (
                             flexRender(header.column.columnDef.header, header.getContext())
                           )}
