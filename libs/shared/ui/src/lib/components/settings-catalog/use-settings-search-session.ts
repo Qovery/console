@@ -37,7 +37,7 @@ export interface UseSettingsSearchSessionResult {
 }
 
 interface SavedPlace {
-  /** Unknown for a search entered by Back or Forward: the results replace the page before any effect can read it. */
+  /** Unknown for a search entered by a link, Back or Forward: the results replace the page before it can be read. */
   scrollTop?: number
   hash: string
 }
@@ -66,7 +66,7 @@ export function useSettingsSearchSession({
   const urlQueryRef = useRef(query)
   // Writes sent to the router and not read back yet: they land in order, after a delay.
   const pendingRef = useRef<(string | undefined)[]>([])
-  const savedRef = useRef<SavedPlace | undefined>(undefined)
+  const savedRef = useRef<SavedPlace | undefined>(isSettingsSearch(query) ? { hash } : undefined)
   const pauseRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const latestRef = useRef({ value, hash })
   const isOwnWrite = (next: string | undefined) => pendingRef.current.includes(next) || next === urlQueryRef.current

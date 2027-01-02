@@ -173,6 +173,16 @@ describe('useSettingsSearchSession', () => {
     expect(onQueryChange).toHaveBeenCalledWith({ query: undefined, replace: true, hash: 'traffic' })
   })
 
+  it('writes back the hash of a link that opens on a search, once it is cleared', () => {
+    const { result, onQueryChange, scrollTo, scrollTop } = setup({ query: 'isolation', hash: 'traffic' })
+    scrollTo(120)
+
+    act(() => result.current.clearSearch())
+
+    expect(onQueryChange).toHaveBeenCalledWith({ query: undefined, replace: true, hash: 'traffic' })
+    expect(scrollTop()).toBe(120)
+  })
+
   it('leaves the scroll position alone when Back leaves a search Forward entered', () => {
     const { rerender, props, scrollTo, scrollTop } = setup()
     rerender({ ...props, query: 'isolation' })
