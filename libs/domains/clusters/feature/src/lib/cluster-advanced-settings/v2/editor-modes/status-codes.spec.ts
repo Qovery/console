@@ -46,6 +46,16 @@ describe('statusCodesMode', () => {
     ])
   })
 
+  it('refuses a status code written with a leading zero', () => {
+    expect(mode.validate('0502\n503\n00503')).toEqual({
+      errors: [
+        { line: 1, message: notAStatusCode('0502') },
+        { line: 3, message: notAStatusCode('00503') },
+      ],
+      status: '2 errors to fix',
+    })
+  })
+
   it('shortens a long pasted word or number in the error', () => {
     const shortened = `${'5'.repeat(20)}…`
     expect(mode.validate('5'.repeat(40)).errors).toEqual([{ line: 1, message: notAStatusCode(shortened) }])

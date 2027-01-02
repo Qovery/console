@@ -12,6 +12,7 @@ export interface ModalAlertProps {
   description?: string
   cancelLabel?: string
   confirmLabel?: string
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 export function ModalAlert({
@@ -22,6 +23,7 @@ export function ModalAlert({
   description = 'Are you sure you want to discard your changes?',
   cancelLabel = 'Cancel',
   confirmLabel = 'Discard',
+  onCloseAutoFocus,
 }: ModalAlertProps) {
   const { setModalAlertOpen, setAlertModalChoice } = useContext(ModalContext)
 
@@ -41,6 +43,7 @@ export function ModalAlert({
         <Dialog.Overlay className="modal__overlay fixed left-0 top-0 z-overlay flex h-screen w-full bg-background-overlay" />
         <Dialog.Content
           data-testid="modal-alert"
+          onCloseAutoFocus={onCloseAutoFocus}
           style={{ width: `470px`, top: '200px' }}
           className="modal__content fixed left-1/2 top-[84px] z-modal rounded-md border border-neutral bg-background shadow-[0_0_32px_rgba(0,0,0,0.08)]"
         >

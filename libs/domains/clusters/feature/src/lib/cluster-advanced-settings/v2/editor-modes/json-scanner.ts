@@ -207,7 +207,8 @@ function parseTokens(tokens: Token[], text: string, report: Report): unknown {
   // A bracket that closes an outer one reports the inner ones as never closed, where they open.
   const close = (token: Token) => {
     const type = token.char === '}' ? 'object' : 'array'
-    const matching = stack.map((open) => open.type).lastIndexOf(type)
+    let matching = stack.length - 1
+    while (matching >= 0 && stack[matching].type !== type) matching -= 1
     while (matching !== -1 && stack.length - 1 > matching) {
       const inner = stack.pop() as Frame
       reportUnclosed(inner)

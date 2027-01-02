@@ -9,6 +9,7 @@ import { defaultOf } from './setting-codec'
 import { type DraftEntry, draftsReducer, useAdvancedSettingsDrafts } from './setting-drafts'
 import { type SettingNote } from './setting-notes'
 import { SettingRow } from './setting-row'
+import { NOT_SET } from './setting-value-text'
 
 jest.mock('@monaco-editor/react', () => jest.requireActual('./test-fixtures/monaco-editor-mock'))
 
@@ -263,6 +264,14 @@ describe('SettingRow', () => {
       ).toBeInTheDocument()
     })
 
+    it('names the trigger of a value of blank lines by its line count alone', () => {
+      renderWithProviders(<TwoInstances row={pageRow(COREDNS_EXTRA_CONFIG, '\n  \n')} />)
+
+      expect(
+        instance('first').getByRole('button', { name: 'Open editor for CoreDNS extra config: 3 lines' })
+      ).toBeInTheDocument()
+    })
+
     it('says "3 lines" after "Was:" and in the announcement, and focuses the trigger after Undo', async () => {
       const { userEvent } = renderWithProviders(<TwoInstances row={pageRow(COREDNS_EXTRA_CONFIG, COREFILE)} />)
 
@@ -332,6 +341,38 @@ describe('SettingRow', () => {
       await userEvent.click(within(editorDialog()).getByRole('button', { name: 'Close' }))
 
       await waitFor(() => expect(view).toHaveFocus())
+    })
+
+    it('opens a read-only value on one line in View, with no Confirm', async () => {
+      const row = {
+        ...pageRow(COREDNS_EXTRA_CONFIG, 'example.com:53'),
+        editable: false,
+        lockedReason: 'Set by Qovery.',
+      }
+      const { userEvent } = renderWithProviders(<TwoInstances row={row} />)
+
+      expect(instance('first').getByText('example.com:53')).toBeInTheDocument()
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+
+      await userEvent.click(instance('first').getByRole('button', { name: 'View CoreDNS extra config' }))
+
+      expect(editorText()).toHaveValue('example.com:53')
+      expect(editorText()).toHaveAttribute('readonly')
+      expect(within(editorDialog()).queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument()
+    })
+
+    it('offers no View on a locked row with no value, even though it holds the default', () => {
+      const row = {
+        ...pageRow({ ...COREDNS_EXTRA_CONFIG, default: COREFILE }, COREFILE),
+        valueText: NOT_SET,
+        editable: false,
+        lockedReason: 'Set by Qovery.',
+      }
+      renderWithProviders(<TwoInstances row={row} />)
+
+      expect(instance('first').getByText(NOT_SET)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /^(View|Open editor)/ })).not.toBeInTheDocument()
+      expect(screen.getByRole('list', { name: 'first' })).not.toHaveTextContent(COREFILE_SECOND_LINE)
     })
   })
 

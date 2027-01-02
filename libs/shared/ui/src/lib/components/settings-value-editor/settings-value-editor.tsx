@@ -1,5 +1,5 @@
 import { type OnMount } from '@monaco-editor/react'
-import { type RefObject, useEffect, useMemo, useState } from 'react'
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react'
 import { twMerge } from '@qovery/shared/util-js'
 import { Button } from '../button/button'
 import { CodeEditor } from '../code-editor/code-editor'
@@ -9,12 +9,17 @@ import { type EditorError, type EditorMode, registerSettingsLanguages } from './
 
 type MonacoEditor = Parameters<OnMount>[0]
 type Monaco = Parameters<OnMount>[1]
+type EditorModel = NonNullable<ReturnType<MonacoEditor['getModel']>>
 
 const MARKER_OWNER = 'settings-value-editor'
 const LISTED_ERRORS = 3
 const STATUS_ANNOUNCE_DELAY_MS = 500
 const OPEN_MONACO_WIDGET = '.suggest-widget.visible, .find-widget.visible, .parameter-hints-widget.visible'
 const NO_ERRORS: EditorError[] = []
+
+function clampToModel(line: number, model: EditorModel): number {
+  return Math.min(Math.max(line, 1), model.getLineCount())
+}
 
 interface SettingsValueEditorBaseProps<TValue> {
   open: boolean
@@ -47,6 +52,7 @@ export function SettingsValueEditor<TValue>({
   const [wasOpen, setWasOpen] = useState(open)
   const [editorApi, setEditorApi] = useState<{ editor: MonacoEditor; monaco: Monaco } | null>(null)
   const [isDiscardPromptOpen, setIsDiscardPromptOpen] = useState(false)
+  const isDiscardingRef = useRef(false)
 
   if (open !== wasOpen) {
     setWasOpen(open)
@@ -62,7 +68,11 @@ export function SettingsValueEditor<TValue>({
   const validation = useMemo(() => mode.validate(text), [mode, text])
   const errors = readOnly ? NO_ERRORS : validation.errors
   const hasErrors = errors.length > 0
-  const isDirty = !readOnly && text !== openedText
+  // The text as opened is never normalised into a change; past that, the mode says what counts as the same value
+  const isDirty = useMemo(
+    () => !readOnly && text !== openedText && !mode.isSame(mode.toValue(text), value),
+    [readOnly, text, openedText, mode, value]
+  )
   const status = readOnly && validation.errors.length > 0 ? '' : validation.status
   const [announcedStatus, setAnnouncedStatus] = useState(status)
 
@@ -79,7 +89,7 @@ export function SettingsValueEditor<TValue>({
       model,
       MARKER_OWNER,
       errors.map(({ line, message }) => {
-        const lineNumber = Math.min(Math.max(line, 1), model.getLineCount())
+        const lineNumber = clampToModel(line, model)
         return {
           severity: editorApi.monaco.MarkerSeverity.Error,
           message,
@@ -93,12 +103,15 @@ export function SettingsValueEditor<TValue>({
   }, [editorApi, errors])
 
   const handleMount: OnMount = (editor, monaco) => {
+    isDiscardingRef.current = false
     editor.focus()
     setEditorApi({ editor, monaco })
   }
 
-  const goToLine = (lineNumber: number) => {
-    if (!editorApi) return
+  const goToLine = (line: number) => {
+    const model = editorApi?.editor.getModel()
+    if (!editorApi || !model) return
+    const lineNumber = clampToModel(line, model)
     editorApi.editor.revealLineInCenter(lineNumber)
     editorApi.editor.setPosition({ lineNumber, column: 1 })
     editorApi.editor.focus()
@@ -112,11 +125,19 @@ export function SettingsValueEditor<TValue>({
     }
   }
 
+  const discard = () => {
+    isDiscardingRef.current = true
+    onOpenChange(false)
+  }
+
+  const focusEditorToKeepEditing = (event: Event) => {
+    if (isDiscardingRef.current || !editorApi) return
+    event.preventDefault()
+    editorApi.editor.focus()
+  }
+
   const confirm = () => {
-    if (isDirty) {
-      const nextValue = mode.toValue(text)
-      if (!mode.isSame(nextValue, value)) onConfirm?.(nextValue)
-    }
+    if (isDirty) onConfirm?.(mode.toValue(text))
     onOpenChange(false)
   }
 
@@ -139,7 +160,7 @@ export function SettingsValueEditor<TValue>({
       onEscapeKeyDown={keepOpenWhileMonacoWidgetIsOpen}
       onCloseAutoFocus={focusTrigger}
     >
-      <div className="flex h-full flex-col p-5">
+      <div data-testid="settings-value-editor-body" className="flex h-full flex-col p-5">
         <div className="pr-10">
           <div aria-hidden="true">
             <h2 className="h4 max-w-sm truncate text-neutral">{title}</h2>
@@ -147,7 +168,10 @@ export function SettingsValueEditor<TValue>({
           </div>
           <p className="mt-1 truncate font-code text-xs text-neutral-subtle">{settingKey}</p>
         </div>
-        <div className="mt-6 min-h-0 flex-1 overflow-hidden rounded-md border border-neutral">
+        <div
+          data-testid="settings-value-editor-box"
+          className="mt-6 min-h-0 flex-1 overflow-hidden rounded-md border border-neutral"
+        >
           <CodeEditor
             width="100%"
             height="100%"
@@ -173,7 +197,9 @@ export function SettingsValueEditor<TValue>({
                 <Button type="button" variant="plain" color="brand" size="xs" onClick={() => goToLine(line)}>
                   Line {line}
                 </Button>
-                <span className="min-w-0 truncate text-negative">{message}</span>
+                <span className="min-w-0 truncate text-negative" title={message}>
+                  {message}
+                </span>
               </li>
             ))}
             {errors.length > LISTED_ERRORS && (
@@ -199,7 +225,8 @@ export function SettingsValueEditor<TValue>({
       <ModalAlert
         isOpen={isDiscardPromptOpen}
         onOpenChange={setIsDiscardPromptOpen}
-        onConfirm={() => onOpenChange(false)}
+        onConfirm={discard}
+        onCloseAutoFocus={focusEditorToKeepEditing}
         title="Discard your edits?"
         description="The value stays as it was before you opened the editor."
         cancelLabel="Keep editing"

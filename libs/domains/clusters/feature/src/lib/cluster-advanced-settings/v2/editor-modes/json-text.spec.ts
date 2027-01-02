@@ -111,6 +111,16 @@ describe('jsonTextMode', () => {
     expect(mode.isSame(mode.toValue('{"path":"%REQ(:PATH)%"}'), LOG_LINE)).toBe(false)
   })
 
+  it('compares deeply nested objects without overflowing the stack', () => {
+    const depth = 20_000
+    const nested = (leaf: string, space = '') =>
+      `{"a":${space}${'['.repeat(depth)}"${leaf}"${']'.repeat(depth)},${space}"b":${space}1}`
+
+    expect(() => mode.isSame(nested('x'), nested('x', ' '))).not.toThrow()
+    expect(mode.isSame(nested('x'), nested('x', ' '))).toBe(true)
+    expect(mode.isSame(nested('x'), nested('y', ' '))).toBe(false)
+  })
+
   it('refuses a number too large to read, so it never passes for null', () => {
     expect(mode.validate('{"size": 1e400}').errors).toEqual([
       { line: 1, message: 'Column 10: 1e400 is too large a number. Write a smaller one, such as 503.' },

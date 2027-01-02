@@ -2740,6 +2740,19 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
         expect(mockMutate).not.toHaveBeenCalled()
       })
 
+      it('closes on Cancel with no discard prompt once the log format is only reformatted', async () => {
+        const { userEvent } = renderPage()
+
+        await openEditor(userEvent, LOG_FORMAT)
+        await userEvent.clear(editorTextOf(LOG_FORMAT))
+        await userEvent.paste(REFORMATTED_LOG_FORMAT)
+        await userEvent.click(within(editorOf(LOG_FORMAT)).getByRole('button', { name: 'Cancel' }))
+
+        expect(screen.queryByRole('dialog', { name: 'Discard your edits?' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+        expect(within(editingRow(LOG_FORMAT)).queryByText('Unsaved')).not.toBeInTheDocument()
+      })
+
       it('opens a locked setting in View, with no Confirm', async () => {
         const { userEvent } = renderPage()
         const row = editingRow(EXTRA_CONFIG)

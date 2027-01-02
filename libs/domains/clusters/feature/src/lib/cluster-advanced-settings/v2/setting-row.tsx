@@ -215,13 +215,14 @@ function MultiLineTrigger({
   describedBy,
   onClick,
 }: MultiLineTriggerProps) {
+  const summary = [firstFilledLine(lines), linesText(lines)].filter(Boolean).join(', ')
   return (
     // aria-invalid marks a refused value or a conflict, whose line is the button's description
     // eslint-disable-next-line jsx-a11y/role-supports-aria-props
     <button
       ref={triggerRef}
       type="button"
-      aria-label={`Open editor for ${label}: ${firstFilledLine(lines)}, ${linesText(lines)}`}
+      aria-label={`Open editor for ${label}: ${summary}`}
       aria-invalid={invalid || undefined}
       aria-describedby={describedBy}
       className={clsx(
