@@ -893,6 +893,22 @@ function AdvancedSettingsCategories({
     searchRef.current?.focus({ preventScroll: true })
   }
 
+  const [highlightedKey, setHighlightedKey] = useState<string>()
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const announcementFrameRef = useRef<number | undefined>(undefined)
+  useEffect(
+    () => () => {
+      clearTimeout(highlightTimerRef.current)
+      if (announcementFrameRef.current !== undefined) cancelAnimationFrame(announcementFrameRef.current)
+    },
+    []
+  )
+
+  const clearHighlight = () => {
+    clearTimeout(highlightTimerRef.current)
+    setHighlightedKey(undefined)
+  }
+
   // The flash starts once the scroll lands, so a row far down still gets all of it.
   const stopWaitingForScrollRef = useRef<() => void>(undefined)
   useEffect(() => () => stopWaitingForScrollRef.current?.(), [])
@@ -901,6 +917,7 @@ function AdvancedSettingsCategories({
     const picked = document.getElementById(id)
     stopWaitingForScrollRef.current?.()
     setFlashKey(undefined)
+    clearHighlight()
     scrollToElement(picked, 'start')
     document.getElementById(`${id}-label`)?.focus({ preventScroll: true })
     stopWaitingForScrollRef.current = whenScrollLands(SettingsCatalog.scrollParentOf(picked) ?? document, () =>
@@ -986,17 +1003,6 @@ function AdvancedSettingsCategories({
     return ranges && topic.title ? <HighlightText text={topic.title} ranges={ranges} /> : topic.title
   }
 
-  const [highlightedKey, setHighlightedKey] = useState<string>()
-  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const announcementFrameRef = useRef<number | undefined>(undefined)
-  useEffect(
-    () => () => {
-      clearTimeout(highlightTimerRef.current)
-      if (announcementFrameRef.current !== undefined) cancelAnimationFrame(announcementFrameRef.current)
-    },
-    []
-  )
-
   // The region empties first, then fills a frame later, so the same message is announced again
   const announceAgain = (message: string) => {
     announce('')
@@ -1045,6 +1051,10 @@ function AdvancedSettingsCategories({
 
   // "Go to setting" lands on the category's copy, the one with the row id.
   const goToSetting = (key: string) => {
+    // A search pick or an earlier move still waiting for its scroll would light up its own row.
+    stopWaitingForScrollRef.current?.()
+    setFlashKey(undefined)
+    clearHighlight()
     const placed = rowsByKey.get(key)
     if (!placed) return
     const rowElement = document.getElementById(settingRowId(key))
@@ -1052,16 +1062,15 @@ function AdvancedSettingsCategories({
       if (narrowed) revealHidden({ key, target: 'go-to' })
       return
     }
-    // A search pick still waiting for its scroll would flash that row once this move lands
-    stopWaitingForScrollRef.current?.()
-    setFlashKey(undefined)
     scrollToElement(rowElement, 'center')
     setCurrentId(placed.categoryHash)
     focusRow(rowElement)
     announceAgain(`Moved to ${placed.row.label}`)
-    setHighlightedKey(key)
-    clearTimeout(highlightTimerRef.current)
-    highlightTimerRef.current = setTimeout(() => setHighlightedKey(undefined), HIGHLIGHT_DURATION_MS)
+    // As the flash: the highlight starts once the scroll lands, so a row far down still shows it for the full time.
+    stopWaitingForScrollRef.current = whenScrollLands(SettingsCatalog.scrollParentOf(rowElement) ?? document, () => {
+      setHighlightedKey(key)
+      highlightTimerRef.current = setTimeout(() => setHighlightedKey(undefined), HIGHLIGHT_DURATION_MS)
+    })
   }
 
   const visibleCategories =

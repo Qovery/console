@@ -4915,6 +4915,7 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
     const noteBox = (text: string) => screen.getByText(text).closest('[data-accent-color]')
     const switchOf = (key: string) => screen.getByRole('switch', { name: label(key) })
     const goToSetting = (key: string) => within(rowElement(key)).getByRole('button', { name: 'Go to setting' })
+    const HIGHLIGHT_CLASS = 'bg-surface-neutral-subtle'
 
     async function typeIn(key: string, text: string, userEvent: ReturnType<typeof renderPage>['userEvent']) {
       const input = within(rowElement(key)).getByRole('textbox', { name: label(key) })
@@ -5186,24 +5187,40 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
           values: { [STATIC_IP]: true },
         })
 
-      it('scrolls to the setting, selects its tab, focuses it, announces it and highlights it for 2 s', async () => {
+      it('scrolls to the setting, selects its tab, focuses it and announces it at once', async () => {
         jest.useFakeTimers()
         const { userEvent } = renderNeedsKarpenter()
 
         await userEvent.click(goToSetting(STATIC_IP))
+        act(() => jest.advanceTimersByTime(20))
 
         expect(scrolls).toEqual([{ id: `setting-${KARPENTER}`, options: { behavior: 'smooth', block: 'center' } }])
         expect(screen.getByRole('link', { name: /^Security and access/ })).toHaveAttribute('aria-current', 'location')
         expect(switchOf(KARPENTER)).toHaveFocus()
-        expect(rowElement(KARPENTER)).toHaveClass('bg-surface-neutral-subtle')
+        expect(pageStatus()).toHaveTextContent(`Moved to ${label(KARPENTER)}`)
         expect(mockNavigate).not.toHaveBeenCalled()
         expect(window.location.hash).toBe('')
+      })
 
+      it('highlights the setting for 2 s from the moment its scroll lands', async () => {
+        jest.useFakeTimers()
+        const { userEvent } = renderNeedsKarpenter()
+
+        await userEvent.click(goToSetting(STATIC_IP))
+        act(() => {
+          document.dispatchEvent(new Event('scroll'))
+          jest.advanceTimersByTime(SCROLL_START_WAIT_MS)
+        })
+        expect(rowElement(KARPENTER)).not.toHaveClass(HIGHLIGHT_CLASS)
+
+        act(() => {
+          document.dispatchEvent(new Event('scrollend'))
+        })
+        expect(rowElement(KARPENTER)).toHaveClass(HIGHLIGHT_CLASS)
         act(() => jest.advanceTimersByTime(1999))
-        expect(rowElement(KARPENTER)).toHaveClass('bg-surface-neutral-subtle')
-        expect(pageStatus()).toHaveTextContent(`Moved to ${label(KARPENTER)}`)
+        expect(rowElement(KARPENTER)).toHaveClass(HIGHLIGHT_CLASS)
         act(() => jest.advanceTimersByTime(1))
-        expect(rowElement(KARPENTER)).not.toHaveClass('bg-surface-neutral-subtle')
+        expect(rowElement(KARPENTER)).not.toHaveClass(HIGHLIGHT_CLASS)
       })
 
       it('announces a second move to the same setting again', async () => {
@@ -5225,19 +5242,24 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
         const { userEvent } = renderNeedsKarpenter()
 
         await userEvent.click(goToSetting(STATIC_IP))
-        act(() => jest.advanceTimersByTime(1500))
+        act(() => jest.advanceTimersByTime(SCROLL_START_WAIT_MS + 1500))
         await userEvent.click(goToSetting(STATIC_IP))
-        act(() => jest.advanceTimersByTime(1500))
+        expect(rowElement(KARPENTER)).not.toHaveClass(HIGHLIGHT_CLASS)
 
-        expect(rowElement(KARPENTER)).toHaveClass('bg-surface-neutral-subtle')
-        act(() => jest.advanceTimersByTime(500))
-        expect(rowElement(KARPENTER)).not.toHaveClass('bg-surface-neutral-subtle')
+        act(() => jest.advanceTimersByTime(SCROLL_START_WAIT_MS + 1999))
+        expect(rowElement(KARPENTER)).toHaveClass(HIGHLIGHT_CLASS)
+        act(() => jest.advanceTimersByTime(1))
+        expect(rowElement(KARPENTER)).not.toHaveClass(HIGHLIGHT_CLASS)
       })
 
-      it('clears the highlight timer and the pending announcement on unmount', async () => {
+      it.each([
+        ['the scroll watcher and the pending announcement, before the scroll lands', 0],
+        ['the highlight timer, once the scroll landed', SCROLL_START_WAIT_MS],
+      ])('clears %s on unmount', async (_, wait) => {
         jest.useFakeTimers()
         const { userEvent, unmount } = renderNeedsKarpenter()
         await userEvent.click(goToSetting(STATIC_IP))
+        act(() => jest.advanceTimersByTime(wait))
         expect(jest.getTimerCount()).toBeGreaterThan(0)
 
         unmount()
@@ -5272,8 +5294,8 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
         expect(mockLocation.search).toEqual({})
         expect(switchOf(KARPENTER)).toHaveFocus()
-        expect(rowElement(KARPENTER)).toHaveClass('bg-surface-neutral-subtle')
-        act(() => jest.advanceTimersByTime(100))
+        act(() => jest.advanceTimersByTime(SCROLL_START_WAIT_MS))
+        expect(rowElement(KARPENTER)).toHaveClass(HIGHLIGHT_CLASS)
         expect(pageStatus()).toHaveTextContent(`Moved to ${label(KARPENTER)}`)
       })
 
@@ -5287,7 +5309,7 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
         expect(mockLocation.search).toEqual({})
         expect(switchOf(KARPENTER)).toHaveFocus()
-        expect(rowElement(KARPENTER)).toHaveClass('bg-surface-neutral-subtle')
+        await waitFor(() => expect(rowElement(KARPENTER)).toHaveClass(HIGHLIGHT_CLASS))
       })
 
       it('moves to a setting the search shows without clearing it', async () => {
@@ -5343,8 +5365,8 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
         expect(scrolls).toEqual([{ id: `setting-${KARPENTER}`, options: { behavior: 'smooth', block: 'center' } }])
         expect(within(rowElement(KARPENTER)).getByRole('switch')).toHaveFocus()
-        expect(rowElement(KARPENTER)).toHaveClass('bg-surface-neutral-subtle')
-        expect(popular(KARPENTER)).not.toHaveClass('bg-surface-neutral-subtle')
+        await waitFor(() => expect(rowElement(KARPENTER)).toHaveClass(HIGHLIGHT_CLASS))
+        expect(popular(KARPENTER)).not.toHaveClass(HIGHLIGHT_CLASS)
       })
 
       it('drops the flash of a setting picked from the search when "Go to setting" runs before its scroll lands', async () => {
@@ -5358,6 +5380,38 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
         expect(rowElement(STATIC_IP)).not.toHaveClass('bg-surface-brand-subtle')
         expect(within(rowElement(KARPENTER)).getByRole('switch')).toHaveFocus()
+      })
+
+      it('drops the flash of a search pick at once when "Go to setting" first has to turn the filter off', async () => {
+        jest.useFakeTimers()
+        mockNavigate.mockImplementation(navigateLikeTheRouter)
+        mockLocation.search = { customized: true }
+        const { userEvent } = renderPopularNeedsKarpenter()
+        await userEvent.click(screen.getByRole('combobox', { name: 'Search settings' }))
+        await userEvent.click(screen.getByRole('option', { name: new RegExp(label(STATIC_IP)) }))
+        // The router applies a navigation later than the click, as it does in the browser.
+        mockNavigate.mockImplementation((options) => setTimeout(() => navigateLikeTheRouter(options), 500))
+
+        await userEvent.click(goToSetting(STATIC_IP))
+        act(() => jest.advanceTimersByTime(SCROLL_START_WAIT_MS))
+        expect(rowElement(STATIC_IP)).not.toHaveClass('bg-surface-brand-subtle')
+
+        act(() => jest.advanceTimersByTime(500))
+        expect(mockLocation.search).toEqual({})
+        expect(within(rowElement(KARPENTER)).getByRole('switch')).toHaveFocus()
+      })
+
+      it('clears the highlight of "Go to setting" when a setting is then picked from the search', async () => {
+        jest.useFakeTimers()
+        const { userEvent } = renderPopularNeedsKarpenter()
+        await userEvent.click(goToSetting(STATIC_IP))
+        act(() => jest.advanceTimersByTime(SCROLL_START_WAIT_MS))
+        expect(rowElement(KARPENTER)).toHaveClass(HIGHLIGHT_CLASS)
+
+        await userEvent.click(screen.getByRole('combobox', { name: 'Search settings' }))
+        await userEvent.click(screen.getByRole('option', { name: new RegExp(label(STATIC_IP)) }))
+
+        expect(rowElement(KARPENTER)).not.toHaveClass(HIGHLIGHT_CLASS)
       })
     })
   })
