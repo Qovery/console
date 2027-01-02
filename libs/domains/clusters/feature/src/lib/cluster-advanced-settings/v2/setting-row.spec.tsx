@@ -1,6 +1,6 @@
 import { type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
 import { useState } from 'react'
-import { act, renderWithProviders, screen, within } from '@qovery/shared/util-tests'
+import { act, renderWithProviders, screen, waitFor, within } from '@qovery/shared/util-tests'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
 import { CPU_THRESHOLD, IMAGE_RETENTION, REQUEST_TIMEOUT } from './number-fixtures'
 import { type RowConflict } from './save-problem'
@@ -9,6 +9,8 @@ import { defaultOf } from './setting-codec'
 import { type DraftEntry, draftsReducer, useAdvancedSettingsDrafts } from './setting-drafts'
 import { type SettingNote } from './setting-notes'
 import { SettingRow } from './setting-row'
+
+jest.mock('@monaco-editor/react', () => jest.requireActual('./test-fixtures/monaco-editor-mock'))
 
 const POLICY_EVENT_LOGS: ClusterAdvancedSettingDefinition = {
   key: 'aws.eks.vpc_cni.enable_policy_event_logs',
@@ -41,6 +43,17 @@ const COREDNS_EXTRA_CONFIG: ClusterAdvancedSettingDefinition = {
 }
 
 const COREFILE = 'example.com:53 {\n  forward . 10.0.0.10\n}'
+const COREFILE_SECOND_LINE = 'forward . 10.0.0.10'
+
+const CUSTOM_HTTP_ERRORS: ClusterAdvancedSettingDefinition = {
+  key: 'nginx.controller.custom_http_errors',
+  label: 'Custom HTTP errors',
+  kind: 'STATUS_CODES',
+  stored_as: 'COMMA_TEXT',
+  boolean_texts: null,
+  can_be_unset: true,
+  default: null,
+}
 
 function pageRow(definition: ClusterAdvancedSettingDefinition, saved: unknown): AdvancedSettingsPageRow {
   return {
@@ -109,6 +122,10 @@ const REDEPLOY_NOTE: SettingNote = {
 const NEEDS_TEXT = 'Needs Karpenter turned on. The save is refused until it is.'
 
 const instance = (name: string) => within(screen.getByRole('list', { name }))
+const editorDialog = () => screen.getByRole('dialog', { name: 'CoreDNS extra config' })
+const editorText = () => within(editorDialog()).getByRole('textbox', { name: 'CoreDNS extra config' })
+const corefileTrigger = (name: string) =>
+  instance(name).getByRole('button', { name: 'Open editor for CoreDNS extra config: example.com:53 {, 3 lines' })
 
 describe('SettingRow', () => {
   it('keeps two rows of the same key in step, and Undo focuses the field of the row it was clicked in', async () => {
@@ -204,12 +221,23 @@ describe('SettingRow', () => {
   })
 
   describe('multi-line text', () => {
-    it('shows the first line and the line count as text, with no field to type in', async () => {
-      const { userEvent } = renderWithProviders(<TwoInstances row={pageRow(COREDNS_EXTRA_CONFIG, COREFILE)} />)
+    it('shows the first line and the line count on the editor trigger, never the whole text', () => {
+      renderWithProviders(<TwoInstances row={pageRow(COREDNS_EXTRA_CONFIG, COREFILE)} />)
+
+      expect(within(corefileTrigger('first')).getByText('example.com:53 {')).toBeInTheDocument()
+      expect(within(corefileTrigger('first')).getByText('3 lines')).toBeInTheDocument()
+      expect(screen.getByRole('list', { name: 'first' })).not.toHaveTextContent(COREFILE_SECOND_LINE)
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    })
+
+    it('shows a setting with no editor as text, with no field to type in', async () => {
+      const row = pageRow({ ...COREDNS_EXTRA_CONFIG, kind: 'TEXT' }, COREFILE)
+      const { userEvent } = renderWithProviders(<TwoInstances row={row} />)
 
       expect(instance('first').getByText('example.com:53 {')).toBeInTheDocument()
       expect(instance('first').getByText('3 lines')).toBeInTheDocument()
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /^Open editor/ })).not.toBeInTheDocument()
 
       await userEvent.click(instance('first').getByText('example.com:53 {'))
       await userEvent.keyboard('x')
@@ -225,37 +253,161 @@ describe('SettingRow', () => {
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     })
 
-    it('says "3 lines" after "Was:" and in the announcement, never the whole text', async () => {
+    it('shows the first line that is not blank for a value that starts with a line break', () => {
+      renderWithProviders(<TwoInstances row={pageRow(COREDNS_EXTRA_CONFIG, '\n  \nexample.com:53 {\n}')} />)
+
+      expect(
+        instance('first').getByRole('button', {
+          name: 'Open editor for CoreDNS extra config: example.com:53 {, 4 lines',
+        })
+      ).toBeInTheDocument()
+    })
+
+    it('says "3 lines" after "Was:" and in the announcement, and focuses the trigger after Undo', async () => {
       const { userEvent } = renderWithProviders(<TwoInstances row={pageRow(COREDNS_EXTRA_CONFIG, COREFILE)} />)
 
       await userEvent.click(instance('first').getByRole('button', { name: 'Reset' }))
 
       expect(instance('first').getByText('Was: 3 lines')).toBeInTheDocument()
+      expect(instance('first').getByRole('textbox', { name: 'CoreDNS extra config' })).toHaveFocus()
 
-      await userEvent.click(instance('first').getByRole('button', { name: 'Undo' }))
+      await userEvent.click(instance('second').getByRole('button', { name: 'Undo' }))
 
       expect(screen.getByTestId('page-status')).toHaveTextContent(/^CoreDNS extra config: back to 3 lines$/)
-      expect(instance('first').getByText('3 lines')).toBeInTheDocument()
+      expect(corefileTrigger('second')).toHaveFocus()
+      expect(corefileTrigger('first')).toBeInTheDocument()
     })
 
-    it('says "3 lines" after "Default:" and in the reset announcement', async () => {
+    it('says "3 lines" after "Default:" and in the reset announcement, and focuses the trigger after Reset', async () => {
       const row = pageRow({ ...COREDNS_EXTRA_CONFIG, default: COREFILE }, 'one line')
       const { userEvent } = renderWithProviders(<TwoInstances row={row} />)
 
       expect(instance('first').getByText('Default: 3 lines')).toBeInTheDocument()
+      expect(screen.getByRole('list', { name: 'first' })).not.toHaveTextContent(COREFILE_SECOND_LINE)
 
       await userEvent.click(instance('first').getByRole('button', { name: 'Reset' }))
 
       expect(screen.getByTestId('page-status')).toHaveTextContent(/^CoreDNS extra config: reset to 3 lines, unsaved$/)
-      expect(instance('first').getByText('3 lines')).toBeInTheDocument()
+      expect(corefileTrigger('first')).toHaveFocus()
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     })
 
-    it('keeps the input for a one-line text', () => {
+    it('says "3 lines" after "Default for new clusters:", never the whole text', () => {
+      const row: AdvancedSettingsPageRow = {
+        ...pageRow(COREDNS_EXTRA_CONFIG, 'one line'),
+        default: { known: true, value: COREFILE, uncertain: true },
+      }
+      renderWithProviders(<TwoInstances row={row} />)
+
+      expect(instance('first').getByText('Default for new clusters: 3 lines')).toBeInTheDocument()
+      expect(screen.getByRole('list', { name: 'first' })).not.toHaveTextContent(COREFILE_SECOND_LINE)
+    })
+
+    it('keeps the input for a one-line text, with the editor button at its end', () => {
       renderWithProviders(<TwoInstances row={pageRow(COREDNS_EXTRA_CONFIG, 'example.com:53')} />)
 
       expect(instance('first').getByRole('textbox', { name: 'CoreDNS extra config' })).toHaveValue('example.com:53')
+      expect(
+        instance('first').getByRole('button', { name: 'Open editor for CoreDNS extra config' })
+      ).toBeInTheDocument()
       expect(screen.queryByText(/lines?$/)).not.toBeInTheDocument()
+    })
+
+    it('shows a read-only value on several lines as its summary and reason, with a View button and no Confirm', async () => {
+      const row = { ...pageRow(COREDNS_EXTRA_CONFIG, COREFILE), editable: false, lockedReason: 'Set by Qovery.' }
+      const { userEvent } = renderWithProviders(<TwoInstances row={row} />)
+
+      expect(instance('first').getByText('example.com:53 {')).toBeInTheDocument()
+      expect(instance('first').getByText('3 lines')).toBeInTheDocument()
+      expect(instance('first').getByText('Set by Qovery.')).toBeInTheDocument()
+      expect(screen.getByRole('list', { name: 'first' })).not.toHaveTextContent(COREFILE_SECOND_LINE)
+
+      const view = instance('first').getByRole('button', { name: 'View CoreDNS extra config' })
+      await userEvent.click(view)
+
+      expect(editorText()).toHaveValue(COREFILE)
+      expect(editorText()).toHaveAttribute('readonly')
+      expect(within(editorDialog()).queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument()
+
+      await userEvent.click(within(editorDialog()).getByRole('button', { name: 'Close' }))
+
+      await waitFor(() => expect(view).toHaveFocus())
+    })
+  })
+
+  describe('the editor', () => {
+    it('confirms a value on several lines as a draft, and focuses the trigger that replaced the button', async () => {
+      const { userEvent } = renderWithProviders(<TwoInstances row={pageRow(COREDNS_EXTRA_CONFIG, 'example.com:53')} />)
+
+      await userEvent.click(instance('first').getByRole('button', { name: 'Open editor for CoreDNS extra config' }))
+      await userEvent.clear(editorText())
+      await userEvent.paste(COREFILE)
+      await userEvent.click(within(editorDialog()).getByRole('button', { name: 'Confirm' }))
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(instance('first').getByText('Unsaved')).toBeInTheDocument()
+      expect(instance('first').getByText('Was: example.com:53')).toBeInTheDocument()
+      expect(screen.getByTestId('page-status')).toHaveTextContent('CoreDNS extra config: unsaved change')
+      await waitFor(() => expect(corefileTrigger('first')).toHaveFocus())
+    })
+
+    it('dispatches nothing on an untouched Confirm, and focuses the button again', async () => {
+      const dispatch = jest.fn()
+      const { userEvent } = renderWithProviders(
+        <ul>
+          <SettingRow row={pageRow(COREDNS_EXTRA_CONFIG, 'example.com:53')} dispatch={dispatch} announce={jest.fn()} />
+        </ul>
+      )
+      const button = screen.getByRole('button', { name: 'Open editor for CoreDNS extra config' })
+
+      await userEvent.click(button)
+      await userEvent.click(within(editorDialog()).getByRole('button', { name: 'Confirm' }))
+
+      expect(dispatch).not.toHaveBeenCalled()
+      await waitFor(() => expect(button).toHaveFocus())
+    })
+
+    it('clears the draft when the codes confirmed are the saved ones, written another way', async () => {
+      const { userEvent } = renderWithProviders(<TwoInstances row={pageRow(CUSTOM_HTTP_ERRORS, '502, 503')} />)
+      const input = instance('first').getByRole('textbox', { name: 'Custom HTTP errors' })
+
+      await userEvent.type(input, '{Backspace}4')
+      expect(instance('first').getByText('Unsaved')).toBeInTheDocument()
+
+      await userEvent.click(instance('first').getByRole('button', { name: 'Open editor for Custom HTTP errors' }))
+      const dialog = screen.getByRole('dialog', { name: 'Custom HTTP errors' })
+      const text = within(dialog).getByRole('textbox', { name: 'Custom HTTP errors' })
+      expect(text).toHaveValue('502\n504')
+      await userEvent.clear(text)
+      await userEvent.paste('502\n503')
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+
+      expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
+      expect(input).toHaveValue('502, 503')
+      expect(screen.getByTestId('page-status')).toHaveTextContent('Custom HTTP errors: back to 502, 503')
+    })
+
+    it.each([
+      { kind: 'a definition with secret fields', overrides: { secret_fields: ['password'] } },
+      { kind: 'a certificate', overrides: { kind: 'CERTIFICATE' } },
+      { kind: 'a certificate list', overrides: { kind: 'CERTIFICATE_LIST' } },
+    ])('opens no editor on $kind, editable or read-only', ({ overrides }) => {
+      const definition = { ...COREDNS_EXTRA_CONFIG, ...overrides }
+      renderWithProviders(
+        <>
+          <TwoInstances row={pageRow(definition, COREFILE)} />
+          <ul>
+            <SettingRow
+              row={{ ...pageRow(definition, 'one line'), editable: false }}
+              dispatch={jest.fn()}
+              announce={jest.fn()}
+            />
+          </ul>
+        </>
+      )
+
+      expect(screen.queryByRole('button', { name: /^(Open editor|View)/ })).not.toBeInTheDocument()
+      expect(screen.getAllByText('3 lines')).toHaveLength(2)
     })
   })
 

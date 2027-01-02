@@ -156,7 +156,7 @@ function settingField(container: HTMLElement | null, key: string): HTMLElement |
   return fieldIn(settingContainer(container, key))
 }
 
-// A value on several lines has no field: the page still scrolls to its row.
+// A value on several lines with no editor has no field: the page still scrolls to its row.
 function focusSetting(container: HTMLElement | null, key: string) {
   const field = settingField(container, key)
   scrollToElement(field ?? settingContainer(container, key), 'center')
@@ -184,7 +184,7 @@ function saveBar(container: HTMLElement | null): HTMLElement | null | undefined 
 }
 
 // The bar hides once nothing is left, and a conflict's choices once answered: focus goes to a setting, not <body>.
-// A multi-line value has no field, so the next setting with one takes it, or else the first heading.
+// A multi-line value with no editor has no field, so the next setting with one takes it, or else the first heading.
 function keepFocusOnPage(
   container: HTMLElement | null,
   rows: AdvancedSettingsPageRow[],

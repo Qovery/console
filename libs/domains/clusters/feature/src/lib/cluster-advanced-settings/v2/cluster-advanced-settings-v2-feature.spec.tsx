@@ -138,6 +138,7 @@ jest.mock('@qovery/domains/clusters/data-access', () => {
 jest.mock('../cluster-advanced-settings-feature', () => ({
   ClusterAdvancedSettingsFeature: () => <div>Today's advanced settings</div>,
 }))
+jest.mock('@monaco-editor/react', () => jest.requireActual('./test-fixtures/monaco-editor-mock'))
 
 function definition(
   key: string,
@@ -2616,6 +2617,142 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       expect(pageStatus()).not.toBe(searchStatus())
       expect(pageStatus()).toBeEmptyDOMElement()
       expect(searchStatus()).toBeEmptyDOMElement()
+    })
+
+    describe('in the editor', () => {
+      const HTTP_ERRORS = 'nginx.controller.custom_http_errors'
+      const LOG_FORMAT = 'envoy.log_format'
+      const EXTRA_CONFIG = 'dns.coredns.extra_config'
+      const SAVED_LOG_FORMAT = '{"path":"%REQ(:PATH)%","code":"%RESPONSE_CODE%"}'
+      const REFORMATTED_LOG_FORMAT = '{\n  "code": "%RESPONSE_CODE%",\n  "path": "%REQ(:PATH)%"\n}'
+      const COREFILE = 'example.com:53 {\n  forward . 10.0.0.10\n}'
+
+      const bar = () => screen.queryByTestId('sticky-action-form-toaster')
+      const editorOf = (key: string) => screen.getByRole('dialog', { name: label(key) })
+      const editorTextOf = (key: string) => within(editorOf(key)).getByRole('textbox', { name: label(key) })
+      const confirmOf = (key: string) => within(editorOf(key)).getByRole('button', { name: 'Confirm' })
+      const openEditor = (userEvent: ReturnType<typeof renderPage>['userEvent'], key: string) =>
+        userEvent.click(screen.getByRole('button', { name: new RegExp(`^Open editor for ${label(key)}`) }))
+
+      beforeEach(() => {
+        mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(
+          query({
+            data: {
+              ...EDITING_DEFINITIONS,
+              settings: [
+                ...(EDITING_DEFINITIONS.settings ?? []),
+                definition(HTTP_ERRORS, {
+                  position: 7,
+                  kind: 'STATUS_CODES',
+                  stored_as: 'COMMA_TEXT',
+                  boolean_texts: null,
+                  can_be_unset: true,
+                  min: 100,
+                  max: 599,
+                }),
+                definition(LOG_FORMAT, {
+                  position: 8,
+                  kind: 'LONG_TEXT',
+                  stored_as: 'TEXT',
+                  boolean_texts: null,
+                  can_be_unset: true,
+                }),
+                definition(EXTRA_CONFIG, {
+                  position: 9,
+                  kind: 'LONG_TEXT',
+                  stored_as: 'TEXT',
+                  boolean_texts: null,
+                  can_be_unset: true,
+                }),
+              ],
+            },
+          })
+        )
+        mockUseClusterAdvancedSettingsContext.mockReturnValue(
+          query({
+            data: {
+              settings: [
+                ...(EDITING_CONTEXT.settings ?? []),
+                { key: EXTRA_CONFIG, editable: false, locked_reason: 'Managed by Qovery on this cluster.' },
+              ],
+            },
+          })
+        )
+        mockUseClusterAdvancedSettings.mockReturnValue(
+          query({ data: { ...EDITING_VALUES, [LOG_FORMAT]: SAVED_LOG_FORMAT, [EXTRA_CONFIG]: COREFILE } })
+        )
+      })
+
+      it('turns pasted status codes into an unsaved change, with no request sent', async () => {
+        const { userEvent } = renderPage()
+
+        await openEditor(userEvent, HTTP_ERRORS)
+        await userEvent.click(editorTextOf(HTTP_ERRORS))
+        await userEvent.paste('502, 503 504')
+
+        expect(editorOf(HTTP_ERRORS)).toHaveTextContent('3 status codes')
+
+        await userEvent.click(confirmOf(HTTP_ERRORS))
+
+        const row = editingRow(HTTP_ERRORS)
+        expect(within(row).getByRole('textbox', { name: label(HTTP_ERRORS) })).toHaveValue('502,503,504')
+        expect(within(row).getByText('Unsaved')).toBeInTheDocument()
+        expect(bar()).toHaveTextContent('1 unsaved change')
+        expect(mockMutate).not.toHaveBeenCalled()
+      })
+
+      it('keeps Confirm disabled while a line is not a status code', async () => {
+        const { userEvent } = renderPage()
+
+        await openEditor(userEvent, HTTP_ERRORS)
+        await userEvent.click(editorTextOf(HTTP_ERRORS))
+        await userEvent.paste('502\n6000')
+
+        expect(editorOf(HTTP_ERRORS)).toHaveTextContent('6000 is not a status code.')
+        expect(confirmOf(HTTP_ERRORS)).toBeDisabled()
+      })
+
+      it('leaves no unsaved change after an untouched Confirm', async () => {
+        const { userEvent } = renderPage()
+
+        await openEditor(userEvent, LOG_FORMAT)
+        expect(editorTextOf(LOG_FORMAT)).toHaveValue(SAVED_LOG_FORMAT)
+        await userEvent.click(confirmOf(LOG_FORMAT))
+
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+        expect(within(editingRow(LOG_FORMAT)).queryByText('Unsaved')).not.toBeInTheDocument()
+        expect(bar()).not.toBeInTheDocument()
+      })
+
+      it('counts the log format reformatted with its keys reordered as no change', async () => {
+        const { userEvent } = renderPage()
+
+        await openEditor(userEvent, LOG_FORMAT)
+        await userEvent.clear(editorTextOf(LOG_FORMAT))
+        await userEvent.paste(REFORMATTED_LOG_FORMAT)
+
+        expect(editorOf(LOG_FORMAT)).toHaveTextContent('Valid JSON')
+
+        await userEvent.click(confirmOf(LOG_FORMAT))
+
+        expect(within(editingRow(LOG_FORMAT)).queryByText('Unsaved')).not.toBeInTheDocument()
+        expect(bar()).not.toBeInTheDocument()
+        expect(mockMutate).not.toHaveBeenCalled()
+      })
+
+      it('opens a locked setting in View, with no Confirm', async () => {
+        const { userEvent } = renderPage()
+        const row = editingRow(EXTRA_CONFIG)
+
+        expect(within(row).getByText('Managed by Qovery on this cluster.')).toBeInTheDocument()
+        expect(row).not.toHaveTextContent('forward . 10.0.0.10')
+
+        await userEvent.click(within(row).getByRole('button', { name: `View ${label(EXTRA_CONFIG)}` }))
+
+        expect(editorTextOf(EXTRA_CONFIG)).toHaveValue(COREFILE)
+        expect(within(editorOf(EXTRA_CONFIG)).queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument()
+        expect(within(editorOf(EXTRA_CONFIG)).getByRole('button', { name: 'Close' })).toBeInTheDocument()
+      })
     })
 
     it('names the switch after the label and hides its On/Off text from screen readers', () => {
