@@ -203,6 +203,12 @@ export function pendingChanges(
   return { values: Object.fromEntries(values), invalid, stale }
 }
 
+// What the save bar and the leave guard count: a number draft that shows as the saved value is none.
+export function changedDraftCount(drafts: Drafts, rows: Parameters<typeof pendingChanges>[1]): number {
+  const { values, invalid } = pendingChanges(drafts, rows)
+  return Object.keys(values).length + invalid.length
+}
+
 export type ShownRow = Pick<AdvancedSettingsPageRow, 'key' | 'label' | 'editable' | 'unsupported'>
 
 export interface HiddenDraft {

@@ -2197,6 +2197,20 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
         expect(bar()?.closest('[aria-live]')).toBeNull()
       })
 
+      it('shows no bar and arms no leave prompt for "1 000" typed over a saved 1000, while the field keeps focus', async () => {
+        mockUseClusterAdvancedSettings.mockReturnValue(query({ data: { ...EDITING_VALUES, [TIMEOUT]: 1000 } }))
+        const { userEvent } = renderPage()
+
+        await userEvent.clear(timeoutInput())
+        await userEvent.type(timeoutInput(), '1 000')
+
+        expect(timeoutInput()).toHaveFocus()
+        expect(timeoutInput()).toHaveValue('1 000')
+        expect(within(editingRow(TIMEOUT)).queryByText('Unsaved')).not.toBeInTheDocument()
+        expect(bar()).not.toBeInTheDocument()
+        expect(blocker()).toMatchObject({ disabled: true, enableBeforeUnload: false })
+      })
+
       it('sends exactly the two changed settings, each with the value it started from, to this cluster', async () => {
         const { userEvent } = renderPage()
         await editTwoSettings(userEvent)

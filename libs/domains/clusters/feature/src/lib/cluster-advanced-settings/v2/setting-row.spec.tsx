@@ -6,7 +6,7 @@ import { CPU_THRESHOLD, IMAGE_RETENTION } from './number-fixtures'
 import { type RowConflict } from './save-problem'
 import { CLUSTER_PROFILE, EKS_LOGS_TYPES } from './setting-choices.fixtures'
 import { defaultOf } from './setting-codec'
-import { type DraftEntry, useAdvancedSettingsDrafts } from './setting-drafts'
+import { type DraftEntry, draftsReducer, useAdvancedSettingsDrafts } from './setting-drafts'
 import { SettingRow } from './setting-row'
 
 const POLICY_EVENT_LOGS: ClusterAdvancedSettingDefinition = {
@@ -399,10 +399,10 @@ describe('SettingRow', () => {
         currentValue: 2592000,
         shown: '30 days (about 1 month)',
       },
-      { kind: 'percent', row: pageRow(CPU_THRESHOLD, 0.5), typed: '70', currentValue: 0.8, shown: '80%' },
+      { kind: 'percent', row: pageRow(CPU_THRESHOLD, 0.5), typed: '70%', currentValue: 0.8, shown: '80%' },
     ])('on a $kind field', ({ row: numberRow, typed, currentValue, shown }) => {
       const input = { type: 'number', text: typed } as const
-      const numberDraft: DraftEntry = { input, base: numberRow.saved, parsed: { ok: true, value: Number(typed) } }
+      const numberDraft = draftsReducer({}, { type: 'edit', row: numberRow, input })[numberRow.key]
       const field = () => screen.getByRole('textbox', { name: numberRow.label })
       const renderNumberRow = (props: { conflict?: RowConflict; apiError?: string }, announce = jest.fn()) =>
         renderWithProviders(
