@@ -9,6 +9,8 @@ export interface FullScreenEditorFrameProps {
   title: string
   description: string
   children: ReactNode
+  onEscapeKeyDown?: Dialog.DialogContentProps['onEscapeKeyDown']
+  onCloseAutoFocus?: Dialog.DialogContentProps['onCloseAutoFocus']
 }
 
 export function FullScreenEditorFrame({
@@ -17,6 +19,8 @@ export function FullScreenEditorFrame({
   title,
   description,
   children,
+  onEscapeKeyDown,
+  onCloseAutoFocus,
 }: FullScreenEditorFrameProps) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -27,6 +31,8 @@ export function FullScreenEditorFrame({
           className="fixed left-1/2 top-6 z-modal h-[calc(100dvh-48px)] w-[calc(100vw-48px)] -translate-x-1/2 rounded-md border border-neutral bg-background shadow-[0_0_32px_rgba(0,0,0,0.08)]"
           onPointerDownOutside={(event) => event.preventDefault()}
           onInteractOutside={(event) => event.preventDefault()}
+          onEscapeKeyDown={onEscapeKeyDown}
+          onCloseAutoFocus={onCloseAutoFocus}
         >
           <Dialog.Title className="sr-only">{title}</Dialog.Title>
           <Dialog.Description className="sr-only">{description}</Dialog.Description>
@@ -50,5 +56,3 @@ export function FullScreenEditorFrame({
     </Dialog.Root>
   )
 }
-
-export default FullScreenEditorFrame
