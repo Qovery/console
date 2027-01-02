@@ -2,7 +2,15 @@ import equal from 'fast-deep-equal'
 import { useReducer } from 'react'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
 import { NUMBER_PAIRS } from './number-rules'
-import { type CodecDefinition, type FieldInput, type Parsed, decode, isSame, parse } from './setting-codec'
+import {
+  type CodecDefinition,
+  type FieldInput,
+  type Parsed,
+  decode,
+  isJsonTextKey,
+  isSame,
+  parse,
+} from './setting-codec'
 import { aboveHighError, belowLowError, numberText, numberWithUnitText, storedNumber } from './setting-number'
 
 export interface DraftEntry {
@@ -99,7 +107,11 @@ function isBackToSaved({ saved, definition }: DraftRow, input: FieldInput, parse
   if (!definition) return false
   const shown = decode(saved, definition)
   if (input.type === 'number') return shown.type === 'number' && trimmedOrNull(input.text) === shown.text
-  if (input.type === 'text') return shown.type === 'text' && textAsParsed(input.text, definition) === shown.text
+  if (input.type === 'text') {
+    if (shown.type !== 'text') return false
+    if (textAsParsed(input.text, definition) === shown.text) return true
+    return isJsonTextKey(definition.key) && parsed.ok && isSame(parsed.value, saved, definition)
+  }
   return (parsed.ok && isSame(parsed.value, saved, definition)) || equal(input, shown)
 }
 
