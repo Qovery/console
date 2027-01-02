@@ -6,10 +6,21 @@ import {
 import { act, renderHook } from '@qovery/shared/util-tests'
 import { type AdvancedSettingsPageRow, buildAdvancedSettingsPage } from './build-advanced-settings-page'
 import {
+  ALB_CPU_MAX,
+  ALB_CPU_MIN,
+  ALB_MEMORY_MAX,
+  ALB_MEMORY_MIN,
   CPU_THRESHOLD,
+  GATEWAY_CPU_LIMIT,
+  GATEWAY_CPU_REQUEST,
+  GATEWAY_MEMORY_LIMIT,
+  GATEWAY_MEMORY_REQUEST,
   IMAGE_RETENTION,
   LOG_RETENTION,
+  MAX_INSTANCES,
   MIN_INSTANCES,
+  PROXY_MEMORY_LIMIT,
+  PROXY_MEMORY_REQUEST,
   REQUEST_TIMEOUT,
   RETRY_TIMEOUT,
 } from './number-fixtures'
@@ -25,11 +36,13 @@ import {
   type DraftAction,
   type Drafts,
   type HiddenDraft,
+  type PairRows,
   discardedDraftMessage,
   draftsReducer,
   hasChange,
   isCustomized,
   ownValue,
+  pairErrors,
   pendingChanges,
   rowState,
   useAdvancedSettingsDrafts,
@@ -713,6 +726,14 @@ describe('number fields', () => {
       expect(rowState(row, invalidAgain[row.key]).error).toBeUndefined()
     })
 
+    it('waits for the next reveal when a revealed valid draft turns invalid', () => {
+      const typed = apply([edit(row, number('3')), { type: 'reveal', key: row.key }, edit(row, number('3.'))])
+      expect(rowState(row, typed[row.key]).error).toBeUndefined()
+
+      const revealed = apply([{ type: 'reveal', key: row.key }], typed)
+      expect(rowState(row, revealed[row.key]).error).toBe('Enter a whole number.')
+    })
+
     it('reveals nothing on a valid draft or a row without a draft', () => {
       const drafts = apply([edit(row, number('3'))])
 
@@ -756,6 +777,295 @@ describe('number fields', () => {
 
       expect(rowState(row, apply([edit(row, number(null))])[row.key]).canReset).toBe(false)
     })
+  })
+})
+
+describe('pairs', () => {
+  const number = (value: string | null) => ({ type: 'number', text: value }) as const
+  const blur = (row: AdvancedSettingsPageRow): DraftAction => ({ type: 'blur', row })
+  const reveal = (row: AdvancedSettingsPageRow): DraftAction => ({ type: 'reveal', key: row.key })
+  // The page gives each action of a pair row both rows of its pair.
+  const applyInPair = (pair: PairRows, actions: DraftAction[], drafts: Drafts = {}) =>
+    apply(
+      actions.map((action) => ({ ...action, pair })),
+      drafts
+    )
+  const shownErrors = (drafts: Drafts, rows: AdvancedSettingsPageRow[]) =>
+    rows.map((row) => {
+      const state = rowState(row, drafts[row.key], pairErrors(drafts, rows)[row.key])
+      return state.error ?? state.pairError
+    })
+
+  // One line per cluster pair of the error table: low and high in violation, then the text on each row.
+  const PAIR_LINES = [
+    {
+      lowDefinition: MIN_INSTANCES,
+      highDefinition: MAX_INSTANCES,
+      lowValue: 30,
+      highValue: 25,
+      lowText: 'Must not be above the maximum (25).',
+      highText: 'Must not be below the minimum (30).',
+    },
+    {
+      lowDefinition: GATEWAY_CPU_REQUEST,
+      highDefinition: GATEWAY_CPU_LIMIT,
+      lowValue: 500,
+      highValue: 250,
+      lowText: 'Must not be above the limit (250 mCPU).',
+      highText: 'Must not be below the request (500 mCPU).',
+    },
+    {
+      lowDefinition: GATEWAY_MEMORY_REQUEST,
+      highDefinition: GATEWAY_MEMORY_LIMIT,
+      lowValue: 1024,
+      highValue: 768,
+      lowText: 'Must not be above the limit (768 MiB).',
+      highText: 'Must not be below the request (1024 MiB).',
+    },
+    {
+      lowDefinition: PROXY_MEMORY_REQUEST,
+      highDefinition: PROXY_MEMORY_LIMIT,
+      lowValue: 1024,
+      highValue: 512,
+      lowText: 'Must not be above the limit (512 MiB).',
+      highText: 'Must not be below the request (1024 MiB).',
+    },
+    {
+      lowDefinition: ALB_CPU_MIN,
+      highDefinition: ALB_CPU_MAX,
+      lowValue: 200,
+      highValue: 100,
+      lowText: 'Must not be above the maximum (100 mCPU).',
+      highText: 'Must not be below the minimum (200 mCPU).',
+    },
+    {
+      lowDefinition: ALB_MEMORY_MIN,
+      highDefinition: ALB_MEMORY_MAX,
+      lowValue: 512,
+      highValue: 256,
+      lowText: 'Must not be above the maximum (256 MiB).',
+      highText: 'Must not be below the minimum (512 MiB).',
+    },
+  ]
+
+  describe.each(PAIR_LINES)(
+    '$lowDefinition.key and $highDefinition.key',
+    ({ lowDefinition, highDefinition, lowValue, highValue, lowText, highText }) => {
+      it('shows the error on both rows once the edited side is left, and blocks the edited key', () => {
+        const low = pageRow(lowDefinition, lowValue)
+        const high = pageRow(highDefinition, lowValue)
+        const drafts = applyInPair({ low, high }, [edit(high, number(String(highValue)))])
+
+        expect(pairErrors(drafts, [low, high])).toEqual({
+          [low.key]: { text: lowText, shown: false },
+          [high.key]: { text: highText, shown: false },
+        })
+        expect(shownErrors(drafts, [low, high])).toEqual([undefined, undefined])
+
+        const left = applyInPair({ low, high }, [blur(high)], drafts)
+        expect(shownErrors(left, [low, high])).toEqual([lowText, highText])
+        expect(pendingChanges(left, [low, high])).toEqual({ values: {}, invalid: [high.key], stale: [] })
+      })
+
+      it('shows a stored violation on both rows on load, without listing it as invalid', () => {
+        const low = pageRow(lowDefinition, lowValue)
+        const high = pageRow(highDefinition, highValue)
+
+        expect(shownErrors({}, [low, high])).toEqual([lowText, highText])
+        expect(pendingChanges({}, [low, high])).toEqual({ values: {}, invalid: [], stale: [] })
+      })
+    }
+  )
+
+  it('lets the low side equal the high side', () => {
+    const low = pageRow(MIN_INSTANCES, 25)
+    const high = pageRow(MAX_INSTANCES, 25)
+
+    expect(pairErrors({}, [low, high])).toEqual({})
+  })
+
+  it("reads the other side's valid draft before its saved value, in its unit", () => {
+    const low = pageRow(GATEWAY_CPU_REQUEST, 500)
+    const high = pageRow(GATEWAY_CPU_LIMIT, 250)
+    const drafts = applyInPair({ low, high }, [edit(low, number('1 CPU')), edit(high, number('750')), blur(high)])
+
+    expect(shownErrors(drafts, [low, high])).toEqual([
+      'Must not be above the limit (750 mCPU).',
+      'Must not be below the request (1000 mCPU).',
+    ])
+    expect(pendingChanges(drafts, [low, high]).invalid).toEqual([low.key, high.key])
+  })
+
+  it('skips the check while either side is invalid, showing only its own error', () => {
+    const low = pageRow(MIN_INSTANCES, 30)
+    const high = pageRow(MAX_INSTANCES, 25)
+    const drafts = applyInPair({ low, high }, [edit(high, number('2x')), blur(high)])
+
+    expect(pairErrors(drafts, [low, high])).toEqual({})
+    expect(shownErrors(drafts, [low, high])).toEqual([undefined, 'Enter a number.'])
+  })
+
+  it('checks the proxy memory only when both sides are set', () => {
+    const request = pageRow(PROXY_MEMORY_REQUEST, 1024)
+    const limit = pageRow(PROXY_MEMORY_LIMIT, null)
+
+    expect(pairErrors({}, [request, limit])).toEqual({})
+    expect(
+      pairErrors({}, [
+        { ...request, saved: null },
+        { ...limit, saved: 512 },
+      ])
+    ).toEqual({})
+
+    const cleared = apply([edit(request, number(null))], {})
+    expect(pairErrors(cleared, [request, { ...limit, saved: 512 }])).toEqual({})
+    expect(pendingChanges(cleared, [request, limit]).values).toEqual({ [request.key]: null })
+  })
+
+  it('shows the error on both rows after a reveal of either draft', () => {
+    const low = pageRow(MIN_INSTANCES, 3)
+    const high = pageRow(MAX_INSTANCES, 25)
+    const drafts = applyInPair({ low, high }, [edit(low, number('30')), edit(high, number('20'))])
+
+    expect(shownErrors(drafts, [low, high])).toEqual([undefined, undefined])
+    expect(shownErrors(applyInPair({ low, high }, [reveal(low)], drafts), [low, high])).toEqual([
+      'Must not be above the maximum (20).',
+      'Must not be below the minimum (30).',
+    ])
+    expect(shownErrors(applyInPair({ low, high }, [reveal(high)], drafts), [low, high])).toEqual([
+      'Must not be above the maximum (20).',
+      'Must not be below the minimum (30).',
+    ])
+  })
+
+  it('clears the error on both rows when either side is fixed', () => {
+    const low = pageRow(MIN_INSTANCES, 30)
+    const high = pageRow(MAX_INSTANCES, 25)
+
+    const highFixed = applyInPair({ low, high }, [edit(high, number('40')), blur(high)])
+    expect(shownErrors(highFixed, [low, high])).toEqual([undefined, undefined])
+    expect(pendingChanges(highFixed, [low, high]).values).toEqual({ [high.key]: 40 })
+
+    const lowFixed = applyInPair({ low, high }, [edit(low, number('20')), blur(low)])
+    expect(shownErrors(lowFixed, [low, high])).toEqual([undefined, undefined])
+    expect(pendingChanges(lowFixed, [low, high]).values).toEqual({ [low.key]: 20 })
+  })
+
+  it('keeps a shown error on both rows through a keystroke that keeps the pair violated', () => {
+    const low = pageRow(MIN_INSTANCES, 3)
+    const high = pageRow(MAX_INSTANCES, 25)
+    const revealed = applyInPair({ low, high }, [edit(high, number('2')), blur(high)])
+
+    expect(shownErrors(applyInPair({ low, high }, [edit(high, number('1'))], revealed), [low, high])).toEqual([
+      'Must not be above the maximum (1).',
+      'Must not be below the minimum (3).',
+    ])
+  })
+
+  it('waits for a reveal when a revealed draft that kept the pair valid turns it violated', () => {
+    const low = pageRow(MIN_INSTANCES, 3)
+    const high = pageRow(MAX_INSTANCES, 25)
+    const left = applyInPair({ low, high }, [edit(high, number('30')), blur(high)])
+
+    const violated = applyInPair({ low, high }, [edit(high, number('2'))], left)
+    expect(shownErrors(violated, [low, high])).toEqual([undefined, undefined])
+    expect(shownErrors(applyInPair({ low, high }, [reveal(high)], violated), [low, high])).toEqual([
+      'Must not be above the maximum (2).',
+      'Must not be below the minimum (3).',
+    ])
+  })
+
+  it('waits for a reveal when an edit on the partner of a revealed valid draft makes the pair violated', () => {
+    const low = pageRow(MIN_INSTANCES, 3)
+    const high = pageRow(MAX_INSTANCES, 25)
+    const left = applyInPair({ low, high }, [edit(low, number('10')), blur(low)])
+
+    const violated = applyInPair({ low, high }, [edit(high, number('5'))], left)
+    expect(shownErrors(violated, [low, high])).toEqual([undefined, undefined])
+    expect(shownErrors(applyInPair({ low, high }, [reveal(high)], violated), [low, high])).toEqual([
+      'Must not be above the maximum (5).',
+      'Must not be below the minimum (10).',
+    ])
+  })
+
+  it('waits for a new reveal when a shown error is fixed and the pair turns violated again', () => {
+    const low = pageRow(MIN_INSTANCES, 3)
+    const high = pageRow(MAX_INSTANCES, 25)
+    const shown = applyInPair({ low, high }, [edit(high, number('2')), blur(high), edit(low, number('1'))])
+    expect(shownErrors(shown, [low, high])).toEqual([undefined, undefined])
+
+    const violatedAgain = applyInPair({ low, high }, [edit(low, number('4'))], shown)
+    expect(shownErrors(violatedAgain, [low, high])).toEqual([undefined, undefined])
+  })
+
+  it('keeps a stored violation shown on both rows through a keystroke that keeps it violated', () => {
+    const low = pageRow(MIN_INSTANCES, 30)
+    const high = pageRow(MAX_INSTANCES, 25)
+
+    expect(shownErrors(apply([edit(high, number('2'))]), [low, high])).toEqual([
+      'Must not be above the maximum (2).',
+      'Must not be below the minimum (30).',
+    ])
+    expect(shownErrors(apply([edit(low, number('305'))]), [low, high])).toEqual([
+      'Must not be above the maximum (25).',
+      'Must not be below the minimum (305).',
+    ])
+  })
+
+  it('waits for a reveal when a fixed stored violation turns violated again', () => {
+    const low = pageRow(MIN_INSTANCES, 30)
+    const high = pageRow(MAX_INSTANCES, 25)
+    const fixed = applyInPair({ low, high }, [edit(high, number('40')), blur(high)])
+
+    const violatedAgain = applyInPair({ low, high }, [edit(high, number('4'))], fixed)
+    expect(shownErrors(violatedAgain, [low, high])).toEqual([undefined, undefined])
+    expect(shownErrors(applyInPair({ low, high }, [reveal(high)], violatedAgain), [low, high])).toEqual([
+      'Must not be above the maximum (4).',
+      'Must not be below the minimum (30).',
+    ])
+  })
+
+  it('keeps a stored violation shown while the edited side is cleared, as clearing fixes nothing', () => {
+    const low = pageRow(MIN_INSTANCES, 30)
+    const high = pageRow(MAX_INSTANCES, 25)
+    const cleared = applyInPair({ low, high }, [edit(high, number(null))])
+
+    expect(shownErrors(applyInPair({ low, high }, [edit(high, number('4'))], cleared), [low, high])).toEqual([
+      'Must not be above the maximum (4).',
+      'Must not be below the minimum (30).',
+    ])
+  })
+
+  it('waits for a reveal when a stored violation cleared on a side that can be unset turns violated again', () => {
+    const request = pageRow(PROXY_MEMORY_REQUEST, 1024)
+    const limit = pageRow(PROXY_MEMORY_LIMIT, 512)
+    const pair = { low: request, high: limit }
+    const cleared = applyInPair(pair, [edit(request, number(null))])
+    expect(shownErrors(cleared, [request, limit])).toEqual([undefined, undefined])
+
+    const violatedAgain = applyInPair(pair, [edit(request, number('900'))], cleared)
+    expect(shownErrors(violatedAgain, [request, limit])).toEqual([undefined, undefined])
+    expect(shownErrors(applyInPair(pair, [reveal(request)], violatedAgain), [request, limit])).toEqual([
+      'Must not be above the limit (512 MiB).',
+      'Must not be below the request (900 MiB).',
+    ])
+  })
+
+  it('shows a stored violation saved as text on load', () => {
+    const low = pageRow(MIN_INSTANCES, '30')
+    const high = pageRow(MAX_INSTANCES, '25')
+
+    expect(shownErrors({}, [low, high])).toEqual([
+      'Must not be above the maximum (25).',
+      'Must not be below the minimum (30).',
+    ])
+  })
+
+  it('reads the saved value of a locked side, and shows no error on it', () => {
+    const low = pageRow(MIN_INSTANCES, 30, {}, { editable: false })
+    const high = pageRow(MAX_INSTANCES, 25)
+
+    expect(shownErrors({}, [low, high])).toEqual([undefined, 'Must not be below the minimum (30).'])
   })
 })
 

@@ -1,22 +1,35 @@
 import equal from 'fast-deep-equal'
 import { useReducer } from 'react'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
+import { NUMBER_PAIRS } from './number-rules'
 import { type CodecDefinition, type FieldInput, type Parsed, decode, isSame, parse } from './setting-codec'
-import { numberText } from './setting-number'
+import { aboveHighError, belowLowError, numberText, numberWithUnitText, storedNumber } from './setting-number'
 
 export interface DraftEntry {
   base: unknown
   input: FieldInput
   parsed: Parsed
-  /** A number field shows its error only once revealed: on blur, or after a pause in typing. */
+  /** Set on blur, or after a pause in typing, while the text is invalid. */
   revealed?: boolean
+  /** Set by a reveal while the row's pair is violated; cleared by any change that leaves the pair not violated. */
+  pairShown?: boolean
+  /** Set once a change leaves the row's pair valid: a stored violation no longer shows before a reveal. */
+  pairFixed?: boolean
 }
 
 export type Drafts = Readonly<Record<string, DraftEntry>>
 
 export type DraftRow = Pick<AdvancedSettingsPageRow, 'key' | 'saved' | 'default' | 'definition'>
 
-export type DraftAction =
+export type PairRow = Pick<AdvancedSettingsPageRow, 'key' | 'saved' | 'definition' | 'editable'>
+
+export interface PairRows {
+  low: PairRow
+  high: PairRow
+}
+
+// `pair` holds both rows of the pair the acted-on row belongs to: a pair error's visibility depends on the two.
+export type DraftAction = (
   | { type: 'edit'; row: DraftRow; input: FieldInput }
   | { type: 'undo'; key: string }
   | { type: 'reset'; row: DraftRow }
@@ -25,12 +38,14 @@ export type DraftAction =
   | { type: 'keep-mine'; key: string; base: unknown }
   | { type: 'reveal'; key: string }
   | { type: 'blur'; row: DraftRow }
+) & { pair?: PairRows }
 
 export interface RowState {
   badge: 'unsaved' | 'customized' | null
   line: 'was' | 'default' | 'new-clusters' | null
   canReset: boolean
   error?: string
+  pairError?: string
 }
 
 export interface PendingChanges {
@@ -51,12 +66,16 @@ function without(drafts: Drafts, key: string): Drafts {
   return Object.fromEntries(Object.entries(drafts).filter(([draftKey]) => draftKey !== key))
 }
 
-// An error already shown stays shown while the text stays invalid; a valid text clears it at once.
+// An own error already shown stays while the text stays invalid; a text that turns invalid waits for the next reveal.
 function withEntry(drafts: Drafts, row: DraftRow, input: FieldInput, parsed: Parsed): Drafts {
   const previous = ownValue(drafts, row.key)
   const base = previous ? previous.base : row.saved
   const revealed = previous?.revealed === true && !parsed.ok
-  return { ...drafts, [row.key]: revealed ? { base, input, parsed, revealed } : { base, input, parsed } }
+  const entry: DraftEntry = { base, input, parsed }
+  if (revealed) entry.revealed = true
+  if (previous?.pairShown) entry.pairShown = true
+  if (previous?.pairFixed) entry.pairFixed = true
+  return { ...drafts, [row.key]: entry }
 }
 
 function trimmedOrNull(text: string | null): string | null {
@@ -102,7 +121,7 @@ function isCleared(input: FieldInput): boolean {
   return (input.type === 'text' || input.type === 'number') && trimmedOrNull(input.text) === null
 }
 
-export function draftsReducer(drafts: Drafts, action: DraftAction): Drafts {
+function changedDrafts(drafts: Drafts, action: DraftAction): Drafts {
   switch (action.type) {
     case 'edit': {
       const { row } = action
@@ -142,7 +161,7 @@ export function draftsReducer(drafts: Drafts, action: DraftAction): Drafts {
       const { row } = action
       const draft = ownValue(drafts, row.key)
       if (draft && !hasChange(row, draft)) return without(drafts, row.key)
-      return draftsReducer(drafts, { type: 'reveal', key: row.key })
+      return changedDrafts(drafts, { type: 'reveal', key: row.key })
     }
   }
 }
@@ -158,6 +177,104 @@ function withSaved(drafts: Drafts, key: string, sent: DraftEntry, stored: Readon
   return { ...drafts, [key]: { ...draft, base } }
 }
 
+function withPairMark(drafts: Drafts, { low, high }: PairRows, mark: 'pairShown' | 'pairFixed', on: boolean): Drafts {
+  let next = drafts
+  for (const key of [low.key, high.key]) {
+    const draft = next[key]
+    if (!draft || (draft[mark] === true) === on) continue
+    const entry = { ...draft }
+    if (on) entry[mark] = true
+    else delete entry[mark]
+    next = { ...next, [key]: entry }
+  }
+  return next
+}
+
+// A pair error shows from a reveal while the pair is violated, until a change leaves it not violated.
+// Only an invalid draft leaves the pair unfixed: a valid null ends the check as a valid pair does.
+export function draftsReducer(drafts: Drafts, action: DraftAction): Drafts {
+  const next = changedDrafts(drafts, action)
+  if (!action.pair) return next
+  const { low, high } = action.pair
+  if (!isViolated(pairSide(low, next), pairSide(high, next))) {
+    const hidden = withPairMark(next, action.pair, 'pairShown', false)
+    if (hasInvalidDraft(low, next) || hasInvalidDraft(high, next)) return hidden
+    return withPairMark(hidden, action.pair, 'pairFixed', true)
+  }
+  return action.type === 'reveal' || action.type === 'blur' ? withPairMark(next, action.pair, 'pairShown', true) : next
+}
+
+export interface PairError {
+  text: string
+  shown: boolean
+}
+
+interface PairSide {
+  value: number
+  definition: AdvancedSettingsPageRow['definition']
+  draft?: DraftEntry
+}
+
+function changedDraft(row: PairRow, drafts: Drafts): DraftEntry | undefined {
+  const draft = ownValue(drafts, row.key)
+  return row.editable && hasChange(row, draft) ? draft : undefined
+}
+
+function hasInvalidDraft(row: PairRow, drafts: Drafts): boolean {
+  return changedDraft(row, drafts)?.parsed.ok === false
+}
+
+// The row's valid draft, else its saved value. An invalid draft or a value that isn't a number skips the check.
+function pairSide(row: PairRow | undefined, drafts: Drafts): PairSide | undefined {
+  if (!row || hasInvalidDraft(row, drafts)) return undefined
+  const draft = changedDraft(row, drafts)
+  const value = storedNumber(draft?.parsed.ok ? draft.parsed.value : row.saved)
+  if (value === undefined) return undefined
+  return { value, definition: row.definition, draft }
+}
+
+function isViolated(low: PairSide | undefined, high: PairSide | undefined): boolean {
+  return low !== undefined && high !== undefined && low.value > high.value
+}
+
+function isStoredViolation(low: PairRow | undefined, high: PairRow | undefined): boolean {
+  const lowValue = storedNumber(low?.saved)
+  const highValue = storedNumber(high?.saved)
+  return lowValue !== undefined && highValue !== undefined && lowValue > highValue
+}
+
+/** One error per row of a pair whose low side is above its high side. A stored violation shows until first fixed. */
+export function pairErrors(drafts: Drafts, rows: readonly PairRow[]): Record<string, PairError> {
+  const rowsByKey = new Map(rows.map((row) => [row.key, row]))
+  const errors: Record<string, PairError> = {}
+  for (const { low: lowKey, high: highKey, lowName, highName } of NUMBER_PAIRS) {
+    const lowRow = rowsByKey.get(lowKey)
+    const highRow = rowsByKey.get(highKey)
+    const low = pairSide(lowRow, drafts)
+    const high = pairSide(highRow, drafts)
+    if (!low || !high || !isViolated(low, high)) continue
+    const storedShown = isStoredViolation(lowRow, highRow) && !low.draft?.pairFixed && !high.draft?.pairFixed
+    const shown = storedShown || low.draft?.pairShown === true || high.draft?.pairShown === true
+    errors[lowKey] = { text: aboveHighError(highName, numberWithUnitText(high.value, high.definition)), shown }
+    errors[highKey] = { text: belowLowError(lowName, numberWithUnitText(low.value, low.definition)), shown }
+  }
+  return errors
+}
+
+/** Both rows of each pair whose two sides are on the page, under each side's key. */
+export function pairRowsByKey(rows: PairRow[]): Record<string, PairRows> {
+  const rowsByKey = new Map(rows.map((row) => [row.key, row]))
+  const pairs: Record<string, PairRows> = {}
+  for (const { low: lowKey, high: highKey } of NUMBER_PAIRS) {
+    const low = rowsByKey.get(lowKey)
+    const high = rowsByKey.get(highKey)
+    if (!low || !high) continue
+    pairs[lowKey] = { low, high }
+    pairs[highKey] = { low, high }
+  }
+  return pairs
+}
+
 export function isCustomized({ saved, default: settingDefault, definition }: DraftRow): boolean {
   return settingDefault.known && !settingDefault.uncertain && !isSame(saved, settingDefault.value, definition)
 }
@@ -168,20 +285,23 @@ export function differsForNewClusters({ saved, default: settingDefault, definiti
 
 export function rowState(
   row: DraftRow & Pick<AdvancedSettingsPageRow, 'editable' | 'unsupported'>,
-  draft?: DraftEntry
+  draft?: DraftEntry,
+  pairError?: PairError
 ): RowState {
   if (row.unsupported) return { badge: null, line: null, canReset: false }
   if (!row.editable) return { badge: isCustomized(row) ? 'customized' : null, line: null, canReset: false }
+  const shownPairError = pairError?.shown ? { pairError: pairError.text } : {}
   if (draft && hasChange(row, draft)) {
     const { input, parsed } = draft
     const isNumber = input.type === 'number'
     const showsError = !parsed.ok && (!isNumber || draft.revealed === true)
     // A cleared number that can't be unset keeps Reset beside Undo: the default is never put back silently.
     const canReset = isNumber && !parsed.ok && isCleared(input) && row.default.known && !row.default.uncertain
-    return { badge: 'unsaved', line: 'was', canReset, error: showsError ? parsed.error : undefined }
+    if (showsError) return { badge: 'unsaved', line: 'was', canReset, error: parsed.error }
+    return { badge: 'unsaved', line: 'was', canReset, ...shownPairError }
   }
-  if (isCustomized(row)) return { badge: 'customized', line: 'default', canReset: true }
-  return { badge: null, line: differsForNewClusters(row) ? 'new-clusters' : null, canReset: false }
+  if (isCustomized(row)) return { badge: 'customized', line: 'default', canReset: true, ...shownPairError }
+  return { badge: null, line: differsForNewClusters(row) ? 'new-clusters' : null, canReset: false, ...shownPairError }
 }
 
 export function pendingChanges(
@@ -193,10 +313,11 @@ export function pendingChanges(
   const values = new Map<string, unknown>()
   const invalid: string[] = []
   const stale: string[] = []
+  const pairs = pairErrors(drafts, rows)
   for (const [key, draft] of Object.entries(drafts)) {
     const row = editableRows.get(key)
     if (!row || !hasChange(row, draft)) continue
-    if (draft.parsed.ok) values.set(key, draft.parsed.value)
+    if (draft.parsed.ok && ownValue(pairs, key) === undefined) values.set(key, draft.parsed.value)
     else invalid.push(key)
     if (!isSame(draft.base, row.saved, row.definition)) stale.push(key)
   }

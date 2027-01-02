@@ -14,7 +14,9 @@ import { act, renderWithProviders, screen, waitFor, within } from '@qovery/share
 import { queries } from '@qovery/state/util-queries'
 import { useDeployCluster } from '../../hooks/use-deploy-cluster/use-deploy-cluster'
 import { ClusterAdvancedSettingsV2Feature } from './cluster-advanced-settings-v2-feature'
+import { CPU_THRESHOLD, MAX_INSTANCES, MIN_INSTANCES } from './number-fixtures'
 import { KAPSULE_ONLY_REASON, MIRRORING_MODE, RETRY_ON, STATUS_CODES } from './setting-choices.fixtures'
+import { REVEAL_DELAY_MS } from './setting-number-field'
 
 interface MockLocation {
   hash: string
@@ -3611,6 +3613,22 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
           expect(mockMutate).not.toHaveBeenCalled()
         })
+
+        it.each([
+          ['Ctrl+S', '{Control>}s{/Control}'],
+          ['Cmd+S', '{Meta>}s{/Meta}'],
+        ])('%s shows the error of a field it finds invalid while the field keeps focus', async (_, keys) => {
+          const { userEvent } = renderPage()
+          await userEvent.clear(timeoutInput())
+          await userEvent.type(timeoutInput(), 'abc')
+
+          await userEvent.keyboard(keys)
+
+          expect(mockMutate).not.toHaveBeenCalled()
+          expect(timeoutInput()).toHaveFocus()
+          expect(within(editingRow(TIMEOUT)).getByText('Enter a number.')).toHaveClass('text-negative')
+          expect(timeoutInput()).toHaveAttribute('aria-invalid', 'true')
+        })
       })
 
       describe('leave warning', () => {
@@ -3663,6 +3681,254 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
           expect(blocker()).toMatchObject({ disabled: true, enableBeforeUnload: false })
         })
+      })
+    })
+  })
+
+  describe('pairs', () => {
+    const minInput = () => screen.getByRole('textbox', { name: 'Minimum gateway instances' })
+    const maxInput = () => screen.getByRole('textbox', { name: 'Maximum gateway instances' })
+    const rowWith = (input: HTMLElement) => within(input.closest('li') as HTMLElement)
+    const ABOVE_MAX = 'Must not be above the maximum (25).'
+    const BELOW_MIN = 'Must not be below the minimum (30).'
+
+    function withValues(values: Record<string, number>) {
+      mockUseClusterAdvancedSettings.mockReturnValue(query({ data: values }))
+    }
+
+    beforeEach(() => {
+      mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(
+        query({ data: { categories: DEFINITIONS.categories, settings: [MIN_INSTANCES, MAX_INSTANCES] } })
+      )
+      mockUseClusterAdvancedSettingsContext.mockReturnValue(query({ data: { settings: [] } }))
+    })
+
+    afterEach(() => {
+      jest.useRealTimers()
+    })
+
+    it('shows a stored violation on both rows on load, and clears both once either is fixed', async () => {
+      withValues({ [MIN_INSTANCES.key]: 30, [MAX_INSTANCES.key]: 25 })
+      const { userEvent } = renderPage()
+
+      expect(rowWith(minInput()).getByText(ABOVE_MAX)).toHaveClass('text-negative')
+      expect(minInput()).toHaveAttribute('aria-invalid', 'true')
+      expect(minInput()).toHaveAccessibleDescription(ABOVE_MAX)
+      expect(rowWith(maxInput()).getByText(BELOW_MIN)).toHaveClass('text-negative')
+      expect(maxInput()).toHaveAccessibleDescription(BELOW_MIN)
+
+      await userEvent.clear(maxInput())
+      await userEvent.type(maxInput(), '40')
+
+      expect(screen.queryByText(/^Must not be/)).not.toBeInTheDocument()
+      expect(minInput()).not.toHaveAttribute('aria-invalid')
+      expect(maxInput()).not.toHaveAttribute('aria-invalid')
+    })
+
+    it('keeps a stored violation on both rows while a keystroke keeps it violated', async () => {
+      withValues({ [MIN_INSTANCES.key]: 30, [MAX_INSTANCES.key]: 25 })
+      const { userEvent } = renderPage()
+
+      await userEvent.type(minInput(), '5')
+
+      expect(minInput()).toHaveValue('305')
+      expect(rowWith(minInput()).getByText(ABOVE_MAX)).toBeInTheDocument()
+      expect(minInput()).toHaveAttribute('aria-invalid', 'true')
+      expect(rowWith(maxInput()).getByText('Must not be below the minimum (305).')).toBeInTheDocument()
+      expect(maxInput()).toHaveAttribute('aria-invalid', 'true')
+    })
+
+    it('waits 500 ms when a fixed stored violation is typed back into a violation', async () => {
+      jest.useFakeTimers()
+      withValues({ [MIN_INSTANCES.key]: 30, [MAX_INSTANCES.key]: 25 })
+      const { userEvent } = renderPage()
+
+      await userEvent.type(maxInput(), '40', { initialSelectionStart: 0, initialSelectionEnd: 2 })
+      await userEvent.tab()
+      await userEvent.type(maxInput(), '{Backspace}')
+      act(() => jest.advanceTimersByTime(REVEAL_DELAY_MS - 1))
+
+      expect(maxInput()).toHaveValue('4')
+      expect(screen.queryByText(/^Must not be/)).not.toBeInTheDocument()
+
+      act(() => jest.advanceTimersByTime(1))
+
+      expect(rowWith(minInput()).getByText('Must not be above the maximum (4).')).toBeInTheDocument()
+      expect(rowWith(maxInput()).getByText(BELOW_MIN)).toBeInTheDocument()
+    })
+
+    it('shows the error on both rows once the edited field is left', async () => {
+      withValues({ [MIN_INSTANCES.key]: 30, [MAX_INSTANCES.key]: 40 })
+      const { userEvent } = renderPage()
+
+      await userEvent.clear(maxInput())
+      await userEvent.type(maxInput(), '25')
+
+      expect(screen.queryByText(/^Must not be/)).not.toBeInTheDocument()
+
+      await userEvent.tab()
+
+      expect(rowWith(minInput()).getByText(ABOVE_MAX)).toBeInTheDocument()
+      expect(rowWith(maxInput()).getByText(BELOW_MIN)).toBeInTheDocument()
+      expect(minInput()).toHaveAttribute('aria-invalid', 'true')
+    })
+
+    it('shows the error on both rows 500 ms after the last keystroke', async () => {
+      jest.useFakeTimers()
+      withValues({ [MIN_INSTANCES.key]: 3, [MAX_INSTANCES.key]: 25 })
+      const { userEvent } = renderPage()
+
+      await userEvent.clear(minInput())
+      await userEvent.type(minInput(), '30')
+      act(() => jest.advanceTimersByTime(REVEAL_DELAY_MS - 1))
+
+      expect(screen.queryByText(ABOVE_MAX)).not.toBeInTheDocument()
+
+      act(() => jest.advanceTimersByTime(1))
+
+      expect(rowWith(minInput()).getByText(ABOVE_MAX)).toBeInTheDocument()
+      expect(rowWith(maxInput()).getByText(BELOW_MIN)).toBeInTheDocument()
+    })
+
+    it('waits 500 ms when a left field that kept the pair valid is typed into a violation', async () => {
+      jest.useFakeTimers()
+      withValues({ [MIN_INSTANCES.key]: 3, [MAX_INSTANCES.key]: 25 })
+      const { userEvent } = renderPage()
+
+      await userEvent.type(maxInput(), '30', { initialSelectionStart: 0, initialSelectionEnd: 2 })
+      await userEvent.tab()
+      await userEvent.type(maxInput(), '2', { initialSelectionStart: 0, initialSelectionEnd: 2 })
+      act(() => jest.advanceTimersByTime(REVEAL_DELAY_MS - 1))
+
+      expect(screen.queryByText(/^Must not be/)).not.toBeInTheDocument()
+
+      act(() => jest.advanceTimersByTime(1))
+
+      expect(rowWith(minInput()).getByText('Must not be above the maximum (2).')).toBeInTheDocument()
+      expect(rowWith(maxInput()).getByText('Must not be below the minimum (3).')).toBeInTheDocument()
+    })
+
+    it('waits 500 ms when the partner of a left field that kept the pair valid is typed into a violation', async () => {
+      jest.useFakeTimers()
+      withValues({ [MIN_INSTANCES.key]: 3, [MAX_INSTANCES.key]: 25 })
+      const { userEvent } = renderPage()
+
+      await userEvent.type(minInput(), '10', { initialSelectionStart: 0, initialSelectionEnd: 1 })
+      await userEvent.tab()
+      await userEvent.type(maxInput(), '5', { initialSelectionStart: 0, initialSelectionEnd: 2 })
+      act(() => jest.advanceTimersByTime(REVEAL_DELAY_MS - 1))
+
+      expect(screen.queryByText(/^Must not be/)).not.toBeInTheDocument()
+
+      act(() => jest.advanceTimersByTime(1))
+
+      expect(rowWith(minInput()).getByText('Must not be above the maximum (5).')).toBeInTheDocument()
+      expect(rowWith(maxInput()).getByText('Must not be below the minimum (10).')).toBeInTheDocument()
+    })
+
+    it('shows the error on both rows on Ctrl+S while the edited field keeps focus', async () => {
+      withValues({ [MIN_INSTANCES.key]: 3, [MAX_INSTANCES.key]: 25 })
+      const { userEvent } = renderPage()
+      await userEvent.type(minInput(), '30', { initialSelectionStart: 0, initialSelectionEnd: 1 })
+
+      await userEvent.keyboard('{Control>}s{/Control}')
+
+      expect(mockMutate).not.toHaveBeenCalled()
+      expect(minInput()).toHaveFocus()
+      expect(rowWith(minInput()).getByText(ABOVE_MAX)).toHaveClass('text-negative')
+      expect(rowWith(maxInput()).getByText(BELOW_MIN)).toHaveClass('text-negative')
+      expect(minInput()).toHaveAttribute('aria-invalid', 'true')
+      expect(maxInput()).toHaveAttribute('aria-invalid', 'true')
+    })
+
+    it('sends nothing while a stored violation shows, focuses its first row, and sends once it is fixed', async () => {
+      mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(
+        query({ data: { categories: DEFINITIONS.categories, settings: [MIN_INSTANCES, MAX_INSTANCES, CPU_THRESHOLD] } })
+      )
+      mockUseClusterAdvancedSettings.mockReturnValue(
+        query({ data: { [MIN_INSTANCES.key]: 30, [MAX_INSTANCES.key]: 25, [CPU_THRESHOLD.key]: 0.5 } })
+      )
+      const { userEvent } = renderPage()
+      const cpuInput = screen.getByRole('textbox', { name: 'Scale on CPU above' })
+      await userEvent.clear(cpuInput)
+      await userEvent.type(cpuInput, '80')
+
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+      expect(mockMutate).not.toHaveBeenCalled()
+      expect(minInput()).toHaveFocus()
+      expect(screen.getByTestId('sticky-action-form-toaster')).toHaveTextContent('1 unsaved change')
+
+      await userEvent.type(maxInput(), '40', { initialSelectionStart: 0, initialSelectionEnd: 2 })
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+      expect(mockMutate.mock.calls.map(([variables]) => variables.patchRequest)).toEqual([
+        {
+          changes: { [CPU_THRESHOLD.key]: 0.8, [MAX_INSTANCES.key]: 40 },
+          expected: { [CPU_THRESHOLD.key]: 0.5, [MAX_INSTANCES.key]: 25 },
+        },
+      ])
+    })
+
+    describe('next to what the save answered', () => {
+      // Popular shows from three ranked settings on.
+      const POPULAR = [MIN_INSTANCES, MAX_INSTANCES, CPU_THRESHOLD].map((setting, index) => ({
+        ...setting,
+        popular_rank: index + 1,
+      }))
+      const popularMinInput = () =>
+        within(screen.getByRole('region', { name: 'Popular' })).getByRole('textbox', {
+          name: /^Minimum gateway instances, in /,
+        })
+
+      beforeEach(() => {
+        mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(
+          query({ data: { categories: DEFINITIONS.categories, settings: POPULAR } })
+        )
+        withValues({ [MIN_INSTANCES.key]: 3, [MAX_INSTANCES.key]: 25, [CPU_THRESHOLD.key]: 0.5 })
+      })
+
+      async function saveMinThenBreakPair(userEvent: ReturnType<typeof renderPage>['userEvent'], answer: unknown) {
+        await userEvent.type(minInput(), '10', { initialSelectionStart: 0, initialSelectionEnd: 1 })
+        await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+        answerSave(answer)
+        await userEvent.type(maxInput(), '5', { initialSelectionStart: 0, initialSelectionEnd: 2 })
+        await userEvent.tab()
+      }
+
+      it('shows the pair error and the refused value under the field, in every copy', async () => {
+        const { userEvent } = renderPage()
+
+        await saveMinThenBreakPair(
+          userEvent,
+          refusal([{ key: MIN_INSTANCES.key, message: 'Minimum refused.', source: 'REQUEST' }])
+        )
+
+        for (const field of [popularMinInput(), minInput()]) {
+          expect(rowWith(field).getByText('Minimum refused.')).toHaveClass('text-negative')
+          expect(rowWith(field).getByText('Must not be above the maximum (5).')).toHaveClass('text-negative')
+          expect(field).toHaveAttribute('aria-invalid', 'true')
+          expect(field).toHaveAccessibleDescription('Minimum refused. Must not be above the maximum (5).')
+        }
+        expect(rowWith(maxInput()).getByText('Must not be below the minimum (10).')).toBeInTheDocument()
+      })
+
+      it('shows the pair error and the conflict with its choices under the field, in every copy', async () => {
+        const { userEvent } = renderPage()
+
+        await saveMinThenBreakPair(
+          userEvent,
+          conflictOn([{ key: MIN_INSTANCES.key, current_value: 4, changed_at: null, origin: 'TERRAFORM_PROVIDER' }])
+        )
+
+        for (const field of [popularMinInput(), minInput()]) {
+          expect(rowWith(field).getByText('Must not be above the maximum (5).')).toHaveClass('text-negative')
+          expect(rowWith(field).getByText('Changed to 4 by Terraform.').closest('p')).toHaveClass('text-warning')
+          expect(rowWith(field).getByRole('button', { name: 'Keep mine' })).toBeInTheDocument()
+          expect(rowWith(field).getByRole('button', { name: 'Use theirs' })).toBeInTheDocument()
+          expect(field).toHaveAttribute('aria-invalid', 'true')
+          expect(field).toHaveAccessibleDescription('Must not be above the maximum (5). Changed to 4 by Terraform.')
+        }
       })
     })
   })

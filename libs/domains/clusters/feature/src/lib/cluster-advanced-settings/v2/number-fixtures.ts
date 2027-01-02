@@ -98,12 +98,52 @@ export const MIN_INSTANCES = numberDefinition(
   }
 )
 
+export const MAX_INSTANCES = numberDefinition(
+  'envoy.hpa.max_number_instances',
+  'Maximum gateway instances',
+  'NUMBER',
+  ['traffic', 'gateway_capacity', 15],
+  { min: 1 }
+)
+
 export const CPU_THRESHOLD = numberDefinition(
   'envoy.hpa.cpu_average_utilization_percentage_threshold',
   'Scale on CPU above',
   'PERCENT',
   ['traffic', 'gateway_capacity', 16],
   { min: 0.0, max: 1.0, can_be_unset: true }
+)
+
+export const GATEWAY_CPU_REQUEST = numberDefinition(
+  'envoy.vcpu.request_in_milli_cpu',
+  'Gateway CPU request',
+  'NUMBER',
+  ['traffic', 'gateway_capacity', 19],
+  { unit: 'mCPU', min: 0 }
+)
+
+export const GATEWAY_CPU_LIMIT = numberDefinition(
+  'envoy.vcpu.limit_in_milli_cpu',
+  'Gateway CPU limit',
+  'NUMBER',
+  ['traffic', 'gateway_capacity', 20],
+  { unit: 'mCPU', min: 0 }
+)
+
+export const GATEWAY_MEMORY_REQUEST = numberDefinition(
+  'envoy.memory.request_in_mib',
+  'Gateway memory request',
+  'NUMBER',
+  ['traffic', 'gateway_capacity', 21],
+  { unit: 'MiB', min: 0 }
+)
+
+export const GATEWAY_MEMORY_LIMIT = numberDefinition(
+  'envoy.memory.limit_in_mib',
+  'Gateway memory limit',
+  'NUMBER',
+  ['traffic', 'gateway_capacity', 22],
+  { unit: 'MiB', min: 0 }
 )
 
 export const PROXY_CPU_REQUEST = numberDefinition(
@@ -120,6 +160,46 @@ export const PROXY_MEMORY_REQUEST = numberDefinition(
   'NUMBER',
   ['traffic', 'gateway_capacity', 24],
   { unit: 'MiB', min: 256, max: 8192, can_be_unset: true }
+)
+
+export const PROXY_MEMORY_LIMIT = numberDefinition(
+  'envoy.proxy.memory.limit_in_mib',
+  'Proxy Memory limit',
+  'NUMBER',
+  ['traffic', 'gateway_capacity', 25],
+  { unit: 'MiB', min: 256, max: 8192, can_be_unset: true }
+)
+
+export const ALB_CPU_MIN = numberDefinition(
+  'aws.eks.alb_controller.vpa.vcpu.min_in_milli_cpu',
+  'Load balancer controller CPU minimum',
+  'NUMBER',
+  ['traffic', 'load_balancer', 40],
+  { unit: 'mCPU', min: 0 }
+)
+
+export const ALB_CPU_MAX = numberDefinition(
+  'aws.eks.alb_controller.vpa.vcpu.max_in_milli_cpu',
+  'Load balancer controller CPU maximum',
+  'NUMBER',
+  ['traffic', 'load_balancer', 41],
+  { unit: 'mCPU', min: 0 }
+)
+
+export const ALB_MEMORY_MIN = numberDefinition(
+  'aws.eks.alb_controller.vpa.memory.min_in_mib',
+  'Load balancer controller memory minimum',
+  'NUMBER',
+  ['traffic', 'load_balancer', 42],
+  { unit: 'MiB', min: 0 }
+)
+
+export const ALB_MEMORY_MAX = numberDefinition(
+  'aws.eks.alb_controller.vpa.memory.max_in_mib',
+  'Load balancer controller memory maximum',
+  'NUMBER',
+  ['traffic', 'load_balancer', 43],
+  { unit: 'MiB', min: 0 }
 )
 
 export const LOG_RETENTION = numberDefinition(

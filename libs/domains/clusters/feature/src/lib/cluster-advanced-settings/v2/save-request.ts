@@ -1,7 +1,7 @@
 import { type AdvancedSettingsPatchRequest } from 'qovery-typescript-axios'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
 import { fieldTypeOf } from './setting-codec'
-import { type Drafts, pendingChanges } from './setting-drafts'
+import { type Drafts, pairErrors, pendingChanges } from './setting-drafts'
 
 export type SaveRequest =
   | { type: 'send'; patchRequest: Required<Pick<AdvancedSettingsPatchRequest, 'changes' | 'expected'>>; sent: Drafts }
@@ -20,12 +20,15 @@ export function isSavable({ editable, unsupported, definition }: SaveRow): boole
 export function buildSaveRequest(drafts: Drafts, rows: readonly SaveRow[]): SaveRequest {
   const savableRows = rows.filter(isSavable)
   const { values, invalid } = pendingChanges(drafts, savableRows)
-  if (invalid.length > 0) {
-    const order = savableRows.map(({ key }) => key)
-    return { type: 'fix', keys: [...invalid].sort((a, b) => order.indexOf(a) - order.indexOf(b)) }
-  }
   const keys = Object.keys(values)
-  if (keys.length === 0) return { type: 'nothing' }
+  if (invalid.length === 0 && keys.length === 0) return { type: 'nothing' }
+  // q-core checks each pair on the values it would store: a stored violation with no draft refuses the save too.
+  const order = savableRows.map(({ key }) => key)
+  const pairKeys = Object.keys(pairErrors(drafts, rows)).filter((key) => order.includes(key))
+  const toFix = [...new Set([...invalid, ...pairKeys])]
+  if (toFix.length > 0) {
+    return { type: 'fix', keys: toFix.sort((a, b) => order.indexOf(a) - order.indexOf(b)) }
+  }
   return {
     type: 'send',
     patchRequest: {

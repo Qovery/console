@@ -78,6 +78,35 @@ describe('SettingNumberField', () => {
     expect(within(rowOf('Request timeout')).getByText('second')).toBeInTheDocument()
   })
 
+  it('writes the unit and the limit error in the singular for -1', async () => {
+    const { userEvent } = renderRows(pageRow(PLECO_TTL, -1))
+    const input = field('Pleco resources ttl')
+
+    expect(within(rowOf('Pleco resources ttl')).getByText('second')).toBeInTheDocument()
+
+    await userEvent.clear(input)
+    await userEvent.type(input, '-2')
+    await userEvent.tab()
+
+    expect(within(rowOf('Pleco resources ttl')).getByText('Must be -1 second or more.')).toBeInTheDocument()
+    expect(within(rowOf('Pleco resources ttl')).getByText('seconds')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['a no-break space', '1\u00A0000'],
+    ['a narrow no-break space', '1\u202F000'],
+  ])('reads a pasted number grouped with %s', async (_, text) => {
+    const { userEvent } = renderRows(pageRow(REQUEST_TIMEOUT, 300))
+    const input = field('Request timeout')
+
+    await userEvent.clear(input)
+    await userEvent.paste(text)
+    await userEvent.tab()
+
+    expect(screen.queryByText('Enter a number.')).not.toBeInTheDocument()
+    expect(pending().values).toEqual({ [REQUEST_TIMEOUT.key]: 1000 })
+  })
+
   it('is a text input with the keyboard its limits allow', () => {
     renderRows(pageRow(REQUEST_TIMEOUT, 300), pageRow(PLECO_TTL, 3600))
 

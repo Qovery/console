@@ -1,9 +1,9 @@
 import { type AdvancedSettingContext, type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
-import { CPU_THRESHOLD, IMAGE_RETENTION, PROXY_CPU_REQUEST } from './number-fixtures'
+import { CPU_THRESHOLD, IMAGE_RETENTION, MAX_INSTANCES, MIN_INSTANCES, PROXY_CPU_REQUEST } from './number-fixtures'
 import { buildSaveRequest } from './save-request'
 import { type FieldInput, defaultOf } from './setting-codec'
-import { type DraftAction, type Drafts, draftsReducer } from './setting-drafts'
+import { type DraftAction, type Drafts, changedDraftCount, draftsReducer, pairErrors } from './setting-drafts'
 
 function definition(
   key: string,
@@ -156,6 +156,47 @@ describe('buildSaveRequest', () => {
         },
         sent: drafts,
       })
+    })
+  })
+
+  describe('with a pair', () => {
+    const number = (value: string) => ({ type: 'number', text: value }) as const
+    const RETENTION = pageRow(IMAGE_RETENTION, 31536000)
+    const storedViolation = () => [pageRow(MIN_INSTANCES, 30), pageRow(MAX_INSTANCES, 25), RETENTION]
+
+    it('sends nothing and names both sides while a draft breaks the pair, even before its error shows', () => {
+      const rows = [pageRow(MIN_INSTANCES, 3), pageRow(MAX_INSTANCES, 25), RETENTION]
+      const drafts = apply([edit(rows[0], number('30')), edit(RETENTION, number('30'))])
+
+      expect(pairErrors(drafts, rows)[MIN_INSTANCES.key].shown).toBe(false)
+      expect(buildSaveRequest(drafts, rows)).toEqual({ type: 'fix', keys: [MIN_INSTANCES.key, MAX_INSTANCES.key] })
+      expect(changedDraftCount(drafts, rows)).toBe(2)
+    })
+
+    it('sends nothing and names both sides of a stored violation shown on load, which the count leaves out', () => {
+      const rows = storedViolation()
+      const drafts = apply([edit(RETENTION, number('30'))])
+
+      expect(pairErrors(drafts, rows)[MIN_INSTANCES.key].shown).toBe(true)
+      expect(buildSaveRequest(drafts, rows)).toEqual({ type: 'fix', keys: [MIN_INSTANCES.key, MAX_INSTANCES.key] })
+      expect(changedDraftCount(drafts, rows)).toBe(1)
+    })
+
+    it('sends the fixed side against its stored value once the stored violation is fixed, and not its partner', () => {
+      const rows = storedViolation()
+      const drafts = apply([edit(rows[1], number('40'))])
+
+      expect(buildSaveRequest(drafts, rows)).toEqual({
+        type: 'send',
+        patchRequest: { changes: { [MAX_INSTANCES.key]: 40 }, expected: { [MAX_INSTANCES.key]: 25 } },
+        sent: drafts,
+      })
+      expect(changedDraftCount(drafts, rows)).toBe(1)
+    })
+
+    it('has nothing to send for a stored violation without a draft', () => {
+      expect(buildSaveRequest({}, storedViolation())).toEqual({ type: 'nothing' })
+      expect(changedDraftCount({}, storedViolation())).toBe(0)
     })
   })
 })

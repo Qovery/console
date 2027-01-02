@@ -82,6 +82,11 @@ describe('parse', () => {
     ['1 000', 1000],
     ['1,000', 1000],
     ['1 000 000', 1000000],
+    ['1\u00A0000', 1000],
+    ['1\u202F000', 1000],
+    ['1\u00A0000\u00A0000', 1000000],
+    ['\u00A0300\u202F', 300],
+    ['5\u00A0min', 300],
     ['  300  ', 300],
     ['5m', 300],
     ['5 min', 300],
@@ -116,6 +121,8 @@ describe('parse', () => {
     ['abc', REQUEST_TIMEOUT],
     ['1 00', REQUEST_TIMEOUT],
     ['1,000 000', REQUEST_TIMEOUT],
+    ['1\u00A0000 000', REQUEST_TIMEOUT],
+    ['1\u202F00', REQUEST_TIMEOUT],
     ['5e', REQUEST_TIMEOUT],
   ])('asks for a number for %p, never guessing a unit', (text, definition) => {
     expect(parseNumberText(text, definition)).toEqual(error(NUMBER_ERRORS.notANumber))
@@ -191,6 +198,8 @@ describe('the cluster lines of the error table', () => {
     expect(parseNumberText('100', PROXY_MEMORY_REQUEST)).toEqual(error('Must be 256 MiB or more.'))
     expect(parseNumberText('0', LOG_RETENTION)).toEqual(error('Must be 1 week or more.'))
     expect(parseNumberText('-1', CPU_THRESHOLD)).toEqual(error('Must be 0% or more.'))
+    expect(parseNumberText('-2', PLECO_TTL)).toEqual(error('Must be -1 second or more.'))
+    expect(parseNumberText('-2', { ...LOG_RETENTION, min: -1 })).toEqual(error('Must be -1 week or more.'))
   })
 
   it('Above the maximum, with the unit', () => {
@@ -255,6 +264,8 @@ describe('numberValueText', () => {
     [MAX_REQUEST_HEADERS, 200, '200'],
     [PLECO_TTL, -1, 'Off'],
     [PLECO_TTL, 3600, '3600 seconds (1 hour)'],
+    [{ ...PLECO_TTL, special_values: [] }, -1, '-1 second'],
+    [{ ...PLECO_TTL, special_values: [] }, -2, '-2 seconds'],
     [REQUEST_TIMEOUT, null, 'Not set'],
     [REQUEST_TIMEOUT, 'abc', 'abc'],
   ])('formats %#: %p', (definition, value, text) => {
@@ -298,8 +309,12 @@ describe('field helpers', () => {
     expect(numberInputMode({ min: -1 })).toBe('text')
   })
 
-  it('writes the unit in the singular for 1', () => {
+  it('writes the unit in the singular for 1 and -1', () => {
     expect(unitText('seconds', 1)).toBe('second')
+    expect(unitText('seconds', -1)).toBe('second')
+    expect(unitText('days', -1)).toBe('day')
+    expect(unitText('seconds', -2)).toBe('seconds')
+    expect(unitText('seconds', 0)).toBe('seconds')
     expect(unitText('seconds', 30)).toBe('seconds')
     expect(unitText('seconds')).toBe('seconds')
     expect(unitText('percent', 1)).toBe('%')
