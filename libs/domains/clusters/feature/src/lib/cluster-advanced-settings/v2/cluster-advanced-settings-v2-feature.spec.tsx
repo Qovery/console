@@ -14,7 +14,7 @@ import { act, renderWithProviders, screen, waitFor, within } from '@qovery/share
 import { queries } from '@qovery/state/util-queries'
 import { useDeployCluster } from '../../hooks/use-deploy-cluster/use-deploy-cluster'
 import { ClusterAdvancedSettingsV2Feature } from './cluster-advanced-settings-v2-feature'
-import { CPU_THRESHOLD, MAX_INSTANCES, MIN_INSTANCES } from './number-fixtures'
+import { CPU_THRESHOLD, IMAGE_RETENTION, MAX_INSTANCES, MIN_INSTANCES } from './number-fixtures'
 import { KAPSULE_ONLY_REASON, MIRRORING_MODE, RETRY_ON, STATUS_CODES } from './setting-choices.fixtures'
 import { REVEAL_DELAY_MS } from './setting-number-field'
 
@@ -2739,25 +2739,30 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
         })
 
         it('clears a refused value once a common value is picked, as for a typed one, and sends the stored number', async () => {
-          withCommonTimeouts()
+          const retention = { ...IMAGE_RETENTION, category: 'traffic', topic: 'timeouts', position: 7 }
+          mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(
+            query({ data: { ...EDITING_DEFINITIONS, settings: [...(EDITING_DEFINITIONS.settings ?? []), retention] } })
+          )
+          mockUseClusterAdvancedSettings.mockReturnValue(
+            query({ data: { ...EDITING_VALUES, [retention.key]: 31536000 } })
+          )
+          const retentionField = () => screen.getByRole('combobox', { name: retention.label })
           const { userEvent } = renderPage()
-          await userEvent.click(switchOf(POLICY_EVENT_LOGS))
-          await userEvent.clear(timeoutCombobox())
-          await userEvent.type(timeoutCombobox(), '90')
+          await userEvent.clear(retentionField())
+          await userEvent.type(retentionField(), '60')
           await userEvent.click(saveButton())
-          refuse([{ key: TIMEOUT, message: 'Must be at most 60.', source: 'REQUEST' }])
-          expect(timeoutCombobox()).toHaveAttribute('aria-invalid', 'true')
+          refuse([{ key: retention.key, message: 'Must be at most 45 days.', source: 'REQUEST' }])
+          expect(retentionField()).toHaveAttribute('aria-invalid', 'true')
 
-          await pickCommonTimeout(userEvent, /^30/)
+          await userEvent.click(screen.getByRole('button', { name: `Common values for ${retention.label}` }))
+          await userEvent.click(screen.getByRole('option', { name: /^30 days/ }))
 
-          expect(timeoutCombobox()).toHaveValue('30')
-          expect(screen.queryByText('Must be at most 60.')).not.toBeInTheDocument()
-          expect(timeoutCombobox()).not.toHaveAttribute('aria-invalid')
-          expect(bar()).toHaveTextContent('2 unsaved changes')
+          expect(retentionField()).toHaveValue('30')
+          expect(screen.queryByText('Must be at most 45 days.')).not.toBeInTheDocument()
+          expect(retentionField()).not.toHaveAttribute('aria-invalid')
+          expect(bar()).toHaveTextContent('1 unsaved change')
           await userEvent.click(saveButton())
-          expect(sentRequests()[1]).toMatchObject({
-            patchRequest: { changes: { [POLICY_EVENT_LOGS]: 'true', [TIMEOUT]: 30 } },
-          })
+          expect(sentRequests()[1]).toMatchObject({ patchRequest: { changes: { [retention.key]: 2592000 } } })
         })
 
         it('shows a STORED error on its row as the saved value, and never blocks Save', async () => {
@@ -3669,8 +3674,11 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
           window.removeEventListener('keydown', onKeyDown)
 
           expect(mockMutate).toHaveBeenCalledTimes(1)
+          expect(sentRequests()[0].patchRequest.changes).toEqual({ [POLICY_EVENT_LOGS]: 'true' })
           expect(prevented).toEqual([true])
           expect(timeoutCombobox()).toHaveValue('60')
+          expect(timeoutCombobox()).toHaveAttribute('aria-expanded', 'false')
+          expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
         })
 
         it('ignores a held key repeating', async () => {
@@ -3945,6 +3953,8 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       expect(mockMutate).not.toHaveBeenCalled()
       expect(minInput()).toHaveFocus()
       expect(minInput()).toHaveValue('30')
+      expect(minInput()).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
       expect(rowWith(minInput()).getByText(ABOVE_MAX)).toHaveClass('text-negative')
       expect(rowWith(maxInput()).getByText(BELOW_MIN)).toHaveClass('text-negative')
       expect(minInput()).toHaveAttribute('aria-invalid', 'true')

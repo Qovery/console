@@ -8,6 +8,12 @@ export type SaveRequest =
   | { type: 'fix'; keys: string[] }
   | { type: 'nothing' }
 
+export type SaveShortcutKeys = Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'key'>
+
+export function isSaveShortcut(event: SaveShortcutKeys): boolean {
+  return (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's'
+}
+
 export type SaveRow = Pick<AdvancedSettingsPageRow, 'key' | 'saved' | 'definition' | 'editable' | 'unsupported'>
 
 export function isSavable({ editable, unsupported, definition }: SaveRow): boolean {

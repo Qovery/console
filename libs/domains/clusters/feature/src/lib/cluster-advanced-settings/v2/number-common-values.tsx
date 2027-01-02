@@ -2,6 +2,7 @@ import { type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
 import { type KeyboardEvent, type RefObject, useId, useState } from 'react'
 import { Button, Icon, Popover } from '@qovery/shared/ui'
 import { NumberOptionRow } from './number-option-row'
+import { isSaveShortcut } from './save-request'
 import { type SettingDefault } from './setting-codec'
 import { type NumberDefinition, numberMeaning, numberText, numberValueText, specialMeaning } from './setting-number'
 import { NOT_SET } from './setting-value-text'
@@ -87,6 +88,11 @@ export function useCommonValuesMenu(
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    // The page saves on the shortcut; an open menu would cover the errors a blocked save reveals.
+    if (isSaveShortcut(event)) {
+      setIsOpen(false)
+      return
+    }
     if (options.length === 0) return
     if (!open) {
       if (event.key !== 'ArrowDown') return
