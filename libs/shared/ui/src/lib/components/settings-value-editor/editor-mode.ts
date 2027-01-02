@@ -39,4 +39,20 @@ export const registerSettingsLanguages: BeforeMount = (monaco) => {
       ],
     },
   })
+  monaco.languages.setLanguageConfiguration(SETTINGS_JSON_LANGUAGE, {
+    brackets: [
+      ['{', '}'],
+      ['[', ']'],
+    ],
+    autoClosingPairs: [
+      { open: '{', close: '}' },
+      { open: '[', close: ']' },
+      { open: '"', close: '"', notIn: ['string'] },
+    ],
+    surroundingPairs: [
+      { open: '{', close: '}' },
+      { open: '[', close: ']' },
+      { open: '"', close: '"' },
+    ],
+  })
 }

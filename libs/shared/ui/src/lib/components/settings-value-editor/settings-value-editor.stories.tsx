@@ -30,7 +30,16 @@ const statusCodesMode: EditorMode<string> = {
   isSame: (a, b) => a === b,
 }
 
-function SettingsValueEditorStory({ value, readOnly }: { value: string; readOnly?: boolean }) {
+interface StoryArgs {
+  value: string
+  readOnly?: boolean
+}
+
+function SettingsValueEditorStory(args: StoryArgs) {
+  return <StoryRow key={args.value} {...args} />
+}
+
+function StoryRow({ value, readOnly }: StoryArgs) {
   const [open, setOpen] = useState(true)
   const [savedValue, setSavedValue] = useState(value)
   const triggerRef = useRef<HTMLButtonElement>(null)

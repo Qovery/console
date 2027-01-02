@@ -351,6 +351,7 @@ describe('SettingsValueEditor', () => {
         <SettingsValueEditor
           open={open}
           onOpenChange={setOpen}
+          onConfirm={jest.fn()}
           title="CoreDNS extra config"
           description="Lines added to the Corefile."
           settingKey="dns.coredns.extra_config"
@@ -369,12 +370,31 @@ describe('SettingsValueEditor', () => {
     expect(document.body).toHaveFocus()
   })
 
+  it('should require onConfirm unless the dialog is read-only', () => {
+    const base = {
+      open: true,
+      onOpenChange: jest.fn(),
+      title: 'CoreDNS extra config',
+      description: 'Lines added to the Corefile.',
+      settingKey: 'dns.coredns.extra_config',
+      value: 'one',
+      mode: fakeMode,
+    }
+    // @ts-expect-error an editable dialog without onConfirm would drop the edit on Confirm
+    const editableWithoutConfirm: SettingsValueEditorProps<string> = base
+    const readOnlyWithoutConfirm: SettingsValueEditorProps<string> = { ...base, readOnly: true }
+
+    expect(editableWithoutConfirm.readOnly).toBeUndefined()
+    expect(readOnlyWithoutConfirm.onConfirm).toBeUndefined()
+  })
+
   it('should open again with the current value and no leftover edits', async () => {
     const { userEvent, rerender } = renderEditor()
     await userEvent.type(editorTextbox(), ' draft')
 
     const props = {
       onOpenChange: jest.fn(),
+      onConfirm: jest.fn(),
       title: 'CoreDNS extra config',
       description: 'Lines added to the Corefile.',
       settingKey: 'dns.coredns.extra_config',
@@ -394,5 +414,11 @@ describe('OpenEditorButton', () => {
 
     rerender(<OpenEditorButton readOnly />)
     expect(screen.getByRole('button', { name: 'View' })).toBeInTheDocument()
+  })
+
+  it.each([false, true])('should keep the name its caller gives when read-only is %s', (readOnly) => {
+    renderWithProviders(<OpenEditorButton readOnly={readOnly} aria-label="Edit CoreDNS extra config" />)
+
+    expect(screen.getByRole('button', { name: 'Edit CoreDNS extra config' })).toBeInTheDocument()
   })
 })

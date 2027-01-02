@@ -7,7 +7,7 @@ export interface OpenEditorButtonProps extends Omit<ButtonProps, 'children' | 'i
 }
 
 export const OpenEditorButton = forwardRef<HTMLButtonElement, OpenEditorButtonProps>(function OpenEditorButton(
-  { readOnly = false, variant = 'plain', color = 'neutral', size = 'sm', ...props },
+  { readOnly = false, variant = 'plain', color = 'neutral', size = 'sm', 'aria-label': ariaLabel, ...props },
   forwardedRef
 ) {
   return (
@@ -19,7 +19,7 @@ export const OpenEditorButton = forwardRef<HTMLButtonElement, OpenEditorButtonPr
       color={color}
       size={size}
       iconOnly
-      aria-label={readOnly ? 'View' : 'Open editor'}
+      aria-label={ariaLabel ?? (readOnly ? 'View' : 'Open editor')}
     >
       <Icon iconName="arrows-maximize" iconStyle="regular" className="text-xs" />
     </Button>

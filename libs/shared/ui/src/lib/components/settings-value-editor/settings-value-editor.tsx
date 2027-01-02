@@ -16,7 +16,7 @@ const STATUS_ANNOUNCE_DELAY_MS = 500
 const OPEN_MONACO_WIDGET = '.suggest-widget.visible, .find-widget.visible, .parameter-hints-widget.visible'
 const NO_ERRORS: EditorError[] = []
 
-export interface SettingsValueEditorProps<TValue> {
+interface SettingsValueEditorBaseProps<TValue> {
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
@@ -24,10 +24,11 @@ export interface SettingsValueEditorProps<TValue> {
   settingKey: string
   value: TValue
   mode: EditorMode<TValue>
-  readOnly?: boolean
-  onConfirm?: (value: TValue) => void
   triggerRef?: RefObject<HTMLElement | null>
 }
+
+export type SettingsValueEditorProps<TValue> = SettingsValueEditorBaseProps<TValue> &
+  ({ readOnly?: false; onConfirm: (value: TValue) => void } | { readOnly: true; onConfirm?: (value: TValue) => void })
 
 export function SettingsValueEditor<TValue>({
   open,
