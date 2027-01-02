@@ -1,6 +1,7 @@
 import { type ClusterNodeDto, type NodePoolInfoDto } from 'qovery-ws-typescript-axios'
 import { getNodepoolName } from '@qovery/domains/clusters/feature'
 import { formatNumber, mibToGib, milliCoreToVCPU } from '@qovery/shared/util-js'
+import { type NodeReadiness } from '../utils/node-readiness'
 
 export interface NodePoolMetrics {
   cpuUsed: number
@@ -17,13 +18,35 @@ export interface NodePoolMetrics {
   memoryTotalRaw: number | null
   nodesCount: number
   nodesWarningCount: number
-  nodesDeployingCount: number
+  nodesReadyCount: number
+  /** Every node whose Ready condition isn't True, being removed included */
+  nodesNotReadyCount: number
+  /** Ready nodes being removed: neither ready nor not ready */
+  nodesBeingRemovedCount: number
+  /** Nodes with a warning whose Ready condition is True, so a node down isn't counted twice */
+  nodesReadyWithWarningCount: number
+}
+
+function countReadiness(
+  nodes: ClusterNodeDto[],
+  nodeWarnings: Record<string, unknown>,
+  readiness: NodeReadiness | undefined
+) {
+  const states = readiness ? nodes.map((node) => readiness.stateOf(node)) : []
+  return {
+    nodesReadyCount: states.filter(({ state }) => state === 'READY').length,
+    nodesNotReadyCount: states.filter(({ isReady }) => !isReady).length,
+    nodesBeingRemovedCount: states.filter(({ state, isReady }) => state === 'REMOVING' && isReady).length,
+    nodesReadyWithWarningCount: nodes.filter((node, index) => states[index]?.isReady && nodeWarnings?.[node.name])
+      .length,
+  }
 }
 
 export function calculateNodePoolMetrics(
   nodePool: NodePoolInfoDto,
   nodes: ClusterNodeDto[],
-  nodeWarnings: Record<string, unknown>
+  nodeWarnings: Record<string, unknown>,
+  readiness: NodeReadiness | undefined
 ): NodePoolMetrics {
   const nodePoolName = nodePool.name
   const nodePoolNodes = nodes.filter((node) => getNodepoolName(node) === nodePoolName)
@@ -48,11 +71,7 @@ export function calculateNodePoolMetrics(
     0
   )
 
-  // Warning and deploying counts
   const nodesWarningCount = nodePoolNodes.filter((node) => node.name && nodeWarnings && nodeWarnings[node.name]).length
-  const nodesDeployingCount = nodePoolNodes.filter(
-    (node) => node.conditions?.find((condition) => condition.type === 'Ready')?.status === 'False'
-  ).length
 
   // Calculate raw values for accurate percentage calculation
   const cpuReservedRaw = milliCoreToVCPU(nodePool.cpu_milli || 0)
@@ -81,13 +100,14 @@ export function calculateNodePoolMetrics(
     memoryTotalRaw,
     nodesCount: nodePoolNodes.length,
     nodesWarningCount,
-    nodesDeployingCount,
+    ...countReadiness(nodePoolNodes, nodeWarnings, readiness),
   }
 }
 
 export function calculateUntrackedNodesMetrics(
   untrackedNodes: ClusterNodeDto[],
-  nodeWarnings: Record<string, unknown>
+  nodeWarnings: Record<string, unknown>,
+  readiness: NodeReadiness | undefined
 ): NodePoolMetrics {
   // Calculate CPU capacity and usage from actual node resources
   const cpuCapacityRaw = untrackedNodes.reduce((acc, node) => acc + (node.resources_allocatable?.cpu_milli || 0), 0)
@@ -103,11 +123,7 @@ export function calculateUntrackedNodesMetrics(
   )
   const memoryReservedRaw = mibToGib(memoryCapacityRaw)
 
-  // Warning and deploying counts
   const nodesWarningCount = untrackedNodes.filter((node) => node.name && nodeWarnings && nodeWarnings[node.name]).length
-  const nodesDeployingCount = untrackedNodes.filter(
-    (node) => node.conditions?.find((condition) => condition.type === 'Ready')?.status === 'False'
-  ).length
 
   return {
     cpuUsed: formatNumber(cpuUsedRaw, 0),
@@ -124,6 +140,6 @@ export function calculateUntrackedNodesMetrics(
     memoryTotalRaw: null,
     nodesCount: untrackedNodes.length,
     nodesWarningCount,
-    nodesDeployingCount,
+    ...countReadiness(untrackedNodes, nodeWarnings, readiness),
   }
 }

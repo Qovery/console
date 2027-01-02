@@ -2,6 +2,7 @@ import { createFileRoute, useParams } from '@tanstack/react-router'
 import { z } from 'zod'
 import {
   ClusterCardNodeUsage,
+  ClusterNodesNotReadyCallout,
   ClusterNodesStatusUnknown,
   ClusterTableNode,
   ClusterTableNodepool,
@@ -119,7 +120,7 @@ function ClusterOverview({
   const { mutate: deployCluster } = useDeployCluster()
   const { data: runningStatus } = useClusterRunningStatus({ organizationId, clusterId })
   const { data: clusterMetrics } = useClusterMetrics({ organizationId, clusterId })
-  const { state: nodesState } = useClusterNodesState({ organizationId, clusterId })
+  const { tableState: nodesTableState } = useClusterNodesState({ organizationId, clusterId })
   const { data: clusterStatus, isLoading: isClusterStatusLoading } = useClusterStatus({
     organizationId,
     clusterId,
@@ -240,6 +241,7 @@ function ClusterOverview({
           <hr className="w-full border-neutral" />
         </div>
         <ClusterQuotaWarningCallout />
+        <ClusterNodesNotReadyCallout />
         <ClusterLastDeploymentSection
           organizationId={organizationId}
           clusterId={clusterId}
@@ -275,9 +277,9 @@ function ClusterOverview({
                 <ClusterCardResources organizationId={organizationId} clusterId={clusterId} />
                 <ClusterCardSetup organizationId={organizationId} clusterId={clusterId} />
               </div>
-              {nodesState === 'unknown' ? (
+              {nodesTableState === 'unknown' ? (
                 <ClusterNodesStatusUnknown organizationId={organizationId} clusterId={clusterId} />
-              ) : nodesState === 'loading' || isLoading ? (
+              ) : nodesTableState === 'loading' || isLoading ? (
                 <TableSkeleton />
               ) : isKarpenter ? (
                 <ClusterTableNodepool organizationId={organizationId} clusterId={clusterId} nodepool={nodepool} />

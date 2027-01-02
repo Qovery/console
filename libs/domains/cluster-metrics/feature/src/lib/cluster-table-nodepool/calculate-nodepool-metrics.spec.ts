@@ -1,5 +1,8 @@
 import type { ClusterNodeDto, NodePoolInfoDto } from 'qovery-ws-typescript-axios'
+import { getNodeReadiness } from '../utils/node-readiness'
 import { calculateNodePoolMetrics, calculateUntrackedNodesMetrics } from './calculate-nodepool-metrics'
+
+const readinessOf = (nodes: ClusterNodeDto[]) => getNodeReadiness({ nodes })
 
 describe('calculateNodePoolMetrics', () => {
   const mockNodes: ClusterNodeDto[] = [
@@ -184,7 +187,7 @@ describe('calculateNodePoolMetrics', () => {
   }
 
   it('should calculate metrics for a specific node pool', () => {
-    const result = calculateNodePoolMetrics(mockNodePool, mockNodes, mockNodeWarnings)
+    const result = calculateNodePoolMetrics(mockNodePool, mockNodes, mockNodeWarnings, readinessOf(mockNodes))
 
     expect(result).toEqual({
       cpuUsed: 2,
@@ -201,12 +204,15 @@ describe('calculateNodePoolMetrics', () => {
       memoryTotalRaw: 2,
       nodesCount: 2,
       nodesWarningCount: 1,
-      nodesDeployingCount: 0,
+      nodesReadyCount: 2,
+      nodesNotReadyCount: 0,
+      nodesBeingRemovedCount: 0,
+      nodesReadyWithWarningCount: 1,
     })
   })
 
   it('should handle empty node pool', () => {
-    const result = calculateNodePoolMetrics(mockNonExistentNodePool, mockNodes, {})
+    const result = calculateNodePoolMetrics(mockNonExistentNodePool, mockNodes, {}, readinessOf(mockNodes))
 
     expect(result).toEqual({
       cpuUsed: 0,
@@ -223,11 +229,14 @@ describe('calculateNodePoolMetrics', () => {
       memoryTotalRaw: 0,
       nodesCount: 0,
       nodesWarningCount: 0,
-      nodesDeployingCount: 0,
+      nodesReadyCount: 0,
+      nodesNotReadyCount: 0,
+      nodesBeingRemovedCount: 0,
+      nodesReadyWithWarningCount: 0,
     })
   })
 
-  it('should handle nodes with missing resource information', () => {
+  it('should handle nodes with missing resource information, counting a node with no Ready condition as not ready', () => {
     const nodesWithMissingInfo: ClusterNodeDto[] = [
       {
         name: 'node-4',
@@ -268,7 +277,7 @@ describe('calculateNodePoolMetrics', () => {
       },
     ]
 
-    const result = calculateNodePoolMetrics(mockNodePool, nodesWithMissingInfo, {})
+    const result = calculateNodePoolMetrics(mockNodePool, nodesWithMissingInfo, {}, readinessOf(nodesWithMissingInfo))
 
     expect(result).toEqual({
       cpuUsed: 0,
@@ -285,12 +294,15 @@ describe('calculateNodePoolMetrics', () => {
       memoryTotalRaw: 2,
       nodesCount: 1,
       nodesWarningCount: 0,
-      nodesDeployingCount: 0,
+      nodesReadyCount: 0,
+      nodesNotReadyCount: 1,
+      nodesBeingRemovedCount: 0,
+      nodesReadyWithWarningCount: 0,
     })
   })
 
-  it('should count deploying nodes correctly', () => {
-    const result = calculateNodePoolMetrics(mockStableNodePool, mockNodes, {})
+  it('should count the nodes that are not ready', () => {
+    const result = calculateNodePoolMetrics(mockStableNodePool, mockNodes, {}, readinessOf(mockNodes))
 
     expect(result).toEqual({
       cpuUsed: 2,
@@ -307,7 +319,10 @@ describe('calculateNodePoolMetrics', () => {
       memoryTotalRaw: 2,
       nodesCount: 1,
       nodesWarningCount: 0,
-      nodesDeployingCount: 1,
+      nodesReadyCount: 0,
+      nodesNotReadyCount: 1,
+      nodesBeingRemovedCount: 0,
+      nodesReadyWithWarningCount: 0,
     })
   })
 
@@ -321,7 +336,12 @@ describe('calculateNodePoolMetrics', () => {
       nodes_count: 2,
     }
 
-    const result = calculateNodePoolMetrics(mockNodePoolWithNullLimit, mockNodes, mockNodeWarnings)
+    const result = calculateNodePoolMetrics(
+      mockNodePoolWithNullLimit,
+      mockNodes,
+      mockNodeWarnings,
+      readinessOf(mockNodes)
+    )
 
     expect(result).toEqual({
       cpuUsed: 2,
@@ -338,7 +358,29 @@ describe('calculateNodePoolMetrics', () => {
       memoryTotalRaw: 2,
       nodesCount: 2,
       nodesWarningCount: 1,
-      nodesDeployingCount: 0,
+      nodesReadyCount: 2,
+      nodesNotReadyCount: 0,
+      nodesBeingRemovedCount: 0,
+      nodesReadyWithWarningCount: 1,
+    })
+  })
+
+  it('should count a ready node being removed apart, neither ready nor not ready', () => {
+    const [readyNode] = mockNodes
+    const removedNode = {
+      ...readyNode,
+      name: 'node-removed',
+      taints: [{ key: 'karpenter.sh/disrupted', value: '', effect: 'NoSchedule' }],
+    }
+    const nodes = [readyNode, removedNode]
+
+    const result = calculateNodePoolMetrics(mockNodePool, nodes, {}, readinessOf(nodes))
+
+    expect(result).toMatchObject({
+      nodesCount: 2,
+      nodesReadyCount: 1,
+      nodesNotReadyCount: 0,
+      nodesBeingRemovedCount: 1,
     })
   })
 })
@@ -446,7 +488,7 @@ describe('calculateUntrackedNodesMetrics', () => {
   }
 
   it('should calculate metrics for untracked nodes', () => {
-    const result = calculateUntrackedNodesMetrics(mockUntrackedNodes, {})
+    const result = calculateUntrackedNodesMetrics(mockUntrackedNodes, {}, readinessOf(mockUntrackedNodes))
 
     expect(result).toEqual({
       cpuUsed: 3,
@@ -463,12 +505,15 @@ describe('calculateUntrackedNodesMetrics', () => {
       memoryTotalRaw: null,
       nodesCount: 2,
       nodesWarningCount: 0,
-      nodesDeployingCount: 0,
+      nodesReadyCount: 2,
+      nodesNotReadyCount: 0,
+      nodesBeingRemovedCount: 0,
+      nodesReadyWithWarningCount: 0,
     })
   })
 
   it('should handle empty untracked nodes', () => {
-    const result = calculateUntrackedNodesMetrics([], {})
+    const result = calculateUntrackedNodesMetrics([], {}, readinessOf([]))
 
     expect(result).toEqual({
       cpuUsed: 0,
@@ -485,18 +530,21 @@ describe('calculateUntrackedNodesMetrics', () => {
       memoryTotalRaw: null,
       nodesCount: 0,
       nodesWarningCount: 0,
-      nodesDeployingCount: 0,
+      nodesReadyCount: 0,
+      nodesNotReadyCount: 0,
+      nodesBeingRemovedCount: 0,
+      nodesReadyWithWarningCount: 0,
     })
   })
 
   it('should count warning nodes correctly', () => {
-    const result = calculateUntrackedNodesMetrics(mockUntrackedNodes, mockNodeWarnings)
+    const result = calculateUntrackedNodesMetrics(mockUntrackedNodes, mockNodeWarnings, readinessOf(mockUntrackedNodes))
 
     expect(result.nodesWarningCount).toEqual(1)
     expect(result.nodesCount).toEqual(2)
   })
 
-  it('should count deploying nodes correctly', () => {
+  it('should count the nodes that are not ready', () => {
     const deployingNodes: ClusterNodeDto[] = [
       {
         ...mockUntrackedNodes[0],
@@ -513,14 +561,33 @@ describe('calculateUntrackedNodesMetrics', () => {
       },
     ]
 
-    const result = calculateUntrackedNodesMetrics(deployingNodes, {})
+    const result = calculateUntrackedNodesMetrics(deployingNodes, {}, readinessOf(deployingNodes))
 
-    expect(result.nodesDeployingCount).toEqual(1)
+    expect(result.nodesNotReadyCount).toEqual(1)
     expect(result.nodesCount).toEqual(1)
   })
 
+  it('should count a ready node being removed apart, neither ready nor not ready', () => {
+    const [readyNode] = mockUntrackedNodes
+    const removedNode = {
+      ...readyNode,
+      name: 'untracked-node-removed',
+      taints: [{ key: 'karpenter.sh/disrupted', value: '', effect: 'NoSchedule' }],
+    }
+    const nodes = [readyNode, removedNode]
+
+    const result = calculateUntrackedNodesMetrics(nodes, {}, readinessOf(nodes))
+
+    expect(result).toMatchObject({
+      nodesCount: 2,
+      nodesReadyCount: 1,
+      nodesNotReadyCount: 0,
+      nodesBeingRemovedCount: 1,
+    })
+  })
+
   it('should always return null for total limits', () => {
-    const result = calculateUntrackedNodesMetrics(mockUntrackedNodes, {})
+    const result = calculateUntrackedNodesMetrics(mockUntrackedNodes, {}, readinessOf(mockUntrackedNodes))
 
     expect(result.cpuTotal).toBeNull()
     expect(result.cpuTotalRaw).toBeNull()
@@ -528,7 +595,7 @@ describe('calculateUntrackedNodesMetrics', () => {
     expect(result.memoryTotalRaw).toBeNull()
   })
 
-  it('should handle nodes with missing resource information', () => {
+  it('should handle nodes with missing resource information, counting a node with no Ready condition as not ready', () => {
     const nodesWithMissingInfo: ClusterNodeDto[] = [
       {
         name: 'untracked-node-3',
@@ -567,7 +634,7 @@ describe('calculateUntrackedNodesMetrics', () => {
       },
     ]
 
-    const result = calculateUntrackedNodesMetrics(nodesWithMissingInfo, {})
+    const result = calculateUntrackedNodesMetrics(nodesWithMissingInfo, {}, readinessOf(nodesWithMissingInfo))
 
     expect(result).toEqual({
       cpuUsed: 0,
@@ -584,7 +651,10 @@ describe('calculateUntrackedNodesMetrics', () => {
       memoryTotalRaw: null,
       nodesCount: 1,
       nodesWarningCount: 0,
-      nodesDeployingCount: 0,
+      nodesReadyCount: 0,
+      nodesNotReadyCount: 1,
+      nodesBeingRemovedCount: 0,
+      nodesReadyWithWarningCount: 0,
     })
   })
 })

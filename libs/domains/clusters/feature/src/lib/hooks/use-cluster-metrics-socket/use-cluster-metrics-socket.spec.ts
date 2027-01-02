@@ -107,6 +107,25 @@ describe('useClusterMetricsSocket', () => {
     expect(metricsOf(queryClient)).toBe('NotFound')
   })
 
+  it('leaves Fargate nodes out by their compute-type label and keeps the nodes without an instance type', () => {
+    const queryClient = new QueryClient()
+    renderHook(useSocketWithState)
+    const frame = {
+      nodes: [
+        { name: 'node-ec2', instance_type: 't3.large', labels: { 'eks.amazonaws.com/compute-type': 'ec2' } },
+        { name: 'node-unlabelled', labels: {} },
+        { name: 'fargate-ip-10-0-1-2', labels: { 'eks.amazonaws.com/compute-type': 'fargate' } },
+      ],
+    } as unknown as ClusterMetricsDto
+
+    act(() => socketOptions().onMessage?.(queryClient, frame))
+
+    expect((metricsOf(queryClient) as ClusterMetricsDto).nodes.map(({ name }) => name)).toEqual([
+      'node-ec2',
+      'node-unlabelled',
+    ])
+  })
+
   it('registers no connection while disabled', () => {
     const queryClient = new QueryClient()
     const { result } = renderHook(() => {
