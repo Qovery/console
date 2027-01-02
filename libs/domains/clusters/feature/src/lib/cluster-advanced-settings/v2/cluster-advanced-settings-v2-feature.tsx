@@ -66,12 +66,14 @@ import {
   type Drafts,
   changedDraftCount,
   discardedDraftMessage,
+  hasChange,
   ownValue,
   pairErrors,
   pairRowsByKey,
   useAdvancedSettingsDrafts,
 } from './setting-drafts'
 import { settingFieldNotes } from './setting-field-notes'
+import { type SettingNoteTarget, buildSettingNotes, effectiveValueOf } from './setting-notes'
 import { SettingRow } from './setting-row'
 import { opensDetails, searchView, settingRowId, topicTitleRanges } from './settings-search-view'
 import { type ClusterUpdate, useClusterUpdate } from './use-cluster-update'
@@ -80,6 +82,7 @@ import { whenScrollLands } from './when-scroll-lands'
 const OTHER_CATEGORY_DESCRIPTION = 'No description yet. Each one is listed by its key.'
 const POPULAR_CATEGORY_TITLE = 'Popular'
 const POPULAR_CATEGORY_DESCRIPTION = 'What Qovery customers change most often.'
+const HIGHLIGHT_DURATION_MS = 2000
 const ALL_TAB_LABEL = 'All'
 const POPULAR_SUGGESTION_COUNT = 5
 const SEARCH_DOCS_URL = 'https://www.qovery.com/docs/configuration/cluster-advanced-settings'
@@ -158,6 +161,14 @@ function focusSetting(container: HTMLElement | null, key: string) {
   const field = settingField(container, key)
   scrollToElement(field ?? settingContainer(container, key), 'center')
   field?.focus({ preventScroll: true })
+}
+
+// A row with no control (locked) takes focus on its label, which SettingsCatalog.Row makes focusable.
+function focusRow(rowElement: HTMLElement) {
+  const target =
+    fieldIn(rowElement.querySelector<HTMLElement>('[data-setting-field]')) ??
+    document.getElementById(`${rowElement.id}-label`)
+  target?.focus({ preventScroll: true })
 }
 
 function showResultsLine(resultsRef: RefObject<HTMLElement | null>) {
@@ -530,8 +541,14 @@ interface AdvancedSettingsCategoriesProps {
   popular: AdvancedSettingsPageRow[]
   rows: AdvancedSettingsPageRow[]
   drafts: Drafts
+  historyAvailable: boolean
   dispatch: (action: DraftAction) => void
   announce: (message: string) => void
+}
+
+interface PlacedPageRow {
+  row: AdvancedSettingsPageRow
+  categoryHash: string
 }
 
 function totalCount(categories: AdvancedSettingsPageCategory[]) {
@@ -559,7 +576,7 @@ interface DetailsChoices {
 
 interface PendingReveal {
   key: string
-  target: 'field' | 'label'
+  target: 'field' | 'label' | 'go-to'
 }
 
 function CustomizedButton({ on, count, onClick }: { on: boolean; count: number; onClick: () => void }) {
@@ -589,6 +606,7 @@ function AdvancedSettingsCategories({
   popular,
   rows,
   drafts,
+  historyAvailable,
   dispatch,
   announce,
 }: AdvancedSettingsCategoriesProps) {
@@ -875,6 +893,22 @@ function AdvancedSettingsCategories({
     searchRef.current?.focus({ preventScroll: true })
   }
 
+  const [highlightedKey, setHighlightedKey] = useState<string>()
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const announcementFrameRef = useRef<number | undefined>(undefined)
+  useEffect(
+    () => () => {
+      clearTimeout(highlightTimerRef.current)
+      if (announcementFrameRef.current !== undefined) cancelAnimationFrame(announcementFrameRef.current)
+    },
+    []
+  )
+
+  const clearHighlight = () => {
+    clearTimeout(highlightTimerRef.current)
+    setHighlightedKey(undefined)
+  }
+
   // The flash starts once the scroll lands, so a row far down still gets all of it.
   const stopWaitingForScrollRef = useRef<() => void>(undefined)
   useEffect(() => () => stopWaitingForScrollRef.current?.(), [])
@@ -883,6 +917,7 @@ function AdvancedSettingsCategories({
     const picked = document.getElementById(id)
     stopWaitingForScrollRef.current?.()
     setFlashKey(undefined)
+    clearHighlight()
     scrollToElement(picked, 'start')
     document.getElementById(`${id}-label`)?.focus({ preventScroll: true })
     stopWaitingForScrollRef.current = whenScrollLands(SettingsCatalog.scrollParentOf(picked) ?? document, () =>
@@ -922,6 +957,7 @@ function AdvancedSettingsCategories({
     if (reveal === undefined || narrowed) return
     revealAfterCommitRef.current = undefined
     if (reveal.target === 'field') focusSetting(catalogRef.current, reveal.key)
+    else if (reveal.target === 'go-to') goToSetting(reveal.key)
     else showPicked(reveal.key)
   })
 
@@ -965,6 +1001,76 @@ function AdvancedSettingsCategories({
   const topicTitle = (topic: AdvancedSettingsPageCategory['topics'][number]): ReactNode => {
     const ranges = searchResult && topicTitleRanges(topic.title, topic.rows, searchResult.matches)
     return ranges && topic.title ? <HighlightText text={topic.title} ranges={ranges} /> : topic.title
+  }
+
+  // The region empties first, then fills a frame later, so the same message is announced again
+  const announceAgain = (message: string) => {
+    announce('')
+    if (announcementFrameRef.current !== undefined) cancelAnimationFrame(announcementFrameRef.current)
+    announcementFrameRef.current = requestAnimationFrame(() => announce(message))
+  }
+
+  const rowsByKey = useMemo(
+    () =>
+      new Map<string, PlacedPageRow>(
+        categories.flatMap(({ hash, topics }) =>
+          topics.flatMap(({ rows: topicRows }) =>
+            topicRows.map((row) => [row.key, { row, categoryHash: hash }] as const)
+          )
+        )
+      ),
+    [categories]
+  )
+
+  const lookup = (key: string): SettingNoteTarget | undefined => {
+    const placed = rowsByKey.get(key)
+    if (!placed) return undefined
+    const { row } = placed
+    const draft = ownValue(drafts, key)
+    return {
+      label: row.label,
+      definition: row.definition,
+      rendered: true,
+      effectiveValue: effectiveValueOf(row, draft),
+      hasDraft: hasChange(row, draft),
+      hidden: row.unsupported,
+    }
+  }
+
+  const notesOf = (row: AdvancedSettingsPageRow) => {
+    const draft = ownValue(drafts, row.key)
+    return buildSettingNotes({
+      row,
+      hasDraft: hasChange(row, draft),
+      effectiveValue: effectiveValueOf(row, draft),
+      historyAvailable,
+      saveRefused: ownValue(rowProblems, row.key) !== undefined,
+      lookup,
+    })
+  }
+
+  // "Go to setting" lands on the category's copy, the one with the row id.
+  const goToSetting = (key: string) => {
+    // A search pick or an earlier move still waiting for its scroll would light up its own row.
+    stopWaitingForScrollRef.current?.()
+    setFlashKey(undefined)
+    clearHighlight()
+    const placed = rowsByKey.get(key)
+    if (!placed) return
+    const rowElement = document.getElementById(settingRowId(key))
+    if (!rowElement) {
+      if (narrowed) revealHidden({ key, target: 'go-to' })
+      return
+    }
+    scrollToElement(rowElement, 'center')
+    setCurrentId(placed.categoryHash)
+    focusRow(rowElement)
+    announceAgain(`Moved to ${placed.row.label}`)
+    // As the flash: the highlight starts once the scroll lands, so a row far down still shows it for the full time.
+    stopWaitingForScrollRef.current = whenScrollLands(SettingsCatalog.scrollParentOf(rowElement) ?? document, () => {
+      setHighlightedKey(key)
+      highlightTimerRef.current = setTimeout(() => setHighlightedKey(undefined), HIGHLIGHT_DURATION_MS)
+    })
   }
 
   const visibleCategories =
@@ -1077,6 +1183,8 @@ function AdvancedSettingsCategories({
                     onConflictAnswered={onConflictAnswered}
                     onUseTheirs={showTheirs}
                     topicName={row.topicTitle}
+                    notes={notesOf(row)}
+                    onGoToSetting={goToSetting}
                     dispatch={dispatch}
                     announce={announce}
                   />
@@ -1106,6 +1214,9 @@ function AdvancedSettingsCategories({
                       onUseTheirs={showTheirs}
                       showKey={!category.isOther}
                       note={ownValue(notes, row.key)}
+                      notes={notesOf(row)}
+                      highlighted={highlightedKey === row.key}
+                      onGoToSetting={goToSetting}
                       dispatch={dispatchFromRow}
                       announce={announce}
                       highlight={searchResult?.matches.get(row.key)?.terms}
@@ -1235,6 +1346,7 @@ export function ClusterAdvancedSettingsV2Feature() {
         popular={popular}
         rows={rows ?? []}
         drafts={drafts}
+        historyAvailable={context?.history?.available !== false}
         dispatch={dispatch}
         announce={setAnnouncement}
       />

@@ -31,15 +31,21 @@ import {
   hasChange,
   rowState,
 } from './setting-drafts'
+import { type SettingNote, type SettingNoteText } from './setting-notes'
 import { numberInputMode, numberMeaning, numberText, numberValueText, shownUnitOf, unitText } from './setting-number'
 import { SettingNumberField } from './setting-number-field'
 import { NOT_SET, linesText, settingSummaryText, textLines } from './setting-value-text'
 
 const CONFLICT_TIME_TICK_MS = 60_000
 
+const GO_TO_SETTING = 'Go to setting'
+
 export interface SettingRowProps {
   row: AdvancedSettingsPageRow
   draft?: DraftEntry
+  notes?: SettingNote[]
+  highlighted?: boolean
+  onGoToSetting?: (key: string) => void
   pair?: PairRows
   pairError?: PairError
   apiError?: string
@@ -63,6 +69,18 @@ export interface SettingRowProps {
 
 function describedBy(...ids: (string | false | undefined)[]): string | undefined {
   return ids.filter(Boolean).join(' ') || undefined
+}
+
+function noteText(text: SettingNoteText) {
+  return text.map((part, index) =>
+    typeof part === 'string' ? (
+      part
+    ) : (
+      <strong key={index} className="font-medium">
+        {part.strong}
+      </strong>
+    )
+  )
 }
 
 function RowBadge({ unsupported, badge }: { unsupported: boolean; badge: RowState['badge'] }) {
@@ -92,7 +110,7 @@ interface SettingTextFieldProps {
   text: string | null
   error?: string
   invalid: boolean
-  errorId: string
+  ariaDescribedBy?: string
   emptyText: '' | null
   onChange: (text: string | null) => void
 }
@@ -104,7 +122,7 @@ function SettingTextField({
   text,
   error,
   invalid,
-  errorId,
+  ariaDescribedBy,
   emptyText,
   onChange,
 }: SettingTextFieldProps) {
@@ -114,14 +132,11 @@ function SettingTextField({
   useEffect(() => {
     const input = inputRef.current
     if (!input) return
-    if (invalid) {
-      input.setAttribute('aria-invalid', 'true')
-      input.setAttribute('aria-describedby', errorId)
-    } else {
-      input.removeAttribute('aria-invalid')
-      input.removeAttribute('aria-describedby')
-    }
-  }, [invalid, errorId])
+    if (invalid) input.setAttribute('aria-invalid', 'true')
+    else input.removeAttribute('aria-invalid')
+    if (ariaDescribedBy) input.setAttribute('aria-describedby', ariaDescribedBy)
+    else input.removeAttribute('aria-describedby')
+  }, [invalid, ariaDescribedBy])
 
   return (
     <InputTextSmall
@@ -198,6 +213,9 @@ function NoteLine({ text, action, rowLabel }: NoteLineProps) {
 export function SettingRow({
   row,
   draft,
+  notes = [],
+  highlighted = false,
+  onGoToSetting,
   pair,
   pairError,
   apiError,
@@ -223,6 +241,8 @@ export function SettingRow({
   const unknownTextId = useId()
   const unitId = useId()
   const meaningId = useId()
+  const notesId = useId()
+  const lockedId = useId()
 
   const state = rowState(row, draft, pairError)
   const dispatch = (action: DraftAction) => dispatchDraft(pair ? { ...action, pair } : action)
@@ -231,12 +251,24 @@ export function SettingRow({
   const shownConflict = conflict && !state.error && !apiError ? conflict : undefined
   // Keeps "2 minutes ago" true while the choice waits.
   useIntervalTick(Boolean(shownConflict?.changedAt), CONFLICT_TIME_TICK_MS)
+
+  const rowNotes: SettingsCatalog.RowNote[] = notes.map(({ id, tone, text, target }) => ({
+    id: `${notesId}-${id}`,
+    tone,
+    text: noteText(text),
+    action: target && onGoToSetting ? { label: GO_TO_SETTING, onClick: () => onGoToSetting(target) } : undefined,
+  }))
+  // A warning behind "Show more" is still read: accname 1.2 step 2A keeps a hidden node referenced directly
+  const warningIds = rowNotes.filter(({ tone }) => tone === 'warning').map(({ id }) => id)
+
   const shared = {
     id,
     highlight,
     detailsOpen,
     onDetailsOpenChange,
     flash,
+    highlighted,
+    notes: rowNotes.length > 0 ? <SettingsCatalog.RowNotes notes={rowNotes} /> : undefined,
     label: row.label,
     settingKey: showKey ? row.key : undefined,
     copyKeyLabel: topicName ? `Copy ${row.key}, in ${topicName}` : undefined,
@@ -275,7 +307,7 @@ export function SettingRow({
             row.valueText
           )
         }
-        fieldNote={row.unsupported ? row.unsupportedReason : row.lockedReason}
+        fieldNote={row.lockedReason}
       />
     )
   }
@@ -313,6 +345,7 @@ export function SettingRow({
   const invalid = Boolean(error || pairText || conflictLine)
   // In the order they show; the conflict line shows only without `error`, so it reuses its id.
   const messageIds = describedBy(error && errorId, pairText && pairErrorId, conflictLine && errorId)
+  const fieldDescribedBy = describedBy(messageIds, row.lockedReason && lockedId, ...warningIds)
 
   const focusField = () => fieldRef.current?.querySelector<HTMLElement>('button, input')?.focus()
 
@@ -358,9 +391,10 @@ export function SettingRow({
   const wasLine = { text: `Was: ${savedText}`, action: { name: 'Undo', onClick: undo } }
   const resetLine = { text: `Default: ${defaultText}`, action: { name: 'Reset', onClick: reset } }
   // The choices replace Undo, which would do what Use theirs does.
+  // A locked row that stays editable (once set) can be replaced, not reset.
   const lines: Omit<NoteLineProps, 'rowLabel'>[] = shownConflict
     ? []
-    : match(state)
+    : match({ line: state.line, canReset: state.canReset && !row.lockedReason })
         .with({ line: 'was', canReset: true }, () => [wasLine, resetLine])
         .with({ line: 'was' }, () => [wasLine])
         .with({ line: 'default', canReset: true }, () => [resetLine])
@@ -384,7 +418,7 @@ export function SettingRow({
             value={on}
             onChange={(next) => edit({ type: 'toggle', on: next })}
             ariaLabel={controlName}
-            ariaDescribedBy={describedBy(unknownText !== undefined && unknownTextId, messageIds)}
+            ariaDescribedBy={describedBy(unknownText !== undefined && unknownTextId, fieldDescribedBy)}
             ariaInvalid={invalid || undefined}
           />
           {unknownText !== undefined ? (
@@ -407,7 +441,7 @@ export function SettingRow({
           value={value}
           invalid={invalid}
           hasError={Boolean(error)}
-          describedBy={messageIds}
+          describedBy={fieldDescribedBy}
           onPick={(next) => edit({ type: 'choice', value: next })}
         />
       ))
@@ -421,7 +455,7 @@ export function SettingRow({
           multiple
           invalid={invalid}
           hasError={Boolean(error)}
-          describedBy={messageIds}
+          describedBy={fieldDescribedBy}
           onPick={(_, picked) => edit({ type: 'multi', values: toggleMultiValue(values, picked, row) })}
         />
       ))
@@ -440,7 +474,7 @@ export function SettingRow({
             placeholder={definition.can_be_unset ? NOT_SET : undefined}
             error={error ?? pairText}
             invalid={invalid}
-            describedBy={describedBy(unit !== '' && unitId, meaning && meaningId, messageIds)}
+            describedBy={describedBy(unit !== '' && unitId, meaning && meaningId, fieldDescribedBy)}
             commonValues={commonValueOptions(definition, row.default)}
             onChange={(next) => edit({ type: 'number', text: next })}
             onPause={() => dispatch({ type: 'reveal', key: row.key })}
@@ -456,7 +490,7 @@ export function SettingRow({
           text={text}
           error={error}
           invalid={invalid}
-          errorId={messageIds ?? errorId}
+          ariaDescribedBy={fieldDescribedBy}
           emptyText={emptyText}
           onChange={(next) => edit({ type: 'text', text: next })}
         />
@@ -479,7 +513,7 @@ export function SettingRow({
     </Button>
   )
 
-  const fieldNote = (error || pairText || conflictLine || note || meaning || lines.length > 0) && (
+  const fieldNote = (error || pairText || conflictLine || note || meaning || lines.length > 0 || row.lockedReason) && (
     <>
       {error && (
         <p id={errorId} className="w-full text-xs text-negative">
@@ -507,6 +541,11 @@ export function SettingRow({
       {lines.map((line) => (
         <NoteLine key={line.text} text={line.text} action={line.action} rowLabel={row.label} />
       ))}
+      {row.lockedReason && (
+        <p id={lockedId} className="w-full">
+          {row.lockedReason}
+        </p>
+      )}
       {choices && (
         <span id={labelId} hidden>
           {row.label}

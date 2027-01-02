@@ -1,6 +1,8 @@
 import equal from 'fast-deep-equal'
 import {
   type AdvancedSettingContext,
+  type AdvancedSettingLastChange,
+  type AdvancedSettingUnmetRequirement,
   type AdvancedSettingsContextResponse,
   type Cluster,
   type ClusterAdvancedSettingDefinition,
@@ -41,6 +43,10 @@ export interface AdvancedSettingsPageRow {
   useCase?: string
   topicTitle?: string
   popularRank?: number
+  unmetRequirements?: AdvancedSettingUnmetRequirement[]
+  lastChange?: AdvancedSettingLastChange
+  /** Both sides of each pair, whichever definition declares it. */
+  conflictsWith?: string[]
 }
 
 export interface AdvancedSettingsPageTopic {
@@ -100,6 +106,18 @@ function isExcludedByClusterKind(definition: ClusterAdvancedSettingDefinition | 
   return kind !== undefined && kinds.length > 0 && !kinds.includes(kind)
 }
 
+function conflictPartners(definitions: ClusterAdvancedSettingDefinition[]): Map<string, Set<string>> {
+  const partners = new Map<string, Set<string>>()
+  const add = (key: string, other: string) => partners.set(key, new Set([...(partners.get(key) ?? []), other]))
+  for (const { key, conflicts_with = [] } of definitions) {
+    for (const other of conflicts_with) {
+      add(key, other)
+      add(other, key)
+    }
+  }
+  return partners
+}
+
 function buildRow({
   key,
   definition,
@@ -109,6 +127,7 @@ function buildRow({
   inOther,
   topicTitle,
   popularRank,
+  conflictsWith,
 }: {
   key: string
   definition?: ClusterAdvancedSettingDefinition
@@ -118,6 +137,7 @@ function buildRow({
   inOther: boolean
   topicTitle?: string
   popularRank?: number
+  conflictsWith: string[]
 }): AdvancedSettingsPageRow | undefined {
   const defaultValue = context?.default ?? definition?.default ?? null
   const hasValue = values[key] !== undefined
@@ -153,6 +173,9 @@ function buildRow({
     useCase: definition?.use_case || undefined,
     topicTitle,
     popularRank,
+    unmetRequirements: context?.unmet_requirements ?? [],
+    lastChange: context?.last_change ?? undefined,
+    conflictsWith,
   }
 }
 
@@ -193,6 +216,7 @@ export function buildAdvancedSettingsPage({
   const contextByKey = new Map((context.settings ?? []).map((setting) => [setting.key, setting]))
   const keys = new Set([...definitionsByKey.keys(), ...Object.keys(valuesByKey)])
   const popularRanks = topPopularRanks(definitions.settings ?? [])
+  const partnersByKey = conflictPartners(definitions.settings ?? [])
 
   const rowsByTopic = new Map<string, PlacedRow[]>()
   const untitledRowsByCategory = new Map<string, PlacedRow[]>()
@@ -211,6 +235,7 @@ export function buildAdvancedSettingsPage({
       inOther: !category,
       topicTitle: topic?.title || category?.title || undefined,
       popularRank: popularRanks.get(key),
+      conflictsWith: [...(partnersByKey.get(key) ?? [])],
     })
     if (!row) continue
 

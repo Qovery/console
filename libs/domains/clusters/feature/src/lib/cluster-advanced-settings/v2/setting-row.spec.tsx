@@ -2,11 +2,12 @@ import { type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
 import { useState } from 'react'
 import { act, renderWithProviders, screen, within } from '@qovery/shared/util-tests'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
-import { CPU_THRESHOLD, IMAGE_RETENTION } from './number-fixtures'
+import { CPU_THRESHOLD, IMAGE_RETENTION, REQUEST_TIMEOUT } from './number-fixtures'
 import { type RowConflict } from './save-problem'
 import { CLUSTER_PROFILE, EKS_LOGS_TYPES } from './setting-choices.fixtures'
 import { defaultOf } from './setting-codec'
 import { type DraftEntry, draftsReducer, useAdvancedSettingsDrafts } from './setting-drafts'
+import { type SettingNote } from './setting-notes'
 import { SettingRow } from './setting-row'
 
 const POLICY_EVENT_LOGS: ClusterAdvancedSettingDefinition = {
@@ -55,7 +56,17 @@ function pageRow(definition: ClusterAdvancedSettingDefinition, saved: unknown): 
   }
 }
 
-function TwoInstances({ row, firstTopicName }: { row: AdvancedSettingsPageRow; firstTopicName?: string }) {
+function TwoInstances({
+  row,
+  firstTopicName,
+  notes,
+  onGoToSetting,
+}: {
+  row: AdvancedSettingsPageRow
+  firstTopicName?: string
+  notes?: SettingNote[]
+  onGoToSetting?: (key: string) => void
+}) {
   const [drafts, dispatch] = useAdvancedSettingsDrafts('cluster-id')
   const [announcement, setAnnouncement] = useState('')
 
@@ -70,6 +81,9 @@ function TwoInstances({ row, firstTopicName }: { row: AdvancedSettingsPageRow; f
             row={row}
             draft={drafts[row.key]}
             topicName={name === 'first' ? firstTopicName : undefined}
+            notes={notes}
+            id={name === 'second' ? `setting-${row.key}` : undefined}
+            onGoToSetting={onGoToSetting}
             dispatch={dispatch}
             announce={setAnnouncement}
           />
@@ -78,6 +92,21 @@ function TwoInstances({ row, firstTopicName }: { row: AdvancedSettingsPageRow; f
     </>
   )
 }
+
+const NEEDS_NOTE: SettingNote = {
+  id: 'needs-karpenter.enabled',
+  kind: 'needs',
+  tone: 'warning',
+  text: ['Needs ', { strong: 'Karpenter' }, ' turned on. The save is refused until it is.'],
+  target: 'karpenter.enabled',
+}
+const REDEPLOY_NOTE: SettingNote = {
+  id: 'impact-0',
+  kind: 'redeploy',
+  tone: 'info',
+  text: ['Services use this value after their next deployment.'],
+}
+const NEEDS_TEXT = 'Needs Karpenter turned on. The save is refused until it is.'
 
 const instance = (name: string) => within(screen.getByRole('list', { name }))
 
@@ -520,5 +549,135 @@ describe('SettingRow', () => {
     await userEvent.tab()
 
     expect(instance('first').getByRole('button', { name: 'Undo' })).toHaveFocus()
+  })
+
+  describe('notes', () => {
+    it.each<[string, ClusterAdvancedSettingDefinition, 'combobox' | 'textbox']>([
+      ['with common values', REQUEST_TIMEOUT, 'combobox'],
+      ['without common values', { ...REQUEST_TIMEOUT, common_values: [], most_chosen: null }, 'textbox'],
+    ])(
+      'describes a number field with its unit, meaning, error, Locked line, then warnings (%s)',
+      (_, definition, role) => {
+        const lockedReason = 'It can be replaced, not emptied.'
+        renderWithProviders(
+          <ul>
+            <SettingRow
+              row={{ ...pageRow(definition, 60), lockedReason }}
+              notes={[NEEDS_NOTE, REDEPLOY_NOTE]}
+              apiError="Refused by the API."
+              dispatch={jest.fn()}
+              announce={jest.fn()}
+            />
+          </ul>
+        )
+
+        expect(screen.getByRole(role, { name: 'Request timeout' })).toHaveAccessibleDescription(
+          `seconds 1 minute Refused by the API. ${lockedReason} ${NEEDS_TEXT}`
+        )
+      }
+    )
+
+    it('shows the same notes in both copies, with ids unique per copy, and only the category copy owns setting-<key>', () => {
+      renderWithProviders(<TwoInstances row={pageRow(TAG, '1.10')} notes={[NEEDS_NOTE, REDEPLOY_NOTE]} />)
+
+      const needs = Array.from(document.querySelectorAll('[data-accent-color] li > span')).filter(
+        ({ textContent }) => textContent === NEEDS_TEXT
+      )
+      expect(needs).toHaveLength(2)
+      expect(needs[0].id).not.toBe(needs[1].id)
+      expect(document.getElementById(`setting-${TAG.key}`)).toBe(instance('second').getAllByRole('listitem')[0])
+      expect(instance('first').getAllByRole('listitem')[0]).not.toHaveAttribute('id')
+    })
+
+    it('describes the field with its warning notes only', () => {
+      renderWithProviders(<TwoInstances row={pageRow(TAG, '1.10')} notes={[NEEDS_NOTE, REDEPLOY_NOTE]} />)
+
+      expect(instance('first').getByRole('textbox', { name: 'Default backend tag' })).toHaveAccessibleDescription(
+        NEEDS_TEXT
+      )
+    })
+
+    it('describes the switch with its warning notes', () => {
+      renderWithProviders(<TwoInstances row={pageRow(POLICY_EVENT_LOGS, 'false')} notes={[NEEDS_NOTE]} />)
+
+      expect(instance('first').getByRole('switch', { name: 'Policy event logs' })).toHaveAccessibleDescription(
+        NEEDS_TEXT
+      )
+    })
+
+    it('describes the field with a warning behind "Show more" while collapsed', () => {
+      const warnings = ['A', 'B', 'C', 'D'].map(
+        (name): SettingNote => ({
+          id: `needs-${name}`,
+          kind: 'needs',
+          tone: 'warning',
+          text: [`Needs ${name}.`],
+        })
+      )
+      renderWithProviders(<TwoInstances row={pageRow(TAG, '1.10')} notes={warnings} />)
+
+      expect(instance('first').getByRole('button', { name: 'Show 1 more note' })).toHaveAttribute(
+        'aria-expanded',
+        'false'
+      )
+      expect(instance('first').getByRole('textbox', { name: 'Default backend tag' })).toHaveAccessibleDescription(
+        'Needs A. Needs B. Needs C. Needs D.'
+      )
+    })
+
+    it('describes a text field with its error, then its warning notes', async () => {
+      const { userEvent } = renderWithProviders(<TwoInstances row={pageRow(TAG, '1.10')} notes={[NEEDS_NOTE]} />)
+      const input = instance('first').getByRole('textbox', { name: 'Default backend tag' })
+
+      await userEvent.clear(input)
+
+      expect(input).toHaveAccessibleDescription(`Enter a value ${NEEDS_TEXT}`)
+    })
+
+    it('describes the field of a setting that can be replaced, not emptied, with its locked line', () => {
+      const lockedReason = 'It can be replaced, not emptied.'
+      renderWithProviders(
+        <>
+          <TwoInstances row={{ ...pageRow(TAG, '1.10'), lockedReason }} notes={[NEEDS_NOTE]} />
+          <ul aria-label="switch">
+            <SettingRow
+              row={{ ...pageRow(POLICY_EVENT_LOGS, 'false'), lockedReason }}
+              dispatch={jest.fn()}
+              announce={jest.fn()}
+            />
+          </ul>
+        </>
+      )
+
+      expect(instance('first').getByRole('textbox', { name: 'Default backend tag' })).toHaveAccessibleDescription(
+        `${lockedReason} ${NEEDS_TEXT}`
+      )
+      expect(instance('switch').getByRole('switch', { name: 'Policy event logs' })).toHaveAccessibleDescription(
+        lockedReason
+      )
+    })
+
+    it('calls "Go to setting" with the target key', async () => {
+      const onGoToSetting = jest.fn()
+      const { userEvent } = renderWithProviders(
+        <TwoInstances row={pageRow(TAG, '1.10')} notes={[NEEDS_NOTE]} onGoToSetting={onGoToSetting} />
+      )
+
+      await userEvent.click(instance('first').getByRole('button', { name: 'Go to setting' }))
+
+      expect(onGoToSetting).toHaveBeenCalledWith('karpenter.enabled')
+    })
+
+    it('offers no "Go to setting" without a target', () => {
+      renderWithProviders(
+        <TwoInstances
+          row={pageRow(TAG, '1.10')}
+          notes={[{ ...NEEDS_NOTE, target: undefined }]}
+          onGoToSetting={jest.fn()}
+        />
+      )
+
+      expect(screen.queryByRole('button', { name: 'Go to setting' })).not.toBeInTheDocument()
+    })
   })
 })

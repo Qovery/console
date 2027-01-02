@@ -16,6 +16,7 @@ import { useDeployCluster } from '../../hooks/use-deploy-cluster/use-deploy-clus
 import { ClusterAdvancedSettingsV2Feature } from './cluster-advanced-settings-v2-feature'
 import { CPU_THRESHOLD, IMAGE_RETENTION, MAX_INSTANCES, MIN_INSTANCES } from './number-fixtures'
 import { KAPSULE_ONLY_REASON, MIRRORING_MODE, RETRY_ON, STATUS_CODES } from './setting-choices.fixtures'
+import { TERRAFORM_PROVIDER } from './setting-notes'
 import { REVEAL_DELAY_MS } from './setting-number-field'
 import { SCROLL_START_WAIT_MS } from './when-scroll-lands'
 
@@ -340,12 +341,15 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
     expect(screen.getByRole('button', { name: 'Copy traffic.timeout' })).toHaveTextContent('traffic.timeout')
   })
 
-  it('flags an unsupported setting with the API reason', () => {
+  it('flags an unsupported setting with the API reason, in a grey note', () => {
     renderPage()
 
     const row = rowOf('Label of security.mtls')
     expect(within(row).getByText('Not supported')).toBeInTheDocument()
-    expect(within(row).getByText('Needs a newer cluster version.')).toHaveClass('text-ssm', 'text-neutral-subtle')
+    expect(within(row).getByText('Needs a newer cluster version.').closest('[data-accent-color]')).toHaveAttribute(
+      'data-accent-color',
+      'neutral'
+    )
     expect(within(row).getByText('On')).toBeInTheDocument()
   })
 
@@ -4827,6 +4831,587 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
           expect(field).toHaveAttribute('aria-invalid', 'true')
           expect(field).toHaveAccessibleDescription('Must not be above the maximum (5). Changed to 4 by Terraform.')
         }
+      })
+    })
+  })
+
+  describe('notes', () => {
+    const STATIC_IP = 'aws.vpc.enable_static_ip'
+    const KARPENTER = 'karpenter.enabled'
+    const TIMEOUT = 'envoy.timeout'
+    const CUSTOM_VPC = 'aws.vpc.custom_vpc_subnets'
+    const LOCKED = 'aws.vpc.cidr'
+    const LOCKED_REASON = 'Set when the cluster was created.'
+    const TERRAFORM_NOTE =
+      'Last set with Terraform. Update your code too, or the next terraform apply reverts this change.'
+
+    const label = (key: string) => `Label of ${key}`
+    const needsText = (key: string) => `Needs ${label(key)} turned on. The save is refused until it is.`
+    const toggle = (key: string, overrides: Partial<ClusterAdvancedSettingDefinition> = {}) =>
+      definition(key, {
+        kind: 'TOGGLE',
+        stored_as: 'BOOLEAN',
+        boolean_texts: null,
+        can_be_unset: false,
+        default: false,
+        ...overrides,
+      })
+    const requires = (key: string) => [{ key, value: true, scope: 'CLUSTER' }]
+    const unmet = (key: string) => ({ key, label: label(key), needed_value: true, scope: 'CLUSTER' })
+
+    const STATIC_IP_DEFINITION = toggle(STATIC_IP, {
+      requires: requires(KARPENTER),
+      impact: [{ type: 'DOWNTIME', text: 'Nodes restart.' }],
+    })
+    const KARPENTER_DEFINITION = toggle(KARPENTER, { category: 'security_and_access', topic: 'network_isolation' })
+    const LOCKED_DEFINITION = toggle(LOCKED, {
+      category: 'security_and_access',
+      topic: 'network_isolation',
+      position: 2,
+    })
+    const timeout = (overrides: Partial<ClusterAdvancedSettingDefinition> = {}) =>
+      definition(TIMEOUT, {
+        position: 2,
+        kind: 'NUMBER',
+        stored_as: 'NUMBER',
+        default: 60,
+        can_be_unset: false,
+        ...overrides,
+      })
+    const customVpc = (overrides: Partial<ClusterAdvancedSettingDefinition> = {}) =>
+      definition(CUSTOM_VPC, {
+        position: 3,
+        kind: 'TEXT',
+        stored_as: 'TEXT',
+        default: '',
+        can_be_unset: false,
+        ...overrides,
+      })
+
+    function renderNotes({
+      settings,
+      context = [],
+      values = {},
+      history,
+    }: {
+      settings: ClusterAdvancedSettingDefinition[]
+      context?: AdvancedSettingsContextResponse['settings']
+      values?: Record<string, unknown>
+      history?: AdvancedSettingsContextResponse['history']
+    }) {
+      mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(
+        query({ data: { categories: DEFINITIONS.categories, settings } })
+      )
+      mockUseClusterAdvancedSettingsContext.mockReturnValue(query({ data: { history, settings: context } }))
+      mockUseClusterAdvancedSettings.mockReturnValue(query({ data: values }))
+      return renderPage()
+    }
+
+    const rowElement = (key: string) => document.getElementById(`setting-${key}`) as HTMLElement
+    const noteTexts = (key: string) =>
+      Array.from(rowElement(key).querySelectorAll('[data-accent-color] li > span')).map(
+        ({ textContent }) => textContent
+      )
+    const noteBox = (text: string) => screen.getByText(text).closest('[data-accent-color]')
+    const switchOf = (key: string) => screen.getByRole('switch', { name: label(key) })
+    const goToSetting = (key: string) => within(rowElement(key)).getByRole('button', { name: 'Go to setting' })
+    const HIGHLIGHT_CLASS = 'bg-surface-neutral-subtle'
+
+    async function typeIn(key: string, text: string, userEvent: ReturnType<typeof renderPage>['userEvent']) {
+      const input = within(rowElement(key)).getByRole('textbox', { name: label(key) })
+      await userEvent.clear(input)
+      await userEvent.type(input, text)
+    }
+
+    afterEach(() => {
+      jest.useRealTimers()
+    })
+
+    it('shows no note at all on a cluster at its defaults, only the Locked line', () => {
+      renderNotes({
+        settings: [STATIC_IP_DEFINITION, KARPENTER_DEFINITION, LOCKED_DEFINITION, timeout(), customVpc()],
+        context: [
+          { key: LOCKED, editable: false, locked_reason: LOCKED_REASON },
+          { key: TIMEOUT, last_change: { changed_at: '2026-01-01T00:00:00Z', origin: TERRAFORM_PROVIDER } },
+          { key: STATIC_IP, unmet_requirements: [unmet(KARPENTER)] },
+        ],
+      })
+
+      expect(document.querySelectorAll('li div[data-accent-color]')).toHaveLength(0)
+      expect(within(rowElement(LOCKED)).getByText(LOCKED_REASON)).toHaveClass('text-ssm', 'text-neutral-subtle')
+    })
+
+    describe('Set with Terraform', () => {
+      const lastChange = (origin: string) => ({ changed_at: '2026-01-01T00:00:00Z', origin })
+
+      it('shows on a draft of a value last set with Terraform, and is gone on Undo', async () => {
+        const { userEvent } = renderNotes({
+          settings: [timeout()],
+          context: [{ key: TIMEOUT, last_change: lastChange(TERRAFORM_PROVIDER) }],
+        })
+        expect(noteTexts(TIMEOUT)).toEqual([])
+
+        await typeIn(TIMEOUT, '30', userEvent)
+
+        expect(noteTexts(TIMEOUT)).toEqual([TERRAFORM_NOTE])
+        expect(noteBox(TERRAFORM_NOTE)).toHaveAttribute('data-accent-color', 'yellow')
+
+        await userEvent.click(within(rowElement(TIMEOUT)).getByRole('button', { name: 'Undo' }))
+
+        expect(noteTexts(TIMEOUT)).toEqual([])
+      })
+
+      it.each([
+        ['an UNKNOWN origin', { last_change: { changed_at: null, origin: 'UNKNOWN' } }, undefined],
+        ['no last change', { last_change: null }, undefined],
+        ['a later change from the console', { last_change: lastChange('CONSOLE') }, undefined],
+        [
+          'history that could not be read',
+          { last_change: lastChange(TERRAFORM_PROVIDER) },
+          { available: false, window_days: null },
+        ],
+      ])('says nothing with %s', async (_, entry, history) => {
+        const { userEvent } = renderNotes({ settings: [timeout()], context: [{ key: TIMEOUT, ...entry }], history })
+
+        await typeIn(TIMEOUT, '30', userEvent)
+
+        expect(noteTexts(TIMEOUT)).toEqual([])
+      })
+    })
+
+    it('shows the impacts only with a draft: Pending in yellow, Redeploy and an unknown type in grey', async () => {
+      const { userEvent } = renderNotes({
+        settings: [
+          timeout({
+            impact: [
+              { type: 'SERVICES_REDEPLOY', text: 'From the API.' },
+              { type: 'FUTURE_IMPACT', text: 'Something new happens.' },
+              { type: 'PENDING_INSTANCES', text: 'From the API.' },
+            ],
+          }),
+        ],
+      })
+      expect(noteTexts(TIMEOUT)).toEqual([])
+
+      await typeIn(TIMEOUT, '30', userEvent)
+
+      expect(noteTexts(TIMEOUT)).toEqual([
+        'Instances that cannot be placed stay pending.',
+        'Services use this value after their next deployment.',
+        'Something new happens.',
+      ])
+      expect(noteBox('Instances that cannot be placed stay pending.')).toHaveAttribute('data-accent-color', 'yellow')
+      expect(noteBox('Services use this value after their next deployment.')).toHaveAttribute(
+        'data-accent-color',
+        'neutral'
+      )
+      expect(noteBox('Something new happens.')).toHaveAttribute('data-accent-color', 'neutral')
+    })
+
+    describe('Needs', () => {
+      it('follows the context, then the target draft, then the Undo of that draft', async () => {
+        const { userEvent } = renderNotes({
+          settings: [STATIC_IP_DEFINITION, KARPENTER_DEFINITION],
+          context: [{ key: STATIC_IP, unmet_requirements: [unmet(KARPENTER)] }],
+          values: { [STATIC_IP]: true },
+        })
+        expect(noteTexts(STATIC_IP)).toEqual([needsText(KARPENTER)])
+        expect(switchOf(STATIC_IP)).toHaveAccessibleDescription(`${needsText(KARPENTER)}`)
+
+        await userEvent.click(switchOf(KARPENTER))
+        expect(noteTexts(STATIC_IP)).toEqual([])
+
+        await userEvent.click(within(rowElement(KARPENTER)).getByRole('button', { name: 'Undo' }))
+        expect(noteTexts(STATIC_IP)).toEqual([needsText(KARPENTER)])
+      })
+
+      it('appears when the target is drafted off while the row holds a value', async () => {
+        const { userEvent } = renderNotes({
+          settings: [STATIC_IP_DEFINITION, KARPENTER_DEFINITION],
+          values: { [STATIC_IP]: true, [KARPENTER]: true },
+        })
+        expect(noteTexts(STATIC_IP)).toEqual([])
+
+        await userEvent.click(switchOf(KARPENTER))
+
+        expect(noteTexts(STATIC_IP)).toEqual([needsText(KARPENTER)])
+      })
+
+      it('says nothing while the row holds no value', async () => {
+        const { userEvent } = renderNotes({
+          settings: [STATIC_IP_DEFINITION, KARPENTER_DEFINITION],
+          context: [{ key: STATIC_IP, unmet_requirements: [unmet(KARPENTER)] }],
+          values: { [KARPENTER]: true },
+        })
+
+        await userEvent.click(switchOf(KARPENTER))
+
+        expect(noteTexts(STATIC_IP)).toEqual([])
+      })
+
+      it('offers no "Go to setting" for a requirement that is not on the page', () => {
+        renderNotes({
+          settings: [toggle(STATIC_IP, { requires: requires('registry.mirror') })],
+          context: [
+            {
+              key: STATIC_IP,
+              unmet_requirements: [
+                { key: 'registry.mirror', label: 'Registry mirror', needed_value: true, scope: 'CLUSTER' },
+                { key: null, label: 'a Docker Hub registry', needed_value: true, scope: 'ORGANIZATION' },
+              ],
+            },
+          ],
+          values: { [STATIC_IP]: true },
+        })
+
+        expect(noteTexts(STATIC_IP)).toEqual([
+          'Needs Registry mirror turned on. The save is refused until it is.',
+          'Needs a Docker Hub registry. The save is refused until there is one.',
+        ])
+        expect(within(rowElement(STATIC_IP)).queryByRole('button', { name: 'Go to setting' })).not.toBeInTheDocument()
+      })
+
+      it('says the refusal once after a refused save: the red line, then the notes without it', async () => {
+        const refused = `The setting '${STATIC_IP}' requires '${KARPENTER}' to be enabled.`
+        const { userEvent } = renderNotes({
+          settings: [STATIC_IP_DEFINITION, KARPENTER_DEFINITION],
+          context: [
+            {
+              key: STATIC_IP,
+              unmet_requirements: [
+                unmet(KARPENTER),
+                { key: null, label: 'A Docker Hub registry', needed_value: true, scope: 'ORGANIZATION' },
+              ],
+            },
+          ],
+        })
+        await userEvent.click(switchOf(STATIC_IP))
+        expect(noteTexts(STATIC_IP)).toEqual([
+          needsText(KARPENTER),
+          'Needs a Docker Hub registry. The save is refused until there is one.',
+          'Nodes restart.',
+        ])
+
+        await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+        answerSave(refusal([{ key: STATIC_IP, message: refused, source: 'REQUEST' }]))
+
+        expect(within(rowElement(STATIC_IP)).getAllByText(refused)).toHaveLength(1)
+        expect(noteTexts(STATIC_IP)).toEqual([
+          `Needs ${label(KARPENTER)} turned on.`,
+          'Needs a Docker Hub registry.',
+          'Nodes restart.',
+        ])
+        expect(goToSetting(STATIC_IP)).toBeInTheDocument()
+        expect(switchOf(STATIC_IP)).toHaveAccessibleDescription(
+          `${refused} Needs ${label(KARPENTER)} turned on. Needs a Docker Hub registry. Nodes restart.`
+        )
+      })
+    })
+
+    it('shows the conflict on both rows while both hold a value', () => {
+      renderNotes({
+        settings: [toggle(STATIC_IP), customVpc({ conflicts_with: [STATIC_IP] })],
+        values: { [STATIC_IP]: true, [CUSTOM_VPC]: 'subnet-1' },
+      })
+
+      expect(noteTexts(STATIC_IP)).toEqual([`Use one of the two: remove ${label(CUSTOM_VPC)} first.`])
+      expect(noteTexts(CUSTOM_VPC)).toEqual([`Use one of the two: remove ${label(STATIC_IP)} first.`])
+      expect(goToSetting(STATIC_IP)).toBeInTheDocument()
+      expect(goToSetting(CUSTOM_VPC)).toBeInTheDocument()
+    })
+
+    it('shows 3 notes and the rest behind "Show more", never in red', async () => {
+      const { userEvent } = renderNotes({
+        settings: [
+          KARPENTER_DEFINITION,
+          timeout({
+            requires: requires(KARPENTER),
+            impact: [
+              { type: 'DOWNTIME', text: 'Nodes restart.' },
+              { type: 'CLOUD_COST', text: 'Costs more.' },
+              { type: 'PENDING_INSTANCES', text: '' },
+            ],
+          }),
+          customVpc({ conflicts_with: [TIMEOUT] }),
+        ],
+        context: [
+          {
+            key: TIMEOUT,
+            unmet_requirements: [unmet(KARPENTER)],
+            last_change: { changed_at: '2026-01-01T00:00:00Z', origin: TERRAFORM_PROVIDER },
+          },
+        ],
+        values: { [CUSTOM_VPC]: 'subnet-1' },
+      })
+
+      await typeIn(TIMEOUT, '30', userEvent)
+
+      const row = rowElement(TIMEOUT)
+      const more = within(row).getByRole('button', { name: 'Show 3 more notes' })
+      expect(more).toHaveAttribute('aria-expanded', 'false')
+      expect(row.querySelector('[data-accent-color="red"]')).toBeNull()
+      expect(row.querySelector('[data-accent-color] .text-negative')).toBeNull()
+
+      await userEvent.click(more)
+
+      expect(within(row).getByRole('button', { name: 'Show fewer notes' })).toHaveAttribute('aria-expanded', 'true')
+      expect(noteTexts(TIMEOUT)).toEqual([
+        needsText(KARPENTER),
+        `Use one of the two: remove ${label(CUSTOM_VPC)} first.`,
+        TERRAFORM_NOTE,
+        'Nodes restart.',
+        'Costs more.',
+        'Instances that cannot be placed stay pending.',
+      ])
+    })
+
+    it('keeps a locked line, without Reset, on a setting that can be replaced but not emptied', () => {
+      renderNotes({
+        settings: [customVpc()],
+        context: [{ key: CUSTOM_VPC, editable: true, locked_reason: 'It can be replaced, not emptied.' }],
+        values: { [CUSTOM_VPC]: 'subnet-1' },
+      })
+
+      const row = rowElement(CUSTOM_VPC)
+      expect(within(row).getByRole('textbox', { name: label(CUSTOM_VPC) })).toHaveValue('subnet-1')
+      expect(within(row).getByText('It can be replaced, not emptied.')).toBeInTheDocument()
+      expect(within(row).queryByRole('button', { name: 'Reset' })).not.toBeInTheDocument()
+      expect(row.querySelectorAll('div[data-accent-color]')).toHaveLength(0)
+    })
+
+    describe('Go to setting', () => {
+      const renderNeedsKarpenter = () =>
+        renderNotes({
+          settings: [STATIC_IP_DEFINITION, KARPENTER_DEFINITION],
+          context: [{ key: STATIC_IP, unmet_requirements: [unmet(KARPENTER)] }],
+          values: { [STATIC_IP]: true },
+        })
+
+      it('scrolls to the setting, selects its tab, focuses it and announces it at once', async () => {
+        jest.useFakeTimers()
+        const { userEvent } = renderNeedsKarpenter()
+
+        await userEvent.click(goToSetting(STATIC_IP))
+        act(() => jest.advanceTimersByTime(20))
+
+        expect(scrolls).toEqual([{ id: `setting-${KARPENTER}`, options: { behavior: 'smooth', block: 'center' } }])
+        expect(screen.getByRole('link', { name: /^Security and access/ })).toHaveAttribute('aria-current', 'location')
+        expect(switchOf(KARPENTER)).toHaveFocus()
+        expect(pageStatus()).toHaveTextContent(`Moved to ${label(KARPENTER)}`)
+        expect(mockNavigate).not.toHaveBeenCalled()
+        expect(window.location.hash).toBe('')
+      })
+
+      it('highlights the setting for 2 s from the moment its scroll lands', async () => {
+        jest.useFakeTimers()
+        const { userEvent } = renderNeedsKarpenter()
+
+        await userEvent.click(goToSetting(STATIC_IP))
+        act(() => {
+          document.dispatchEvent(new Event('scroll'))
+          jest.advanceTimersByTime(SCROLL_START_WAIT_MS)
+        })
+        expect(rowElement(KARPENTER)).not.toHaveClass(HIGHLIGHT_CLASS)
+
+        act(() => {
+          document.dispatchEvent(new Event('scrollend'))
+        })
+        expect(rowElement(KARPENTER)).toHaveClass(HIGHLIGHT_CLASS)
+        act(() => jest.advanceTimersByTime(1999))
+        expect(rowElement(KARPENTER)).toHaveClass(HIGHLIGHT_CLASS)
+        act(() => jest.advanceTimersByTime(1))
+        expect(rowElement(KARPENTER)).not.toHaveClass(HIGHLIGHT_CLASS)
+      })
+
+      it('announces a second move to the same setting again', async () => {
+        jest.useFakeTimers()
+        const { userEvent } = renderNeedsKarpenter()
+
+        await userEvent.click(goToSetting(STATIC_IP))
+        act(() => jest.advanceTimersByTime(100))
+        expect(pageStatus()).toHaveTextContent(`Moved to ${label(KARPENTER)}`)
+
+        await userEvent.click(goToSetting(STATIC_IP))
+        expect(pageStatus()).toBeEmptyDOMElement()
+        act(() => jest.advanceTimersByTime(100))
+        expect(pageStatus()).toHaveTextContent(`Moved to ${label(KARPENTER)}`)
+      })
+
+      it('restarts the highlight on a second click', async () => {
+        jest.useFakeTimers()
+        const { userEvent } = renderNeedsKarpenter()
+
+        await userEvent.click(goToSetting(STATIC_IP))
+        act(() => jest.advanceTimersByTime(SCROLL_START_WAIT_MS + 1500))
+        await userEvent.click(goToSetting(STATIC_IP))
+        expect(rowElement(KARPENTER)).not.toHaveClass(HIGHLIGHT_CLASS)
+
+        act(() => jest.advanceTimersByTime(SCROLL_START_WAIT_MS + 1999))
+        expect(rowElement(KARPENTER)).toHaveClass(HIGHLIGHT_CLASS)
+        act(() => jest.advanceTimersByTime(1))
+        expect(rowElement(KARPENTER)).not.toHaveClass(HIGHLIGHT_CLASS)
+      })
+
+      it.each([
+        ['the scroll watcher and the pending announcement, before the scroll lands', 0],
+        ['the highlight timer, once the scroll landed', SCROLL_START_WAIT_MS],
+      ])('clears %s on unmount', async (_, wait) => {
+        jest.useFakeTimers()
+        const { userEvent, unmount } = renderNeedsKarpenter()
+        await userEvent.click(goToSetting(STATIC_IP))
+        act(() => jest.advanceTimersByTime(wait))
+        expect(jest.getTimerCount()).toBeGreaterThan(0)
+
+        unmount()
+
+        expect(jest.getTimerCount()).toBe(0)
+      })
+
+      it('focuses the label of a locked setting, which has no control', async () => {
+        const { userEvent } = renderNotes({
+          settings: [toggle(STATIC_IP, { requires: requires(LOCKED) }), LOCKED_DEFINITION],
+          context: [
+            { key: STATIC_IP, unmet_requirements: [unmet(LOCKED)] },
+            { key: LOCKED, editable: false, locked_reason: LOCKED_REASON },
+          ],
+          values: { [STATIC_IP]: true },
+        })
+
+        await userEvent.click(goToSetting(STATIC_IP))
+
+        expect(document.getElementById(`setting-${LOCKED}-label`)).toHaveFocus()
+        expect(rowElement(LOCKED)).not.toHaveAttribute('tabindex')
+      })
+
+      it('turns the Customized filter off to reach a setting it hides, then moves there', async () => {
+        jest.useFakeTimers()
+        mockNavigate.mockImplementation(navigateLikeTheRouter)
+        mockLocation.search = { customized: true }
+        const { userEvent } = renderNeedsKarpenter()
+        expect(rowElement(KARPENTER)).toBeNull()
+
+        await userEvent.click(goToSetting(STATIC_IP))
+
+        expect(mockLocation.search).toEqual({})
+        expect(switchOf(KARPENTER)).toHaveFocus()
+        act(() => jest.advanceTimersByTime(SCROLL_START_WAIT_MS))
+        expect(rowElement(KARPENTER)).toHaveClass(HIGHLIGHT_CLASS)
+        expect(pageStatus()).toHaveTextContent(`Moved to ${label(KARPENTER)}`)
+      })
+
+      it('clears a search that hides the setting, then moves there', async () => {
+        mockNavigate.mockImplementation(navigateLikeTheRouter)
+        mockLocation.search = { q: 'static_ip' }
+        const { userEvent } = renderNeedsKarpenter()
+        expect(rowElement(KARPENTER)).toBeNull()
+
+        await userEvent.click(goToSetting(STATIC_IP))
+
+        expect(mockLocation.search).toEqual({})
+        expect(switchOf(KARPENTER)).toHaveFocus()
+        await waitFor(() => expect(rowElement(KARPENTER)).toHaveClass(HIGHLIGHT_CLASS))
+      })
+
+      it('moves to a setting the search shows without clearing it', async () => {
+        mockNavigate.mockImplementation(navigateLikeTheRouter)
+        mockLocation.search = { q: 'enable' }
+        const { userEvent } = renderNeedsKarpenter()
+        expect(rowElement(KARPENTER)).not.toBeNull()
+
+        await userEvent.click(goToSetting(STATIC_IP))
+
+        expect(mockLocation.search).toEqual({ q: 'enable' })
+        expect(switchOf(KARPENTER)).toHaveFocus()
+      })
+    })
+
+    describe('a setting shown under Popular and in its category', () => {
+      const popular = (key: string) =>
+        screen
+          .getByRole('region', { name: 'Popular' })
+          .querySelector(`[data-setting-field="${key}"]`)
+          ?.closest('li') as HTMLElement
+      const renderPopularNeedsKarpenter = () =>
+        renderNotes({
+          settings: [
+            { ...STATIC_IP_DEFINITION, popular_rank: 1 },
+            { ...KARPENTER_DEFINITION, popular_rank: 2 },
+            timeout({ popular_rank: 3 }),
+          ],
+          context: [{ key: STATIC_IP, unmet_requirements: [unmet(KARPENTER)] }],
+          values: { [STATIC_IP]: true },
+        })
+
+      it('shows the same notes in both copies, with ids unique per copy', () => {
+        renderPopularNeedsKarpenter()
+
+        const category = rowElement(STATIC_IP)
+        expect(popular(STATIC_IP)).not.toBe(category)
+        expect(popular(STATIC_IP)).not.toHaveAttribute('id')
+        expect(noteTexts(STATIC_IP)).toEqual([needsText(KARPENTER)])
+        const popularNotes = Array.from(popular(STATIC_IP).querySelectorAll('[data-accent-color] li > span'))
+        expect(popularNotes.map(({ textContent }) => textContent)).toEqual([needsText(KARPENTER)])
+
+        const ids = Array.from(document.querySelectorAll('[id]')).map(({ id }) => id)
+        expect(new Set(ids).size).toBe(ids.length)
+        expect(within(popular(STATIC_IP)).getByRole('switch')).toHaveAccessibleDescription(needsText(KARPENTER))
+        expect(within(category).getByRole('switch')).toHaveAccessibleDescription(needsText(KARPENTER))
+      })
+
+      it('goes to the category copy from the Popular copy', async () => {
+        const { userEvent } = renderPopularNeedsKarpenter()
+
+        await userEvent.click(within(popular(STATIC_IP)).getByRole('button', { name: 'Go to setting' }))
+
+        expect(scrolls).toEqual([{ id: `setting-${KARPENTER}`, options: { behavior: 'smooth', block: 'center' } }])
+        expect(within(rowElement(KARPENTER)).getByRole('switch')).toHaveFocus()
+        await waitFor(() => expect(rowElement(KARPENTER)).toHaveClass(HIGHLIGHT_CLASS))
+        expect(popular(KARPENTER)).not.toHaveClass(HIGHLIGHT_CLASS)
+      })
+
+      it('drops the flash of a setting picked from the search when "Go to setting" runs before its scroll lands', async () => {
+        jest.useFakeTimers()
+        const { userEvent } = renderPopularNeedsKarpenter()
+        await userEvent.click(screen.getByRole('combobox', { name: 'Search settings' }))
+        await userEvent.click(screen.getByRole('option', { name: new RegExp(label(STATIC_IP)) }))
+
+        await userEvent.click(goToSetting(STATIC_IP))
+        act(() => jest.advanceTimersByTime(SCROLL_START_WAIT_MS))
+
+        expect(rowElement(STATIC_IP)).not.toHaveClass('bg-surface-brand-subtle')
+        expect(within(rowElement(KARPENTER)).getByRole('switch')).toHaveFocus()
+      })
+
+      it('drops the flash of a search pick at once when "Go to setting" first has to turn the filter off', async () => {
+        jest.useFakeTimers()
+        mockNavigate.mockImplementation(navigateLikeTheRouter)
+        mockLocation.search = { customized: true }
+        const { userEvent } = renderPopularNeedsKarpenter()
+        await userEvent.click(screen.getByRole('combobox', { name: 'Search settings' }))
+        await userEvent.click(screen.getByRole('option', { name: new RegExp(label(STATIC_IP)) }))
+        // The router applies a navigation later than the click, as it does in the browser.
+        mockNavigate.mockImplementation((options) => setTimeout(() => navigateLikeTheRouter(options), 500))
+
+        await userEvent.click(goToSetting(STATIC_IP))
+        act(() => jest.advanceTimersByTime(SCROLL_START_WAIT_MS))
+        expect(rowElement(STATIC_IP)).not.toHaveClass('bg-surface-brand-subtle')
+
+        act(() => jest.advanceTimersByTime(500))
+        expect(mockLocation.search).toEqual({})
+        expect(within(rowElement(KARPENTER)).getByRole('switch')).toHaveFocus()
+      })
+
+      it('clears the highlight of "Go to setting" when a setting is then picked from the search', async () => {
+        jest.useFakeTimers()
+        const { userEvent } = renderPopularNeedsKarpenter()
+        await userEvent.click(goToSetting(STATIC_IP))
+        act(() => jest.advanceTimersByTime(SCROLL_START_WAIT_MS))
+        expect(rowElement(KARPENTER)).toHaveClass(HIGHLIGHT_CLASS)
+
+        await userEvent.click(screen.getByRole('combobox', { name: 'Search settings' }))
+        await userEvent.click(screen.getByRole('option', { name: new RegExp(label(STATIC_IP)) }))
+
+        expect(rowElement(KARPENTER)).not.toHaveClass(HIGHLIGHT_CLASS)
       })
     })
   })
