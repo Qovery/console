@@ -560,6 +560,41 @@ describe('pendingChanges', () => {
   })
 })
 
+describe('the Envoy log format, compared as the object it parses to', () => {
+  const LOG_FORMAT = definition('envoy.log_format', 'TEXT', { kind: 'LONG_TEXT', can_be_unset: true })
+  const SNIPPET = definition('nginx.controller.log_format_upstream', 'TEXT', { kind: 'LONG_TEXT', can_be_unset: true })
+  const saved = '{"path": "%REQ(:PATH)%", "code": "%RESPONSE_CODE%"}'
+  const reordered = '{\n  "code": "%RESPONSE_CODE%",\n  "path": "%REQ(:PATH)%"\n}'
+
+  it('leaves no draft for a reformatted or reordered object, and keeps one on any other key', () => {
+    expect(apply([edit(pageRow(LOG_FORMAT, saved), text(reordered))])).toEqual({})
+    expect(Object.keys(apply([edit(pageRow(LOG_FORMAT, saved), text('{"path": "%REQ(:PATH)%"}'))]))).toEqual([
+      'envoy.log_format',
+    ])
+    expect(Object.keys(apply([edit(pageRow(SNIPPET, saved), text(reordered))]))).toEqual([
+      'nginx.controller.log_format_upstream',
+    ])
+  })
+
+  it('is not customized when it only reformats its default', () => {
+    expect(isCustomized(pageRow({ ...LOG_FORMAT, default: saved }, reordered))).toBe(false)
+    expect(isCustomized(pageRow({ ...SNIPPET, default: saved }, reordered))).toBe(true)
+  })
+
+  it('is not stale when the saved value only got reformatted since the first edit', () => {
+    const logFormat = pageRow(LOG_FORMAT, saved)
+    const snippet = pageRow(SNIPPET, saved)
+    const drafts = apply([edit(logFormat, text('{}')), edit(snippet, text('{}'))])
+
+    expect(
+      pendingChanges(drafts, [
+        { ...logFormat, saved: reordered },
+        { ...snippet, saved: reordered },
+      ]).stale
+    ).toEqual(['nginx.controller.log_format_upstream'])
+  })
+})
+
 describe('choice settings', () => {
   const choice = (value: unknown) => ({ type: 'choice', value }) as const
   const zones = pageRow(ZONES_COUNT, 3)

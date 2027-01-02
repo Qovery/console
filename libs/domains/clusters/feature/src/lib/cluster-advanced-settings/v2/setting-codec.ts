@@ -1,5 +1,6 @@
 import equal from 'fast-deep-equal'
 import { type AdvancedSettingContext, type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
+import { isSameLogFormat } from './editor-modes/envoy-log-format'
 import { type NumberDefinition, isNumberField, numberText, parseNumberText, rawText } from './setting-number'
 
 export const ENTER_A_VALUE = 'Enter a value'
@@ -22,6 +23,9 @@ export type SameDefinition = Partial<Pick<ClusterAdvancedSettingDefinition, 'sto
 
 // q-core accepts these keys in any case: a stored `LB-S` is the `lb-s` choice.
 export const CASE_FOLDED_KEYS = ['load_balancer.size']
+
+// No definition field says a text holds JSON: these texts are compared as the object they parse to.
+export const JSON_TEXT_KEYS = ['envoy.log_format']
 
 const TOGGLE_STORAGE = ['BOOLEAN', 'BOOLEAN_TEXT']
 const TEXT_STORAGE = ['NUMBER', 'TEXT', 'COMMA_TEXT']
@@ -142,6 +146,10 @@ export function isCaseFoldedMatch(a: unknown, b: unknown, key: string | undefine
   )
 }
 
+export function isJsonTextKey(key: string | undefined): boolean {
+  return key !== undefined && JSON_TEXT_KEYS.includes(key)
+}
+
 function isSameSet(a: unknown[] | null, b: unknown[] | null): boolean {
   if (a === null || b === null) return a === b
   return (
@@ -153,6 +161,7 @@ export function isSame(a: unknown, b: unknown, definition: SameDefinition | unde
   if (definition?.kind === 'MULTI_CHOICE') return isSameSet(multiItems(a, definition), multiItems(b, definition))
   if (definition?.stored_as === 'COMMA_TEXT') return equal(commaItems(a), commaItems(b))
   if (isCaseFoldedMatch(a, b, definition?.key)) return true
+  if (isJsonTextKey(definition?.key) && isSameLogFormat(a, b)) return true
   return equal(a ?? null, b ?? null)
 }
 

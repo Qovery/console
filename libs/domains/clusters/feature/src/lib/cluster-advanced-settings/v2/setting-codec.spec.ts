@@ -326,6 +326,20 @@ describe('isSame', () => {
     expect(isSame('Medium', 'medium', { stored_as: 'TEXT', key: 'cluster.profile' })).toBe(false)
     expect(isSame('LB-S', 'lb-s', TEXT)).toBe(false)
   })
+
+  it('compares the Envoy log format as the object it parses to, and only that key', () => {
+    const LOG_FORMAT = { stored_as: 'TEXT', key: 'envoy.log_format' }
+    const saved = '{"path": "%REQ(:PATH)%", "code": "%RESPONSE_CODE%"}'
+    const reformatted = '{\n  "code": "%RESPONSE_CODE%",\n  "path": "%REQ(:PATH)%"\n}'
+    expect(isSame(reformatted, saved, LOG_FORMAT)).toBe(true)
+    expect(isSame(JSON.stringify(saved), saved, LOG_FORMAT)).toBe(true)
+    expect(isSame('{"path": "%REQ(:PATH)%"}', saved, LOG_FORMAT)).toBe(false)
+    expect(isSame('{"path": ', '{"path":', LOG_FORMAT)).toBe(false)
+    expect(isSame('{"path": ', '{"path": ', LOG_FORMAT)).toBe(true)
+    expect(isSame(null, saved, LOG_FORMAT)).toBe(false)
+    expect(isSame(reformatted, saved, { stored_as: 'TEXT', key: 'nginx.controller.log_format_upstream' })).toBe(false)
+    expect(isSame(reformatted, saved, TEXT)).toBe(false)
+  })
 })
 
 describe('defaultOf', () => {
