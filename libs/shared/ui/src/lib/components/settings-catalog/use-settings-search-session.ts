@@ -37,7 +37,8 @@ export interface UseSettingsSearchSessionResult {
 }
 
 interface SavedPlace {
-  scrollTop: number
+  /** Unknown for a search entered by Back or Forward: the results replace the page before any effect can read it. */
+  scrollTop?: number
   hash: string
 }
 
@@ -60,6 +61,7 @@ export function useSettingsSearchSession({
 }: UseSettingsSearchSessionProps): UseSettingsSearchSessionResult {
   const [value, setValue] = useState(query ?? '')
   const [settledValue, setSettledValue] = useState(value)
+  const [seenQuery, setSeenQuery] = useState(query)
   // The search the URL holds once every write sent lands.
   const urlQueryRef = useRef(query)
   // Writes sent to the router and not read back yet: they land in order, after a delay.
@@ -68,7 +70,38 @@ export function useSettingsSearchSession({
   const restoreRef = useRef(false)
   const pauseRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const latestRef = useRef({ value, hash })
+  const isOwnWrite = (next: string | undefined) => pendingRef.current.includes(next) || next === urlQueryRef.current
+
+  // Back and Forward change the URL without the field: it follows in the same render, so a search and the hash the
+  // browser restored are never read one commit apart. The DOM is read after the commit, in the effects below.
+  if (query !== seenQuery) {
+    setSeenQuery(query)
+    if (!isOwnWrite(query)) {
+      const next = query ?? ''
+      if (isSettingsSearch(value) && !isSettingsSearch(next)) restoreRef.current = true
+      setValue(next)
+      setSettledValue(next)
+    }
+  }
   const searching = isSettingsSearch(value)
+
+  // The bookkeeping of the URL change the render above followed, or of a write of ours that landed. Before the
+  // effect below, so `latestRef` still holds the previous commit's value and hash.
+  useLayoutEffect(() => {
+    const pending = pendingRef.current
+    const landed = pending.indexOf(query)
+    if (landed >= 0) {
+      pending.splice(0, landed + 1)
+      return
+    }
+    if (query === urlQueryRef.current) return
+    pending.length = 0
+    urlQueryRef.current = query
+    clearTimeout(pauseRef.current)
+    if (isSettingsSearch(query) && !isSettingsSearch(latestRef.current.value)) {
+      savedRef.current = { hash: latestRef.current.hash }
+    }
+  }, [query])
 
   useLayoutEffect(() => {
     latestRef.current = { value, hash }
@@ -104,31 +137,14 @@ export function useSettingsSearchSession({
     }, SEARCH_PAUSE_MS)
   }
 
-  // Back and Forward change the URL without the field: it follows.
-  useEffect(() => {
-    const pending = pendingRef.current
-    const landed = pending.indexOf(query)
-    if (landed >= 0) {
-      pending.splice(0, landed + 1)
-      return
-    }
-    if (query === urlQueryRef.current) return
-    pending.length = 0
-    urlQueryRef.current = query
-    clearTimeout(pauseRef.current)
-    moveTo(query ?? '')
-    setSettledValue(query ?? '')
-    // `moveTo` reads the latest state from refs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query])
-
   // After the commit that shows every setting again, so the position exists.
   useLayoutEffect(() => {
     if (!restoreRef.current) return
     restoreRef.current = false
-    const scroller = scrollerOf(containerRef.current)
-    if (scroller) scroller.scrollTop = savedRef.current?.scrollTop ?? 0
+    const saved = savedRef.current
     savedRef.current = undefined
+    const scroller = scrollerOf(containerRef.current)
+    if (scroller && saved?.scrollTop !== undefined) scroller.scrollTop = saved.scrollTop
   }, [value, containerRef])
 
   return {

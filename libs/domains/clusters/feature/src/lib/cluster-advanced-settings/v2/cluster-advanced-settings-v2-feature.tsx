@@ -1,5 +1,6 @@
 import { type UseQueryResult, useQueryClient } from '@tanstack/react-query'
 import { useBlocker, useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router'
+import clsx from 'clsx'
 import { type ClusterAdvancedSettings, type ClusterAdvancedSettingsDefinitionsResponse } from 'qovery-typescript-axios'
 import {
   type FocusEvent,
@@ -24,7 +25,6 @@ import {
   toast,
 } from '@qovery/shared/ui'
 import {
-  type SettingsSearchMode,
   buildSettingsIndex,
   isForbiddenError,
   pluralize,
@@ -75,6 +75,7 @@ import { settingFieldNotes } from './setting-field-notes'
 import { SettingRow } from './setting-row'
 import { opensDetails, searchView, settingRowId, topicTitleRanges } from './settings-search-view'
 import { type ClusterUpdate, useClusterUpdate } from './use-cluster-update'
+import { whenScrollLands } from './when-scroll-lands'
 
 const OTHER_CATEGORY_DESCRIPTION = 'No description yet. Each one is listed by its key.'
 const POPULAR_CATEGORY_TITLE = 'Popular'
@@ -82,6 +83,8 @@ const POPULAR_CATEGORY_DESCRIPTION = 'What Qovery customers change most often.'
 const ALL_TAB_LABEL = 'All'
 const POPULAR_SUGGESTION_COUNT = 5
 const SEARCH_DOCS_URL = 'https://www.qovery.com/docs/configuration/cluster-advanced-settings'
+// The summary line reads with the results: 16 px off each side of the page's 32 px gap.
+const SUMMARY_SPACING_CLASS_NAME = '-my-4'
 const NO_KEYS: string[] = []
 const ADVANCED_SETTINGS_PATH = '/organization/$organizationId/cluster/$clusterId/settings/advanced-settings'
 // Matches SettingsCatalog.Header's sticky `top`, so the catalog lands just under the layout's tab bar.
@@ -537,13 +540,6 @@ function settingsText(count: number) {
   return count === 1 ? ' setting' : ' settings'
 }
 
-function searchAnnouncement(count: number, mode: SettingsSearchMode, isCustomizedOn: boolean) {
-  if (count === 0)
-    return isCustomizedOn ? 'No customized setting matches your search' : 'No setting matches your search'
-  const matches = count === 1 ? '1 setting matches' : `${count} settings match`
-  return mode === 'closest' ? `${matches} some of your words` : matches
-}
-
 function rowKeys(categories: AdvancedSettingsPageCategory[]): string[] {
   return categories.flatMap(({ topics }) => topics.flatMap(({ rows }) => rows.map(({ key }) => key)))
 }
@@ -768,15 +764,18 @@ function AdvancedSettingsCategories({
     keepFocusOnPage(catalogRef.current, rows, [choice.key], choice.copy)
   }, [drafts, rows])
 
-  // A passive effect, so it runs after the organization layout's scroll to top (a layout effect).
-  // In a search from a link, the hash only picks the tab.
+  // A passive effect, so it runs after the organization layout's scroll to top and the router's hash scroll (layout
+  // effects). In a search from a link, the hash only picks the tab, and the results line comes into view.
   useEffect(() => {
     const initialHash = initialHashRef.current
     initialHashRef.current = ''
-    if (!narrowed && initialHash && hashes.includes(initialHash)) {
+    if (!initialHash) return
+    if (searching) {
+      resultsRef.current?.scrollIntoView({ behavior: 'instant', block: 'start' })
+    } else if (!narrowed && hashes.includes(initialHash)) {
       document.getElementById(initialHash)?.scrollIntoView({ behavior: 'instant', block: 'start' })
     }
-  }, [hashes, narrowed])
+  }, [hashes, narrowed, searching])
 
   // A hash with no tab in the narrowed list leaves the URL: a reload must not land on a tab that isn't there.
   const isStaleHash = narrowed && locationHash !== '' && locationHash !== narrowedId
@@ -814,7 +813,9 @@ function AdvancedSettingsCategories({
     pendingFocusRef.current = undefined
     if (narrowed) {
       navigate({ hash, search: true, replace: true, hashScrollIntoView: false, resetScroll: false })
-      scrollToCatalogTop()
+      // The results line, with the header's margin, stays in view above the narrowed category.
+      if (searching) scrollToElement(resultsRef.current, 'start')
+      else scrollToCatalogTop()
       focusNarrowedHeading(hash)
       return
     }
@@ -858,11 +859,19 @@ function AdvancedSettingsCategories({
     searchRef.current?.focus({ preventScroll: true })
   }
 
+  // The flash starts once the scroll lands, so a row far down still gets all of it.
+  const stopWaitingForScrollRef = useRef<() => void>(undefined)
+  useEffect(() => () => stopWaitingForScrollRef.current?.(), [])
   const showPicked = (key: string) => {
     const id = settingRowId(key)
-    scrollToElement(document.getElementById(id), 'start')
+    const picked = document.getElementById(id)
+    stopWaitingForScrollRef.current?.()
+    setFlashKey(undefined)
+    scrollToElement(picked, 'start')
     document.getElementById(`${id}-label`)?.focus({ preventScroll: true })
-    setFlashKey(key)
+    stopWaitingForScrollRef.current = whenScrollLands(SettingsCatalog.scrollParentOf(picked) ?? document, () =>
+      setFlashKey(key)
+    )
   }
 
   useEffect(() => {
@@ -1004,10 +1013,18 @@ function AdvancedSettingsCategories({
         />
       </SettingsCatalog.Header>
       <div role="status" className="sr-only">
-        {searchResult && session.settled ? searchAnnouncement(searchTotal, searchResult.mode, isCustomizedOn) : ''}
+        {searchResult && session.settled
+          ? SettingsCatalog.searchResultText(searchTotal, {
+              closest: searchResult.mode === 'closest',
+              customized: isCustomizedOn,
+            })
+          : ''}
       </div>
       {searchResult && (
-        <div ref={resultsRef} className={SettingsCatalog.SCROLL_MARGIN_CLASS_NAME}>
+        <div
+          ref={resultsRef}
+          className={clsx(SettingsCatalog.SCROLL_MARGIN_CLASS_NAME, searchTotal > 0 && SUMMARY_SPACING_CLASS_NAME)}
+        >
           {searchTotal > 0 ? (
             <SettingsCatalog.SearchSummary
               count={searchTotal}

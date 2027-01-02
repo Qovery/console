@@ -129,13 +129,13 @@ export const Search = forwardRef<HTMLInputElement, SearchProps>(function Search(
               'flex h-9 min-w-0 cursor-pointer items-center gap-2 rounded px-2 text-sm font-medium text-neutral',
               highlightedIndex === index && 'bg-surface-brand-component text-brand'
             )}
+            title={item.group === 'popular' ? `${item.label}\n${item.key}` : undefined}
             {...getItemProps({ item, index })}
           >
-            <span className="truncate">{suggestionText(item)}</span>
+            {/* The key gives its room first: two labels starting alike must stay readable. */}
+            <span className="max-w-full shrink-0 truncate">{suggestionText(item)}</span>
             {item.group === 'popular' && (
-              <span className="min-w-0 shrink truncate font-code text-ssm font-normal text-neutral-subtle">
-                {item.key}
-              </span>
+              <span className="min-w-0 truncate font-code text-ssm font-normal text-neutral-subtle">{item.key}</span>
             )}
           </div>
         ))}
@@ -174,6 +174,7 @@ export const Search = forwardRef<HTMLInputElement, SearchProps>(function Search(
         })}
         type="text"
         name="search"
+        spellCheck={false}
         placeholder="Describe what you need, or paste an error or a key"
         className={twMerge(inputSearchVariants({ size: 'md' }), 'h-8 text-ellipsis pr-8')}
       />

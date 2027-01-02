@@ -1,6 +1,7 @@
 import { Button } from '../button/button'
 import { EmptyState } from '../empty-state/empty-state'
 import { ExternalLink } from '../link/link'
+import { noSearchResultTitle } from './settings-search-text'
 
 export interface NoResultsProps {
   docsUrl: string
@@ -12,7 +13,7 @@ export function NoResults({ docsUrl, onTurnOffFilter }: NoResultsProps) {
   return (
     <EmptyState
       icon="magnifying-glass"
-      title={onTurnOffFilter ? 'No customized setting matches your search' : 'No setting matches your search'}
+      title={noSearchResultTitle(onTurnOffFilter !== undefined)}
       description="Try the error you see, or fewer words."
     >
       <div className="flex flex-wrap items-center justify-center gap-4">

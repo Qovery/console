@@ -55,6 +55,24 @@ describe('SettingsCatalog.Search', () => {
     expect(field).toHaveAttribute('aria-expanded', 'false')
   })
 
+  it('leaves spell checking off, as the field takes keys and errors', () => {
+    const { field } = renderSearch()
+
+    expect(field).toHaveAttribute('spellcheck', 'false')
+  })
+
+  it('names each popular setting in full, label and key, for a narrow list that cuts them', async () => {
+    const { userEvent, field } = renderSearch()
+
+    await userEvent.click(field)
+
+    const option = screen.getByRole('option', { name: /Request timeout/ })
+    expect(option).toHaveAttribute('title', 'Request timeout\nnginx.proxy_read_timeout')
+    expect(within(option).getByText('Request timeout')).toHaveClass('shrink-0', 'max-w-full', 'truncate')
+    expect(within(option).getByText('nginx.proxy_read_timeout')).not.toHaveClass('shrink-0')
+    expect(screen.getByRole('option', { name: 'My requests time out' })).not.toHaveAttribute('title')
+  })
+
   it('opens the two groups with Down on an empty field, and moves into the list', async () => {
     const { userEvent, field } = renderSearch()
 

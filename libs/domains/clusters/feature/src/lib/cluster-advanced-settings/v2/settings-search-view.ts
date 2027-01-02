@@ -1,13 +1,18 @@
-import { type HighlightRange, type SettingsSearchMatch, highlightRanges } from '@qovery/shared/util-js'
+import {
+  type HighlightRange,
+  type SettingsSearchField,
+  type SettingsSearchMatch,
+  highlightRanges,
+} from '@qovery/shared/util-js'
 import {
   type AdvancedSettingsPageCategory,
   type AdvancedSettingsPageRow,
   filterRows,
 } from './build-advanced-settings-page'
 
-const SHOWN_FIELDS = ['key', 'label', 'sentence']
-const DETAILS_FIELDS = ['details', 'useCase']
-const TOPIC_FIELDS = ['topicTitle', 'topicSearchWords']
+const SHOWN_FIELDS: SettingsSearchField[] = ['key', 'label', 'sentence']
+const DETAILS_FIELDS: SettingsSearchField[] = ['details', 'useCase']
+const TOPIC_FIELDS: SettingsSearchField[] = ['topicTitle', 'topicSearchWords']
 
 export function settingRowId(key: string): string {
   return `setting-${key}`

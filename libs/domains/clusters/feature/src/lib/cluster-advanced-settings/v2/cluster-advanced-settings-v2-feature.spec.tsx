@@ -17,6 +17,7 @@ import { ClusterAdvancedSettingsV2Feature } from './cluster-advanced-settings-v2
 import { CPU_THRESHOLD, IMAGE_RETENTION, MAX_INSTANCES, MIN_INSTANCES } from './number-fixtures'
 import { KAPSULE_ONLY_REASON, MIRRORING_MODE, RETRY_ON, STATUS_CODES } from './setting-choices.fixtures'
 import { REVEAL_DELAY_MS } from './setting-number-field'
+import { SCROLL_START_WAIT_MS } from './when-scroll-lands'
 
 interface MockLocation {
   hash: string
@@ -1321,6 +1322,17 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       Array.from(document.querySelectorAll<HTMLElement>('li[id^="setting-"]'), ({ id }) => id.slice('setting-'.length))
     const switchOf = (name: string) => screen.getByRole('switch', { name })
     const summary = (text: string) => screen.getByText(text, { selector: 'p' })
+    // The block the page scrolls to: it holds the summary line and has the header's scroll margin.
+    const resultsLine = (text: string) => summary(text).parentElement?.parentElement
+    const recordScrolledElements = () => {
+      const scrolled: Element[] = []
+      Element.prototype.scrollIntoView = function (this: Element) {
+        scrolled.push(this)
+      }
+      return scrolled
+    }
+    const waitForTheTypingPause = () =>
+      act(() => new Promise((resolve) => setTimeout(resolve, SettingsCatalog.SEARCH_PAUSE_MS)))
     const navigations = () => mockNavigate.mock.calls.map(([options]) => options)
     const searchWrites = () =>
       navigations()
@@ -1369,6 +1381,7 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
       const line = summary('3 settings match')
       expect(line.closest('.sticky')).toBeNull()
+      expect(resultsLine('3 settings match')).toHaveClass('-my-4')
     })
 
     it('ranks the rows inside their topic, and keeps categories in page order', async () => {
@@ -1454,13 +1467,34 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
         expect(screen.getByRole('heading', { level: 2, name: 'Traffic' })).toHaveFocus()
       })
 
-      it('keeps the narrowed tab from a link with the search, without scrolling to it', () => {
+      it('brings the results line into view on a tab pick, clear of the sticky header', async () => {
+        const { userEvent } = renderPage()
+        await userEvent.type(searchField(), 'request')
+        await waitForTheTypingPause()
+        const scrolled = recordScrolledElements()
+
+        await userEvent.click(tab(/^Traffic/))
+
+        expect(scrolled).toEqual([resultsLine('3 settings match')])
+        expect(resultsLine('3 settings match')).toHaveClass(SettingsCatalog.SCROLL_MARGIN_CLASS_NAME)
+      })
+
+      it('keeps the narrowed tab from a link with the search, with the results line in view, not the category', () => {
         mockLocation = { hash: 'security-and-access', search: { q: 'isolation' } }
+        const scrolled = recordScrolledElements()
 
         renderPage()
 
         expect(categoryTitles()).toEqual(['Security and access'])
         expect(tab(/^Security and access/)).toHaveAttribute('aria-current', 'true')
+        expect(scrolled).toEqual([resultsLine('1 setting matches')])
+      })
+
+      it('scrolls to nothing from a link with a search and no hash', () => {
+        mockLocation.search = { q: 'isolation' }
+
+        renderPage()
+
         expect(scrolls).toEqual([])
       })
 
@@ -1518,6 +1552,20 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
         expect(tabTexts()[0]).toBe('Popular, 5 settings')
         expect(tab(/^Popular/)).toHaveAttribute('aria-current', 'location')
         expect(shownKeys()).toEqual([TIMEOUT, RETRIES, BUFFERING, ISOLATION, RETENTION])
+      })
+
+      it('keeps the hash the browser restores when Back leaves the search', async () => {
+        mockLocation.hash = 'security-and-access'
+        const { userEvent } = renderPage()
+        await userEvent.type(searchField(), 'ret')
+        expect(mockLocation.hash).toBe('')
+        mockNavigate.mockClear()
+
+        act(() => setLocation({ hash: 'security-and-access', search: {} }))
+
+        expect(mockLocation.hash).toBe('security-and-access')
+        expect(mockNavigate).not.toHaveBeenCalled()
+        expect(searchField()).toHaveValue('')
       })
 
       it('follows Back and Forward', async () => {
@@ -1612,7 +1660,7 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
         expect(scrolls).toContainEqual({ id: `setting-${BUFFERING}`, options: { behavior: 'smooth', block: 'start' } })
         expect(document.getElementById(`setting-${BUFFERING}-label`)).toHaveFocus()
-        expect(row(BUFFERING)).toHaveClass('bg-surface-brand-subtle')
+        await waitFor(() => expect(row(BUFFERING)).toHaveClass('bg-surface-brand-subtle'))
         const popularCopy = within(screen.getByRole('region', { name: 'Popular' }))
           .getByText('Request buffering')
           .closest('li')
@@ -1625,10 +1673,32 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
         const { userEvent } = renderPage()
         await userEvent.click(searchField())
         await userEvent.click(screen.getByRole('option', { name: /Request buffering/ }))
+        act(() => jest.advanceTimersByTime(SCROLL_START_WAIT_MS))
+        expect(row(BUFFERING)).toHaveClass('bg-surface-brand-subtle')
 
         act(() => jest.advanceTimersByTime(SettingsCatalog.FLASH_DURATION_MS))
 
         expect(row(BUFFERING)).not.toHaveClass('bg-surface-brand-subtle')
+      })
+
+      it('starts the flash once the scroll to the row lands, for the full two seconds', async () => {
+        jest.useFakeTimers()
+        const { userEvent } = renderPage()
+        await userEvent.click(searchField())
+        await userEvent.click(screen.getByRole('option', { name: /Request buffering/ }))
+
+        act(() => {
+          document.dispatchEvent(new Event('scroll'))
+          jest.advanceTimersByTime(SCROLL_START_WAIT_MS)
+        })
+        expect(row(BUFFERING)).not.toHaveClass('bg-surface-brand-subtle')
+
+        act(() => {
+          document.dispatchEvent(new Event('scrollend'))
+        })
+        expect(row(BUFFERING)).toHaveClass('bg-surface-brand-subtle')
+        act(() => jest.advanceTimersByTime(SettingsCatalog.FLASH_DURATION_MS - 1))
+        expect(row(BUFFERING)).toHaveClass('bg-surface-brand-subtle')
       })
 
       it('turns the Customized filter off to show a picked setting it hides', async () => {
@@ -1641,7 +1711,7 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
 
         expect(mockLocation.search).toEqual({})
         expect(document.getElementById(`setting-${BUFFERING}-label`)).toHaveFocus()
-        expect(row(BUFFERING)).toHaveClass('bg-surface-brand-subtle')
+        await waitFor(() => expect(row(BUFFERING)).toHaveClass('bg-surface-brand-subtle'))
       })
 
       it('fills the field with a common need and keeps the focus there', async () => {

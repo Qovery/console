@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react'
 import { act, renderHook } from '@qovery/shared/util-tests'
 import {
   SEARCH_PAUSE_MS,
@@ -129,6 +130,57 @@ describe('useSettingsSearchSession', () => {
     rerender({ ...props, query: undefined })
     expect(result.current.value).toBe('')
     expect(result.current.searching).toBe(false)
+  })
+
+  it('follows Back in the same render as the URL, so no commit holds a search the URL dropped', () => {
+    const commits: [string | undefined, boolean][] = []
+    const props: UseSettingsSearchSessionProps = {
+      query: undefined,
+      hash: 'traffic',
+      onQueryChange: jest.fn(),
+      containerRef: { current: null },
+      resultsRef: { current: null },
+    }
+    const { result, rerender } = renderHook(
+      (current: UseSettingsSearchSessionProps) => {
+        const session = useSettingsSearchSession(current)
+        useLayoutEffect(() => {
+          commits.push([current.query, session.searching])
+        })
+        return session
+      },
+      { initialProps: props }
+    )
+    act(() => result.current.onValueChange('r'))
+    rerender({ ...props, query: 'r', hash: '' })
+    commits.length = 0
+
+    rerender({ ...props, query: undefined, hash: 'traffic' })
+    rerender({ ...props, query: 'isolation', hash: '' })
+
+    expect(commits).toEqual([
+      [undefined, false],
+      ['isolation', true],
+    ])
+  })
+
+  it('writes back the hash from before a search that Forward entered, once it is cleared', () => {
+    const { result, rerender, props, onQueryChange } = setup({ hash: 'traffic' })
+
+    rerender({ ...props, query: 'isolation', hash: '' })
+    act(() => result.current.clearSearch())
+
+    expect(onQueryChange).toHaveBeenCalledWith({ query: undefined, replace: true, hash: 'traffic' })
+  })
+
+  it('leaves the scroll position alone when Back leaves a search Forward entered', () => {
+    const { rerender, props, scrollTo, scrollTop } = setup()
+    rerender({ ...props, query: 'isolation' })
+    scrollTo(120)
+
+    rerender({ ...props, query: undefined })
+
+    expect(scrollTop()).toBe(120)
   })
 
   it('settles once typing pauses, and brings the results into view', () => {
