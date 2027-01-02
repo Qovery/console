@@ -594,6 +594,69 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
       expect(popularSection().getByRole('switch', { name: `${ISOLATION}, in Network isolation` })).toHaveFocus()
     })
 
+    describe('on a number field', () => {
+      const TIMEOUT_LABEL = 'Label of traffic.timeout'
+      const popularField = () => popularSection().getByRole('textbox', { name: `${TIMEOUT_LABEL}, in Timeouts` })
+      const categoryField = () => categorySection('Traffic').getByRole('textbox', { name: TIMEOUT_LABEL })
+
+      beforeEach(() => {
+        mockUseClusterAdvancedSettingsDefinitions.mockReturnValue(
+          query({
+            data: {
+              ...POPULAR_DEFINITIONS,
+              settings: POPULAR_DEFINITIONS.settings?.map((setting) =>
+                setting.key === 'traffic.timeout'
+                  ? { ...setting, kind: 'DURATION', stored_as: 'NUMBER', unit: 'seconds', can_be_unset: false }
+                  : setting
+              ),
+            },
+          })
+        )
+      })
+
+      async function saveTimeout(userEvent: ReturnType<typeof renderPage>['userEvent'], answer: unknown) {
+        await userEvent.clear(categoryField())
+        await userEvent.type(categoryField(), '50')
+        await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+        answerSave(answer)
+      }
+
+      it('shows a refused value under the field in every copy, next to its meaning and Was lines', async () => {
+        const { userEvent } = renderPage()
+
+        await saveTimeout(
+          userEvent,
+          refusal([{ key: 'traffic.timeout', message: 'Timeout refused.', source: 'REQUEST' }])
+        )
+
+        for (const field of [popularField(), categoryField()]) {
+          const row = field.closest('li') as HTMLElement
+          expect(within(row).getByText('Timeout refused.')).toHaveClass('text-negative')
+          expect(within(row).getByText('Was: 30 seconds')).toBeInTheDocument()
+          expect(field).toHaveAttribute('aria-invalid', 'true')
+        }
+        expect(popularField()).toHaveFocus()
+      })
+
+      it('shows the conflict, in seconds, and its choices in every copy', async () => {
+        const { userEvent } = renderPage()
+
+        await saveTimeout(
+          userEvent,
+          conflictOn([{ key: 'traffic.timeout', current_value: 45, changed_at: null, origin: 'TERRAFORM_PROVIDER' }])
+        )
+
+        for (const field of [popularField(), categoryField()]) {
+          const row = field.closest('li') as HTMLElement
+          expect(within(row).getByText('Changed to 45 seconds by Terraform.').closest('p')).toHaveClass('text-warning')
+          expect(within(row).getByRole('button', { name: 'Keep mine' })).toBeInTheDocument()
+          expect(within(row).getByRole('button', { name: 'Use theirs' })).toBeInTheDocument()
+          expect(field).toHaveAttribute('aria-invalid', 'true')
+          expect(field).toHaveAccessibleDescription(/Changed to 45 seconds by Terraform\.$/)
+        }
+      })
+    })
+
     describe('with a conflict', () => {
       const ISOLATION_CHANGED = 'Changed to On by Terraform.'
       const popularSwitch = () => popularSection().getByRole('switch', { name: `${ISOLATION}, in Network isolation` })

@@ -403,7 +403,8 @@ export function SettingRow({
             inputMode={numberInputMode(definition)}
             placeholder={definition.can_be_unset ? NOT_SET : undefined}
             error={error}
-            describedBy={describedBy(unit !== '' && unitId, meaning && meaningId, error && errorId)}
+            invalid={invalid}
+            describedBy={describedBy(unit !== '' && unitId, meaning && meaningId, invalid && errorId)}
             onChange={(next) => edit({ type: 'number', text: next })}
             onPause={() => dispatch({ type: 'reveal', key: row.key })}
             onBlur={() => dispatch({ type: 'blur', row })}

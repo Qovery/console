@@ -13,6 +13,8 @@ export interface SettingNumberFieldProps {
   inputMode: 'numeric' | 'text'
   placeholder?: string
   error?: string
+  // Also set for a conflict, which is no error: it marks the field without the red border.
+  invalid?: boolean
   describedBy?: string
   onChange: (text: string | null) => void
   onPause: () => void
@@ -29,6 +31,7 @@ export function SettingNumberField({
   inputMode,
   placeholder,
   error,
+  invalid = Boolean(error),
   describedBy,
   onChange,
   onPause,
@@ -44,11 +47,11 @@ export function SettingNumberField({
     const input = inputRef.current
     if (!input) return
     input.setAttribute('inputmode', inputMode)
-    if (error) input.setAttribute('aria-invalid', 'true')
+    if (invalid) input.setAttribute('aria-invalid', 'true')
     else input.removeAttribute('aria-invalid')
     if (describedBy) input.setAttribute('aria-describedby', describedBy)
     else input.removeAttribute('aria-describedby')
-  }, [inputMode, error, describedBy])
+  }, [inputMode, invalid, describedBy])
 
   return (
     <div className="flex w-full items-center gap-2">

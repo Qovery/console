@@ -1,5 +1,6 @@
 import { type AdvancedSettingContext, type ClusterAdvancedSettingDefinition } from 'qovery-typescript-axios'
 import { type AdvancedSettingsPageRow } from './build-advanced-settings-page'
+import { CPU_THRESHOLD, IMAGE_RETENTION, PROXY_CPU_REQUEST } from './number-fixtures'
 import { buildSaveRequest } from './save-request'
 import { type FieldInput, defaultOf } from './setting-codec'
 import { type DraftAction, type Drafts, draftsReducer } from './setting-drafts'
@@ -124,6 +125,38 @@ describe('buildSaveRequest', () => {
 
   it('has nothing to send without a draft', () => {
     expect(buildSaveRequest({}, [TIMEOUT, RETRIES])).toEqual({ type: 'nothing' })
+  })
+
+  describe('with number fields', () => {
+    const CPU = pageRow(CPU_THRESHOLD, 0.5)
+    const RETENTION = pageRow(IMAGE_RETENTION, 31536000)
+    const PROXY_CPU = pageRow(PROXY_CPU_REQUEST, 500)
+    const number = (value: string) => ({ type: 'number', text: value }) as const
+
+    it.each([
+      ['a text that is no number', CPU, 'abc'],
+      ['a value above the maximum', PROXY_CPU, '5000'],
+      ['a value below the minimum', PROXY_CPU, '50'],
+      ['a value that is not whole', PROXY_CPU, '150.5'],
+    ])('sends nothing and names the field while it holds %s, even before its error shows', (_, row, typed) => {
+      const drafts = apply([edit(RETENTION, number('30')), edit(row, number(typed))])
+
+      expect(drafts[row.key].revealed).toBeUndefined()
+      expect(buildSaveRequest(drafts, [CPU, RETENTION, PROXY_CPU])).toEqual({ type: 'fix', keys: [row.key] })
+    })
+
+    it('sends the stored value of what was typed in the unit shown: 80% as 0.8, 30 days as 2592000', () => {
+      const drafts = apply([edit(CPU, number('80%')), edit(RETENTION, number('30 days'))])
+
+      expect(buildSaveRequest(drafts, [CPU, RETENTION])).toEqual({
+        type: 'send',
+        patchRequest: {
+          changes: { [CPU_THRESHOLD.key]: 0.8, [IMAGE_RETENTION.key]: 2592000 },
+          expected: { [CPU_THRESHOLD.key]: 0.5, [IMAGE_RETENTION.key]: 31536000 },
+        },
+        sent: drafts,
+      })
+    })
   })
 })
 
