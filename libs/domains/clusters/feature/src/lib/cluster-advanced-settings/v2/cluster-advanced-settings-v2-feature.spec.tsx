@@ -5346,6 +5346,19 @@ describe('ClusterAdvancedSettingsV2Feature', () => {
         expect(rowElement(KARPENTER)).toHaveClass('bg-surface-neutral-subtle')
         expect(popular(KARPENTER)).not.toHaveClass('bg-surface-neutral-subtle')
       })
+
+      it('drops the flash of a setting picked from the search when "Go to setting" runs before its scroll lands', async () => {
+        jest.useFakeTimers()
+        const { userEvent } = renderPopularNeedsKarpenter()
+        await userEvent.click(screen.getByRole('combobox', { name: 'Search settings' }))
+        await userEvent.click(screen.getByRole('option', { name: new RegExp(label(STATIC_IP)) }))
+
+        await userEvent.click(goToSetting(STATIC_IP))
+        act(() => jest.advanceTimersByTime(SCROLL_START_WAIT_MS))
+
+        expect(rowElement(STATIC_IP)).not.toHaveClass('bg-surface-brand-subtle')
+        expect(within(rowElement(KARPENTER)).getByRole('switch')).toHaveFocus()
+      })
     })
   })
 })

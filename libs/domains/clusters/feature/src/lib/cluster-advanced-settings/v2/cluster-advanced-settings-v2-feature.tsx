@@ -1052,6 +1052,9 @@ function AdvancedSettingsCategories({
       if (narrowed) revealHidden({ key, target: 'go-to' })
       return
     }
+    // A search pick still waiting for its scroll would flash that row once this move lands
+    stopWaitingForScrollRef.current?.()
+    setFlashKey(undefined)
     scrollToElement(rowElement, 'center')
     setCurrentId(placed.categoryHash)
     focusRow(rowElement)
